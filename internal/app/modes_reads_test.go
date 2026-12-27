@@ -7,6 +7,7 @@ import (
 	"github.com/sperano/gordon/internal/buildcatalog"
 	"github.com/sperano/gordon/internal/buildrequest"
 	"github.com/sperano/gordon/internal/config"
+	"github.com/sperano/gordon/internal/dispatch"
 	"github.com/sperano/gordon/internal/mcp"
 	"github.com/sperano/gordon/internal/profile"
 	"github.com/sperano/gordon/internal/store"
@@ -47,8 +48,12 @@ func TestWorkerReadsWiresEveryReader(t *testing.T) {
 	if r.ImageBuilds != nil {
 		t.Errorf("ImageBuilds = %#v without a catalogue, want nil (image builds off)", r.ImageBuilds)
 	}
-	if n := reflect.TypeOf(mcp.Reads{}).NumField(); n != len(readers)+3 {
-		t.Errorf("mcp.Reads has %d fields, the test checks %d: check the new one here", n, len(readers)+3)
+	if r.Roster == nil || r.Roster.Settings != mcp.RosterSettings(s) || r.Roster.Purposes != nil ||
+		r.Roster.Cores != nil || r.Roster.Memory != nil || !reflect.DeepEqual(r.Roster.Routing, cfg.Routing) {
+		t.Errorf("Roster = %#v, want the routing, the worker's store and no dispatch configuration without Kelos", r.Roster)
+	}
+	if n := reflect.TypeOf(mcp.Reads{}).NumField(); n != len(readers)+4 {
+		t.Errorf("mcp.Reads has %d fields, the test checks %d: check the new one here", n, len(readers)+4)
 	}
 }
 
@@ -75,5 +80,24 @@ func TestWorkerReadsWiresAskImageBuilds(t *testing.T) {
 		if repo, ok := ib.Repository(c.project); repo != c.repo || ok != c.ok {
 			t.Errorf("Repository(%s) = %q, %v; want %q, %v", c.project, repo, ok, c.repo, c.ok)
 		}
+	}
+}
+
+// TestWorkerReadsWiresTheRosterDispatch: with Kelos, list_agents reads
+// the worker's dispatch configuration: each variant's purpose (none for
+// one without), the cores and memory choices and their defaults.
+func TestWorkerReadsWiresTheRosterDispatch(t *testing.T) {
+	var cfg config.Worker
+	cfg.Kelos = &config.Kelos{Dispatch: dispatch.Config{
+		Variants:      map[string]dispatch.VariantSpec{"claude-opus": {Purpose: "Hard work"}, "codex": {}},
+		CoreChoices:   map[string]int{"2": 2},
+		MemoryChoices: map[string]string{"8": "8Gi"},
+		DefaultCores:  "2", DefaultMemory: "8",
+	}}
+	r := workerReads(cfg, &store.Store{}, false).Roster
+	want := &mcp.Roster{Purposes: map[string]string{"claude-opus": "Hard work"}, Cores: map[string]int{"2": 2},
+		Memory: map[string]string{"8": "8Gi"}, DefaultCores: "2", DefaultMemory: "8", Settings: r.Settings}
+	if !reflect.DeepEqual(r, want) {
+		t.Fatalf("Roster = %#v, want %#v", r, want)
 	}
 }

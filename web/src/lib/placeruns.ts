@@ -14,8 +14,12 @@ export type ThreadItem =
 	| { kind: 'run'; uid: string }
 	| { kind: 'waiting'; run: string; pod: string | null };
 
-/** What placeRuns reads of a stream: its ended, when given, tells a still followed one. */
-type StreamKey = Pick<RunStreamData, 'taskUid' | 'runName'> & Partial<Pick<RunStreamData, 'ended'>>;
+/**
+ * What placeRuns reads of a stream: its ended, when given, tells a still
+ * followed one; its createdAt, when given, places it in time when its
+ * start is not in the transcript.
+ */
+type StreamKey = Pick<RunStreamData, 'taskUid' | 'runName'> & Partial<Pick<RunStreamData, 'ended' | 'createdAt'>>;
 
 /** A finished run's state (Run.state). */
 export const RUN_FINISHED = 'finished';
@@ -31,8 +35,10 @@ export function liveRuns(runs: Pick<RunSummary, 'name' | 'state' | 'pod'>[]): Ma
  * whose ref is the run's name and whose detail is "started"), or in place
  * of Gordon's start notice on a pull request naming it (prStartRun),
  * whichever comes first; the n-th stream of a name at its n-th start. A
- * stream whose start is not in the transcript follows every entry, oldest
- * first. A start of a run of live (not finished: liveRuns) with no stream
+ * stream whose start is not in the transcript goes where it was
+ * created: before the first shown entry after its createdAt, oldest
+ * first (byCreation); one with no readable createdAt follows every
+ * entry. A start of a run of live (not finished: liveRuns) with no stream
  * for it places a waiting item instead, at the run's last such start only,
  * and none while a stream of the run is still followed (ended empty): the
  * live run's output already shows, whichever start it was paired with.
@@ -60,12 +66,38 @@ export function placeRuns(
 		}
 	}
 	const placed = new Set(items.flatMap((i) => (i.kind === 'run' ? [i.uid] : [])));
-	for (const s of streams) {
-		if (!placed.has(s.taskUid)) {
-			items.push({ kind: 'run', uid: s.taskUid });
-		}
+	for (const s of byCreation(streams.filter((s) => !placed.has(s.taskUid)))) {
+		items.splice(creationIndex(items, s.createdAt), 0, { kind: 'run', uid: s.taskUid });
 	}
 	return lastWaiting(items);
+}
+
+/** A time's milliseconds since the epoch; NaN when absent or unreadable. */
+function millis(at: string | undefined): number {
+	return at === undefined ? NaN : Date.parse(at);
+}
+
+/** streams oldest first by createdAt, those without a readable one last, each group in its given order. */
+function byCreation(streams: StreamKey[]): StreamKey[] {
+	const key = (s: StreamKey) => {
+		const ms = millis(s.createdAt);
+		return Number.isNaN(ms) ? Infinity : ms;
+	};
+	return [...streams].sort((a, b) => key(a) - key(b) || 0);
+}
+
+/**
+ * Where a stream created at createdAt goes in items: before the first
+ * entry after it, so after the runs placed at the entries before it;
+ * the end when no entry is after it or createdAt is unreadable.
+ */
+function creationIndex(items: ThreadItem[], createdAt: string | undefined): number {
+	const created = millis(createdAt);
+	if (Number.isNaN(created)) {
+		return items.length;
+	}
+	const i = items.findIndex((it) => it.kind === 'entry' && millis(it.entry.at) > created);
+	return i < 0 ? items.length : i;
 }
 
 /** items with only the last waiting item of each run. */
