@@ -230,6 +230,22 @@ describe('TaskPage', () => {
 		expect(t.entries).toEqual([creationAsk, later]);
 	});
 
+	it('leaves the subtasks-proposed notice out of the rendered thread', async () => {
+		const proposed = entry(1, {
+			source: 'gordon',
+			kind: 'notice',
+			author: 'gordon',
+			detail: 'subtasks-proposed',
+			body: 'SUBTASKS PROPOSED: AGENT claude PROPOSES 1 SUBTASK THAT WAITS FOR YOUR GO.'
+		});
+		const later = entry(2, { body: 'Approve it' });
+		const t = thread({ entries: [proposed, later] });
+		setup({ thread: t });
+		await settle();
+		expect(threadItems().map((item) => item.querySelector('.body')?.textContent)).toEqual(['Approve it']);
+		expect(t.entries).toEqual([proposed, later]);
+	});
+
 	it('streams the live run inline in place of its start, and new entries after it', async () => {
 		const { last } = setup({ thread: thread({ entries: [entry(1), started(2)], runStreams: [stream('aa')] }) });
 		await settle();
