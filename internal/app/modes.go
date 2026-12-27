@@ -110,7 +110,26 @@ func workerReads(cfg config.Worker, s *store.Store, argoCD bool) mcp.Reads {
 	return mcp.Reads{Store: s, Steps: s, Commands: s, Descriptions: s, Subtasks: s, RateLimits: s, Requests: s, Usage: s,
 		StepRules:   mcp.StepRules{Allowlist: cfg.Routing.PostMergeSteps, ArgoCD: argoCD},
 		Projects:    func(name string) bool { _, ok := cfg.Routing.ProjectNamed(name); return ok },
-		ImageBuilds: askImageBuilds(cfg, s)}
+		ImageBuilds: askImageBuilds(cfg, s), Roster: agentRoster(cfg, s)}
+}
+
+// agentRoster is list_agents' configuration: the routing file, the
+// dispatch configuration's purposes and choices (none without Kelos) and
+// the settings in s.
+func agentRoster(cfg config.Worker, s *store.Store) *mcp.Roster {
+	r := &mcp.Roster{Routing: cfg.Routing, Settings: s}
+	if cfg.Kelos == nil {
+		return r
+	}
+	d := cfg.Kelos.Dispatch
+	r.Purposes = map[string]string{}
+	for name, v := range d.Variants {
+		if v.Purpose != "" {
+			r.Purposes[name] = v.Purpose
+		}
+	}
+	r.Cores, r.Memory, r.DefaultCores, r.DefaultMemory = d.CoreChoices, d.MemoryChoices, d.DefaultCores, d.DefaultMemory
+	return r
 }
 
 // askImageBuilds are the asks' image builds (submit_image_build): the
