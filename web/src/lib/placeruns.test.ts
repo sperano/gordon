@@ -187,6 +187,11 @@ describe('placeRuns', () => {
 			expect(placeRuns([at(1, 0), at(2, 10)], streams).map(itemId)).toEqual(['1', 'a', '2', 'bad']);
 		});
 
+		it('goes after an entry at the same time as its creation', () => {
+			const streams = [{ taskUid: 'a', runName: 'review', createdAt: '2026-12-06T12:05:00Z' }];
+			expect(placeRuns([at(1, 0), at(2, 5), at(3, 10)], streams).map(itemId)).toEqual(['1', '2', 'a', '3']);
+		});
+
 		it('skips an entry whose time is unreadable', () => {
 			const entries = [at(1, 0), entry(2, { at: '' }), at(3, 10)];
 			expect(placeRuns(entries, [created('a', 5)]).map(itemId)).toEqual(['1', '2', 'a', '3']);
