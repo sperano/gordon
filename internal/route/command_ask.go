@@ -31,6 +31,10 @@ type AskSpec struct {
 	// Chat is set when Task is the project's chat task: the message is
 	// the owner's conversation with the Session, about no task.
 	Chat bool `json:"chat,omitempty"`
+	// AskFirst is set on an ask-first task's first ask (the command's key
+	// event.AskFirstKey, which only Gordon sends): the message asks the
+	// Session to answer the text or propose a plan as subtasks.
+	AskFirst bool `json:"ask_first,omitempty"`
 }
 
 // AskValue is an ask-session action's value: the task and the command's
@@ -55,7 +59,8 @@ func (r Router) cmdAsk(fd *FamilyDecision, proj profile.Project, c event.Command
 // command's key, so each Session's ask is a write of its own.
 func askAction(proj profile.Project, c event.Command, t event.Task, s profile.AskSession) action.Action {
 	spec := AskSpec{Task: t.ID, Project: proj.Name, Title: t.Title, Text: c.Text, Variant: s.Variant,
-		TurnTimeoutSeconds: int(s.TurnTimeout().Seconds()), Chat: t.Origin == event.OriginProjectChat}
+		TurnTimeoutSeconds: int(s.TurnTimeout().Seconds()), Chat: t.Origin == event.OriginProjectChat,
+		AskFirst: c.Name == event.CommandAsk && c.Key == event.AskFirstKey}
 	detail, err := json.Marshal(spec)
 	if err != nil {
 		panic(err) // a plain struct always marshals

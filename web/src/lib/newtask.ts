@@ -223,6 +223,53 @@ export async function loadRelationTask(
   ).task;
 }
 
+/** The new-task views' third choice, beside saving for later (false)
+ * and sending now (true): the task is created as a DO task and its text
+ * goes to the project's ask session first, which answers it or proposes
+ * a plan of subtasks for the owner to approve and start. */
+export const ASK_FIRST = "ask-first";
+
+/** How a new task is stored: for later, sent now, or asked first. */
+export type Send = boolean | typeof ASK_FIRST;
+
+/** Whether a task of project o may be asked first: only in a project with an ask lane. */
+export function askFirstOffered(o: NewTaskProject | undefined): boolean {
+  return o?.modes.includes("ASK") ?? false;
+}
+
+/** The longest title, in UTF-8 bytes, Gordon gives an ask-first task
+ * from its description (event.MaxSubtaskTitle). */
+export const MAX_ASK_FIRST_TITLE_BYTES = 250;
+
+/** What ends a title Gordon cut (event's titleEllipsis). */
+const TITLE_ELLIPSIS = "…";
+
+/** line cut as Gordon cuts an ask-first title (event.AskFirstTitle):
+ * past MAX_ASK_FIRST_TITLE_BYTES, on a character boundary, with an ellipsis. */
+export function cutTitle(line: string): string {
+  const encoder = new TextEncoder();
+  const bytes = encoder.encode(line);
+  if (bytes.length <= MAX_ASK_FIRST_TITLE_BYTES) {
+    return line;
+  }
+  let cut = MAX_ASK_FIRST_TITLE_BYTES - encoder.encode(TITLE_ELLIPSIS).length;
+  while (cut > 0 && (bytes[cut] & 0xc0) === 0x80) {
+    cut--;
+  }
+  return new TextDecoder().decode(bytes.subarray(0, cut)).trim() + TITLE_ELLIPSIS;
+}
+
+/** The title a stored draft's notice names: its own, else the first
+ * non-blank line of its description, cut as Gordon cuts it (the title
+ * Gordon gives an ask-first task). */
+export function noticeTitle(draft: Draft): string {
+  const title = draft.title.trim();
+  if (title !== "") {
+    return title;
+  }
+  return cutTitle(draft.description.split("\n").map((l) => l.trim()).find((l) => l !== "") ?? "");
+}
+
 export interface CreateVariables extends Record<string, unknown> {
   fields: Record<string, unknown>;
 }
@@ -230,20 +277,25 @@ export interface CreateVariables extends Record<string, unknown> {
 /** The mutation's variables for draft under key: a field left at its
  * default is left out, so the worker takes the project's own when it
  * decides. send is the form's send button (Ask now or Do now, after
- * the mode). */
+ * the mode), or ASK_FIRST: then no mode is sent, Gordon makes the task
+ * a DO task, and its text is its first ask. */
 export function createVariables(
   draft: Draft,
   key: string,
-  send: boolean,
+  send: Send,
 ): CreateVariables {
   const fields: Record<string, unknown> = {
-    mode: draft.mode,
     local: draft.local,
     manualSteps: draft.manualSteps,
     autoMerge: draft.autoMerge,
-    send,
   };
-  if (draft.mode === "OPS" && draft.opsTarget !== "") {
+  if (send === ASK_FIRST) {
+    fields.askFirst = true;
+  } else {
+    fields.mode = draft.mode;
+    fields.send = send;
+  }
+  if (send !== ASK_FIRST && draft.mode === "OPS" && draft.opsTarget !== "") {
     fields.opsTarget = draft.opsTarget;
   }
   if (draft.agent !== "") {
@@ -291,7 +343,7 @@ export async function createTask(
   fetchFn: Fetch,
   draft: Draft,
   key: string,
-  send: boolean,
+  send: Send,
 ): Promise<CreateReceipt> {
   const data = await graphql<{ createTask: CreateReceipt }>(
     fetchFn,
@@ -442,11 +494,16 @@ function opsTargetOf(
   return target !== "" && targets.includes(target) ? target : (targets[0] ?? "");
 }
 
-/** Why draft cannot be sent yet; '' when it can. */
-export function draftProblem(draft: Draft, options: NewTaskProject[]): string {
+/** Why draft cannot be stored as send says yet; '' when it can. Asked
+ * first, a description without a title will do (Gordon titles the task
+ * from it), and the mode is not the draft's. */
+export function draftProblem(draft: Draft, options: NewTaskProject[], send: Send = false): string {
   const o = projectOptions(options, draft.project);
   if (!o) {
     return "Pick a project.";
+  }
+  if (send === ASK_FIRST) {
+    return askFirstProblem(draft, o);
   }
   if (draft.title.trim() === "") {
     return "Give the task a title.";
@@ -456,6 +513,20 @@ export function draftProblem(draft: Draft, options: NewTaskProject[]): string {
   }
   if (draft.mode === "OPS" && draft.opsTarget === "") {
     return "Pick an ops target.";
+  }
+  return "";
+}
+
+/** Why draft cannot be asked first in project o; '' when it can. */
+function askFirstProblem(draft: Draft, o: NewTaskProject): string {
+  if (!askFirstOffered(o)) {
+    return `${o.project} has no ask lane: its tasks cannot be asked first.`;
+  }
+  if (noticeTitle(draft) === "") {
+    return "Write what to ask: a title or a description.";
+  }
+  if (draft.agent === "" && o.defaultAgent === null) {
+    return `${o.project} has no default agent: pick one.`;
   }
   return "";
 }
@@ -514,14 +585,22 @@ export function typedId(query: string): string | null {
 export function createdMessage(
   title: string,
   project: string,
-  send: boolean,
+  send: Send,
   duplicate: boolean,
 ): string {
   if (duplicate) {
     return `Gordon already had “${title}” from an earlier attempt: anything changed since was not sent.`;
   }
-  const then = send ? "its first message follows" : "it waits in the backlog";
+  const then = sentThen(send);
   return `“${title}” is on its way to ${project}: ${then}. It shows on the board once Gordon has created it.`;
+}
+
+/** What follows a stored task's creation, as its notice says it. */
+export function sentThen(send: Send): string {
+  if (send === ASK_FIRST) {
+    return "its ask session answers it or proposes a plan";
+  }
+  return send ? "its first message follows" : "it waits in the backlog";
 }
 
 /** The project stored as the last one used; null when none is, or when
@@ -551,7 +630,7 @@ export function storeProject(
 export interface NewTaskApi {
   options(): Promise<NewTaskProject[]>;
   parse(line: string, project: string | null): Promise<QuickAdd>;
-  create(draft: Draft, key: string, send: boolean): Promise<CreateReceipt>;
+  create(draft: Draft, key: string, send: Send): Promise<CreateReceipt>;
   /** Stores a file to attach to a new task. */
   upload(file: File): Promise<UploadReceipt>;
   /** What became of the task stored in project under key (createTaskOutcome). */

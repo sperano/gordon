@@ -7,6 +7,7 @@ import (
 	"maps"
 	"slices"
 	"sort"
+	"strings"
 
 	"github.com/sperano/gordon/internal/event"
 	"github.com/sperano/gordon/internal/profile"
@@ -185,6 +186,9 @@ func (r *Resolver) newTask(ctx context.Context, title string, description *strin
 	if f == nil {
 		return nt, nil
 	}
+	if isTrue(f.AskFirst) {
+		askFirstText(nt)
+	}
 	nt.Agent, nt.Effort = deref(f.Agent), deref(f.Effort)
 	nt.Cores, nt.Memory, nt.Account = deref(f.Cores), deref(f.Memory), deref(f.Account)
 	nt.Local, nt.ManualSteps, nt.Send = isTrue(f.Local), isTrue(f.ManualSteps), isTrue(f.Send)
@@ -216,6 +220,19 @@ func (r *Resolver) newTask(ctx context.Context, title string, description *strin
 		nt.Attachments = append(nt.Attachments, int64(id))
 	}
 	return nt, nil
+}
+
+// askFirstText makes nt an ask-first task of its free text: a blank
+// title the text's first line (event.AskFirstTitle), a blank description
+// the title, so the description holds the text the first ask sends.
+func askFirstText(nt *event.CommandNewTask) {
+	nt.AskFirst = true
+	if strings.TrimSpace(nt.Title) == "" {
+		nt.Title = event.AskFirstTitle(nt.Description)
+	}
+	if strings.TrimSpace(nt.Description) == "" {
+		nt.Description = nt.Title
+	}
 }
 
 // checkUploads refuses a new task attached to an upload that is not

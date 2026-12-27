@@ -73,6 +73,10 @@ type CommandNewTask struct {
 	// mode the description (the title without one) to the ask lane, in
 	// do mode a start, whose run reads the description.
 	Send bool `json:"send,omitempty"`
+	// AskFirst sends the task, a do task, its description as its first
+	// ask (under AskFirstKey), asking the Session to answer it or to
+	// propose a plan as subtasks the owner approves; never with Send.
+	AskFirst bool `json:"ask_first,omitempty"`
 	// BranchedFrom is the transcript entry (Gordon's id) of the message
 	// the task is branched from, in the thread of its one parent; 0 for a
 	// task branched from none. The parent's thread then says so, and
@@ -169,6 +173,9 @@ func (n CommandNewTask) validFields() error {
 		return fmt.Errorf("%w: a new task takes at most %d relations", ErrMalformed, MaxNewTaskRelations)
 	}
 	if err := validOpsTarget(n.Mode, n.OpsTarget); err != nil {
+		return err
+	}
+	if err := n.validAskFirst(); err != nil {
 		return err
 	}
 	if err := n.validAttachments(); err != nil {

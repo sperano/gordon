@@ -7,7 +7,7 @@
 // another project would be another task.
 import { refusedForSure } from './api';
 import { notDoneText, type Outcome } from './commands';
-import { createdMessage } from './newtask';
+import { createdMessage, sentThen, type Send } from './newtask';
 
 /** How often the form asks what became of the task it stored. */
 export const CREATE_POLL_MS = 2_000;
@@ -63,14 +63,14 @@ export function fades(o: Watched): boolean {
 export interface StoredTask {
 	title: string;
 	project: string;
-	send: boolean;
+	send: Send;
 	duplicate: boolean;
 	outcome: Watched;
 }
 
 /** What the notice of a stored task says, and whether it says it was not created. */
 export function storedNotice(s: StoredTask): { text: string; notCreated: boolean } {
-	const then = s.send ? 'its first message follows' : 'it waits in the backlog';
+	const then = sentThen(s.send);
 	const o = s.outcome;
 	switch (o.state) {
 		case 'waiting':

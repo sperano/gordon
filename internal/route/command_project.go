@@ -31,6 +31,9 @@ const (
 	ThenStart = "start"
 	// ThenAsk queues the description as the task's first ask-lane message.
 	ThenAsk = "ask"
+	// ThenAskFirst queues the description as the task's first ask, under
+	// event.AskFirstKey: the Session answers it or proposes a plan.
+	ThenAskFirst = "ask-first"
 )
 
 // ProjectDefaults are a project's settings a create-task falls back on
@@ -84,7 +87,8 @@ type NewTaskSpec struct {
 	// creator made it) the task carries from the start; "" for none.
 	AutoMergeLabel string            `json:"auto_merge_label,omitempty"`
 	Relations      []NewTaskRelation `json:"relations,omitempty"`
-	// Then is what follows the creation: "", ThenStart or ThenAsk, whose
+	// Then is what follows the creation: "", ThenStart, ThenAsk or
+	// ThenAskFirst, whose
 	// message is Message (Markdown).
 	Then    string `json:"then,omitempty"`
 	Message string `json:"message,omitempty"`
@@ -132,7 +136,7 @@ func (r Router) NewTask(proj profile.Project, d ProjectDefaults, n event.Command
 		return spec, ReasonUnknownNewTaskMemory
 	case spec.Account != "" && !r.accountListed(spec.Agent, spec.Account):
 		return spec, ReasonUnknownAccount
-	case spec.Mode == event.NewTaskAsk && proj.AskSession == nil:
+	case (spec.Mode == event.NewTaskAsk || n.AskFirst) && proj.AskSession == nil:
 		return spec, ReasonAskOff
 	case spec.Mode == event.NewTaskOps && !slices.Contains(r.Config.OpsTargetsOf(proj.Name), profile.OpsTarget(n.OpsTarget)):
 		return spec, ReasonOpsNotCovered
@@ -146,7 +150,11 @@ func (r Router) NewTask(proj profile.Project, d ProjectDefaults, n event.Command
 	for _, rel := range n.Relations {
 		spec.Relations = append(spec.Relations, NewTaskRelation{Kind: rel.Kind.ActionKind(), Other: rel.Other})
 	}
-	if n.Send {
+	switch {
+	case n.AskFirst:
+		_, spec.Message = newTaskThen(event.NewTaskAsk, n)
+		spec.Then = ThenAskFirst
+	case n.Send:
 		spec.Then, spec.Message = newTaskThen(spec.Mode, n)
 	}
 	spec.Branch = n.BranchParent()
@@ -186,12 +194,15 @@ func newTaskAutoMerge(d ProjectDefaults, n event.CommandNewTask) bool {
 	return d.AutoMerge
 }
 
-// newTaskMode is the task's mode: the command's, else the project's
-// default, else do; a default of ask in a project without an ask session
+// newTaskMode is the task's mode: do for an ask-first task (its plan's
+// subtasks and its own start are do), else the command's, else the
+// project's default, else do; a default of ask in a project without an ask session
 // is do, and so is a default of ops (no project setting takes it: a
 // target is the owner's choice for each task).
 func newTaskMode(proj profile.Project, d ProjectDefaults, n event.CommandNewTask) string {
 	switch {
+	case n.AskFirst:
+		return event.NewTaskDo
 	case n.Mode != "":
 		return n.Mode
 	case d.Mode == event.NewTaskAsk && proj.AskSession == nil, d.Mode == event.NewTaskOps,

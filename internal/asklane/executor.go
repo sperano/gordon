@@ -379,10 +379,21 @@ const chatHeader = ", sent in the project's chat, about no task in particular: t
 // the ask token (DEPLOYMENT.md "Ask conversations").
 const conversationLine = "This task's conversation is Claude Code session %s, which its runs resume too."
 
+// askFirstPrompt follows the header of an ask-first task's first ask
+// (route.AskSpec.AskFirst): the owner wrote the text that follows to
+// create the task, and the Session answers it or proposes a plan as
+// subtasks the owner approves, never deciding anything itself.
+const askFirstPrompt = "The owner created this task from the text below and asked you first. If it is a question, " +
+	"answer it. If it asks for work, propose an implementation plan: file it as proposed subtasks of this task " +
+	"with create_subtasks, each with its agent (pick from list_agents), effort, cores and memory, ordered with " +
+	"blocked_by, and give your reasoning in your answer. Do not approve, reject or start anything and do not " +
+	"close the task: the owner approves and starts the plan, rejects it, or replies to revise it."
+
 // Message is what the Session receives for an ask: the task it is about,
 // by its Gordon id gordonID (the task_id of Gordon's MCP tools), the ask
 // token that reads it (when there is one), the task's conversation (with
-// a token), then the owner's text.
+// a token), an ask-first task's first ask its instructions
+// (askFirstPrompt), then the owner's text.
 //
 // A project chat's ask (spec.Chat) is about no task: its header goes on to
 // say so, naming the chat task as the thread that holds the earlier turns,
@@ -394,15 +405,19 @@ func Message(spec route.AskSpec, gordonID int64, token string) string {
 	if spec.Chat {
 		header += chatHeader
 	}
+	text := spec.Text
+	if spec.AskFirst {
+		text = askFirstPrompt + "\n\n" + text
+	}
 	if token == "" {
-		return header + ":\n\n" + spec.Text
+		return header + ":\n\n" + text
 	}
 	msg := fmt.Sprintf("%s.\nRead it with the gordon MCP tools (task_id %d), with this ask's token as "+
 		"`Authorization: Bearer %s`", header, gordonID, token)
 	if !spec.Chat {
 		msg += "\n" + fmt.Sprintf(conversationLine, session.ID(gordonID))
 	}
-	return msg + "\n\n" + spec.Text
+	return msg + "\n\n" + text
 }
 
 // GlobalMessage is what the global Session receives for a chat: the

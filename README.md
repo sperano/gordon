@@ -1087,12 +1087,14 @@ labels, ntfy and auto-merge.
   shows), parsed by the API as it is typed, never in the browser, each
   token a chip whose × makes it text again and a token that names nothing
   flagged on its chip and never
-  saved, Enter saving for later, Ctrl+Enter asking now and Tab opening the
+  saved, Enter saving for later, Ctrl+Enter asking now, Shift+Enter asking
+  first (a non-do *mode token refused) and Tab opening the
   full form prefilled; the form (`src/lib/NewTaskForm.svelte`, also the page
   `/new`): project, title, agent, mode, effort, description (Markdown, never
   parsed), relations picked by title or id (`src/lib/RelationPicker.svelte`)
-  and flags, *Save for later* and the send button, named after the mode
-  (*Ask now*, *Do now* for the others), one idempotency key per task
+  and flags, *Save for later*, the send button, named after the mode
+  (*Ask now*, *Do now* for the others), and *Ask first* in a project
+  with an ask lane, one idempotency key per task
   kept across a retry in the project it was sent for (another project after
   a failure that may have stored it asks first), then `createTaskOutcome`
   read until the task is created, refused or failed. Files dropped, pasted

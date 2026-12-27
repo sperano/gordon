@@ -13,6 +13,7 @@ describe('HelpPage', () => {
 			'#start',
 			'#messages',
 			'#quick-add',
+			'#ask-first',
 			'#pull-requests',
 			'#subtasks',
 			'#keys'
@@ -69,6 +70,21 @@ describe('HelpPage', () => {
 			"An agent may split its task into subtasks. Every subtask is a proposal the owner approves: it waits on the parent's Subtasks page for Approve or Reject. " +
 				"Approve all and start approves the ones waiting and starts the parent's chain in one go, so they run in " +
 				'their blocked-by order.'
+		);
+	});
+
+	it('says how to ask first and what the owner does with the plan', () => {
+		render(HelpPage);
+		const [what, then] = [...document.querySelectorAll('#ask-first ~ p')]
+			.slice(0, 2)
+			.map((p) => p.textContent?.replace(/\s+/g, ' ').trim());
+		expect(what).toBe(
+			'Not sure what a task takes yet? Write it as free text ("let\'s translate gordon to italian") and choose Ask first in the new-task form, or Shift+Enter on the quick-add line (only in a project with an ask lane). ' +
+				'Gordon saves a do task in the backlog, the text as its description (its first line the title when you gave none), and sends the text as the task\'s first ask. ' +
+				'The project\'s ask session either answers it, or proposes a plan: subtasks of the task, each with its agent, effort, cores and memory, in blocked-by order, with its reasoning in the answer.'
+		);
+		expect(then).toBe(
+			'Then approve and start the plan (Approve all and start), reject it, or reply with an ask to revise it: the task keeps one conversation, so the session remembers the plan. The session never closes the task; an answered task waits on you.'
 		);
 	});
 

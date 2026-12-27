@@ -507,6 +507,16 @@ type NewTaskFields struct {
 	// DO mode the task is started, and its run reads the description. False
 	// saves the task for later, in the backlog.
 	Send *bool `json:"send,omitempty"`
+	// Ask first: the owner's free text becomes a DO task saved in the
+	// backlog, whose first ask (to the project's ask lane) is that text,
+	// asking the Session to answer it or to propose an implementation plan as
+	// subtasks of the task (their agents, efforts, cores, memory and
+	// blocked-by order) for the owner to approve and start, reject, or revise
+	// with another ask. The text is the description, else the title; a blank
+	// title is the text's first non-blank line (cut to 250 bytes), a blank description
+	// the title. Refused with send, with a mode other than DO, and in a
+	// project without an ask lane.
+	AskFirst *bool `json:"askFirst,omitempty"`
 	// Branch into subtask: the transcript entry (a message) the task is
 	// branched from. The task must then have one PARENT relation, to the task
 	// whose thread holds the entry. That thread records the command (a
