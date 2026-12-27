@@ -105,13 +105,18 @@ func (r *Reconciler) repositories() []string {
 func (r *Reconciler) pass(ctx context.Context) (int, error) {
 	var ds []store.Delivery
 	var errs []error
+	var skipped []string
 	for _, repo := range r.repositories() {
-		found, err := r.repository(ctx, repo)
+		found, skip, err := r.repository(ctx, repo)
 		if err != nil {
 			errs = append(errs, fmt.Errorf("%s: %w", repo, err))
 		}
+		if skip {
+			skipped = append(skipped, repo)
+		}
 		ds = append(ds, found...)
 	}
+	logNotInstalled(r.Log, "github", skipped)
 	ds, err := r.unhandled(ctx, ds)
 	if err != nil {
 		return 0, errors.Join(append(errs, err)...)
@@ -155,11 +160,15 @@ func (r *Reconciler) author(pr upstream.ListedPR) bool {
 }
 
 // repository lists one repository's recoveries; what it found before an
-// error is kept.
-func (r *Reconciler) repository(ctx context.Context, repo string) ([]store.Delivery, error) {
-	open, err := r.GitHub.OpenPullRequests(ctx, repo)
+// error is kept. skipped is a repository the App cannot see
+// (openPullRequests).
+func (r *Reconciler) repository(ctx context.Context, repo string) (_ []store.Delivery, skipped bool, _ error) {
+	open, skipped, err := openPullRequests(ctx, r.GitHub, r.Metrics, repo)
 	if err != nil {
-		return nil, fmt.Errorf("open pull requests: %w", err)
+		return nil, false, fmt.Errorf("open pull requests: %w", err)
+	}
+	if skipped {
+		return nil, true, nil
 	}
 	byNumber := map[int]upstream.ListedPR{}
 	var out []store.Delivery
@@ -181,7 +190,7 @@ func (r *Reconciler) repository(ctx context.Context, repo string) ([]store.Deliv
 	out = append(out, found...)
 	found, err = r.closed(ctx, repo)
 	errs = append(errs, err)
-	return append(out, found...), errors.Join(errs...)
+	return append(out, found...), false, errors.Join(errs...)
 }
 
 // reviews are an open pull request's owner request reviews in the window
