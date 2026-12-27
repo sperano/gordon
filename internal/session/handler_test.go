@@ -474,3 +474,25 @@ func TestBearerSchemeIsCaseInsensitiveAndSingle(t *testing.T) {
 		})
 	}
 }
+
+func (f *fakeStore) PutAskSession(_ context.Context, taskID int64, sessionID string, body []byte) (store.Session,
+	error) {
+	if f.err != nil {
+		return store.Session{}, f.err
+	}
+	for other, stored := range f.sessions {
+		if _, ok := stored[sessionID]; ok && other != taskID {
+			return store.Session{}, store.ErrNotTaskRun
+		}
+	}
+	sum := sha256.Sum256(body)
+	s := store.Session{TaskUID: sessionID, TaskID: taskID, RunName: store.AskRunName, SessionID: sessionID,
+		Body: body, Bytes: int64(len(body)), SHA256: sum[:]}
+	if f.sessions[taskID] == nil {
+		f.sessions[taskID] = map[string]store.Session{}
+	}
+	f.sessions[taskID][sessionID] = s
+	f.latest[taskID] = sessionID
+	s.Body = nil
+	return s, nil
+}

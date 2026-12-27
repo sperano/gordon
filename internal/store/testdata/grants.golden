@@ -148,7 +148,7 @@ worker actions INSERT all
 worker actions UPDATE attempts, finished_at, held_since, last_error, lease_owner, lease_token, lease_until, next_attempt_at, state; not after_key, created_at, detail, family, id, inbox_id, key, kind, project, target, value
 worker agent_sessions SELECT all
 worker agent_sessions INSERT all
-worker agent_sessions UPDATE body, bytes, session_id, sha256, updated_at; not created_at, run_name, task_key, task_uid
+worker agent_sessions UPDATE body, bytes, session_id, sha256, updated_at; not created_at, origin, run_name, task_key, task_uid
 worker agent_sessions DELETE
 worker agent_subtasks SELECT all
 worker agent_subtasks INSERT all
