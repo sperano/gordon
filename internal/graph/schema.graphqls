@@ -454,7 +454,7 @@ input NewTaskFields {
   subtasks of the task (their agents, efforts, cores, memory and
   blocked-by order) for the owner to approve and start, reject, or revise
   with another ask. The text is the description, else the title; a blank
-  title is the text's first line (cut to 250 bytes), a blank description
+  title is the text's first non-blank line (cut to 250 bytes), a blank description
   the title. Refused with send, with a mode other than DO, and in a
   project without an ask lane.
   """

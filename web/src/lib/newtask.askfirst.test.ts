@@ -6,6 +6,7 @@ import {
 	createVariables,
 	draftProblem,
 	emptyDraft,
+	MAX_ASK_FIRST_TITLE_BYTES,
 	noticeTitle,
 	type Draft
 } from './newtask';
@@ -46,6 +47,15 @@ describe('asking first', () => {
 		expect(noticeTitle({ ...DRAFT, title: '  Italian ' })).toBe('Italian');
 		expect(noticeTitle({ ...DRAFT, description: '\n  Translate it  \nnow' })).toBe('Translate it');
 		expect(noticeTitle({ ...DRAFT, description: '' })).toBe('');
+	});
+
+	it('cuts a description\'s long first line as Gordon cuts its title', () => {
+		const exact = 'a'.repeat(MAX_ASK_FIRST_TITLE_BYTES);
+		expect(noticeTitle({ ...DRAFT, description: exact })).toBe(exact);
+		expect(noticeTitle({ ...DRAFT, description: exact + 'b' })).toBe('a'.repeat(247) + '…');
+		// 'é' is two bytes: byte 247 falls inside the 124th, which is dropped whole.
+		expect(noticeTitle({ ...DRAFT, description: 'é'.repeat(130) })).toBe('é'.repeat(123) + '…');
+		expect(noticeTitle({ ...DRAFT, description: 'a'.repeat(246) + ' bcdef' })).toBe('a'.repeat(246) + '…');
 	});
 
 	it('says the ask session answers or plans', () => {

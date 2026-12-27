@@ -31,7 +31,7 @@ function parser(line: string, project: string | null): Parse {
 	let cores: string | null = null;
 	let memory: string | null = null;
 	for (const m of line.matchAll(/(?<=^|\s)([@*])(\S+)/g)) {
-		const known = m[1] === '@' ? ['claude-opus', 'gpt-sol'].includes(m[2]) : m[2] === 'do';
+		const known = m[1] === '@' ? ['claude-opus', 'gpt-sol'].includes(m[2]) : ['do', 'ask', 'ops'].includes(m[2]);
 		const kind = m[1] === '@' ? ('AGENT' as const) : ('MODE' as const);
 		const error = known ? null : m[1] === '@' ? `no agent "${m[2]}"` : `no mode or flag "${m[2]}"`;
 		chips.push(chip({ kind, start: m.index, end: m.index + m[0].length, text: m[0], value: known ? m[2] : null, error }));
@@ -249,6 +249,26 @@ describe('QuickAdd', () => {
 		await settle();
 		expect(created.map((c) => [c.draft.title, c.send])).toEqual([["let's translate gordon to italian", 'ask-first']]);
 		expect(screen.getByRole('status').textContent).toContain('its ask session answers it or proposes a plan');
+	});
+
+	it('refuses to ask first a line whose *mode token names another mode than do', async () => {
+		const { created, line } = mount();
+		await type(line, 'Clean the bucket *ops');
+		await fireEvent.keyDown(line, { key: 'Enter', shiftKey: true });
+		await settle();
+		expect(created).toEqual([]);
+		expect(screen.getByRole('alert').textContent).toBe(
+			'Not saved. An ask-first task is a do task: remove the line\'s ops mode token, or press Enter.'
+		);
+		expect(line.value).toBe('Clean the bucket *ops');
+	});
+
+	it('asks first a line whose *mode token is do', async () => {
+		const { created, line } = mount();
+		await type(line, 'Clean the bucket *do');
+		await fireEvent.keyDown(line, { key: 'Enter', shiftKey: true });
+		await settle();
+		expect(created.map((c) => [c.draft.title, c.send])).toEqual([['Clean the bucket', 'ask-first']]);
 	});
 
 	it('asks now, not first, on Ctrl+Shift+Enter', async () => {

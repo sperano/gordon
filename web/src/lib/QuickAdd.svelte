@@ -132,6 +132,11 @@
 		await fresh();
 	}
 
+	/** The mode the line's own *mode token names (its last), not the project's default; null without one. */
+	function modeToken(p: QuickAdd): string | null {
+		return p.chips.filter((c) => c.kind === 'MODE' && c.value !== null).at(-1)?.value ?? null;
+	}
+
 	/** Enter saves the line's task for later; with send, its first message follows, and with
 	 * ASK_FIRST the line goes to its project's ask session first. A retry after a failure sends
 	 * the same key; in another project only once the owner confirmed. */
@@ -156,6 +161,11 @@
 			const draft = draftOf(p, options);
 			if (send === ASK_FIRST && !askFirstOffered(projectOptions(options, draft.project))) {
 				error = `Not saved. ${draft.project} has no ask lane: its tasks cannot be asked first.`;
+				return;
+			}
+			const token = modeToken(p);
+			if (send === ASK_FIRST && token !== null && token !== 'do') {
+				error = `Not saved. An ask-first task is a do task: remove the line's ${token} mode token, or press Enter.`;
 				return;
 			}
 			const step = keyFor(held, draft.project, newKey, confirmed);

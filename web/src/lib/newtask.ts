@@ -237,14 +237,37 @@ export function askFirstOffered(o: NewTaskProject | undefined): boolean {
   return o?.modes.includes("ASK") ?? false;
 }
 
+/** The longest title, in UTF-8 bytes, Gordon gives an ask-first task
+ * from its description (event.MaxSubtaskTitle). */
+export const MAX_ASK_FIRST_TITLE_BYTES = 250;
+
+/** What ends a title Gordon cut (event's titleEllipsis). */
+const TITLE_ELLIPSIS = "…";
+
+/** line cut as Gordon cuts an ask-first title (event.AskFirstTitle):
+ * past MAX_ASK_FIRST_TITLE_BYTES, on a character boundary, with an ellipsis. */
+export function cutTitle(line: string): string {
+  const encoder = new TextEncoder();
+  const bytes = encoder.encode(line);
+  if (bytes.length <= MAX_ASK_FIRST_TITLE_BYTES) {
+    return line;
+  }
+  let cut = MAX_ASK_FIRST_TITLE_BYTES - encoder.encode(TITLE_ELLIPSIS).length;
+  while (cut > 0 && (bytes[cut] & 0xc0) === 0x80) {
+    cut--;
+  }
+  return new TextDecoder().decode(bytes.subarray(0, cut)).trim() + TITLE_ELLIPSIS;
+}
+
 /** The title a stored draft's notice names: its own, else the first
- * line of its description (the title Gordon gives an ask-first task). */
+ * non-blank line of its description, cut as Gordon cuts it (the title
+ * Gordon gives an ask-first task). */
 export function noticeTitle(draft: Draft): string {
   const title = draft.title.trim();
   if (title !== "") {
     return title;
   }
-  return draft.description.split("\n").map((l) => l.trim()).find((l) => l !== "") ?? "";
+  return cutTitle(draft.description.split("\n").map((l) => l.trim()).find((l) => l !== "") ?? "");
 }
 
 export interface CreateVariables extends Record<string, unknown> {
