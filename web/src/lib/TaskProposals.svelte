@@ -234,8 +234,13 @@
 		{#if proposed.parent}
 			{@const parent = proposed.parent}
 			<p>
-				The agent of <a href={threadHref(parent.id)}>{parent.title}</a> proposed this subtask: it does not start until you
-				approve it.
+				{#if proposed.standalone}
+					An ask on <a href={threadHref(parent.id)}>{parent.title}</a> proposed this task: it does not start until you
+					approve it, then start it.
+				{:else}
+					The agent of <a href={threadHref(parent.id)}>{parent.title}</a> proposed this subtask: it does not start until
+					you approve it.
+				{/if}
 			</p>
 			{#if !decided.has(proposed.id)}
 				<p class="actions">

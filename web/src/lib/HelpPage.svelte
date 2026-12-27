@@ -177,6 +177,10 @@
 			An agent may split its task into subtasks. Every subtask is a proposal the owner approves: it waits on the
 			parent's Subtasks page for Approve or Reject.
 		</li>
+		<li>
+			A task an ask files, in any project, is a proposal of the asked task too, decided with its subtasks; approved,
+			it waits in its project's backlog until you start it.
+		</li>
 		<li>A task waits for every task blocking it: its start stays queued until they are done.</li>
 		<li>
 			Starting a chain parent runs its subtasks, one at a time unless the project runs them in parallel; Cancel on

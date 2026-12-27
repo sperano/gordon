@@ -40,6 +40,23 @@ describe('ProposalsPanel', () => {
 		expect(ondecide).toHaveBeenLastCalledWith('reject', ['2']);
 	});
 
+	it('marks a standalone task an ask filed, decided as a subtask, and says an approved one waits for its start', async () => {
+		const ondecide = vi.fn();
+		const subtasks = { proposals: [proposal('1'), proposal('7', { standalone: true })], wake: null };
+		render(ProposalsPanel, { subtasks, ondecide });
+		const rows = screen.getAllByRole('listitem');
+		expect(rows[0].querySelector('.meta')?.textContent).toBe('do · Waits for your go');
+		expect(rows[1].querySelector('.meta')?.textContent).toBe('task · do · Waits for your go');
+		expect(screen.getByText(/stays in its project's backlog until you start it/)).toBeTruthy();
+		await fireEvent.click(within(rows[1]).getByRole('button', { name: 'Approve' }));
+		expect(ondecide).toHaveBeenLastCalledWith('approve', ['7']);
+	});
+
+	it('says nothing of standalone tasks when there are none', () => {
+		render(ProposalsPanel, { subtasks: SUBTASKS, ondecide: vi.fn() });
+		expect(screen.queryByText(/stays in its project's backlog/)).toBeNull();
+	});
+
 	it('offers no decision on a subtask closed before the go, and says it is done', () => {
 		const subtasks = { proposals: [proposal('1', { task: '21', outcome: 'done' }), proposal('5')], wake: null };
 		render(ProposalsPanel, { subtasks, ondecide: vi.fn() });
