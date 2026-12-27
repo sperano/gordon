@@ -196,7 +196,8 @@ func TestToolsListNamesEveryTool(t *testing.T) {
 	}
 	want := []string{"get_task", "read_transcript", "list_relations", "list_subtasks", "list_attachments", "get_attachment",
 		"set_post_merge_steps", "list_post_merge_steps", "post_comment", "create_subtask", "set_relation", "set_flag",
-		"create_subtasks", "wait_for_subtasks", "move_task", "create_task", "github_rate_limits", "get_request_status"}
+		"create_subtasks", "wait_for_subtasks", "move_task", "create_task", "github_rate_limits", "get_request_status",
+		"list_agents"}
 	if !reflect.DeepEqual(names, want) {
 		t.Fatalf("tools %v, want %v", names, want)
 	}

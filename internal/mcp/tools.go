@@ -27,7 +27,7 @@ var Tools = []string{ToolGetTask, ToolReadTranscript, ToolListRelations, ToolLis
 	ToolListAttachments, ToolGetAttachment, ToolSetPostMergeSteps, ToolListPostMergeSteps,
 	ToolPostComment, ToolCreateSubtask, ToolSetRelation, ToolSetFlag, ToolCreateSubtasks, ToolWaitSubtasks,
 	ToolFileTriageTask, ToolFindTriageTasks, ToolGitHubRateLimits, ToolSearchTasks, ToolMoveTask, ToolCreateTask,
-	ToolGetRequestStatus, ToolSubmitImageBuild, ToolUsageReport}
+	ToolGetRequestStatus, ToolSubmitImageBuild, ToolUsageReport, ToolListAgents}
 
 // Tool call results, the fixed set of the result label.
 const (
@@ -108,7 +108,7 @@ var toolList = append([]tool{
 		"an image, text, or a base64 blob.", MaxAttachmentBytes), map[string]any{
 		"attachment_id": map[string]any{"type": "integer", "minimum": 1, "description": "From list_attachments."},
 	}, "attachment_id"),
-}, slices.Concat(stepTools, writeTools, subtaskTools, []tool{moveTool, createTaskTool, rateLimitsTool, requestStatusTool})...)
+}, slices.Concat(stepTools, writeTools, subtaskTools, []tool{moveTool, createTaskTool, rateLimitsTool, requestStatusTool, listAgentsTool})...)
 
 // toolError is a failed call, answered as a tool result with isError so
 // the agent reads why.
@@ -170,6 +170,7 @@ func (s *Server) runners() map[string]runner {
 		ToolListSubtasks:    s.listSubtasks,
 		ToolListAttachments: s.listAttachments,
 		ToolGetAttachment:   s.getAttachment,
+		ToolListAgents:      s.listAgents,
 		// The steps tools, with no steps store, answer unavailable.
 		ToolSetPostMergeSteps:  s.withSteps(s.setPostMergeSteps),
 		ToolListPostMergeSteps: s.withSteps(s.listPostMergeSteps),

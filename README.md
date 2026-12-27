@@ -731,6 +731,11 @@ labels, ntfy and auto-merge.
   tool's description repeats.
   Every token, `global-chat`'s included, also reads
   the GitHub App's stored rate limits (`github_rate_limits`).
+  Task, ask, workstation and `global-chat` tokens read the agent roster
+  of a task's project (`list_agents`, `Roster`): each routing variant
+  with its runner and the dispatch configuration's `purpose`, the
+  project's default agent, and the cores and memory choices with the
+  defaults a run takes, from trusted configuration and settings alone.
 - `internal/argocd`: ArgoCD Application reads through the Kubernetes API:
   whether an Application synced a commit of a repository (its revision on
   that repository, compared with GitHub).

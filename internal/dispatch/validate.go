@@ -132,6 +132,9 @@ func (c Config) validateVariants() error {
 			return fmt.Errorf("variants %s and %s share the run name part %q", other, name, run.ShortVariant(name))
 		}
 		short[run.ShortVariant(name)] = name
+		if err := validatePurpose(c.Variants[name].Purpose); err != nil {
+			return fmt.Errorf("variant %s: %w", name, err)
+		}
 		p := c.Variants[name].Pod
 		if err := p.checkNoLabels(); err != nil {
 			return fmt.Errorf("variant %s: %w", name, err)

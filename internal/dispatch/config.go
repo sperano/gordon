@@ -195,10 +195,14 @@ type ProfileSpec struct {
 	Pod     Pod      `json:"pod,omitempty"`
 }
 
-// VariantSpec is what a variant adds: its runner's AgentConfig suffix
+// VariantSpec is what a variant adds: its purpose, its runner's AgentConfig suffix
 // (OpenCode copies), its MCP AgentConfig and its pod pieces (the
 // identity and runner env).
 type VariantSpec struct {
+	// Purpose is one line saying what the variant is for, which the
+	// agent MCP server's list_agents shows; "" (or the key omitted) for
+	// none (validatePurpose).
+	Purpose           string `json:"purpose,omitempty"`
 	AgentConfigSuffix string `json:"agent_config_suffix,omitempty"`
 	MCPAgentConfig    string `json:"mcp_agent_config,omitempty"`
 	Pod               Pod    `json:"pod,omitempty"`
