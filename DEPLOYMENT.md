@@ -3497,7 +3497,7 @@ read-only and names a write's `request_id`):
 | `set_post_merge_steps` | `steps` (required; no `task_id`: the token's own task only) `[{"recipe","args","after_argocd_app"}]`, at most 20, replacing the steps declared before (`[]` clears them), checked against `post_merge_steps` (see "Post-merge steps"): the steps tools' answer |
 | `list_post_merge_steps` | `{"task_id","declared":[{"recipe","args","after_argocd_app"}],"merge":{"commit","pull_request","steps":[{"recipe","args","after_argocd_app","position","run":{"name","attempt","finished","phase"}}]}}`, `merge` the latest merge the steps were bound to, if any |
 | `post_comment` | `text` (required, Markdown, at most 16 KiB): a `comment` command (the write tools' answer) |
-| `create_subtasks` | `subtasks` (required, 1 to 8 of `{"title","description","mode","agent","effort","blocked_by"}`: `mode` optional, `do` its only value, `blocked_by` positions of earlier subtasks of the call), `wake_when_done`: a `create-subtasks` command; refused at once on a task that is itself an agent's subtask, or past 24 agent subtasks on the task (the worker checks both again as it records them) |
+| `create_subtasks` | `subtasks` (required, 1 to 8 of `{"title","description","mode","agent","effort","cores","memory","blocked_by"}`: `mode` optional, `do` its only value, `cores` and `memory` optional names of configured `core_choices` and `memory_choices` entries (the worker rejects the batch on any other with `set-resources`' `unknown-cores-choice` or `unknown-memory-choice`), stored on the proposal and set on its task row when it is created, `blocked_by` positions of earlier subtasks of the call), `wake_when_done`: a `create-subtasks` command; refused at once on a task that is itself an agent's subtask, or past 24 agent subtasks on the task (the worker checks both again as it records them) |
 | `create_subtask` | `title` (required, at most 250 bytes), `description` (Markdown, at most 16 KiB): `create_subtasks` with one `do` subtask |
 | `wait_for_subtasks` | `task_ids` (at most 64 Gordon ids of the task's agent subtasks; none: every one not yet reported): a `wait-for-subtasks` command |
 | `set_relation` | `kind` (`parent`, `subtask`, `blocked_by`, `blocking`, `related`: how the token's task stands to the other), `other_task_id` (a Gordon task id in the token's task's project or already related to it; any other is refused like an out-of-scope read; the task itself is invalid), `remove`; an ask token's only, `task_id` (the task the relation starts from: omitted, the asked task; else any task, and `other_task_id` then any other task, whatever its project or relations, a missing one at either end refused as `task <id> not found`; a task token naming another task is refused): a `set-relation` command on that task naming the other by its Gordon id. A parent or a blocker whose stored relations (`task_relations`) already lead back is refused at once (`refused`, closes a cycle), as the worker would (`relation-cycle`) |
@@ -4040,6 +4040,14 @@ created) and `subtask_wakes` (at most one pending wake per task).
   unless it is a chain parent: its chain ignores a done parent, so the
   owner starts such a subtask from its own page. Its agent creates no
   more.
+- **Resources.** A proposal keeps the cores and memory choices the
+  agent asked for (`agent_subtasks.cores` and `memory`, migration v2
+  `202612270456_agent_subtask_resources`), which its create-task sets
+  on the task row. A proposal lists its task row's choices once the row
+  exists, else the agent's (`SubtaskProposal.cores`, `memory`); the
+  task page's Agent subtasks panel changes a waiting proposal's with
+  `setResources` on its task (a `set-resources` command), once the
+  task row exists.
 - **Not created.** When the create-task action of an agent's subtask is
   dead-lettered, the same transaction marks the subtask `failed` with
   the action's last error (`agent_subtasks.failure`, at most 300 bytes);

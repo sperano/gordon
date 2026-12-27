@@ -135,7 +135,8 @@ func decodeSetAccount(raw json.RawMessage) (lifecycleArgs, event.Command, *toolE
 	return a.lifecycleArgs, event.Command{Name: event.CommandSetAccount, Account: a.Account}, nil
 }
 
-// choiceProperty is a set_resources choice of kind (cores or memory).
+// choiceProperty is a choice of kind (cores or memory), as set_resources
+// and create_subtasks take it.
 func choiceProperty(kind string) map[string]any {
 	return map[string]any{"type": "string", "maxLength": event.MaxChoiceLength,
 		"description": "Name of a configured " + kind + " choice; \"\": none, the runs take the default choice."}

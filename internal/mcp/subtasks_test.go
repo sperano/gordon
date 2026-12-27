@@ -172,12 +172,29 @@ func TestCreateSubtasksBounds(t *testing.T) {
 	// Arguments the command refuses are invalid params, nothing queued.
 	for name, args := range map[string]string{"per call": many,
 		"forward blocker": `{"subtasks":[{"title":"A","mode":"do","blocked_by":[1]},{"title":"B","mode":"do"}]}`,
-		"ask mode":        `{"subtasks":[{"title":"A","mode":"ask"}]}`} {
+		"ask mode":        `{"subtasks":[{"title":"A","mode":"ask"}]}`,
+		"long cores":      `{"subtasks":[{"title":"A","cores":"` + strings.Repeat("c", event.MaxChoiceLength+1) + `"}]}`} {
 		f, cmds, _ := withSubtasks(t)
 		a := f.rpc("tools/call", `{"name":"create_subtasks","arguments":`+args+`}`)
 		if a.Error == nil || strings.Contains(a.Error.Message, "malformed") || len(cmds.accepted) != 0 {
 			t.Errorf("%s: %+v, want invalid params, none queued", name, a.Error)
 		}
+	}
+}
+
+// TestCreateSubtasksTakesResources: a subtask's cores and memory go on
+// its command item as named; the worker checks them against the
+// configured choices.
+func TestCreateSubtasksTakesResources(t *testing.T) {
+	f, cmds, _ := withSubtasks(t)
+	accepted(t, f.call(ToolCreateSubtasks, `{"subtasks":[{"title":"Big","cores":"cores-8","memory":"16Gi"},{"title":"Plain"}]}`))
+	if len(cmds.accepted) != 1 {
+		t.Fatalf("commands %+v", cmds.accepted)
+	}
+	want := []event.CommandNewSubtask{{Title: "Big", Mode: event.SubtaskDo, Cores: "cores-8", Memory: "16Gi"},
+		{Title: "Plain", Mode: event.SubtaskDo}}
+	if got := cmds.accepted[0].Subtasks.Items; !reflect.DeepEqual(got, want) {
+		t.Fatalf("items %+v, want %+v", got, want)
 	}
 }
 

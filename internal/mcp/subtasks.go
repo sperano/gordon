@@ -72,6 +72,8 @@ var subtaskItemSchema = map[string]any{"type": "object", "additionalProperties":
 				"approves the proposal. For read-only research, ask instead."},
 		"agent":  map[string]any{"type": "string", "description": "Agent variant; omitted: the project's default."},
 		"effort": map[string]any{"type": "string", "description": "Effort; omitted: the project's and agent's."},
+		"cores":  choiceProperty("cores"),
+		"memory": choiceProperty("memory"),
 		"blocked_by": map[string]any{"type": "array", "uniqueItems": true, "description": "Positions (from 0) " +
 			"of earlier subtasks of this call it waits for.", "items": map[string]any{"type": "integer", "minimum": 0}},
 	}}

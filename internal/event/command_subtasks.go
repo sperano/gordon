@@ -67,7 +67,11 @@ type CommandNewSubtask struct {
 	Mode        string `json:"mode"`
 	Agent       string `json:"agent,omitempty"`
 	Effort      string `json:"effort,omitempty"`
-	BlockedBy   []int  `json:"blocked_by,omitempty"`
+	// Cores and Memory name choices of the trusted dispatch
+	// configuration (as set-resources' do), "" for none.
+	Cores     string `json:"cores,omitempty"`
+	Memory    string `json:"memory,omitempty"`
+	BlockedBy []int  `json:"blocked_by,omitempty"`
 }
 
 // CommandSubtasks is a create-subtasks' subtasks, in order, and whether
@@ -151,6 +155,12 @@ func (s CommandNewSubtask) valid(position int) error {
 	}
 	if err := (CommandNewTask{Agent: s.Agent, Effort: s.Effort}).validFields(); err != nil {
 		return err
+	}
+	switch {
+	case !validChoice(s.Cores):
+		return fmt.Errorf("%w: cores must be empty or at most %d bytes of printable UTF-8", ErrMalformed, MaxChoiceLength)
+	case !validChoice(s.Memory):
+		return fmt.Errorf("%w: memory must be empty or at most %d bytes of printable UTF-8", ErrMalformed, MaxChoiceLength)
 	}
 	for i, b := range s.BlockedBy {
 		switch {
