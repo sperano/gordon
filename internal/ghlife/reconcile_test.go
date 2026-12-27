@@ -34,7 +34,10 @@ type fakeLister struct {
 	reviews  map[int][]upstream.ListedReview
 	comments map[bool][]upstream.ListedComment
 	fail     string
-	listed   []int // the PRs whose reviews were listed
+	// failErr is the failing repository's list error ("github down"
+	// when nil).
+	failErr error
+	listed  []int // the PRs whose reviews were listed
 	// inline is whether a review has inline comments; inlineRead the
 	// reviews whose inline comments were read; inlineFail fails a read.
 	inline     map[int64]bool
@@ -52,6 +55,9 @@ func (f *fakeLister) ReviewHasComments(_ context.Context, _ string, _ int, revie
 
 func (f *fakeLister) OpenPullRequests(_ context.Context, repo string) ([]upstream.ListedPR, error) {
 	if repo == f.fail {
+		if f.failErr != nil {
+			return nil, f.failErr
+		}
 		return nil, errors.New("github down")
 	}
 	return f.open[repo], nil

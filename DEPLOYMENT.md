@@ -2081,6 +2081,10 @@ behaviour.
   `gordon_conflict_reconcile_runs_total{result}`, `gordon_conflict_reconcile_queued_total`,
   `gordon_conflict_reconcile_deferrals_total{reason}` (`cap`, `rate_floor`: passes that held conflicts back),
   `gordon_readiness_reconcile_runs_total{result}`, `gordon_readiness_reconcile_queued_total`,
+  `gordon_repository_not_installed{repository}` (1 for a configured repository the App's installation
+  could not see at its last scan, GitHub's 422 "does not exist or is not accessible to the parent
+  installation": a project onboarded before its repository is created; the GitHub, conflict and
+  readiness scans skip it, logging it at INFO once per pass, without counting an `error` pass; 0 once a scan lists it),
   `gordon_limit_restart_decisions_total{result}` (`restarted`, `superseded`, `gave-up`, `name-too-long`, `none`),
   `gordon_task_sync_runs_total{result}` (`ok`, `error`, `skipped`: another replica's pass was running), `gordon_task_sync_changed_total`,
   `gordon_mcp_tool_calls_total{tool,result}` (a tool name or `other`; `ok`, `invalid`, `refused`, `not_found`, `unavailable`),
@@ -2127,7 +2131,9 @@ action counts there for `GORDON_DEAD_LETTER_RETENTION` after it failed) or
 several intervals (`gordon_github_reconcile_runs_total{result="error"}`,
 `gordon_conflict_reconcile_runs_total{result="error"}` and
 `gordon_readiness_reconcile_runs_total{result="error"}` too, once on, and
-`gordon_task_sync_runs_total{result="error"}`), a rising
+`gordon_task_sync_runs_total{result="error"}`),
+`gordon_repository_not_installed` at 1 for a couple of hours (a configured
+repository never created or added to the App), a rising
 `gordon_run_stream_follows_total{result="error"}`, `gordon_limit_restart_decisions_total{result="gave-up"}`,
 any `gordon_intake_requests_total{result="unavailable"}`,
 any `gordon_review_run_checks_total{result=~"unfinished|missing"}` or

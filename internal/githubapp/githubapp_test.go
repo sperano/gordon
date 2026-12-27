@@ -11,6 +11,7 @@ import (
 	"encoding/json"
 	"encoding/pem"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -48,6 +49,8 @@ type mintServer struct {
 	bodies []map[string]any
 	auth   []string
 	status int
+	// message is a refusal's GitHub message ("" for refusedMessage).
+	message string
 	// header is set on every answer (rate-limit headers).
 	header map[string]string
 	expiry time.Time
@@ -80,11 +83,22 @@ func newMint(t *testing.T) *mintServer {
 				"expires_at": m.expiry.Format(time.RFC3339)})
 			return
 		}
-		_, _ = w.Write([]byte(`{"message":"Resource not accessible by integration"}`))
+		msg := m.message
+		if msg == "" {
+			msg = refusedMessage
+		}
+		_ = json.NewEncoder(w).Encode(map[string]string{"message": msg})
 	}))
 	t.Cleanup(m.Close)
 	return m
 }
+
+// refusedMessage is GitHub's message for a scope the App lacks.
+const refusedMessage = "Resource not accessible by integration"
+
+// notInstalledAnswer is GitHub's whole 422 message for a repository the
+// installation cannot see (a repository not created yet).
+const notInstalledAnswer = "There is at least one repository that does not exist or is not accessible to the parent installation."
 
 // tokenScope is the repository a mint names, "installation" for none.
 func tokenScope(body map[string]any) string {
@@ -294,6 +308,32 @@ func TestTokenRefusals(t *testing.T) {
 		}
 		if !strings.Contains(err.Error(), "Resource not accessible by integration") {
 			t.Errorf("HTTP %d: GitHub's message lost: %v", tc.status, err)
+		}
+	}
+}
+
+func TestRepositoryNotInstalledIsItsOwnRefusal(t *testing.T) {
+	for _, tc := range []struct {
+		name         string
+		status       int
+		message      string
+		notInstalled bool
+	}{
+		{"not installed", http.StatusUnprocessableEntity, notInstalledAnswer, true},
+		{"other unprocessable", http.StatusUnprocessableEntity, refusedMessage, false},
+		{"forbidden with the message", http.StatusForbidden, notInstalledAnswer, false},
+	} {
+		m := newMint(t)
+		m.status, m.message = tc.status, tc.message
+		now := epoch
+		_, err := m.app(t, &now).Token(context.Background(), "gordctl", Read)
+		if !errors.Is(err, ErrRefused) || errors.Is(err, ErrRepoNotInstalled) != tc.notInstalled {
+			t.Errorf("%s: refused, not installed = %v, %v, want true, %v", tc.name,
+				errors.Is(err, ErrRefused), errors.Is(err, ErrRepoNotInstalled), tc.notInstalled)
+		}
+		want := fmt.Sprintf("github app token refused for gordctl: HTTP %d %s", tc.status, tc.message)
+		if err == nil || err.Error() != want {
+			t.Errorf("%s: error %v, want %q", tc.name, err, want)
 		}
 	}
 }
