@@ -30,6 +30,16 @@ type newTaskPlan struct {
 	key     string
 }
 
+// parentProject is the project of the task the plan's proposal belongs
+// to, which its link requeues: a standalone task's parent may be in
+// another project; a subtask's is its own.
+func (p newTaskPlan) parentProject() int64 {
+	if p.spec.ParentProject != 0 {
+		return p.spec.ParentProject
+	}
+	return p.project
+}
+
 // NewTaskCreateKey is the create key of the task a create-task action in
 // project (its configured id) with command key key creates.
 func NewTaskCreateKey(project int64, key string) string {
@@ -200,11 +210,11 @@ func (e *Executor) createNewTask(ctx context.Context, a action.Action) error {
 		return err
 	}
 	if p.spec.Proposal && !t.Done {
-		if closed, err := e.linkProposal(ctx, p.project, a.Value, t); err != nil || closed {
+		if closed, err := e.linkProposal(ctx, p.parentProject(), a.Value, t); err != nil || closed {
 			return err
 		}
 	} else if p.spec.Proposal {
-		if _, err := e.Proposals.LinkProposal(ctx, a.Value, t.ID, p.project); err != nil {
+		if _, err := e.Proposals.LinkProposal(ctx, a.Value, t.ID, p.parentProject()); err != nil {
 			return fmt.Errorf("linking agent subtask %s: %w", a.Value, err)
 		}
 	}

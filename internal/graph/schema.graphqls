@@ -690,24 +690,33 @@ type OwnProposal {
   state: ProposalState!
   "The task whose agent proposed it, the id approveSubtasks and rejectSubtasks take; null when Gordon holds no such task."
   parent: TaskSummary
+  "Whether the task is a standalone task an ask filed from parent (related to it), not its subtask."
+  standalone: Boolean!
 }
 
 """
-The subtasks an agent created on its task: each is PROPOSED until the
-owner's approveSubtasks or rejectSubtasks.
+The subtasks an agent created on its task, and the standalone tasks an
+ask filed from it (its create_task): each is PROPOSED until the owner's
+approveSubtasks or rejectSubtasks.
 """
 type AgentSubtasks {
-  "Every subtask, in creation order."
+  "Every subtask, in creation order, then every standalone task, in creation order."
   proposals: [SubtaskProposal!]!
   "The wake the agent waits for; null when none is pending."
   wake: PendingWake
 }
 
-"An agent's subtask, created or still to be."
+"An agent's subtask, or a standalone task an ask filed, created or still to be."
 type SubtaskProposal {
   "Its proposal id, what approveSubtasks and rejectSubtasks take."
   id: ID!
   title: String!
+  """
+  Whether it is a standalone task an ask filed: related to the task, not
+  its subtask, possibly in another project. Approved, it waits in its
+  backlog until the owner starts it; no scheduler starts it.
+  """
+  standalone: Boolean!
   "DO, the one mode an agent's subtask takes."
   mode: TaskMode!
   state: ProposalState!

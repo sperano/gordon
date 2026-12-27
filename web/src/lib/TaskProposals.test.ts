@@ -74,6 +74,17 @@ describe('TaskProposals banner', () => {
 		expect(within(b).getAllByRole('button').map((x) => x.textContent?.trim())).toEqual(['Approve', 'Reject']);
 	});
 
+	it('says a standalone task an ask proposed waits for the go and then its start, naming the asking task', async () => {
+		const { decide } = setup({ ownProposal: { ...PROPOSED, standalone: true } });
+		const b = banner()!;
+		expect(b.textContent!.replace(/\s+/g, ' ')).toContain(
+			'An ask on Epic proposed this task: it does not start until you approve it, then start it.'
+		);
+		expect(b.textContent).not.toContain('subtask');
+		await fireEvent.click(within(b).getByRole('button', { name: 'Approve' }));
+		expect(decide).toHaveBeenCalledWith('approve', '3', 'k1', ['8']);
+	});
+
 	it.each([
 		['Approve', 'approve', 'Go for 1 proposal sent: waiting for Gordon to apply it.'],
 		['Reject', 'reject', 'No-go for 1 proposal sent: waiting for Gordon to apply it.']

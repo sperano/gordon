@@ -23,11 +23,14 @@ const Prefix = "/v2/sessions/"
 
 // Routes, under Prefix: a run's file by its Kelos Task UID, an upload by
 // the run's name and generation (a pod reads both from its labels, never
-// its Task's UID), and the task's latest.
+// its Task's UID), and the task's latest; and an ask Session's, with an
+// ask token: its upload of the task's conversation and the task's latest.
 const (
-	pathRun    = Prefix + "{uid}"
-	pathNamed  = Prefix + "run/{name}/{inbox}"
-	pathLatest = Prefix + "latest"
+	pathRun       = Prefix + "{uid}"
+	pathNamed     = Prefix + "run/{name}/{inbox}"
+	pathLatest    = Prefix + "latest"
+	pathAsk       = Prefix + "ask"
+	pathAskLatest = Prefix + "ask/latest"
 )
 
 const (
@@ -63,8 +66,8 @@ const contentType = "application/x-ndjson"
 const (
 	errOrigin   = "requests from a browser origin are refused"
 	errAuth     = "a task token is required: Authorization: Bearer <token>"
+	errAskAuth  = "an ask token is required: Authorization: Bearer <token>"
 	errBusy     = "busy"
-	errTooLarge = "session file too large"
 	errEmpty    = "empty session file"
 	errBody     = "could not read the session file"
 	errUID      = "uid must be a Kelos Task UID"
@@ -75,11 +78,18 @@ const (
 	errInternal = "internal error"
 )
 
+// errTooLarge refuses an upload past MaxBytes: the conversation is past
+// the cap, and the next turn starts a fresh one.
+var errTooLarge = "session file too large: past the " + strconv.Itoa(MaxBytes>>20) +
+	" MiB cap, start a fresh conversation"
+
 // Operations and results, the fixed label sets of Observer.
 const (
-	OpPut    = "put"
-	OpGet    = "get"
-	OpLatest = "latest"
+	OpPut       = "put"
+	OpGet       = "get"
+	OpLatest    = "latest"
+	OpAskPut    = "ask_put"
+	OpAskLatest = "ask_latest"
 
 	ResultOK          = "ok"
 	ResultInvalid     = "invalid"
@@ -90,7 +100,7 @@ const (
 
 // Ops and Results are the label values Observer reports.
 var (
-	Ops     = []string{OpPut, OpGet, OpLatest}
+	Ops     = []string{OpPut, OpGet, OpLatest, OpAskPut, OpAskLatest}
 	Results = []string{ResultOK, ResultInvalid, ResultRefused, ResultNotFound, ResultUnavailable}
 )
 
@@ -106,11 +116,14 @@ type Store interface {
 	PutSession(ctx context.Context, p store.SessionPut) (store.Session, error)
 	SessionOf(ctx context.Context, taskID int64, uid string) (store.Session, error)
 	LatestSession(ctx context.Context, taskID int64) (store.Session, error)
+	PutAskSession(ctx context.Context, taskID int64, sessionID string, body []byte) (store.Session, error)
 }
 
-// Verifier returns the task a token was minted for (mcp.Keyring).
+// Verifier returns the task a task token (Verify) or an ask token
+// (VerifyAsk) was minted for (mcp.Keyring); neither passes for the other.
 type Verifier interface {
 	Verify(token string) (int64, error)
+	VerifyAsk(token string) (int64, error)
 }
 
 // Observer records one request: its operation (Ops) and result
@@ -147,32 +160,45 @@ func (h *Handler) Register(mux *http.ServeMux) {
 	mux.HandleFunc("PUT "+pathNamed, h.guard(OpPut, h.putNamed))
 	mux.HandleFunc("GET "+pathRun, h.guard(OpGet, h.get))
 	mux.HandleFunc("GET "+pathLatest, h.guard(OpLatest, h.latest))
+	mux.HandleFunc("PUT "+pathAsk, h.guardAsk(OpAskPut, h.putAsk))
+	mux.HandleFunc("GET "+pathAskLatest, h.guardAsk(OpAskLatest, h.latest))
 }
 
 // call is one authenticated request's handler: it answers and returns
 // its result.
 type call func(w http.ResponseWriter, r *http.Request, task int64) string
 
-// guard checks what every route needs (no browser origin, a task token,
-// a free slot), extends the connection's deadlines for a file transfer,
-// then runs c and records its result.
+// credential is how a route authenticates: the verify of its token kind
+// and the refusal naming it.
+type credential struct {
+	verify  func(token string) (int64, error)
+	refusal string
+}
+
+// guard checks what every run route needs (no browser origin, a task
+// token, a free slot), extends the connection's deadlines for a file
+// transfer, then runs c and records its result.
 func (h *Handler) guard(op string, c call) http.HandlerFunc {
+	return h.guardWith(op, credential{h.tokens.Verify, errAuth}, c)
+}
+
+func (h *Handler) guardWith(op string, cred credential, c call) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		h.observe(op, h.serve(w, r, c))
+		h.observe(op, h.serve(w, r, cred, c))
 	}
 }
 
-func (h *Handler) serve(w http.ResponseWriter, r *http.Request, c call) string {
+func (h *Handler) serve(w http.ResponseWriter, r *http.Request, cred credential, c call) string {
 	// A browser page could reach the listener through DNS rebinding: it
 	// sends an Origin, an agent's client does not.
 	if r.Header.Get("Origin") != "" {
 		http.Error(w, errOrigin, http.StatusForbidden)
 		return ResultRefused
 	}
-	task, ok := h.authenticate(r)
+	task, ok := authenticate(r, cred.verify)
 	if !ok {
 		w.Header().Set("WWW-Authenticate", `Bearer realm="gordon-sessions"`)
-		http.Error(w, errAuth, http.StatusUnauthorized)
+		http.Error(w, cred.refusal, http.StatusUnauthorized)
 		return ResultRefused
 	}
 	if !h.acquire(task) {
@@ -217,13 +243,14 @@ func (h *Handler) release(task int64) {
 	}
 }
 
-// authenticate returns the task of the request's bearer token.
-func (h *Handler) authenticate(r *http.Request) (int64, bool) {
+// authenticate returns the task of the request's bearer token, as
+// verify reads it.
+func authenticate(r *http.Request, verify func(string) (int64, error)) (int64, bool) {
 	token := auth.BearerToken(r.Header)
 	if token == "" {
 		return 0, false
 	}
-	task, err := h.tokens.Verify(token)
+	task, err := verify(token)
 	return task, err == nil
 }
 
@@ -268,29 +295,45 @@ func (h *Handler) putNamed(w http.ResponseWriter, r *http.Request, task int64) s
 // upload reads the request's body into p and stores it under the
 // session id Gordon chose for the task.
 func (h *Handler) upload(w http.ResponseWriter, r *http.Request, p store.SessionPut) string {
+	body, result := h.readFile(w, r)
+	if body == nil {
+		return result
+	}
+	p.SessionID, p.Body = ID(p.TaskID), body
+	s, err := h.store.PutSession(r.Context(), p)
+	return h.stored(w, s, err, "task", p.TaskID, "uid", p.TaskUID, "run", p.RunName, "inbox", p.InboxID)
+}
+
+// readFile reads an upload's body, at most maxBytes; nil and the
+// result of the refusal it answered when it is too large, unreadable or
+// empty.
+func (h *Handler) readFile(w http.ResponseWriter, r *http.Request) ([]byte, string) {
 	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, h.maxBytes))
 	var tooLarge *http.MaxBytesError
 	switch {
 	case errors.As(err, &tooLarge):
 		http.Error(w, errTooLarge, http.StatusRequestEntityTooLarge)
-		return ResultInvalid
+		return nil, ResultInvalid
 	case err != nil:
 		// The client went away or stalled past the deadline.
 		http.Error(w, errBody, http.StatusBadRequest)
-		return ResultInvalid
+		return nil, ResultInvalid
 	case len(body) == 0:
 		http.Error(w, errEmpty, http.StatusBadRequest)
-		return ResultInvalid
+		return nil, ResultInvalid
 	}
-	p.SessionID, p.Body = ID(p.TaskID), body
-	s, err := h.store.PutSession(r.Context(), p)
+	return body, ""
+}
+
+// stored answers a stored upload s, or the refusal of its write's err,
+// logged with attrs.
+func (h *Handler) stored(w http.ResponseWriter, s store.Session, err error, attrs ...any) string {
 	if errors.Is(err, store.ErrNotTaskRun) {
 		http.Error(w, errNotRun, http.StatusNotFound)
 		return ResultNotFound
 	}
 	if err != nil {
-		h.log.Error("store session", "task", p.TaskID, "uid", p.TaskUID, "run", p.RunName, "inbox", p.InboxID,
-			"error", err)
+		h.log.Error("store session", append(attrs, "error", err)...)
 		http.Error(w, errInternal, http.StatusInternalServerError)
 		return ResultUnavailable
 	}
@@ -325,7 +368,8 @@ func (h *Handler) get(w http.ResponseWriter, r *http.Request, task int64) string
 	return h.download(w, task, s, err)
 }
 
-// latest answers the session file of the token's task written last.
+// latest answers the session file of the token's task written last: a
+// run's or its ask conversation's, whichever was written last.
 func (h *Handler) latest(w http.ResponseWriter, r *http.Request, task int64) string {
 	s, err := h.store.LatestSession(r.Context(), task)
 	return h.download(w, task, s, err)

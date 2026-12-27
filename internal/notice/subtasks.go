@@ -14,12 +14,17 @@ const (
 	// SubtasksSettled reports what happened to each subtask an agent
 	// waited for, once per wake, as its next run starts.
 	SubtasksSettled = "subtasks-settled"
+	// TasksProposed lists the standalone tasks an ask filed (its
+	// create_task) that wait for the owner's go, once per call.
+	TasksProposed = "tasks-proposed"
 )
 
-// Proposed is one proposal a subtasks-proposed notice lists.
+// Proposed is one proposal a subtasks-proposed or tasks-proposed notice
+// lists; Project is a standalone task's project.
 type Proposed struct {
-	Title string
-	Mode  string
+	Title   string
+	Mode    string
+	Project string
 }
 
 // ProposedText is the parent's notice that agent proposes subtasks
@@ -38,6 +43,28 @@ func ProposedText(agent, trigger string, items []Proposed) string {
 	}
 	fmt.Fprintf(&b, "\nAPPROVE OR REJECT THEM ONE BY ONE ON THE TASK'S PAGE, OR ALL AT ONCE WITH %s OR %s. "+
 		"NOTHING STARTS BEFORE YOUR GO.", code(trigger+" approve-subtasks"), code(trigger+" reject-subtasks"))
+	return b.String()
+}
+
+// TasksProposedText is the asking task's notice that agent (the ask's)
+// proposes standalone tasks waiting for the owner's go: each by title,
+// mode and project, and the commands that approve or reject them all
+// (trigger is the `/gordon` trigger). An approved one waits in its
+// project's backlog: nothing starts it but the owner.
+func TasksProposedText(agent, trigger string, items []Proposed) string {
+	var b strings.Builder
+	verb := "WAIT"
+	if len(items) == 1 {
+		verb = "WAITS"
+	}
+	fmt.Fprintf(&b, "TASKS PROPOSED: AGENT %s PROPOSES %d TASK%s THAT %s FOR YOUR GO.\n\n",
+		code(agent), len(items), plural(len(items), "S"), verb)
+	for i, it := range items {
+		fmt.Fprintf(&b, "%d. %s (%s, IN %s)\n", i+1, mdText(it.Title), code(it.Mode), code(it.Project))
+	}
+	fmt.Fprintf(&b, "\nAPPROVE OR REJECT THEM ONE BY ONE ON THIS TASK'S PAGE, OR ALL AT ONCE WITH %s OR %s. "+
+		"AN APPROVED TASK WAITS IN ITS PROJECT'S BACKLOG UNTIL YOU START IT.", code(trigger+" approve-subtasks"),
+		code(trigger+" reject-subtasks"))
 	return b.String()
 }
 

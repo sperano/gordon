@@ -90,6 +90,44 @@ func (s *Store) PutSession(ctx context.Context, p SessionPut) (Session, error) {
 	return out, nil
 }
 
+// AskRunName is the run_name of a task's ask row: an ask is no run, and
+// no Kelos Task is named so (run names start with their task's prefix).
+const AskRunName = "ask"
+
+// Session origins: who stored a row (agent_sessions.origin).
+const (
+	OriginRun = "run"
+	OriginAsk = "ask"
+)
+
+// PutAskSession stores the session file an ask Session turn on task
+// taskID uploads, as the task's one ask row, keyed by the task's
+// session id sessionID (an ask has no Kelos Task UID), replacing the
+// one stored before. Like a run's, it becomes the task's latest, which
+// its next ask and its next run resume.
+func (s *Store) PutAskSession(ctx context.Context, taskID int64, sessionID string, body []byte) (Session, error) {
+	sum := sha256.Sum256(body)
+	out := Session{TaskUID: sessionID, TaskID: taskID, RunName: AskRunName, SessionID: sessionID,
+		Bytes: int64(len(body)), SHA256: sum[:]}
+	err := s.pool.QueryRow(ctx, `INSERT INTO agent_sessions
+			(task_uid, task_key, run_name, session_id, body, bytes, sha256, origin)
+		VALUES ($1::text, $2, $3, $1::text::uuid, $4, $5, $6, $7)
+		ON CONFLICT (task_uid) DO UPDATE SET session_id = EXCLUDED.session_id,
+			body = EXCLUDED.body, bytes = EXCLUDED.bytes, sha256 = EXCLUDED.sha256, updated_at = now()
+		WHERE agent_sessions.task_key = EXCLUDED.task_key AND agent_sessions.origin = EXCLUDED.origin
+		RETURNING created_at, updated_at`,
+		sessionID, taskID, AskRunName, body, out.Bytes, out.SHA256, OriginAsk).Scan(&out.CreatedAt, &out.UpdatedAt)
+	if errors.Is(err, pgx.ErrNoRows) {
+		// The key is another task's or a run's: never the case for
+		// session.ID, which names one task.
+		return Session{}, ErrNotTaskRun
+	}
+	if err != nil {
+		return Session{}, err
+	}
+	return out, nil
+}
+
 // sessionColumns are the columns scanSession reads, in its order.
 const sessionColumns = `task_uid, task_key, run_name, session_id::text, body, bytes, sha256, created_at, updated_at`
 

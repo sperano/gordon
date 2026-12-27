@@ -89,10 +89,10 @@ func wakeMembers(ctx context.Context, tx pgx.Tx, w *route.SubtaskWrites) ([]int6
 		rows, err = tx.Query(ctx, `SELECT id FROM agent_subtasks WHERE parent = $1 AND batch = $2 ORDER BY id`,
 			w.Parent, w.Batch)
 	case len(w.WaitFor) > 0:
-		rows, err = tx.Query(ctx, `SELECT id FROM agent_subtasks WHERE parent = $1 AND subtask = ANY($2) ORDER BY id`,
-			w.Parent, w.WaitFor)
+		rows, err = tx.Query(ctx, `SELECT id FROM agent_subtasks WHERE parent = $1 AND subtask = ANY($2)
+			AND NOT standalone ORDER BY id`, w.Parent, w.WaitFor)
 	default:
-		rows, err = tx.Query(ctx, `SELECT a.id FROM agent_subtasks a WHERE a.parent = $1 AND NOT EXISTS
+		rows, err = tx.Query(ctx, `SELECT a.id FROM agent_subtasks a WHERE a.parent = $1 AND NOT a.standalone AND NOT EXISTS
 			(SELECT 1 FROM subtask_wakes f WHERE f.parent = $1 AND f.state = 'fired' AND a.id = ANY(f.members))
 			ORDER BY a.id`, w.Parent)
 	}
@@ -153,10 +153,11 @@ func fireWake(ctx context.Context, tx pgx.Tx, wake int64) (bool, error) {
 	if err != nil {
 		return false, err
 	}
-	items, err := agentSubtasks(ctx, tx, parent)
+	stored, err := agentSubtasks(ctx, tx, parent)
 	if err != nil {
 		return false, err
 	}
+	items, _ := splitProposals(stored)
 	results, ok := wakeResults(items, members)
 	if !ok {
 		return false, nil
@@ -272,16 +273,36 @@ func (s *Store) tryWake(ctx context.Context, wake int64) (bool, error) {
 	return fired && err == nil, err
 }
 
-// agentSubtasks reads a parent's agent subtasks, in creation order, with
+// storedProposal is one proposal of a parent as stored: a subtask, or
+// a standalone task an ask filed.
+type storedProposal struct {
+	route.AgentSubtask
+	standalone bool
+}
+
+// splitProposals are a parent's stored proposals split into its
+// subtasks and its standalone tasks, each in creation order.
+func splitProposals(stored []storedProposal) (subtasks, tasks []route.AgentSubtask) {
+	for _, p := range stored {
+		if p.standalone {
+			tasks = append(tasks, p.AgentSubtask)
+		} else {
+			subtasks = append(subtasks, p.AgentSubtask)
+		}
+	}
+	return subtasks, tasks
+}
+
+// agentSubtasks reads a parent's proposals, in creation order, with
 // their rows' statuses, whether a run of theirs was recorded, and their
 // cores and memory choices: the row's once it exists, else the agent's.
-func agentSubtasks(ctx context.Context, q querier, parent int64) ([]route.AgentSubtask, error) {
+func agentSubtasks(ctx context.Context, q querier, parent int64) ([]storedProposal, error) {
 	rows, err := q.Query(ctx, `SELECT a.id, a.key, a.position, a.title, a.mode, a.state,
 			coalesce(a.subtask, 0), coalesce(t.id, 0), coalesce(t.status, ''), a.blocked_by,
 			EXISTS (SELECT 1 FROM runs r WHERE a.subtask IS NOT NULL AND r.identity->>'task_id' = a.subtask::text
 				AND r.family = ANY($2)),
 			EXISTS (SELECT 1 FROM subtask_wakes f WHERE f.parent = a.parent AND f.state = 'fired' AND a.id = ANY(f.members)),
-			a.failure,
+			a.failure, a.standalone,
 			coalesce(CASE WHEN t.id IS NULL THEN a.cores ELSE t.cores END, ''),
 			coalesce(CASE WHEN t.id IS NULL THEN a.memory ELSE t.memory END, '')
 		FROM agent_subtasks a LEFT JOIN tasks t ON t.id = a.subtask
@@ -289,11 +310,12 @@ func agentSubtasks(ctx context.Context, q querier, parent int64) ([]route.AgentS
 	if err != nil {
 		return nil, err
 	}
-	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (route.AgentSubtask, error) {
-		var a route.AgentSubtask
+	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (storedProposal, error) {
+		var p storedProposal
+		a := &p.AgentSubtask
 		err := r.Scan(&a.ID, &a.Key, &a.Position, &a.Title, &a.Mode, &a.State, &a.Subtask, &a.TaskID, &a.Status,
-			&a.BlockedBy, &a.Ran, &a.Reported, &a.Failure, &a.Cores, &a.Memory)
-		return a, err
+			&a.BlockedBy, &a.Ran, &a.Reported, &a.Failure, &p.standalone, &a.Cores, &a.Memory)
+		return p, err
 	})
 }
 

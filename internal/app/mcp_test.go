@@ -115,6 +115,10 @@ func (sessionStub) PutSession(context.Context, store.SessionPut) (store.Session,
 	return store.Session{}, store.ErrNotTaskRun
 }
 
+func (sessionStub) PutAskSession(context.Context, int64, string, []byte) (store.Session, error) {
+	return store.Session{}, store.ErrNotTaskRun
+}
+
 func (sessionStub) SessionOf(context.Context, int64, string) (store.Session, error) {
 	return store.Session{}, store.ErrNoSession
 }

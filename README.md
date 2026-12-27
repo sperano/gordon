@@ -621,6 +621,9 @@ labels, ntfy and auto-merge.
   (`agent_sessions`), scoped by the MCP task token; the session id Gordon
   chooses per task (`session_id` in a run's Task); sessions past their
   retention deleted.
+  An ask Session's turn reads the task's latest and stores the task's ask
+  conversation with the ask token (`ask.go`), so a task's asks and runs
+  continue one conversation.
 - `internal/inject`: Messages into a live run, on the worker's agent
   listener: a run's pod asks by its Task name and generation, with its task
   token; the follow-ups queued behind it that run like it (an owner's
@@ -641,8 +644,8 @@ labels, ntfy and auto-merge.
   and written like the model-free commands; none writes to GitHub.
   `get_request_status` reads what became of one (queued, applying, done,
   refused or unchanged with the reason, failed) from its inbox row and
-  actions; not of `create_task`, whose request is keyed by its project,
-  not a task. An
+  actions; not of a run's `create_task`, whose request is keyed by its
+  project, not a task. An
   identity token (`gordon mcp-token cluster-triage`) is the cluster
   triage's, an agent without a task: it finds the triage tasks of a
   fingerprint and files a task of origin `cluster-triage` in a configured
@@ -673,6 +676,9 @@ labels, ntfy and auto-merge.
   from it
   (subtasks, relations, flags, moves) but posts no comment and asks for
   no wake.
+  Its `create_task` (`ask_create_task.go`) files a proposal of the
+  asked task, in any configured project: a standalone `create-subtasks`
+  the owner approves or rejects with the asked task's subtasks.
   An ask token naming the Session's agent
   (`gmcp1_ask-<task>_<agent in base64url>_<MAC>`, `MintAskAs`) also
   reaches the ask-only tools that send the owner's commands

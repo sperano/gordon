@@ -190,6 +190,16 @@ func (k *Keyring) Verify(token string) (int64, error) {
 	return p.Task, nil
 }
 
+// VerifyAsk returns the task an ask token (MintAsk or MintAskAs) was
+// minted for; a task or identity token is refused.
+func (k *Keyring) VerifyAsk(token string) (int64, error) {
+	p, err := k.Authenticate(token)
+	if err != nil || p.Task == 0 || !p.Ask {
+		return 0, errBadToken
+	}
+	return p.Task, nil
+}
+
 // Authenticate returns the principal a task, identity or ask token was
 // minted for.
 func (k *Keyring) Authenticate(token string) (Principal, error) {

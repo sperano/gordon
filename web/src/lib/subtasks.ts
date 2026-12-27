@@ -6,12 +6,12 @@ import type { Outcome } from './commands';
 import type { TaskMode } from './inbox';
 
 export const AGENT_SUBTASKS_FIELDS = `agentSubtasks {
-    proposals { id title mode state task blockedBy outcome failure cores memory }
+    proposals { id title standalone mode state task blockedBy outcome failure cores memory }
     wake { id members }
   }`;
 
 /** A task's own proposal, when it is an agent's subtask. */
-export const OWN_PROPOSAL_FIELDS = 'ownProposal { id state parent { id title } }';
+export const OWN_PROPOSAL_FIELDS = 'ownProposal { id state standalone parent { id title } }';
 
 export const APPROVE_MUTATION = `mutation Approve($id: ID!, $key: String!, $proposals: [ID!]!, $start: Boolean) {
   approveSubtasks(id: $id, key: $key, proposals: $proposals, start: $start) { task command duplicate }
@@ -28,6 +28,9 @@ export type ProposalState = 'PROPOSED' | 'APPROVED' | 'REJECTED' | 'FAILED';
 export interface SubtaskProposal {
 	id: string;
 	title: string;
+	/** A standalone task an ask filed from the task: related to it, not its
+	 * subtask; approved, it waits in its backlog until the owner starts it. */
+	standalone?: boolean;
 	mode: TaskMode;
 	state: ProposalState;
 	/** The created task, null until the worker created it. */
@@ -52,6 +55,8 @@ export interface OwnProposal {
 	 * Archived, it still takes the go or no-go: the proposal's subtask is a
 	 * live task. */
 	parent: { id: string; title: string } | null;
+	/** The task is a standalone task an ask filed from parent, not its subtask. */
+	standalone?: boolean;
 }
 
 export interface PendingWake {

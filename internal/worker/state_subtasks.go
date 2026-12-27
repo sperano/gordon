@@ -49,8 +49,37 @@ func (s StateReader) readAgentSubtasks(ctx context.Context, ev event.Event, need
 	}
 	if proj, ok := s.Config.Project(st.Task.ProjectID); need.SubtaskDefaults && ok {
 		errs = append(errs, s.readNewTaskDefaults(ctx, proj.Name, st))
+		errs = append(errs, s.readItemDefaults(ctx, ev, proj.Name, st))
 	}
 	return errors.Join(errs...)
+}
+
+// readItemDefaults reads the settings of each configured project other
+// than own a standalone create-subtasks' items name (route.State.ItemDefaults);
+// one not configured is the router's to refuse.
+func (s StateReader) readItemDefaults(ctx context.Context, ev event.Event, own string, st *route.State) error {
+	c := ev.Command
+	if c == nil || c.Subtasks == nil || !c.Subtasks.Standalone {
+		return nil
+	}
+	for _, item := range c.Subtasks.Items {
+		name := item.Project
+		if _, read := st.ItemDefaults[name]; read || name == "" || name == own {
+			continue
+		}
+		if _, ok := s.Config.ProjectNamed(name); !ok {
+			continue
+		}
+		d, err := s.projectDefaults(ctx, name)
+		if err != nil {
+			return err
+		}
+		if st.ItemDefaults == nil {
+			st.ItemDefaults = map[string]route.ProjectDefaults{}
+		}
+		st.ItemDefaults[name] = d
+	}
+	return nil
 }
 
 // configured reports a task of a configured project: only its decisions

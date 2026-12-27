@@ -202,6 +202,91 @@ func TestLatestSessionIsTheLastWritten(t *testing.T) {
 	}
 }
 
+// askSessionID is the session id of task 5's ask row (session.ID(5)).
+const askSessionID = "7f7cff8a-386f-5c39-8d22-283d6fcd7f8f"
+
+func TestPutAskSessionStoresAndReplacesTheTasksAskRow(t *testing.T) {
+	s, dbURL := storetest.Open(t)
+	first, err := s.PutAskSession(ctx, 5, askSessionID, []byte("old\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if first.TaskUID != askSessionID || first.RunName != store.AskRunName || first.SessionID != askSessionID ||
+		first.Bytes != int64(len("old\n")) || first.Body != nil {
+		t.Fatalf("PutAskSession = %+v", first)
+	}
+	storetest.Exec(t, dbURL, `UPDATE agent_sessions SET updated_at = updated_at - interval '1 hour'`)
+	second, err := s.PutAskSession(ctx, 5, askSessionID, []byte(sessionFile))
+	if err != nil || !second.CreatedAt.Equal(first.CreatedAt) || second.UpdatedAt.Before(first.UpdatedAt) ||
+		hex.EncodeToString(second.SHA256) != sessionFileSHA {
+		t.Fatalf("second PutAskSession = %+v, %v after %+v: want the row replaced", second, err, first)
+	}
+	got, err := s.LatestSession(ctx, 5)
+	if err != nil || string(got.Body) != sessionFile || got.TaskUID != askSessionID || got.RunName != store.AskRunName {
+		t.Fatalf("LatestSession = %+v, %v", got, err)
+	}
+	var origin string
+	storetest.QueryRow(t, dbURL, `SELECT origin FROM agent_sessions`, nil, &origin)
+	if n := count(t, dbURL, `SELECT count(*) FROM agent_sessions`); n != 1 || origin != store.OriginAsk {
+		t.Fatalf("%d rows of origin %q, want 1 of %q", n, origin, store.OriginAsk)
+	}
+}
+
+// TestAskAndRunSessionsShareTheTasksLatest: a run resumes the ask's
+// conversation and the next ask the run's: whichever wrote last.
+func TestAskAndRunSessionsShareTheTasksLatest(t *testing.T) {
+	s, dbURL := storetest.Open(t)
+	followedRun(t, s)
+	putSession(t, s, 5, streamUID, "run\n")
+	storetest.Exec(t, dbURL, `UPDATE agent_sessions SET updated_at = now() - interval '1 hour'`)
+	if _, err := s.PutAskSession(ctx, 5, askSessionID, []byte("ask\n")); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := s.LatestSession(ctx, 5); err != nil || string(got.Body) != "ask\n" {
+		t.Fatalf("LatestSession after the ask = %+v, %v; want the ask's", got, err)
+	}
+	storetest.Exec(t, dbURL, `UPDATE agent_sessions SET updated_at = now() - interval '1 hour' WHERE origin = 'ask'`)
+	putSession(t, s, 5, streamUID, "run again\n")
+	if got, err := s.LatestSession(ctx, 5); err != nil || string(got.Body) != "run again\n" {
+		t.Fatalf("LatestSession after the run = %+v, %v; want the run's", got, err)
+	}
+	if _, err := s.SessionOf(ctx, 5, askSessionID); err != nil {
+		t.Fatalf("SessionOf the ask row = %v", err)
+	}
+	var origin string
+	storetest.QueryRow(t, dbURL, `SELECT origin FROM agent_sessions WHERE task_uid = $1`, []any{streamUID}, &origin)
+	if origin != store.OriginRun {
+		t.Fatalf("run row origin %q, want %q", origin, store.OriginRun)
+	}
+}
+
+// TestPutAskSessionRefusesAnotherTasksKey: a key stored for task 5 is
+// never replaced from task 6, nor a run's row by an ask.
+func TestPutAskSessionRefusesAnotherTasksKey(t *testing.T) {
+	s, _ := storetest.Open(t)
+	if _, err := s.PutAskSession(ctx, 5, askSessionID, []byte("five\n")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.PutAskSession(ctx, 6, askSessionID, []byte("six\n")); !errors.Is(err, store.ErrNotTaskRun) {
+		t.Fatalf("PutAskSession of task 6 = %v, want ErrNotTaskRun", err)
+	}
+	if got, err := s.LatestSession(ctx, 5); err != nil || string(got.Body) != "five\n" {
+		t.Fatalf("LatestSession = %+v, %v; want task 5's file kept", got, err)
+	}
+}
+
+func TestPutAskSessionRefusesARunsRow(t *testing.T) {
+	s, _ := storetest.Open(t)
+	followedRun(t, s)
+	putSession(t, s, 5, streamUID, "run\n")
+	if _, err := s.PutAskSession(ctx, 5, streamUID, []byte("ask\n")); !errors.Is(err, store.ErrNotTaskRun) {
+		t.Fatalf("PutAskSession over a run's row = %v, want ErrNotTaskRun", err)
+	}
+	if got, err := s.SessionOf(ctx, 5, streamUID); err != nil || string(got.Body) != "run\n" {
+		t.Fatalf("SessionOf the run = %+v, %v; want its file kept", got, err)
+	}
+}
+
 func TestPruneSessions(t *testing.T) {
 	s, dbURL := storetest.Open(t)
 	followedRun(t, s)
@@ -240,12 +325,18 @@ func TestGrantAgentSessions(t *testing.T) {
 	if _, err := ws.LatestSession(ctx, 5); err != nil {
 		t.Fatalf("worker LatestSession: %v", err)
 	}
+	if _, err := ws.PutAskSession(ctx, 5, askSessionID, []byte(sessionFile)); err != nil {
+		t.Fatalf("worker PutAskSession: %v", err)
+	}
+	if _, err := ws.PutAskSession(ctx, 5, askSessionID, []byte("next\n")); err != nil {
+		t.Fatalf("worker PutAskSession again: %v", err)
+	}
 	if _, err := ws.PruneSessions(ctx, time.Hour); err != nil {
 		t.Fatalf("worker PruneSessions: %v", err)
 	}
 	wconn := roleConn(t, dbURL, worker)
 	for _, q := range []string{`UPDATE agent_sessions SET run_name = 'x'`, `UPDATE agent_sessions SET task_key = 9`,
-		`UPDATE agent_sessions SET task_uid = 'ab'`} {
+		`UPDATE agent_sessions SET task_uid = 'ab'`, `UPDATE agent_sessions SET origin = 'run'`} {
 		if _, err := wconn.Exec(ctx, q); !denied(err) {
 			t.Errorf("worker %s = %v, want permission denied", q, err)
 		}

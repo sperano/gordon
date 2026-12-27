@@ -178,6 +178,10 @@
 			parent's Subtasks page for Approve or Reject. <strong>Approve all and start</strong> approves the ones waiting and
 			starts the parent's chain in one go, so they run in their blocked-by order.
 		</li>
+		<li>
+			A task an ask files, in any project, is a proposal of the asked task too, decided with its subtasks; approved,
+			it waits in its project's backlog until you start it.
+		</li>
 		<li>A task waits for every task blocking it: its start stays queued until they are done.</li>
 		<li>
 			Starting a chain parent runs its subtasks, one at a time unless the project runs them in parallel; Cancel on

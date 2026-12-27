@@ -137,9 +137,9 @@ func TestGetRequestStatusReadsTheFirstStoredRequest(t *testing.T) {
 	}
 }
 
-// TestGetRequestStatusRefusesCreateTask: create_task's requests are
-// keyed by project, not task, so the tool refuses them, nothing read,
-// and every identity's instructions say so.
+// TestGetRequestStatusRefusesCreateTask: a run's create_task requests
+// are keyed by project, not task, so the tool refuses them, nothing read,
+// and the instructions of every identity filing them so say so.
 func TestGetRequestStatusRefusesCreateTask(t *testing.T) {
 	reqs := &fakeRequests{}
 	f := withRequests(t, reqs)
@@ -149,7 +149,7 @@ func TestGetRequestStatusRefusesCreateTask(t *testing.T) {
 	if a.Error == nil || a.Error.Code != codeInvalidParams || a.Error.Message != want || len(reqs.asked) != 0 {
 		t.Fatalf("error %+v, asked %v; want %q, no read", a.Error, reqs.asked, want)
 	}
-	for name, text := range map[string]string{"workstation": workstationInstructions, "ask": askInstructions,
+	for name, text := range map[string]string{"workstation": workstationInstructions,
 		"global chat": globalChatInstructions} {
 		if !strings.Contains(text, "get_request_status reads what became of any write except create_task") {
 			t.Errorf("%s instructions do not exclude create_task from get_request_status", name)

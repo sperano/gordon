@@ -401,9 +401,10 @@ type ComplexityRoot struct {
 	}
 
 	OwnProposal struct {
-		ID     func(childComplexity int) int
-		Parent func(childComplexity int) int
-		State  func(childComplexity int) int
+		ID         func(childComplexity int) int
+		Parent     func(childComplexity int) int
+		Standalone func(childComplexity int) int
+		State      func(childComplexity int) int
 	}
 
 	PendingWake struct {
@@ -652,16 +653,17 @@ type ComplexityRoot struct {
 	}
 
 	SubtaskProposal struct {
-		BlockedBy func(childComplexity int) int
-		Cores     func(childComplexity int) int
-		Failure   func(childComplexity int) int
-		ID        func(childComplexity int) int
-		Memory    func(childComplexity int) int
-		Mode      func(childComplexity int) int
-		Outcome   func(childComplexity int) int
-		State     func(childComplexity int) int
-		Task      func(childComplexity int) int
-		Title     func(childComplexity int) int
+		BlockedBy  func(childComplexity int) int
+		Cores      func(childComplexity int) int
+		Failure    func(childComplexity int) int
+		ID         func(childComplexity int) int
+		Memory     func(childComplexity int) int
+		Mode       func(childComplexity int) int
+		Outcome    func(childComplexity int) int
+		Standalone func(childComplexity int) int
+		State      func(childComplexity int) int
+		Task       func(childComplexity int) int
+		Title      func(childComplexity int) int
 	}
 
 	Tag struct {
@@ -2636,6 +2638,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.OwnProposal.Parent(childComplexity), true
+	case "OwnProposal.standalone":
+		if e.ComplexityRoot.OwnProposal.Standalone == nil {
+			break
+		}
+
+		return e.ComplexityRoot.OwnProposal.Standalone(childComplexity), true
 	case "OwnProposal.state":
 		if e.ComplexityRoot.OwnProposal.State == nil {
 			break
@@ -3808,6 +3816,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.SubtaskProposal.Outcome(childComplexity), true
+	case "SubtaskProposal.standalone":
+		if e.ComplexityRoot.SubtaskProposal.Standalone == nil {
+			break
+		}
+
+		return e.ComplexityRoot.SubtaskProposal.Standalone(childComplexity), true
 	case "SubtaskProposal.state":
 		if e.ComplexityRoot.SubtaskProposal.State == nil {
 			break
@@ -5313,6 +5327,8 @@ func (ec *executionContext) childFields_OwnProposal(ctx context.Context, field g
 		return ec.fieldContext_OwnProposal_state(ctx, field)
 	case "parent":
 		return ec.fieldContext_OwnProposal_parent(ctx, field)
+	case "standalone":
+		return ec.fieldContext_OwnProposal_standalone(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type OwnProposal", field.Name)
 }
@@ -5743,6 +5759,8 @@ func (ec *executionContext) childFields_SubtaskProposal(ctx context.Context, fie
 		return ec.fieldContext_SubtaskProposal_id(ctx, field)
 	case "title":
 		return ec.fieldContext_SubtaskProposal_title(ctx, field)
+	case "standalone":
+		return ec.fieldContext_SubtaskProposal_standalone(ctx, field)
 	case "mode":
 		return ec.fieldContext_SubtaskProposal_mode(ctx, field)
 	case "state":
@@ -14567,6 +14585,29 @@ func (ec *executionContext) fieldContext_OwnProposal_parent(_ context.Context, f
 	return fc, nil
 }
 
+func (ec *executionContext) _OwnProposal_standalone(ctx context.Context, field graphql.CollectedField, obj *OwnProposal) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_OwnProposal_standalone(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Standalone, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v bool) graphql.Marshaler {
+			return ec.marshalNBoolean2bool(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_OwnProposal_standalone(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("OwnProposal", field, false, false, "Boolean")
+}
+
 func (ec *executionContext) _PendingWake_id(ctx context.Context, field graphql.CollectedField, obj *PendingWake) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -19228,6 +19269,29 @@ func (ec *executionContext) _SubtaskProposal_title(ctx context.Context, field gr
 }
 func (ec *executionContext) fieldContext_SubtaskProposal_title(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("SubtaskProposal", field, false, false, "String")
+}
+
+func (ec *executionContext) _SubtaskProposal_standalone(ctx context.Context, field graphql.CollectedField, obj *SubtaskProposal) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_SubtaskProposal_standalone(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Standalone, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v bool) graphql.Marshaler {
+			return ec.marshalNBoolean2bool(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_SubtaskProposal_standalone(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("SubtaskProposal", field, false, false, "Boolean")
 }
 
 func (ec *executionContext) _SubtaskProposal_mode(ctx context.Context, field graphql.CollectedField, obj *SubtaskProposal) (ret graphql.Marshaler) {
@@ -26376,6 +26440,11 @@ func (ec *executionContext) _OwnProposal(ctx context.Context, sel ast.SelectionS
 			if out.Values[i] == graphql.RequiredNull {
 				out.Invalids++
 			}
+		case "standalone":
+			out.Values[i] = ec._OwnProposal_standalone(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
 		default:
 			panic("unknown field " + strconv.Quote(field.Name))
 		}
@@ -27985,6 +28054,11 @@ func (ec *executionContext) _SubtaskProposal(ctx context.Context, sel ast.Select
 			}
 		case "title":
 			out.Values[i] = ec._SubtaskProposal_title(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "standalone":
+			out.Values[i] = ec._SubtaskProposal_standalone(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}

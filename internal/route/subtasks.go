@@ -81,8 +81,14 @@ type PendingWake struct {
 // its fired wakes.
 type AgentSubtasks struct {
 	Items []AgentSubtask `json:"items,omitempty"`
-	// Nested is whether the task is itself an agent's subtask, Own the
-	// state of its proposal then ("" otherwise).
+	// Tasks are the standalone tasks an ask filed as proposals of the
+	// task (event.CommandSubtasks.Standalone), in creation order: related
+	// to it, not its subtasks, so its scheduler, its completion and its
+	// wakes leave them out, but the owner decides them with its subtasks.
+	Tasks []AgentSubtask `json:"tasks,omitempty"`
+	// Nested is whether the task is itself an agent's subtask. Own is
+	// the state of the proposal the task was created for ("" for none):
+	// its subtask's, or a standalone task's.
 	Nested bool         `json:"nested,omitempty"`
 	Own    string       `json:"own,omitempty"`
 	Wake   *PendingWake `json:"wake,omitempty"`
@@ -90,21 +96,30 @@ type AgentSubtasks struct {
 	Fired []int64 `json:"fired,omitempty"`
 }
 
-// Unapproved reports a task that is an agent's subtask the owner has not
-// approved: proposed, or rejected. Nothing but the owner's go starts it;
-// nil (unread) is not known to be one, and the store refuses its run at
-// commit (refuseUnapprovedRuns) whatever was read.
+// Unapproved reports a task that is a proposal (an agent's subtask, or
+// a standalone task an ask filed) the owner has not approved: proposed,
+// or rejected. Nothing but the owner's go starts it; nil (unread) is not
+// known to be one, and the store refuses its run at commit
+// (refuseUnapprovedRuns) whatever was read.
 func (a *AgentSubtasks) Unapproved() bool {
-	return a != nil && a.Nested && a.Own != ProposalApproved
+	return a != nil && a.Own != "" && a.Own != ProposalApproved
 }
 
-// Proposal reports the proposal with id.
+// Proposals are every proposal of the task the owner decides: its
+// subtasks, then its standalone tasks.
+func (a AgentSubtasks) Proposals() []AgentSubtask {
+	return slices.Concat(a.Items, a.Tasks)
+}
+
+// Proposal reports the proposal with id, a subtask's or a standalone
+// task's.
 func (a AgentSubtasks) Proposal(id int64) (AgentSubtask, bool) {
-	i := slices.IndexFunc(a.Items, func(s AgentSubtask) bool { return s.ID == id })
+	all := a.Proposals()
+	i := slices.IndexFunc(all, func(s AgentSubtask) bool { return s.ID == id })
 	if i < 0 {
 		return AgentSubtask{}, false
 	}
-	return a.Items[i], true
+	return all[i], true
 }
 
 // BySubtask reports the proposal whose created task is subtask.
@@ -116,10 +131,11 @@ func (a AgentSubtasks) BySubtask(subtask int64) (AgentSubtask, bool) {
 	return a.Items[i], true
 }
 
-// Waiting are the proposals still waiting for the owner's go.
+// Waiting are the proposals still waiting for the owner's go, the
+// standalone tasks' included.
 func (a AgentSubtasks) Waiting() []AgentSubtask {
 	var out []AgentSubtask
-	for _, s := range a.Items {
+	for _, s := range a.Proposals() {
 		if s.State == ProposalProposed {
 			out = append(out, s)
 		}
@@ -249,14 +265,16 @@ type SubtaskWrites struct {
 
 // NewProposal is one subtask a create-subtasks records: its key (the
 // create-task action's value), position, title, mode, state (proposed)
-// and the keys of the earlier subtasks it waits for.
+// and the keys of the earlier subtasks it waits for. Standalone marks a
+// standalone task an ask filed (AgentSubtasks.Tasks).
 type NewProposal struct {
-	Key       string   `json:"key"`
-	Position  int      `json:"position"`
-	Title     string   `json:"title"`
-	Mode      string   `json:"mode"`
-	State     string   `json:"state"`
-	BlockedBy []string `json:"blocked_by,omitempty"`
+	Key        string   `json:"key"`
+	Position   int      `json:"position"`
+	Title      string   `json:"title"`
+	Mode       string   `json:"mode"`
+	State      string   `json:"state"`
+	BlockedBy  []string `json:"blocked_by,omitempty"`
+	Standalone bool     `json:"standalone,omitempty"`
 	// Cores and Memory are the choices the agent asked for, "" for none.
 	Cores  string `json:"cores,omitempty"`
 	Memory string `json:"memory,omitempty"`

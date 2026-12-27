@@ -77,7 +77,8 @@ func slotUse(ctx context.Context, q querier, project string) (SlotUse, error) {
 // WaitingParents are the parents of a project that may wait for a slot,
 // at most limit, by Gordon id: a chain parent under way (running or
 // queued) with a subtask not started yet (backlog), or an open parent
-// with an approved agent subtask in the backlog. Requeuing one that
+// with an approved agent subtask in the backlog (a standalone proposal
+// approved waits for the owner's start). Requeuing one that
 // waits for nothing decides nothing new.
 func (s *Store) WaitingParents(ctx context.Context, project string, limit int) ([]int64, error) {
 	rows, err := s.pool.Query(ctx, `SELECT id FROM (SELECT p.id FROM tasks p
@@ -87,7 +88,7 @@ func (s *Store) WaitingParents(ctx context.Context, project string, limit int) (
 		UNION SELECT a.parent FROM agent_subtasks a
 		JOIN tasks p ON p.id = a.parent JOIN tasks c ON c.id = a.subtask
 		WHERE p.project = $1 AND p.status NOT IN ('done', 'wont_do') AND a.state = 'approved'
-			AND c.status = 'backlog') w
+			AND NOT a.standalone AND c.status = 'backlog') w
 		ORDER BY id LIMIT $2`, project, limit)
 	if err != nil {
 		return nil, err

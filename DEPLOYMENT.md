@@ -159,8 +159,8 @@ so that two changes granting different tables edit different lines.
   `task_uid`, `run_name`, `task_key` or `created_at`, nor an event)
 - `SELECT, INSERT, DELETE` on `agent_sessions` with `UPDATE` of a session's
   file (`session_id`, `body`, `bytes`, `sha256`, `updated_at`) only (never
-  its `task_uid`, `task_key`, `run_name` or `created_at`; "Agent session
-  store")
+  its `task_uid`, `task_key`, `run_name`, `origin` or `created_at`; "Agent
+  session store")
 - `SELECT, INSERT` on `run_deliveries` (the messages delivered into a live
   run, never updated or deleted; "Messages into a live run")
 - `SELECT` on `uploads` and `upload_chunks` and `SELECT, INSERT` on
@@ -2087,7 +2087,7 @@ behaviour.
   `gordon_run_stream_follows_total{result}` (`ended`, `error`, `lease_lost`, `stopped`), `gordon_run_streams_pruned_total`,
   `gordon_run_streams_waiting{class}` and `gordon_run_streams_waiting_oldest_age_seconds{class}` (`task`, `other`,
   `backfill`: the streams a claim could take now and the longest wait of each class; see "Run events"),
-  `gordon_agent_session_requests_total{op,result}` (`put`, `get`, `latest`; `ok`, `invalid`, `refused`, `not_found`, `unavailable`), `gordon_agent_sessions_pruned_total`,
+  `gordon_agent_session_requests_total{op,result}` (`put`, `get`, `latest`, `ask_put`, `ask_latest`; `ok`, `invalid`, `refused`, `not_found`, `unavailable`), `gordon_agent_sessions_pruned_total`,
   `gordon_agent_message_requests_total{result}` (`ok`, `invalid`, `refused`, `not_found`, `unavailable`),
   `gordon_runs_ended_total{family,phase}` (`Succeeded`, `Failed`, `gone`: its Task deleted before it was seen
   finish), `gordon_review_run_checks_total{result}` (each ended review run's `review/<reviewer>` check on its
@@ -3338,7 +3338,7 @@ decided as the follow-up families decide a `/gordon` comment:
 | `comment` (agents only) | the agent's reply recorded on the task's thread (see "Agent MCP server") | — |
 | `create-subtask` (agents only) | a task created in Gordon in the task's project, then related as its subtask | — |
 | `create-task` (web app, the cluster triage's `file_triage_task`: see "Cluster triage identity", and a task agent's `create_task`: see "Agent MCP server") | a task created in Gordon alone ("Tasks Gordon creates") in the named project, titled and described as asked, under the create key `task:<project's id>/<key>` (by which a retry finds it instead of creating another), with its typed fields (`new_task`: `agent`, `mode` `ask`, `do` or `ops` with `ops_target` (`cluster`, `aws` or `ansible`; only the web app's command, and only a target covering the project, else `ops-target-not-covered`), `effort`, `cores`, `memory`, `account`, `local`, `manual_steps`, `auto_merge`, `relations`, `send`), each left out taking the project's settings read at the decision (the agent: `default_agent`, else the project's `auto_assign_variant`, else `default_variant`; the effort: `default_effort`, for the default agent only; the mode: `default_mode`, do for ask without an `ask_session`; cores and memory: no choice, so the configured defaults; a `file_triage_task` is always do). The row holds the agent, mode, ops target, effort, named resource choices and flags; its labels (in Gordon) are the flags' labels and `auto_merge` as the `auto_merge_label` its `auto_merge_label_creator` made; the relations (`parent`, `blocked_by`, `related`, ...) are Gordon's, each related task (by Gordon id) checked before anything is created. Refused with `project-not-configured` for a project the routing file does not name, `no-default-agent`, `unknown-agent`, `unknown-effort`, `unknown-cores`, `unknown-memory`, `unknown-account` (an account the task's agent's runner does not list), `ask-lane-off` or, for `auto_merge` without the label and its creator configured, `auto-merge-not-configured`; it waits (`retry`) while the settings cannot be read. A command on a project, not a task: inbox kind `command/project`, delivery `command/project/<project>/<key>`, no project scope. A task branched from a message (`new_task.branched_from`, the transcript entry's id, with exactly one `parent` relation, the message's task) is recorded in that parent's thread: the command at the decision, and once the action created the task, the task itself (see "Task transcript"); the action is not applied before that entry is written. With `attachments` (at most 10 ids of `POST /api/uploads`, `createTask` refusing an id no upload has), once the task is created the uploads are copied into Gordon's attachments of the task, all or none and each once, before the first message is queued, a task done before its setup included; an upload gone, or copied into another task already, fails the action for good, leaving the task created and its parent's thread entry but no first message | with `send`, Gordon's own command on the new task (delivery `command/task/<Gordon id>/gordon-new-task`, header `X-Gordon-Synthetic: new-task`), queued once the task is set up: a `start` (do and ops: the run reads the description) or, in mode ask, an `ask` of the description (the title without one) |
-| `create-subtasks` (agents only) | the agent's subtasks of its own task, created through `create-task`'s path in the task's project with the task as parent (see "Agent subtasks"): each a `do` proposed; with `wake`, the agent's wake request over them | the parent's `subtasks-proposed` notice lists the proposals waiting for the go; the scheduler starts the approved ones |
+| `create-subtasks` (agents only) | the agent's subtasks of its own task, created through `create-task`'s path in the task's project with the task as parent (see "Agent subtasks"): each a `do` proposed; with `wake`, the agent's wake request over them. With `standalone` (an ask's `create_task`; no `wake`, no `blocked_by`), standalone tasks related to the task instead, each in the project its item names ("Standalone proposals") | the parent's `subtasks-proposed` notice lists the proposals waiting for the go; the scheduler starts the approved ones. A standalone batch's `tasks-proposed` notice lists its tasks with their projects; nothing starts an approved one but the owner |
 | `wait-for-subtasks` (agents only) | the agent's wake request over the agent subtasks it names (Gordon ids), or every one no fired wake reported | the wake, once they are all settled |
 | `approve-subtasks`, `reject-subtasks` (owner, and an ask for the owner through `approve_subtasks`, `reject_subtasks`) | the owner's go or no-go for the task's proposals named in `proposals` (1 to 64 proposal ids: the web app sends the ones its page shows, "all" included; an empty list is refused); only the owner's one-word `/gordon approve-subtasks` or `/gordon reject-subtasks` comment names none, and it decides every proposal still proposed when the worker processes it, one an agent proposed after the comment was written included; each decided exactly once; a rejected subtask already created closed as won't do; with `start`, the same command also starts the task's chain (a chain parent not under way starts as `start` starts it), refused whole, approving nothing, as a start of the task is (task-done, task-archived, run-active, in-progress, no-agent-assignee) | approved ones join the scheduler's set; a pending wake the decision settles fires |
 | `set-flag` (agents only) | the flag's label (`local`, or `manual steps after merge` for `manual_steps`) added or removed in `task_labels` | the row's flag, written with the label |
@@ -3506,9 +3506,9 @@ read-only and names a write's `request_id`):
 | `set_flag` | `flag` (`local` or `manual_steps`), `value` (required boolean): a `set-flag` command |
 | `github_rate_limits` | no argument: `{"resources":[{"resource","limit","used","remaining","resets_at","read_at","used_per_minute","history":[{"limit","used","remaining","resets_at","read_at"}]}],"note"}`, the GitHub App installation's rate limits the worker stored (see `GORDON_GITHUB_RATE_LIMIT_INTERVAL`), by resource (`core`, `graphql`): the latest reading, the last 24 readings oldest first (`github_rate_limit_readings`, kept 3 h; every worker replica records its own readings, so 24 span two hours at the default interval with one replica and about two hours divided by N with N), and `used_per_minute` (rounded to a tenth) between the oldest and the latest reading of the current window (same `resets_at`), left out without two such readings. `note` says the spend is not attributed per caller (Gordon and every agent's `GH_TOKEN` share the budget, and `/rate_limit` gives only its total) and which worker metrics count Gordon's own calls; without a reading `resources` is empty and `note` also says why. Task, ask and identity tokens read it; the `global-chat` identity without `task_id`. |
 | `move_task` | `project` (required, a configured project's name; another is refused not found), `task_id` (a Gordon id of a subtask the token's task's agent created, its proposal's task; omitted: the token's own task; any other task is refused the same whether or not it exists): a `move` command on that task, which waits for the task's live runs, the caller's own included, to end (see "Task commands"); its description tells the agent of a misfiled task to move it itself instead of asking the owner to, and end its run |
-| `create_task` | `title` (required, at most 250 bytes), `mode` (optional, `do` its only value), `project` (a configured project's name, another refused not found; omitted: the token's task's), `description` (Markdown, at most 16 KiB), `agent`, `effort`: a standalone task (no subtask), a `create-task` command on the project (`command/project/<project>/mcp-create_task-<task id>-<request id>`, the token's task's key, so one task's request id is no duplicate of another's) without an `origin`, related (`related`) to the token's task and never sent: nothing starts it but the owner; answered `{"project","request_id","duplicate","note"}`. One task's `create_task` calls and every task agent's together are bounded ("Agent command limits" below), counted apart from the cluster triage's `file_triage_task`, neither counting toward the task's own limit of agent commands; past either a new one is refused (`refused`, naming the limit and when room frees up) |
+| `create_task` | `title` (required, at most 250 bytes), `mode` (optional, `do` its only value), `project` (a configured project's name, another refused not found; omitted: the token's task's), `description` (Markdown, at most 16 KiB), `agent`, `effort`: a standalone task (no subtask), a `create-task` command on the project (`command/project/<project>/mcp-create_task-<task id>-<request id>`, the token's task's key, so one task's request id is no duplicate of another's) without an `origin`, related (`related`) to the token's task and never sent: nothing starts it but the owner; answered `{"project","request_id","duplicate","note"}`. An ask token's files a proposal of the asked task instead (see "Ask token"). One task's `create_task` calls and every task agent's together are bounded ("Agent command limits" below), counted apart from the cluster triage's `file_triage_task`, neither counting toward the task's own limit of agent commands; past either a new one is refused (`refused`, naming the limit and when room frees up) |
 | `list_agents` | `project` (a configured project's name, another refused not found; omitted: the `task_id` task's): `{"project","default_agent","default_effort","agents":[{"name","runner","model","effort","efforts","purpose"}],"cores":{"choices":[{"name","cores"}],"default"},"memory":{"choices":[{"name","limit"}],"default"}}`, from trusted configuration and settings only: every routing `variants` entry by name with its `runner`, `model`, own `effort` and the `efforts` its runner accepts, and the dispatch configuration's `purpose` (left out without one); `default_agent` the agent a `create_task` or a subtask naming none takes in the project (its settings' `default_agent`, else its `auto_assign_variant`, else `default_variant`) and `default_effort` its settings' when those settings name the `default_agent` (left out otherwise: a fallback agent takes its own effort); the dispatch configuration's `core_choices` and `memory_choices` by name, each `default` the one a run of the project's tasks takes without a choice (the project settings', else the global settings', else `default_cores` / `default_memory`, each skipped when unlisted; left out without one). A worker without a dispatch configuration lists no purpose and no choice. Task and ask tokens read it, and the workstation and `global-chat` identities with their required `task_id` |
-| `get_request_status` | `tool` (required, the write tool called, 1 to 64 of `a-z _`), `request_id` (required, the write's answer's), `task_id` (the task the write was answered for, in the token's read scope): `{"task_id","tool","request_id","status","reason"}`, what became of the write stored as `command/task/<task id>/mcp-<tool>-<request id>` or, an ask's or a workstation agent's command for the owner, `command/task/<task id>/mcp-ask-<tool>-<request id>` (`store.CommandProgress`, the worker role's reads of `inbox` and `actions`): `queued` (not decided yet), `applying` (decided, an action it queued not made yet), `done`, `refused` or `unchanged` with the decision's reason (the verdict noted on the command's inbox row: see "Task commands"), or `failed` with why (the row or one of its actions dead-lettered, or an action cancelled; at most 300 characters, `dead-lettered` when none is recorded). A request never stored on that task is not found. `create_task`, a command on a project, is not covered |
+| `get_request_status` | `tool` (required, the write tool called, 1 to 64 of `a-z _`), `request_id` (required, the write's answer's), `task_id` (the task the write was answered for, in the token's read scope): `{"task_id","tool","request_id","status","reason"}`, what became of the write stored as `command/task/<task id>/mcp-<tool>-<request id>` or, an ask's or a workstation agent's command for the owner, `command/task/<task id>/mcp-ask-<tool>-<request id>` (`store.CommandProgress`, the worker role's reads of `inbox` and `actions`): `queued` (not decided yet), `applying` (decided, an action it queued not made yet), `done`, `refused` or `unchanged` with the decision's reason (the verdict noted on the command's inbox row: see "Task commands"), or `failed` with why (the row or one of its actions dead-lettered, or an action cancelled; at most 300 characters, `dead-lettered` when none is recorded). A request never stored on that task is not found. A run's `create_task`, a command on a project, is not covered; an ask's, a command on the asked task, is |
 
 The write tools act on the token's own task only (`move_task` also on
 the subtasks its agent created) and each takes an
@@ -3579,8 +3579,14 @@ reverse. The limits, in `internal/store/agent_limits.go`:
 | Limit | Run budget | Ask budget |
 | --- | --- | --- |
 | writes per task: every agent command on one task (an ask's owner's commands included) | 120 (`store.MaxAgentCommandsPerTask`) | 300 (`store.MaxAskCommandsPerTask`) |
-| filed tasks in total: one MCP tool's commands on projects (`create_task`; the triage's `file_triage_task` apart), all tokens of the budget together | 60 (`store.MaxAgentProjectCommands`) | 200 (`store.MaxAskProjectCommands`) |
-| filed tasks per task: the `create_task` calls of one task's agents (a workstation agent's without `task_id` share one count) | 15 (`store.MaxAgentFiledTasksPerTask`) | 50 (`store.MaxAskFiledTasksPerTask`) |
+| filed tasks in total: one MCP tool's commands on projects (`create_task`; the triage's `file_triage_task` apart), all tokens of the budget together | 60 (`store.MaxAgentProjectCommands`) | 200 (`store.MaxAskProjectCommands`), counting no ask tool (below) |
+| filed tasks per task: the `create_task` calls of one task's agents (a workstation agent's without `task_id` share one count) | 15 (`store.MaxAgentFiledTasksPerTask`) | 50 (`store.MaxAskFiledTasksPerTask`), counting no ask tool (below) |
+
+An ask's `create_task` files a standalone proposal of the asked task
+("Standalone proposals" under "Agent subtasks"): a `create-subtasks`
+on the asked task, counted as a write per task and, with its subtasks, under
+`route.MaxAgentSubtasksPerTask`, not as a filed task. So no ask tool
+counts toward the ask budget's two filed-task limits.
 
 An ask writes only on the owner's explicit request, often a batch (a
 new project's plan, a split, follow-ups), so its limits only stop a
@@ -3588,7 +3594,7 @@ runaway Session. The run budget stays bounded so an agent in a loop, or
 a triage run steered by injected log text, cannot flood the board.
 A refused call answers `refused` with the limit and the UTC time room
 for one more frees up (the window's oldest counted row leaves it):
-`the ask limit of 50 filed tasks per task within 1h0m0s is reached;
+`the agent limit of 15 filed tasks per task within 1h0m0s is reached;
 room frees up at 2026-12-20T15:04:05Z, retry then`. A call whose key is
 stored already still answers `duplicate`. `edit_description` keeps its
 own limit (`store.MaxAskDescriptionEditsPerTask`, see "Ask token").
@@ -3803,13 +3809,18 @@ the MAC an HMAC-SHA256 of `gordon-mcp/v2/ask/<task id>` under
 the same key (no task or identity token is an ask token, nor the
 reverse). The Session sends it as `Authorization: Bearer` on Gordon's MCP
 endpoint. Deterministic per task and revoked by rotating the key like
-the others; the session store and the live-run message route refuse it.
+the others; the live-run message route and the session store's run
+routes refuse it, and the store's ask routes take only it ("Ask
+conversations").
 Without `GORDON_MCP_KEY_FILE` the messages carry none.
 The token is on the message's second line, `Read it with the gordon MCP
 tools (task_id <id>), with this ask's token as ...`, and every message's
 first line, a project chat's included, opens `Ask from the owner on
 Gordon task <id> "`: Hollingsworth's Session hook (`ask_token.py`) hands
-the token to its gordon MCP server only from those two lines.
+the token to its gordon MCP server only from those two lines. A task's
+ask (not a project chat's) names the task's conversation on the third
+line: `This task's conversation is Claude Code session <session id>,
+which its runs resume too.` ("Ask conversations").
 
 It reads every task (`task_id` optional, defaulting to the asked task;
 any other Gordon id of any project, a missing one refused as
@@ -3828,9 +3839,13 @@ then reading the other (across projects too).
 It creates and updates tasks with the task token's writes on the asked
 task: `create_subtask`, `create_subtasks`, `set_relation`, `set_flag`,
 `move_task` and `create_task`, each an agent command like a task token's (same
-refusals and limits: the per-task write limit, and for `create_task`
-the asked task's limit of filed tasks and every agent's per-tool limit
-instead).
+refusals and limits: the per-task write limit),
+but for `create_task`, which files a proposal of the asked task, not a
+backlog task ("Standalone proposals" under "Agent subtasks"): a
+standalone `create-subtasks` on the asked task, keyed
+`mcp-create_task-<request id>` like its other writes (so
+`get_request_status` reads it), answered `{"task_id","request_id","duplicate","note"}`,
+and bounded by the asked task's proposal cap instead of the filed-task limits.
 Its `set_relation` also takes `task_id`, so it relates any two tasks,
 in any projects, neither necessarily the asked one; the command is the task's it starts
 from, counted toward that task's write limit.
@@ -4056,6 +4071,23 @@ created) and `subtask_wakes` (at most one pending wake per task).
   task page's Agent subtasks panel changes a waiting proposal's with
   `setResources` on its task (a `set-resources` command), once the
   task row exists.
+- **Standalone proposals.** An ask's `create_task` ("Ask token")
+  files a standalone task as a proposal of the asked task: a
+  `create-subtasks` with `standalone` set, its item in the project it
+  names (the asked task's by default, read with that project's
+  settings), related (`related`) to the asked task instead of its
+  subtask. Its row (`agent_subtasks.standalone`, migration v2
+  `202612270509_standalone_proposals.sql`) shares the parent's 24
+  proposals with its subtasks, and the owner decides it with them, on
+  the parent's page (a project chat's included) or its own, through the
+  same `approve-subtasks` and `reject-subtasks`; the parent's
+  `tasks-proposed` notice lists such tasks with their projects. The
+  asked task being itself an agent's subtask does not refuse it. The
+  parent's scheduler, its completion and its wakes leave standalone
+  proposals out: an approved one waits in its project's backlog until
+  the owner starts it, a rejected one is closed as won't do. Its link
+  requeues the parent in the parent's project (`parent_project` of the
+  create-task's detail). A run's `create_task` still files a backlog task.
 - **Not created.** When the create-task action of an agent's subtask is
   dead-lettered, the same transaction marks the subtask `failed` with
   the action's last error (`agent_subtasks.failure`, at most 300 bytes);
@@ -4195,15 +4227,16 @@ The worker renders it into each run of a task (not post-merge steps) as
 `{{.session_id}}`, for the Task's env (Claude Code's `--session-id`, or
 `--resume` once a session is stored).
 
-Every route takes the run's task token (`Authorization: Bearer
-gmcp1_...`, as the MCP server) and reaches that task's sessions only:
+Every route but an ask Session's ("Ask conversations" below) takes the
+run's task token (`Authorization: Bearer gmcp1_...`, as the MCP server)
+and reaches that task's sessions only:
 
 | Route | Answer |
 | --- | --- |
 | `PUT /v2/sessions/{uid}` | stores the body (1 byte to 64 MiB) as the session file of the run whose current Kelos Task has UID `uid`, replacing the one stored for it: `{"task_uid","run_name","session_id","bytes","sha256"}`. 404 when no run of the token's task has that Task UID (`runs.task_uid`: another task's run, an unknown UID, or a generation since replaced) |
 | `PUT /v2/sessions/run/{name}/{inbox}` | the same upload for the run named `name` in its generation `inbox` (its Kelos Task's name and inbox row, which a pod reads from its `kelos.dev/task` and `gordon.spe.quebec/inbox` labels; it has no way to read the Task's UID), stored under that run's current Task UID. 404 when the token's task has no run of that name, the run has no Task yet, or its current generation is not `inbox` (a replaced pod's upload); 400 for a `name` that is not a Task name of at most 63 characters, or an `inbox` that is not a positive integer |
 | `GET /v2/sessions/{uid}` | the session file stored for run `uid` of the token's task; 404 without one |
-| `GET /v2/sessions/latest` | the session file of the token's task written last; 404 when the task has none |
+| `GET /v2/sessions/latest` | the session file of the token's task written last (a run's or its ask conversation's); 404 when the task has none |
 
 A file is answered as `application/x-ndjson` with
 `X-Gordon-Session-Id`, `X-Gordon-Task-Uid`, `X-Gordon-Run-Name` and
@@ -4216,6 +4249,38 @@ file in memory), or with one already in flight for the token's task; 500 a datab
 two minutes, body and answer included. Nothing logs a file's content.
 The reconciliation deletes a session `GORDON_SESSION_RETENTION` after
 its last upload.
+
+### Ask conversations
+
+A project's warm ask Session serves every task of the project, but each
+task's asks continue the task's own conversation, under the task's
+session id (the one its runs use), instead of the Session's one shared
+conversation. A task's ask names it on its message's third line ("Ask
+token"); the Session resumes the task's latest file before the turn and
+uploads it when the turn ends, with the ask token the message carries
+(an ask token only: a task token is refused, 401):
+
+| Route | Answer |
+| --- | --- |
+| `GET /v2/sessions/ask/latest` | the ask token's task's latest, as `GET /v2/sessions/latest` answers it: what the task's last run or ask stored |
+| `PUT /v2/sessions/ask` | stores the body (1 byte to 64 MiB) as the task's ask row, keyed by the task's session id (an ask has no Kelos Task UID; `X-Gordon-Task-Uid` answers the session id, `X-Gordon-Run-Name` `ask`), replacing the one stored before: `{"task_uid","run_name","session_id","bytes","sha256"}` like a run's upload. 404 when that key is another task's or a run's row |
+
+The ask row is the task's latest once written, so the task's next run
+resumes the ask discussion, and the next ask resumes what a run stored
+after it. Its `origin` is `ask` (a run's is `run`). Refusals, the request
+limits, the transfer timeout and the retention are the run routes'; an
+upload over 64 MiB is refused (413 `past the 64 MiB cap, start a fresh
+conversation`) and nothing is stored. Global chat and project chats
+name no conversation and keep their Session's shared one.
+
+What the Session pod does with them (Hollingsworth's side): run each
+turn in the named conversation (`--resume`, or `--session-id` when the
+download finds none), fall back to a fresh conversation on a corrupt or
+missing file as the runs do, and start fresh, with a note in its reply,
+once the file passes the cap. Gordon still posts to a Session only while
+it has no other turn under way (the Kelos runtime runs one turn at a
+time, and steers a message posted during a turn into it), so asks on
+different tasks of one project still run one after the other.
 
 ## Messages into a live run
 

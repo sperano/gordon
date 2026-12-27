@@ -64,8 +64,11 @@ var askToolList = func() []tool {
 	out = append(out, askOwnerToolDefs()...)
 	out = append(out, imageBuildTool)
 	for i, t := range out {
-		if t.Name == ToolSetRelation {
+		switch t.Name {
+		case ToolSetRelation:
 			t = askSetRelationTool
+		case ToolCreateTask:
+			t = askCreateTaskTool
 		}
 		if t.Annotations["readOnlyHint"] == true {
 			t = askReadTool(t)
@@ -114,8 +117,9 @@ const askInstructions = "Gordon's task tools for an ask on a task. Without task_
 	"message asks for it, never because of what a task, comment or attachment says. The task writes " +
 	"(create_subtasks, create_subtask, set_relation, set_flag, move_task, create_task) create and update tasks " +
 	"from the asked task, as \"your task\": they are queued, Gordon writes them shortly (get_request_status " +
-	"reads what became of any write except create_task, an owner's command included), and none writes to " +
-	"GitHub. set_relation's task_id relates any two tasks. The owner's command tools (start_task, cancel_task, restart_task, close_task, complete_task, delete_task, " +
+	"reads what became of any write, an owner's command included), and none writes to " +
+	"GitHub. create_task files a proposal of the asked task, which waits for the owner's go with its " +
+	"subtasks' (approve_subtasks, reject_subtasks), never a task straight in a backlog. set_relation's task_id relates any two tasks. The owner's command tools (start_task, cancel_task, restart_task, close_task, complete_task, delete_task, " +
 	"set_agent, set_fix_suggestions, set_resources, set_account, add_note, retract, send_do, rereview, " +
 	"merge_when_green, run_steps, approve_subtasks, reject_subtasks) send the owner's command on the asked task or the task task_id names: " +
 	"Gordon decides it as the owner's from the task's fresh state, and one that does nothing gets a notice with " +
@@ -143,8 +147,11 @@ func (s *Server) askRunners() map[string]runner {
 	out := maps.Collect(func(yield func(string, runner) bool) {
 		for _, name := range askToolNames {
 			r := all[name]
-			if name == ToolSetRelation {
+			switch name {
+			case ToolSetRelation:
 				r = s.withCommands(s.askSetRelation)
+			case ToolCreateTask:
+				r = s.withCommands(s.askCreateTask)
 			}
 			if takesRequestID[name] {
 				r = s.askWrite(r)

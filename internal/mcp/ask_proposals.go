@@ -145,7 +145,7 @@ func (s *Server) proposalIDs(ctx context.Context, t scoped, subtasks []int64) ([
 // proposalOfTask is the id of have's proposal whose task is Gordon task
 // id.
 func proposalOfTask(have route.AgentSubtasks, id int64) (int64, bool) {
-	for _, p := range have.Items {
+	for _, p := range have.Proposals() {
 		if id > 0 && p.TaskID == id {
 			return p.ID, true
 		}
