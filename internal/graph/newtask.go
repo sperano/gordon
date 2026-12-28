@@ -31,8 +31,9 @@ func (r *Resolver) router() route.Router {
 }
 
 // defaults are the settings of a configured project a new task falls
-// back on, as the worker reads them: empty for a project without a
-// settings row, but for the global auto-merge setting.
+// back on, as the worker reads them: for a project without a settings
+// row, the global auto-merge setting and the global implementation agent
+// when it is a configured one.
 func (r *Resolver) defaults(ctx context.Context, project string) (route.ProjectDefaults, error) {
 	autoMerge, err := r.Store.AutoMergeDefault(ctx, project)
 	if err != nil {
@@ -42,6 +43,11 @@ func (r *Resolver) defaults(ctx context.Context, project string) (route.ProjectD
 	p, err := r.Store.ProjectSettings(ctx, project)
 	switch {
 	case errors.Is(err, store.ErrNoProjectSettings):
+		levels, err := r.Store.AgentDefaults(ctx, project)
+		if err != nil {
+			return route.ProjectDefaults{}, err
+		}
+		d.Agent = r.Routing.DefaultAgentOf("", levels.Global.Implementation)
 		return d, nil
 	case err != nil:
 		return route.ProjectDefaults{}, err

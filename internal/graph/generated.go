@@ -76,6 +76,12 @@ type ComplexityRoot struct {
 		Windows func(childComplexity int) int
 	}
 
+	AgentDefaults struct {
+		Chat           func(childComplexity int) int
+		Implementation func(childComplexity int) int
+		Plan           func(childComplexity int) int
+	}
+
 	AgentSubtasks struct {
 		Proposals func(childComplexity int) int
 		Wake      func(childComplexity int) int
@@ -105,6 +111,11 @@ type ComplexityRoot struct {
 		LastReply          func(childComplexity int) int
 		Session            func(childComplexity int) int
 		TurnTimeoutSeconds func(childComplexity int) int
+	}
+
+	AskSessionChoice struct {
+		Agent   func(childComplexity int) int
+		Session func(childComplexity int) int
 	}
 
 	AskTurn struct {
@@ -277,6 +288,8 @@ type ComplexityRoot struct {
 
 	GlobalSettings struct {
 		Accounts            func(childComplexity int) int
+		AgentDefaults       func(childComplexity int) int
+		Agents              func(childComplexity int) int
 		AutoMerge           func(childComplexity int) int
 		AutoMergeConfigured func(childComplexity int) int
 		CoreChoices         func(childComplexity int) int
@@ -537,6 +550,7 @@ type ComplexityRoot struct {
 		Project          func(childComplexity int) int
 		ResourceDefaults func(childComplexity int) int
 		Reviewers        func(childComplexity int) int
+		SessionAgents    func(childComplexity int) int
 		UpdatedAt        func(childComplexity int) int
 		UpdatedBy        func(childComplexity int) int
 	}
@@ -544,13 +558,16 @@ type ComplexityRoot struct {
 	ProjectSettingsPage struct {
 		Agents              func(childComplexity int) int
 		AskLane             func(childComplexity int) int
+		ChatSession         func(childComplexity int) int
 		ColorPresets        func(childComplexity int) int
 		MaxConcurrencySlots func(childComplexity int) int
 		Modes               func(childComplexity int) int
+		PlanSession         func(childComplexity int) int
 		Project             func(childComplexity int) int
 		Projects            func(childComplexity int) int
 		Repository          func(childComplexity int) int
 		Reviewers           func(childComplexity int) int
+		Sessions            func(childComplexity int) int
 		Settings            func(childComplexity int) int
 		Workspace           func(childComplexity int) int
 	}
@@ -708,6 +725,11 @@ type ComplexityRoot struct {
 		State        func(childComplexity int) int
 		Task         func(childComplexity int) int
 		WaitingOn    func(childComplexity int) int
+	}
+
+	SessionAgents struct {
+		Chat func(childComplexity int) int
+		Plan func(childComplexity int) int
 	}
 
 	SlotUse struct {
@@ -1177,6 +1199,25 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 
 		return e.ComplexityRoot.AccountUsage.Windows(childComplexity), true
 
+	case "AgentDefaults.chat":
+		if e.ComplexityRoot.AgentDefaults.Chat == nil {
+			break
+		}
+
+		return e.ComplexityRoot.AgentDefaults.Chat(childComplexity), true
+	case "AgentDefaults.implementation":
+		if e.ComplexityRoot.AgentDefaults.Implementation == nil {
+			break
+		}
+
+		return e.ComplexityRoot.AgentDefaults.Implementation(childComplexity), true
+	case "AgentDefaults.plan":
+		if e.ComplexityRoot.AgentDefaults.Plan == nil {
+			break
+		}
+
+		return e.ComplexityRoot.AgentDefaults.Plan(childComplexity), true
+
 	case "AgentSubtasks.proposals":
 		if e.ComplexityRoot.AgentSubtasks.Proposals == nil {
 			break
@@ -1294,6 +1335,19 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.AskLane.TurnTimeoutSeconds(childComplexity), true
+
+	case "AskSessionChoice.agent":
+		if e.ComplexityRoot.AskSessionChoice.Agent == nil {
+			break
+		}
+
+		return e.ComplexityRoot.AskSessionChoice.Agent(childComplexity), true
+	case "AskSessionChoice.session":
+		if e.ComplexityRoot.AskSessionChoice.Session == nil {
+			break
+		}
+
+		return e.ComplexityRoot.AskSessionChoice.Session(childComplexity), true
 
 	case "AskTurn.at":
 		if e.ComplexityRoot.AskTurn.At == nil {
@@ -1935,6 +1989,18 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.GlobalSettings.Accounts(childComplexity), true
+	case "GlobalSettings.agentDefaults":
+		if e.ComplexityRoot.GlobalSettings.AgentDefaults == nil {
+			break
+		}
+
+		return e.ComplexityRoot.GlobalSettings.AgentDefaults(childComplexity), true
+	case "GlobalSettings.agents":
+		if e.ComplexityRoot.GlobalSettings.Agents == nil {
+			break
+		}
+
+		return e.ComplexityRoot.GlobalSettings.Agents(childComplexity), true
 	case "GlobalSettings.autoMerge":
 		if e.ComplexityRoot.GlobalSettings.AutoMerge == nil {
 			break
@@ -3342,6 +3408,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.ProjectSettings.Reviewers(childComplexity), true
+	case "ProjectSettings.sessionAgents":
+		if e.ComplexityRoot.ProjectSettings.SessionAgents == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ProjectSettings.SessionAgents(childComplexity), true
 	case "ProjectSettings.updatedAt":
 		if e.ComplexityRoot.ProjectSettings.UpdatedAt == nil {
 			break
@@ -3367,6 +3439,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.ProjectSettingsPage.AskLane(childComplexity), true
+	case "ProjectSettingsPage.chatSession":
+		if e.ComplexityRoot.ProjectSettingsPage.ChatSession == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ProjectSettingsPage.ChatSession(childComplexity), true
 	case "ProjectSettingsPage.colorPresets":
 		if e.ComplexityRoot.ProjectSettingsPage.ColorPresets == nil {
 			break
@@ -3385,6 +3463,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.ProjectSettingsPage.Modes(childComplexity), true
+	case "ProjectSettingsPage.planSession":
+		if e.ComplexityRoot.ProjectSettingsPage.PlanSession == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ProjectSettingsPage.PlanSession(childComplexity), true
 	case "ProjectSettingsPage.project":
 		if e.ComplexityRoot.ProjectSettingsPage.Project == nil {
 			break
@@ -3409,6 +3493,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.ProjectSettingsPage.Reviewers(childComplexity), true
+	case "ProjectSettingsPage.sessions":
+		if e.ComplexityRoot.ProjectSettingsPage.Sessions == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ProjectSettingsPage.Sessions(childComplexity), true
 	case "ProjectSettingsPage.settings":
 		if e.ComplexityRoot.ProjectSettingsPage.Settings == nil {
 			break
@@ -4174,6 +4264,19 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.ScheduleNode.WaitingOn(childComplexity), true
+
+	case "SessionAgents.chat":
+		if e.ComplexityRoot.SessionAgents.Chat == nil {
+			break
+		}
+
+		return e.ComplexityRoot.SessionAgents.Chat(childComplexity), true
+	case "SessionAgents.plan":
+		if e.ComplexityRoot.SessionAgents.Plan == nil {
+			break
+		}
+
+		return e.ComplexityRoot.SessionAgents.Plan(childComplexity), true
 
 	case "SlotUse.slots":
 		if e.ComplexityRoot.SlotUse.Slots == nil {
@@ -5060,12 +5163,14 @@ func (e *executableSchema) Exec(ctx context.Context) graphql.ResponseHandler {
 	inputUnmarshalers := func() *graphql.InputUnmarshalerIndex {
 		return graphql.NewInputUnmarshalerIndex(
 			graphql.NewInputUnmarshaler("AccountSettingInput", ec.unmarshalInputAccountSettingInput),
+			graphql.NewInputUnmarshaler("AgentDefaultsInput", ec.unmarshalInputAgentDefaultsInput),
 			graphql.NewInputUnmarshaler("GlobalSettingsInput", ec.unmarshalInputGlobalSettingsInput),
 			graphql.NewInputUnmarshaler("NewProjectInput", ec.unmarshalInputNewProjectInput),
 			graphql.NewInputUnmarshaler("NewTaskFields", ec.unmarshalInputNewTaskFields),
 			graphql.NewInputUnmarshaler("NewTaskRelation", ec.unmarshalInputNewTaskRelation),
 			graphql.NewInputUnmarshaler("ProjectSettingsInput", ec.unmarshalInputProjectSettingsInput),
 			graphql.NewInputUnmarshaler("ResourceDefaultsInput", ec.unmarshalInputResourceDefaultsInput),
+			graphql.NewInputUnmarshaler("SessionAgentsInput", ec.unmarshalInputSessionAgentsInput),
 		)
 	}
 	first := true
@@ -5261,6 +5366,18 @@ func (ec *executionContext) childFields_AccountUsage(ctx context.Context, field 
 	return nil, fmt.Errorf("no field named %q was found under type AccountUsage", field.Name)
 }
 
+func (ec *executionContext) childFields_AgentDefaults(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "implementation":
+		return ec.fieldContext_AgentDefaults_implementation(ctx, field)
+	case "chat":
+		return ec.fieldContext_AgentDefaults_chat(ctx, field)
+	case "plan":
+		return ec.fieldContext_AgentDefaults_plan(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type AgentDefaults", field.Name)
+}
+
 func (ec *executionContext) childFields_AgentSubtasks(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 	switch field.Name {
 	case "proposals":
@@ -5321,6 +5438,16 @@ func (ec *executionContext) childFields_AskLane(ctx context.Context, field graph
 		return ec.fieldContext_AskLane_lastReply(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type AskLane", field.Name)
+}
+
+func (ec *executionContext) childFields_AskSessionChoice(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "session":
+		return ec.fieldContext_AskSessionChoice_session(ctx, field)
+	case "agent":
+		return ec.fieldContext_AskSessionChoice_agent(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type AskSessionChoice", field.Name)
 }
 
 func (ec *executionContext) childFields_AskTurn(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
@@ -5671,6 +5798,10 @@ func (ec *executionContext) childFields_GlobalSettings(ctx context.Context, fiel
 		return ec.fieldContext_GlobalSettings_coreChoices(ctx, field)
 	case "memoryChoices":
 		return ec.fieldContext_GlobalSettings_memoryChoices(ctx, field)
+	case "agentDefaults":
+		return ec.fieldContext_GlobalSettings_agentDefaults(ctx, field)
+	case "agents":
+		return ec.fieldContext_GlobalSettings_agents(ctx, field)
 	case "updatedAt":
 		return ec.fieldContext_GlobalSettings_updatedAt(ctx, field)
 	case "updatedBy":
@@ -6075,6 +6206,8 @@ func (ec *executionContext) childFields_ProjectSettings(ctx context.Context, fie
 		return ec.fieldContext_ProjectSettings_autoMerge(ctx, field)
 	case "resourceDefaults":
 		return ec.fieldContext_ProjectSettings_resourceDefaults(ctx, field)
+	case "sessionAgents":
+		return ec.fieldContext_ProjectSettings_sessionAgents(ctx, field)
 	case "updatedAt":
 		return ec.fieldContext_ProjectSettings_updatedAt(ctx, field)
 	case "updatedBy":
@@ -6107,6 +6240,12 @@ func (ec *executionContext) childFields_ProjectSettingsPage(ctx context.Context,
 		return ec.fieldContext_ProjectSettingsPage_colorPresets(ctx, field)
 	case "askLane":
 		return ec.fieldContext_ProjectSettingsPage_askLane(ctx, field)
+	case "sessions":
+		return ec.fieldContext_ProjectSettingsPage_sessions(ctx, field)
+	case "chatSession":
+		return ec.fieldContext_ProjectSettingsPage_chatSession(ctx, field)
+	case "planSession":
+		return ec.fieldContext_ProjectSettingsPage_planSession(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type ProjectSettingsPage", field.Name)
 }
@@ -6357,6 +6496,16 @@ func (ec *executionContext) childFields_ScheduleNode(ctx context.Context, field 
 		return ec.fieldContext_ScheduleNode_overlapsWith(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type ScheduleNode", field.Name)
+}
+
+func (ec *executionContext) childFields_SessionAgents(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "chat":
+		return ec.fieldContext_SessionAgents_chat(ctx, field)
+	case "plan":
+		return ec.fieldContext_SessionAgents_plan(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type SessionAgents", field.Name)
 }
 
 func (ec *executionContext) childFields_SlotUse(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
@@ -9001,6 +9150,75 @@ func (ec *executionContext) fieldContext_AccountUsage_account(_ context.Context,
 	return graphql.NewScalarFieldContext("AccountUsage", field, false, false, "String")
 }
 
+func (ec *executionContext) _AgentDefaults_implementation(ctx context.Context, field graphql.CollectedField, obj *AgentDefaults) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_AgentDefaults_implementation(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Implementation, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *string) graphql.Marshaler {
+			return ec.marshalOString2ᚖstring(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_AgentDefaults_implementation(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("AgentDefaults", field, false, false, "String")
+}
+
+func (ec *executionContext) _AgentDefaults_chat(ctx context.Context, field graphql.CollectedField, obj *AgentDefaults) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_AgentDefaults_chat(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Chat, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *string) graphql.Marshaler {
+			return ec.marshalOString2ᚖstring(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_AgentDefaults_chat(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("AgentDefaults", field, false, false, "String")
+}
+
+func (ec *executionContext) _AgentDefaults_plan(ctx context.Context, field graphql.CollectedField, obj *AgentDefaults) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_AgentDefaults_plan(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Plan, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *string) graphql.Marshaler {
+			return ec.marshalOString2ᚖstring(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_AgentDefaults_plan(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("AgentDefaults", field, false, false, "String")
+}
+
 func (ec *executionContext) _AgentSubtasks_proposals(ctx context.Context, field graphql.CollectedField, obj *AgentSubtasks) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -9481,6 +9699,52 @@ func (ec *executionContext) fieldContext_AskLane_lastReply(_ context.Context, fi
 		},
 	}
 	return fc, nil
+}
+
+func (ec *executionContext) _AskSessionChoice_session(ctx context.Context, field graphql.CollectedField, obj *AskSessionChoice) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_AskSessionChoice_session(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Session, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_AskSessionChoice_session(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("AskSessionChoice", field, false, false, "String")
+}
+
+func (ec *executionContext) _AskSessionChoice_agent(ctx context.Context, field graphql.CollectedField, obj *AskSessionChoice) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_AskSessionChoice_agent(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Agent, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_AskSessionChoice_agent(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("AskSessionChoice", field, false, false, "String")
 }
 
 func (ec *executionContext) _AskTurn_task(ctx context.Context, field graphql.CollectedField, obj *AskTurn) (ret graphql.Marshaler) {
@@ -12167,6 +12431,61 @@ func (ec *executionContext) fieldContext_GlobalSettings_memoryChoices(_ context.
 		},
 	}
 	return fc, nil
+}
+
+func (ec *executionContext) _GlobalSettings_agentDefaults(ctx context.Context, field graphql.CollectedField, obj *GlobalSettings) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_GlobalSettings_agentDefaults(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.AgentDefaults, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *AgentDefaults) graphql.Marshaler {
+			return ec.marshalNAgentDefaults2ᚖgithubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐAgentDefaults(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_GlobalSettings_agentDefaults(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "GlobalSettings",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_AgentDefaults(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _GlobalSettings_agents(ctx context.Context, field graphql.CollectedField, obj *GlobalSettings) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_GlobalSettings_agents(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Agents, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v []string) graphql.Marshaler {
+			return ec.marshalNString2ᚕstringᚄ(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_GlobalSettings_agents(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("GlobalSettings", field, false, false, "String")
 }
 
 func (ec *executionContext) _GlobalSettings_updatedAt(ctx context.Context, field graphql.CollectedField, obj *GlobalSettings) (ret graphql.Marshaler) {
@@ -17744,6 +18063,38 @@ func (ec *executionContext) fieldContext_ProjectSettings_resourceDefaults(_ cont
 	return fc, nil
 }
 
+func (ec *executionContext) _ProjectSettings_sessionAgents(ctx context.Context, field graphql.CollectedField, obj *ProjectSettings) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_ProjectSettings_sessionAgents(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.SessionAgents, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *SessionAgents) graphql.Marshaler {
+			return ec.marshalNSessionAgents2ᚖgithubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐSessionAgents(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_ProjectSettings_sessionAgents(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "ProjectSettings",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_SessionAgents(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
 func (ec *executionContext) _ProjectSettings_updatedAt(ctx context.Context, field graphql.CollectedField, obj *ProjectSettings) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -18065,6 +18416,102 @@ func (ec *executionContext) fieldContext_ProjectSettingsPage_askLane(_ context.C
 		IsResolver: false,
 		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 			return ec.childFields_AskLane(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _ProjectSettingsPage_sessions(ctx context.Context, field graphql.CollectedField, obj *ProjectSettingsPage) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_ProjectSettingsPage_sessions(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Sessions, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v []AskSessionChoice) graphql.Marshaler {
+			return ec.marshalNAskSessionChoice2ᚕgithubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐAskSessionChoiceᚄ(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_ProjectSettingsPage_sessions(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "ProjectSettingsPage",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_AskSessionChoice(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _ProjectSettingsPage_chatSession(ctx context.Context, field graphql.CollectedField, obj *ProjectSettingsPage) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_ProjectSettingsPage_chatSession(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.ChatSession, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *AskSessionChoice) graphql.Marshaler {
+			return ec.marshalOAskSessionChoice2ᚖgithubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐAskSessionChoice(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_ProjectSettingsPage_chatSession(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "ProjectSettingsPage",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_AskSessionChoice(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _ProjectSettingsPage_planSession(ctx context.Context, field graphql.CollectedField, obj *ProjectSettingsPage) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_ProjectSettingsPage_planSession(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.PlanSession, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *AskSessionChoice) graphql.Marshaler {
+			return ec.marshalOAskSessionChoice2ᚖgithubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐAskSessionChoice(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_ProjectSettingsPage_planSession(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "ProjectSettingsPage",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_AskSessionChoice(ctx, field)
 		},
 	}
 	return fc, nil
@@ -21224,6 +21671,52 @@ func (ec *executionContext) _ScheduleNode_overlapsWith(ctx context.Context, fiel
 }
 func (ec *executionContext) fieldContext_ScheduleNode_overlapsWith(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("ScheduleNode", field, false, false, "ID")
+}
+
+func (ec *executionContext) _SessionAgents_chat(ctx context.Context, field graphql.CollectedField, obj *SessionAgents) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_SessionAgents_chat(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Chat, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *string) graphql.Marshaler {
+			return ec.marshalOString2ᚖstring(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_SessionAgents_chat(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("SessionAgents", field, false, false, "String")
+}
+
+func (ec *executionContext) _SessionAgents_plan(ctx context.Context, field graphql.CollectedField, obj *SessionAgents) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_SessionAgents_plan(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Plan, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *string) graphql.Marshaler {
+			return ec.marshalOString2ᚖstring(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_SessionAgents_plan(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("SessionAgents", field, false, false, "String")
 }
 
 func (ec *executionContext) _SlotUse_slots(ctx context.Context, field graphql.CollectedField, obj *SlotUse) (ret graphql.Marshaler) {
@@ -25930,6 +26423,62 @@ func UnmarshalAccountSettingInput(ctx context.Context, raw any) (AccountSettingI
 	return out, err
 }
 
+func (ec *executionContext) unmarshalInputAgentDefaultsInput(ctx context.Context, obj any) (AgentDefaultsInput, error) {
+	var it AgentDefaultsInput
+	if obj == nil {
+		return it, nil
+	}
+
+	asMap := map[string]any{}
+	for k, v := range obj.(map[string]any) {
+		asMap[k] = v
+	}
+
+	fieldsInOrder := [...]string{"implementation", "chat", "plan"}
+	for _, k := range fieldsInOrder {
+		v, ok := asMap[k]
+		if !ok {
+			continue
+		}
+		switch k {
+		case "implementation":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("implementation"))
+			data, err := ec.unmarshalOString2ᚖstring(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.Implementation = data
+		case "chat":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("chat"))
+			data, err := ec.unmarshalOString2ᚖstring(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.Chat = data
+		case "plan":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("plan"))
+			data, err := ec.unmarshalOString2ᚖstring(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.Plan = data
+		}
+	}
+	return it, nil
+}
+
+// UnmarshalAgentDefaultsInput unmarshals raw into the AgentDefaultsInput input type, using the
+// unmarshaler bound to ctx's request. Call it from a resolver to decode an input
+// object that was not passed as a field argument.
+//
+// ctx must come from a gqlgen request; outside one there is no unmarshaler to use
+// and the returned error says so.
+func UnmarshalAgentDefaultsInput(ctx context.Context, raw any) (AgentDefaultsInput, error) {
+	var out AgentDefaultsInput
+	err := graphql.UnmarshalNamedInputFromContext(ctx, "AgentDefaultsInput", raw, &out)
+	return out, err
+}
+
 func (ec *executionContext) unmarshalInputGlobalSettingsInput(ctx context.Context, obj any) (GlobalSettingsInput, error) {
 	var it GlobalSettingsInput
 	if obj == nil {
@@ -25941,7 +26490,7 @@ func (ec *executionContext) unmarshalInputGlobalSettingsInput(ctx context.Contex
 		asMap[k] = v
 	}
 
-	fieldsInOrder := [...]string{"autoMerge", "resourceDefaults", "accounts"}
+	fieldsInOrder := [...]string{"autoMerge", "resourceDefaults", "agentDefaults", "accounts"}
 	for _, k := range fieldsInOrder {
 		v, ok := asMap[k]
 		if !ok {
@@ -25962,6 +26511,13 @@ func (ec *executionContext) unmarshalInputGlobalSettingsInput(ctx context.Contex
 				return it, err
 			}
 			it.ResourceDefaults = data
+		case "agentDefaults":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("agentDefaults"))
+			data, err := ec.unmarshalOAgentDefaultsInput2ᚖgithubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐAgentDefaultsInput(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.AgentDefaults = data
 		case "accounts":
 			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("accounts"))
 			data, err := ec.unmarshalOAccountSettingInput2ᚕgithubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐAccountSettingInputᚄ(ctx, v)
@@ -26317,7 +26873,7 @@ func (ec *executionContext) unmarshalInputProjectSettingsInput(ctx context.Conte
 		asMap[k] = v
 	}
 
-	fieldsInOrder := [...]string{"color", "defaultAgent", "defaultMode", "defaultEffort", "reviewers", "concurrencySlots", "fixSuggestions", "autoMerge", "resourceDefaults"}
+	fieldsInOrder := [...]string{"color", "defaultAgent", "defaultMode", "defaultEffort", "reviewers", "concurrencySlots", "fixSuggestions", "autoMerge", "resourceDefaults", "sessionAgents"}
 	for _, k := range fieldsInOrder {
 		v, ok := asMap[k]
 		if !ok {
@@ -26387,6 +26943,13 @@ func (ec *executionContext) unmarshalInputProjectSettingsInput(ctx context.Conte
 				return it, err
 			}
 			it.ResourceDefaults = data
+		case "sessionAgents":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("sessionAgents"))
+			data, err := ec.unmarshalOSessionAgentsInput2ᚖgithubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐSessionAgentsInput(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.SessionAgents = data
 		}
 	}
 	return it, nil
@@ -26450,6 +27013,55 @@ func (ec *executionContext) unmarshalInputResourceDefaultsInput(ctx context.Cont
 func UnmarshalResourceDefaultsInput(ctx context.Context, raw any) (ResourceDefaultsInput, error) {
 	var out ResourceDefaultsInput
 	err := graphql.UnmarshalNamedInputFromContext(ctx, "ResourceDefaultsInput", raw, &out)
+	return out, err
+}
+
+func (ec *executionContext) unmarshalInputSessionAgentsInput(ctx context.Context, obj any) (SessionAgentsInput, error) {
+	var it SessionAgentsInput
+	if obj == nil {
+		return it, nil
+	}
+
+	asMap := map[string]any{}
+	for k, v := range obj.(map[string]any) {
+		asMap[k] = v
+	}
+
+	fieldsInOrder := [...]string{"chat", "plan"}
+	for _, k := range fieldsInOrder {
+		v, ok := asMap[k]
+		if !ok {
+			continue
+		}
+		switch k {
+		case "chat":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("chat"))
+			data, err := ec.unmarshalOString2ᚖstring(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.Chat = data
+		case "plan":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("plan"))
+			data, err := ec.unmarshalOString2ᚖstring(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.Plan = data
+		}
+	}
+	return it, nil
+}
+
+// UnmarshalSessionAgentsInput unmarshals raw into the SessionAgentsInput input type, using the
+// unmarshaler bound to ctx's request. Call it from a resolver to decode an input
+// object that was not passed as a field argument.
+//
+// ctx must come from a gqlgen request; outside one there is no unmarshaler to use
+// and the returned error says so.
+func UnmarshalSessionAgentsInput(ctx context.Context, raw any) (SessionAgentsInput, error) {
+	var out SessionAgentsInput
+	err := graphql.UnmarshalNamedInputFromContext(ctx, "SessionAgentsInput", raw, &out)
 	return out, err
 }
 
@@ -26679,6 +27291,49 @@ func (ec *executionContext) _AccountUsage(ctx context.Context, sel ast.Selection
 	return out
 }
 
+var agentDefaultsImplementors = []string{"AgentDefaults"}
+
+func (ec *executionContext) _AgentDefaults(ctx context.Context, sel ast.SelectionSet, obj *AgentDefaults) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, agentDefaultsImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := graphql.NewDeferredGroup(ctx)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("AgentDefaults")
+		case "implementation":
+			out.Values[i] = ec._AgentDefaults_implementation(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
+		case "chat":
+			out.Values[i] = ec._AgentDefaults_chat(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
+		case "plan":
+			out.Values[i] = ec._AgentDefaults_plan(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	if n := len(deferred.Defers); n > 0 {
+		atomic.AddInt32(&ec.Deferred, int32(min(n, math.MaxInt32)))
+		ec.ProcessDeferredGroup(deferred)
+	}
+
+	return out
+}
+
 var agentSubtasksImplementors = []string{"AgentSubtasks"}
 
 func (ec *executionContext) _AgentSubtasks(ctx context.Context, sel ast.SelectionSet, obj *AgentSubtasks) graphql.Marshaler {
@@ -26867,6 +27522,44 @@ func (ec *executionContext) _AskLane(ctx context.Context, sel ast.SelectionSet, 
 		case "lastReply":
 			out.Values[i] = ec._AskLane_lastReply(ctx, field, obj)
 			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	if n := len(deferred.Defers); n > 0 {
+		atomic.AddInt32(&ec.Deferred, int32(min(n, math.MaxInt32)))
+		ec.ProcessDeferredGroup(deferred)
+	}
+
+	return out
+}
+
+var askSessionChoiceImplementors = []string{"AskSessionChoice"}
+
+func (ec *executionContext) _AskSessionChoice(ctx context.Context, sel ast.SelectionSet, obj *AskSessionChoice) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, askSessionChoiceImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := graphql.NewDeferredGroup(ctx)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("AskSessionChoice")
+		case "session":
+			out.Values[i] = ec._AskSessionChoice_session(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "agent":
+			out.Values[i] = ec._AskSessionChoice_agent(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}
 		default:
@@ -28048,6 +28741,16 @@ func (ec *executionContext) _GlobalSettings(ctx context.Context, sel ast.Selecti
 			}
 		case "memoryChoices":
 			out.Values[i] = ec._GlobalSettings_memoryChoices(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "agentDefaults":
+			out.Values[i] = ec._GlobalSettings_agentDefaults(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "agents":
+			out.Values[i] = ec._GlobalSettings_agents(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}
@@ -29755,6 +30458,11 @@ func (ec *executionContext) _ProjectSettings(ctx context.Context, sel ast.Select
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}
+		case "sessionAgents":
+			out.Values[i] = ec._ProjectSettings_sessionAgents(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
 		case "updatedAt":
 			out.Values[i] = ec._ProjectSettings_updatedAt(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
@@ -29845,6 +30553,21 @@ func (ec *executionContext) _ProjectSettingsPage(ctx context.Context, sel ast.Se
 			}
 		case "askLane":
 			out.Values[i] = ec._ProjectSettingsPage_askLane(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
+		case "sessions":
+			out.Values[i] = ec._ProjectSettingsPage_sessions(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "chatSession":
+			out.Values[i] = ec._ProjectSettingsPage_chatSession(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
+		case "planSession":
+			out.Values[i] = ec._ProjectSettingsPage_planSession(ctx, field, obj)
 			if out.Values[i] == graphql.RequiredNull {
 				out.Invalids++
 			}
@@ -30853,6 +31576,44 @@ func (ec *executionContext) _ScheduleNode(ctx context.Context, sel ast.Selection
 		case "overlapsWith":
 			out.Values[i] = ec._ScheduleNode_overlapsWith(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	if n := len(deferred.Defers); n > 0 {
+		atomic.AddInt32(&ec.Deferred, int32(min(n, math.MaxInt32)))
+		ec.ProcessDeferredGroup(deferred)
+	}
+
+	return out
+}
+
+var sessionAgentsImplementors = []string{"SessionAgents"}
+
+func (ec *executionContext) _SessionAgents(ctx context.Context, sel ast.SelectionSet, obj *SessionAgents) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, sessionAgentsImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := graphql.NewDeferredGroup(ctx)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("SessionAgents")
+		case "chat":
+			out.Values[i] = ec._SessionAgents_chat(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
+		case "plan":
+			out.Values[i] = ec._SessionAgents_plan(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
 				out.Invalids++
 			}
 		default:
@@ -32526,6 +33287,14 @@ func (ec *executionContext) unmarshalNAccountSettingInput2githubᚗcomᚋsperano
 	return res, graphql.ErrorOnPath(ctx, err)
 }
 
+func (ec *executionContext) marshalNAgentDefaults2ᚖgithubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐAgentDefaults(ctx context.Context, sel ast.SelectionSet, v *AgentDefaults) graphql.Marshaler {
+	if v == nil {
+		graphql.AddInvalidNullError(ctx, "AgentDefaults!")
+		return graphql.Null
+	}
+	return ec._AgentDefaults(ctx, sel, v)
+}
+
 func (ec *executionContext) marshalNAgentSubtasks2ᚖgithubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐAgentSubtasks(ctx context.Context, sel ast.SelectionSet, v *AgentSubtasks) graphql.Marshaler {
 	if v == nil {
 		graphql.AddInvalidNullError(ctx, "AgentSubtasks!")
@@ -32568,6 +33337,26 @@ func (ec *executionContext) marshalNApiTokens2ᚖgithubᚗcomᚋsperanoᚋgordon
 		return graphql.Null
 	}
 	return ec._ApiTokens(ctx, sel, v)
+}
+
+func (ec *executionContext) marshalNAskSessionChoice2githubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐAskSessionChoice(ctx context.Context, sel ast.SelectionSet, v AskSessionChoice) graphql.Marshaler {
+	return ec._AskSessionChoice(ctx, sel, &v)
+}
+
+func (ec *executionContext) marshalNAskSessionChoice2ᚕgithubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐAskSessionChoiceᚄ(ctx context.Context, sel ast.SelectionSet, v []AskSessionChoice) graphql.Marshaler {
+	ret := graphql.MarshalSliceConcurrently(ctx, len(v), 0, false, func(ctx context.Context, i int) graphql.Marshaler {
+		fc := graphql.GetFieldContext(ctx)
+		fc.Result = &v[i]
+		return ec.marshalNAskSessionChoice2githubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐAskSessionChoice(ctx, sel, v[i])
+	})
+
+	for _, e := range ret {
+		if e == graphql.Null {
+			return graphql.Null
+		}
+	}
+
+	return ret
 }
 
 func (ec *executionContext) marshalNAttachment2githubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐAttachment(ctx context.Context, sel ast.SelectionSet, v Attachment) graphql.Marshaler {
@@ -33710,6 +34499,14 @@ func (ec *executionContext) marshalNScheduleState2githubᚗcomᚋsperanoᚋgordo
 	return v
 }
 
+func (ec *executionContext) marshalNSessionAgents2ᚖgithubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐSessionAgents(ctx context.Context, sel ast.SelectionSet, v *SessionAgents) graphql.Marshaler {
+	if v == nil {
+		graphql.AddInvalidNullError(ctx, "SessionAgents!")
+		return graphql.Null
+	}
+	return ec._SessionAgents(ctx, sel, v)
+}
+
 func (ec *executionContext) marshalNSlotUse2ᚖgithubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐSlotUse(ctx context.Context, sel ast.SelectionSet, v *SlotUse) graphql.Marshaler {
 	if v == nil {
 		graphql.AddInvalidNullError(ctx, "SlotUse!")
@@ -34287,11 +35084,26 @@ func (ec *executionContext) marshalOAccountUsage2ᚖgithubᚗcomᚋsperanoᚋgor
 	return ec._AccountUsage(ctx, sel, v)
 }
 
+func (ec *executionContext) unmarshalOAgentDefaultsInput2ᚖgithubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐAgentDefaultsInput(ctx context.Context, v any) (*AgentDefaultsInput, error) {
+	if v == nil {
+		return nil, nil
+	}
+	res, err := ec.unmarshalInputAgentDefaultsInput(ctx, v)
+	return &res, graphql.ErrorOnPath(ctx, err)
+}
+
 func (ec *executionContext) marshalOAskLane2ᚖgithubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐAskLane(ctx context.Context, sel ast.SelectionSet, v *AskLane) graphql.Marshaler {
 	if v == nil {
 		return graphql.Null
 	}
 	return ec._AskLane(ctx, sel, v)
+}
+
+func (ec *executionContext) marshalOAskSessionChoice2ᚖgithubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐAskSessionChoice(ctx context.Context, sel ast.SelectionSet, v *AskSessionChoice) graphql.Marshaler {
+	if v == nil {
+		return graphql.Null
+	}
+	return ec._AskSessionChoice(ctx, sel, v)
 }
 
 func (ec *executionContext) marshalOAskTurn2ᚖgithubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐAskTurn(ctx context.Context, sel ast.SelectionSet, v *AskTurn) graphql.Marshaler {
@@ -34577,6 +35389,14 @@ func (ec *executionContext) marshalORunStream2ᚖgithubᚗcomᚋsperanoᚋgordon
 		return graphql.Null
 	}
 	return ec._RunStream(ctx, sel, v)
+}
+
+func (ec *executionContext) unmarshalOSessionAgentsInput2ᚖgithubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐSessionAgentsInput(ctx context.Context, v any) (*SessionAgentsInput, error) {
+	if v == nil {
+		return nil, nil
+	}
+	res, err := ec.unmarshalInputSessionAgentsInput(ctx, v)
+	return &res, graphql.ErrorOnPath(ctx, err)
 }
 
 func (ec *executionContext) unmarshalOString2ᚕstringᚄ(ctx context.Context, v any) ([]string, error) {

@@ -3,7 +3,6 @@ package mcp
 import (
 	"cmp"
 	"context"
-	"errors"
 	"fmt"
 	"slices"
 
@@ -100,20 +99,21 @@ func (s *Server) checkPlanEffort(ctx context.Context, r *Roster, project string,
 
 // defaultPlanAgent is the agent a task of project takes when none is
 // named, as list_agents' default_agent: the project settings' default
-// agent, else the project's auto_assign_variant, else the routing
+// agent, else the global implementation agent when it is a configured
+// one, else the project's auto_assign_variant, else the routing
 // default_variant; "" for none.
 func (s *Server) defaultPlanAgent(ctx context.Context, r *Roster, project string) (string, *toolError) {
-	var settings store.ProjectSettings
+	var levels store.AgentDefaultLevels
 	if r.Settings != nil {
 		var err error
-		settings, err = r.Settings.ProjectSettings(ctx, project)
-		if err != nil && !errors.Is(err, store.ErrNoProjectSettings) {
-			return "", s.unavailable("project settings", err)
+		if levels, err = r.Settings.AgentDefaults(ctx, project); err != nil {
+			return "", s.unavailable("agent defaults", err)
 		}
 	}
 	var auto string
 	if p, ok := r.Routing.ProjectNamed(project); ok {
 		auto = p.AutoAssignVariant
 	}
-	return cmp.Or(settings.DefaultAgent, auto, r.Routing.DefaultVariant), nil
+	return cmp.Or(r.Routing.DefaultAgentOf(levels.Project.Implementation, levels.Global.Implementation), auto,
+		r.Routing.DefaultVariant), nil
 }

@@ -100,6 +100,9 @@ type Store interface {
 	// level: its settings' and the global ones
 	// (store.Store.ResourceDefaults).
 	ResourceDefaults(ctx context.Context, project string) (store.ResourceDefaultLevels, error)
+	// AgentDefaults are a project's default agents at each level: its
+	// settings', then the global ones (store.Store.AgentDefaults).
+	AgentDefaults(ctx context.Context, project string) (store.AgentDefaultLevels, error)
 	// AskActivity is what the transcripts hold of a project's ask lane.
 	AskActivity(ctx context.Context, project, session string) (store.AskActivity, error)
 	// EditTaskDescription is the description editor's write

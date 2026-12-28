@@ -24,7 +24,7 @@ type ProjectChat {
   id: ID!
   "The project's name."
   project: String!
-  "The name of the project's ask Session, which answers it."
+  "The name of the project's Session that answers it: its chat agent's (projectSettings' chatSession), else its ask Session."
   session: String!
   "The agent variant the Session runs."
   variant: String!

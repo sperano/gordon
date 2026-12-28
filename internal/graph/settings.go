@@ -107,6 +107,9 @@ func (r *Resolver) projectSettings(ctx context.Context, project *string) (*Proje
 	if page.AskLane, err = r.askLane(ctx, proj); err != nil {
 		return nil, err
 	}
+	if err := r.answeringSessions(ctx, proj, page); err != nil {
+		return nil, err
+	}
 	return page, nil
 }
 
@@ -124,7 +127,7 @@ func settingsOf(p store.ProjectSettings) (*ProjectSettings, error) {
 	return &ProjectSettings{Project: p.Project, Color: p.Color, DefaultAgent: p.DefaultAgent, DefaultMode: mode,
 		DefaultEffort: optional(p.DefaultEffort), Reviewers: reviewers, ConcurrencySlots: p.ConcurrencySlots,
 		FixSuggestions: p.FixSuggestions, AutoMerge: p.AutoMerge, ResourceDefaults: resourceDefaultsOf(p.Resources),
-		UpdatedAt: p.UpdatedAt, UpdatedBy: optional(p.UpdatedBy)}, nil
+		SessionAgents: sessionAgentsOf(p.SessionAgents), UpdatedAt: p.UpdatedAt, UpdatedBy: optional(p.UpdatedBy)}, nil
 }
 
 // askLane is proj's ask lane with its last exchange; nil without one.
@@ -158,7 +161,8 @@ func askTurn(t *store.AskTurn, reply bool) *AskTurn {
 // settings.Apply, the /v2/ settings route's path, as the owner's edit:
 // only when unchanged since ifUpdatedAt, when it is given. Its cores and
 // memory defaults, which settings.Apply does not check, must name
-// configured choices (ErrUnknownChoice).
+// configured choices (ErrUnknownChoice); its chat and planning agents,
+// when it gives them, are checked there against the project's Sessions.
 func (r *Resolver) updateProjectSettings(ctx context.Context, project string, in ProjectSettingsInput, ifUpdatedAt *time.Time) (*ProjectSettings, error) {
 	if _, ok := r.Routing.ProjectNamed(project); !ok {
 		return nil, ErrUnknownProject
@@ -169,7 +173,8 @@ func (r *Resolver) updateProjectSettings(ctx context.Context, project string, in
 	}
 	p := store.ProjectSettings{Project: project, DefaultAgent: in.DefaultAgent, DefaultMode: store.TaskMode(modeName(in.DefaultMode)),
 		DefaultEffort: deref(in.DefaultEffort), Reviewers: in.Reviewers, ConcurrencySlots: in.ConcurrencySlots,
-		FixSuggestions: in.FixSuggestions, AutoMerge: in.AutoMerge, Resources: resources, UpdatedBy: r.Owner}
+		FixSuggestions: in.FixSuggestions, AutoMerge: in.AutoMerge, Resources: resources,
+		SessionAgents: sessionAgentsEdit(in.SessionAgents), UpdatedBy: r.Owner}
 	update := r.Store.UpdateProjectSettingsPreservingColor
 	if in.Color != nil {
 		p.Color = *in.Color
@@ -208,7 +213,8 @@ func (r *Resolver) globalSettings(ctx context.Context) (*GlobalSettings, error) 
 // updateGlobalSettings replaces the settings that are no project's, as
 // the owner's edit; its cores and memory defaults must name configured
 // choices (ErrUnknownChoice), its accounts each once
-// (ErrDuplicateAccount) and as settings.ValidateAccounts checks them.
+// (ErrDuplicateAccount) and as settings.ValidateAccounts checks them,
+// its default agents configured ones (settings.ValidateAgentDefaults).
 func (r *Resolver) updateGlobalSettings(ctx context.Context, in GlobalSettingsInput) (*GlobalSettings, error) {
 	resources, err := r.Choices.resourceDefaultsEdit(in.ResourceDefaults)
 	if err != nil {
@@ -221,8 +227,14 @@ func (r *Resolver) updateGlobalSettings(ctx context.Context, in GlobalSettingsIn
 	if err := settings.ValidateAccounts(r.Routing, accounts); err != nil {
 		return nil, err
 	}
+	agents := agentDefaultsEdit(in.AgentDefaults)
+	if agents != nil {
+		if err := settings.ValidateAgentDefaults(r.Routing, *agents); err != nil {
+			return nil, err
+		}
+	}
 	g, err := r.Store.UpdateGlobalSettings(ctx, store.GlobalSettings{AutoMerge: in.AutoMerge, Resources: resources,
-		Accounts: accounts, UpdatedBy: r.Owner})
+		Accounts: accounts, Agents: agents, UpdatedBy: r.Owner})
 	if err != nil {
 		return nil, err
 	}
@@ -235,6 +247,7 @@ func (r *Resolver) updateGlobalSettings(ctx context.Context, in GlobalSettingsIn
 func (r *Resolver) globalSettingsOf(g store.GlobalSettings) *GlobalSettings {
 	return &GlobalSettings{AutoMerge: g.AutoMerge, AutoMergeConfigured: r.autoMergeOn(),
 		ResourceDefaults: resourceDefaultsOf(g.Resources), CoreChoices: r.Choices.coreChoices(),
-		MemoryChoices: r.Choices.memoryChoices(), Accounts: r.accountSettingsOf(g.Accounts), UpdatedAt: g.UpdatedAt,
+		MemoryChoices: r.Choices.memoryChoices(), Accounts: r.accountSettingsOf(g.Accounts),
+		AgentDefaults: agentDefaultsOf(g.Agents), Agents: r.agentNames(), UpdatedAt: g.UpdatedAt,
 		UpdatedBy: optional(g.UpdatedBy)}
 }

@@ -247,7 +247,8 @@ labels, ntfy and auto-merge.
   `move-task` action, which it writes to the task's row once no run
   of the task is live), and an ask is the `ask-session`
   action that posts the owner's message to the project's warm Kelos Session
-  (`internal/asklane`), a fan-out one such action per ask Session of the
+  (`internal/asklane`; the Session of its chat agent, a plan-now's and an
+  ask-first's of its planning agent, `profile.Project.AskSessionFor`), a fan-out one such action per ask Session of the
   project (`fan_out_sessions`); the sibling pull request overlap (a pair
   notice on the parent, and merge when green held behind an earlier
   overlapping sibling unless a `trial-merge` of their heads is clean, and
@@ -420,7 +421,9 @@ labels, ntfy and auto-merge.
   and the cores and memory defaults of a project that sets none, and the
   subscription accounts' settings, `AccountSettings`), the
   cores and memory defaults a task's run takes (`ResourceDefaults`, read
-  with the task row's choices by `TaskResources` and `LinkedTask`), the API tokens (`api_tokens`: digests only, the web role's
+  with the task row's choices by `TaskResources` and `LinkedTask`),
+  the default agents at each level (`AgentDefaults`: the implementation,
+  chat and planning agents of a project and the global ones), the API tokens (`api_tokens`: digests only, the web role's
   alone; a lookup that records the last use at most once per interval), the
   files attached in the web app (`uploads`, `upload_chunks`: stored by the
   web role, then copied into `task_attachments` without an imported
@@ -818,6 +821,10 @@ labels, ntfy and auto-merge.
   `ValidateAccounts` checks an edit of the subscription accounts'
   settings (each account a runner lists, no `default_account` turned
   off), for `PUT /v2/settings` and `updateGlobalSettings`.
+  `ValidateAgentDefaults` checks the global default agents (each a
+  configured agent); `Validate` checks a project's chat and planning
+  agents against its ask Sessions, and the seed takes the global
+  implementation agent first.
 - `internal/onboard`: The new-project form's answers (repository name, new
   or existing, visibility, license, description, title, parent,
   AgentConfigs, CI checks), their checks against the routing configuration,

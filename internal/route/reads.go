@@ -57,6 +57,10 @@ type Reads struct {
 	// ProjectDefaults reads, for a start, a do or a set-account, the default agent of
 	// the fresh task's project into State.DefaultAgent.
 	ProjectDefaults bool
+	// AskAgents reads, for an ask or a plan-now, the chat and planning
+	// agent settings of the fresh task's project into State.AskAgents:
+	// which of its Sessions answers.
+	AskAgents bool
 	// LinkedTask reads, once the pull request is read, its linked task
 	// into State.PRTask: the task's row agent and fresh labels, with the
 	// default agent of this project, the pull request's ("" reads

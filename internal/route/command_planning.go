@@ -36,7 +36,8 @@ func (r Router) runPlanningCommand(res *commanded, c event.Command, proj profile
 	return true
 }
 
-// cmdPlanNow asks t's project Session for t's plan: an ask-session
+// cmdPlanNow asks t's project planning Session (AskAgents) for t's
+// plan: an ask-session
 // action whose spec carries the request (AskSpec.PlanRequest, the
 // command's key), and the new request, waiting (Decision.Planning).
 // Refused on a closed task, one that is not a do task, without an ask
@@ -65,7 +66,7 @@ func (r Router) cmdPlanNow(res *commanded, proj profile.Project, c event.Command
 		refuse(fd, ReasonPlanApproved)
 	default:
 		fd.Outcome = Act
-		fd.Actions = append(fd.Actions, askAction(proj, c, t, *proj.AskSession))
+		fd.Actions = append(fd.Actions, askAction(proj, c, t, *proj.AskSessionFor(st.AskAgents.plan()...)))
 		res.planning = &PlanningChange{Task: t.ID, Request: c.Key}
 		if status == StatusWaitingOnYou {
 			res.status = change(t.ID, StatusBacklog, StatusWaitingOnYou)

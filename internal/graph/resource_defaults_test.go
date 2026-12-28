@@ -141,7 +141,7 @@ func TestGlobalSettingsResourceDefaults(t *testing.T) {
 	wantError(t, runResolver(t, r, `mutation { updateGlobalSettings(settings: {autoMerge: true,
 		resourceDefaults: {memory: "memory:99"}}) `+fields), `default memory "memory:99": not a configured choice`, `null`)
 	want := store.GlobalSettings{AutoMerge: false, Resources: &store.ResourceDefaults{Cores: "cores:8", Memory: "memory:16"},
-		Accounts: route.AccountSettings{}, UpdatedAt: settingsWritten, UpdatedBy: "eric"}
+		Accounts: route.AccountSettings{}, Agents: &store.AgentDefaults{}, UpdatedAt: settingsWritten, UpdatedBy: "eric"}
 	if !reflect.DeepEqual(*s.GlobalSettingsRow, want) {
 		t.Fatalf("stored %+v, want %+v", *s.GlobalSettingsRow, want)
 	}

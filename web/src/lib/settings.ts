@@ -5,6 +5,10 @@ import { graphql, type Fetch } from './api';
 import type { TaskMode } from './inbox';
 import type { NewTaskAgent } from './newtask';
 import type { CoreChoice, MemoryChoice } from './thread';
+import { sessionAgentProblem, type AgentDefaults, type AskSessionChoice, type SessionAgents } from './agentdefaults';
+import type { AccountSetting, AccountSettingInput } from './settingsaccounts';
+
+export type { AccountSetting, AccountSettingInput } from './settingsaccounts';
 
 /** The settings' own fields, in both the read and the edit's answer. To
  * add a setting: its name here, in Settings, in SettingsDraft with
@@ -12,13 +16,14 @@ import type { CoreChoice, MemoryChoice } from './thread';
  * event of the form saves). */
 const SETTINGS_FIELDS =
 	'project color defaultAgent defaultMode defaultEffort reviewers concurrencySlots fixSuggestions autoMerge ' +
-	'resourceDefaults { cores memory } updatedAt updatedBy';
+	'resourceDefaults { cores memory } sessionAgents { chat plan } updatedAt updatedBy';
 
 /** The global settings' fields, in the read and the edit's answer. */
 const GLOBAL_FIELDS =
 	'autoMerge autoMergeConfigured resourceDefaults { cores memory } ' +
 	'coreChoices { name cores default } memoryChoices { name memory default } ' +
-	'accounts { name enabled enabledUntil default offered } updatedAt updatedBy';
+	'accounts { name enabled enabledUntil default offered } agentDefaults { implementation chat plan } agents ' +
+	'updatedAt updatedBy';
 
 /** The named theme colors a project may keep: the palette before RGB
  * colors. New picks are RGB (isRgbColor). */
@@ -47,6 +52,7 @@ export const SETTINGS_QUERY = `query ProjectSettings($project: String) {
       lastAsk { task at status }
       lastReply { task at status }
     }
+    sessions { session agent }
   }
   projectList { name archived }
   globalSettings { ${GLOBAL_FIELDS} }
@@ -85,28 +91,12 @@ export interface GlobalSettings {
 	/** Every subscription account a runner of the routing configuration
 	 * lists, by name, with the owner's setting of it. */
 	accounts: AccountSetting[];
+	/** The default agents of every project. */
+	agentDefaults: AgentDefaults;
+	/** Every configured agent, by name. */
+	agents: string[];
 	updatedAt: string;
 	updatedBy: string | null;
-}
-
-/** The owner's setting of a subscription account (GlobalSettings.accounts). */
-export interface AccountSetting {
-	name: string;
-	/** Whether the owner left it on. */
-	enabled: boolean;
-	/** The last day it stays on (YYYY-MM-DD, America/Los_Angeles); null for no end. */
-	enabledUntil: string | null;
-	/** Whether it is a runner's default account, which cannot be turned off or given an end. */
-	default: boolean;
-	/** Whether it is offered now: enabled, and before the end of enabledUntil's day. */
-	offered: boolean;
-}
-
-/** An account's setting, as an edit of the global settings sends it. */
-export interface AccountSettingInput {
-	name: string;
-	enabled: boolean;
-	enabledUntil: string | null;
 }
 
 export interface Settings {
@@ -127,6 +117,8 @@ export interface Settings {
 	autoMerge: boolean | null;
 	/** The cores and memory defaults; each null follows the global one. */
 	resourceDefaults: ResourceDefaults;
+	/** The chat and planning agents; each null follows the global one. */
+	sessionAgents: SessionAgents;
 	updatedAt: string;
 	/** Null for settings nobody edited since the worker seeded them. */
 	updatedBy: string | null;
@@ -163,6 +155,9 @@ export interface SettingsPage {
 	/** The #rrggbb colors offered before the free picker, in order. */
 	colorPresets: string[];
 	askLane: AskLane | null;
+	/** The project's ask Sessions, the ask Session first: what its chat
+	 * and planning agents may name; empty without an ask lane. */
+	sessions: AskSessionChoice[];
 	/** The settings that are no project's: what a null autoMerge follows. */
 	global: GlobalSettings;
 }
@@ -181,6 +176,9 @@ export interface SettingsDraft {
 	/** Null follows the global setting. */
 	defaultCores: string | null;
 	defaultMemory: string | null;
+	/** The chat and planning agents; null follows the global setting. */
+	chatAgent: string | null;
+	planAgent: string | null;
 }
 
 /** The fields an error can sit beside. */
@@ -239,7 +237,9 @@ export function draftOf(settings: Settings): SettingsDraft {
 		fixSuggestions: settings.fixSuggestions,
 		autoMerge: settings.autoMerge,
 		defaultCores: settings.resourceDefaults.cores,
-		defaultMemory: settings.resourceDefaults.memory
+		defaultMemory: settings.resourceDefaults.memory,
+		chatAgent: settings.sessionAgents.chat,
+		planAgent: settings.sessionAgents.plan
 	};
 }
 
@@ -255,7 +255,8 @@ export function inputOf(draft: SettingsDraft): Record<string, unknown> {
 		concurrencySlots: draft.concurrencySlots,
 		fixSuggestions: draft.fixSuggestions,
 		autoMerge: draft.autoMerge,
-		resourceDefaults: { cores: draft.defaultCores, memory: draft.defaultMemory }
+		resourceDefaults: { cores: draft.defaultCores, memory: draft.defaultMemory },
+		sessionAgents: { chat: draft.chatAgent, plan: draft.planAgent }
 	};
 }
 
@@ -280,6 +281,8 @@ export interface GlobalSettingsEdit {
 	/** The accounts' settings, each a runner lists, every one included:
 	 * an account left out of a sent list is on, with no end. */
 	accounts?: AccountSettingInput[];
+	/** The default agents, all three (without, Gordon keeps the stored ones). */
+	agentDefaults?: AgentDefaults;
 }
 
 /** Replaces the global settings with edit; the last write wins. */
@@ -307,33 +310,6 @@ export function coreOptions(g: GlobalSettings): ResourceChoice[] {
 /** The global settings' memory choices, as the settings list them. */
 export function memoryOptions(g: GlobalSettings): ResourceChoice[] {
 	return g.memoryChoices.map((c) => ({ name: c.name, size: c.memory, default: c.default }));
-}
-
-/** How an account's setting reads on its row: on, off, or on until / ended
- * on its last day. */
-export function accountStateLabel(a: AccountSetting): string {
-	if (!a.enabled) {
-		return 'off';
-	}
-	if (a.enabledUntil) {
-		return a.offered ? `on until ${a.enabledUntil}` : `ended on ${a.enabledUntil}`;
-	}
-	return 'on';
-}
-
-/** Why the default account's toggle and end date are disabled. */
-export const DEFAULT_ACCOUNT_REASON = "The runner's default account: it cannot be turned off or given an end date.";
-
-/** accounts with name's setting replaced by enabled and enabledUntil, as
- * the mutation takes every account once (one left out would turn it back
- * on, with no end). */
-export function withAccountSetting(
-	accounts: AccountSetting[],
-	name: string,
-	enabled: boolean,
-	enabledUntil: string | null
-): AccountSettingInput[] {
-	return accounts.map((a) => (a.name === name ? { name, enabled, enabledUntil } : { name: a.name, enabled: a.enabled, enabledUntil: a.enabledUntil }));
 }
 
 /** A choice's label: its name and what it means; a name the
@@ -423,6 +399,15 @@ export function draftProblems(draft: SettingsDraft, page: SettingsPage): Partial
 	if (draft.defaultMemory !== null && !page.global.memoryChoices.some((c) => c.name === draft.defaultMemory)) {
 		problems.defaultMemory = `${draft.defaultMemory} is no longer configured: pick another.`;
 	}
+	for (const [field, agent] of [
+		['chatAgent', draft.chatAgent],
+		['planAgent', draft.planAgent]
+	] as const) {
+		const problem = sessionAgentProblem(agent, page.sessions);
+		if (problem) {
+			problems[field] = problem;
+		}
+	}
 	const gone = draft.reviewers.filter((r) => !page.reviewers.includes(r));
 	if (gone.length > 0) {
 		problems.reviewers = `${gone.join(', ')} ${gone.length === 1 ? 'is' : 'are'} no longer configured: untick ${gone.length === 1 ? 'it' : 'them'}.`;
@@ -437,7 +422,9 @@ const REFUSED: [string, SettingsField][] = [
 	['default_mode', 'defaultMode'],
 	['default_effort', 'defaultEffort'],
 	['reviewer', 'reviewers'],
-	['concurrency_slots', 'concurrencySlots']
+	['concurrency_slots', 'concurrencySlots'],
+	['chat_agent', 'chatAgent'],
+	['plan_agent', 'planAgent']
 ];
 
 /** What starts the API's refusal of an edit's value. */
