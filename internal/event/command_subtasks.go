@@ -84,10 +84,12 @@ type CommandNewSubtask struct {
 
 // CommandSubtasks is a create-subtasks' subtasks, in order, and whether
 // the agent asks to be woken once they are all settled. Standalone
-// makes its items standalone tasks an ask files (its create_task):
-// each related to the task instead of its subtask, in the project it
-// names, and a proposal of the task the owner decides as a subtask's;
-// such a batch neither wakes nor blocks.
+// makes its items standalone tasks, as an ask's create_task filed them
+// before it filed backlog tasks instead (nothing sends such a batch
+// now; stored ones stay decidable): each related to the task instead
+// of its subtask, in the project it names, and a proposal of the task
+// the owner decides as a subtask's; such a batch neither wakes nor
+// blocks.
 type CommandSubtasks struct {
 	Items      []CommandNewSubtask `json:"items"`
 	Wake       bool                `json:"wake,omitempty"`

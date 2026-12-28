@@ -31,6 +31,16 @@ describe('cardBadge', () => {
 		expect(cardBadge({ status: 'BACKLOG' }, planning('SUPERSEDED'), undefined)).toBeUndefined();
 	});
 
+	it('badges a Backlog task whose plan was kept for later as Plan kept, in info tone', () => {
+		const kept: PlanningActivity = { ...planning('SUPERSEDED'), reason: 'kept' };
+		expect(cardBadge({ status: 'BACKLOG' }, kept, undefined)).toEqual({ text: 'Plan kept', tone: 'info' });
+	});
+
+	it('shows no Plan kept badge once the kept task left the backlog: its status badge applies', () => {
+		const kept: PlanningActivity = { ...planning('SUPERSEDED'), reason: 'kept' };
+		expect(cardBadge({ status: 'RUNNING' }, kept, undefined)).toEqual({ text: 'Implementation', tone: 'info' });
+	});
+
 	it("names a Queued task's open blocker, its exact wait reason", () => {
 		expect(cardBadge({ status: 'QUEUED' }, undefined, { id: '9', title: 'Locale infrastructure' })).toEqual({
 			text: 'Blocked by Locale infrastructure',
@@ -73,6 +83,13 @@ describe('cardActions', () => {
 		expect(cardActions(task, planning('SUPERSEDED'), undefined, [], undefined, true)).toEqual([
 			{ kind: 'planNow', label: 'Plan Now' },
 			{ kind: 'startNow', label: 'Start Now' }
+		]);
+	});
+
+	it('offers Review plan, not Plan Now or Start Now, for a Backlog task whose plan was kept for later', () => {
+		const kept: PlanningActivity = { ...planning('SUPERSEDED'), reason: 'kept' };
+		expect(cardActions(task, kept, undefined, [], undefined, true)).toEqual([
+			{ kind: 'link', label: 'Review plan', href: '/tasks/1' }
 		]);
 	});
 

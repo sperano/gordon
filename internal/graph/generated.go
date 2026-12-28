@@ -461,6 +461,7 @@ type ComplexityRoot struct {
 		Children           func(childComplexity int) int
 		CreatedAt          func(childComplexity int) int
 		Exclusions         func(childComplexity int) int
+		KeptAt             func(childComplexity int) int
 		OpenQuestions      func(childComplexity int) int
 		Outcome            func(childComplexity int) int
 		Rationale          func(childComplexity int) int
@@ -3004,6 +3005,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.PlanRevision.Exclusions(childComplexity), true
+	case "PlanRevision.keptAt":
+		if e.ComplexityRoot.PlanRevision.KeptAt == nil {
+			break
+		}
+
+		return e.ComplexityRoot.PlanRevision.KeptAt(childComplexity), true
 	case "PlanRevision.openQuestions":
 		if e.ComplexityRoot.PlanRevision.OpenQuestions == nil {
 			break
@@ -5932,6 +5939,8 @@ func (ec *executionContext) childFields_PlanRevision(ctx context.Context, field 
 		return ec.fieldContext_PlanRevision_author(ctx, field)
 	case "createdAt":
 		return ec.fieldContext_PlanRevision_createdAt(ctx, field)
+	case "keptAt":
+		return ec.fieldContext_PlanRevision_keptAt(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type PlanRevision", field.Name)
 }
@@ -16606,6 +16615,29 @@ func (ec *executionContext) _PlanRevision_createdAt(ctx context.Context, field g
 	)
 }
 func (ec *executionContext) fieldContext_PlanRevision_createdAt(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("PlanRevision", field, false, false, "Time")
+}
+
+func (ec *executionContext) _PlanRevision_keptAt(ctx context.Context, field graphql.CollectedField, obj *PlanRevision) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_PlanRevision_keptAt(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.KeptAt, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *time.Time) graphql.Marshaler {
+			return ec.marshalOTime2ᚖtimeᚐTime(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_PlanRevision_keptAt(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("PlanRevision", field, false, false, "Time")
 }
 
@@ -29289,6 +29321,11 @@ func (ec *executionContext) _PlanRevision(ctx context.Context, sel ast.Selection
 			}
 		case "createdAt":
 			out.Values[i] = ec._PlanRevision_createdAt(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
+		case "keptAt":
+			out.Values[i] = ec._PlanRevision_keptAt(ctx, field, obj)
 			if out.Values[i] == graphql.RequiredNull {
 				out.Invalids++
 			}

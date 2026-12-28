@@ -42,6 +42,30 @@ describe('loadParent', () => {
 		]);
 	});
 
+	it.each([
+		['no plan', null, null, false],
+		['a plan no approval names', { revision: 2 }, null, true],
+		['a plan an older approval names', { revision: 2 }, { revision: 1 }, true],
+		['an approved plan', { revision: 2 }, { revision: 2 }, false]
+	])("says whether the task's plan waits for a decision: %s", async (_name, plan, planApproval, pending) => {
+		const fetchFn: Fetch = async () =>
+			new Response(
+				JSON.stringify({
+					data: {
+						task: { agentSubtasks: { proposals: [], wake: null }, plan, planApproval },
+						taskGraph: { task: task('1'), subtasks: [], edges: [], lastMessages: [] }
+					}
+				}),
+				{ status: 200 }
+			);
+		expect((await loadParent(fetchFn, '7'))?.planPending).toBe(pending);
+	});
+
+	it("reads the plan's revision and the approval's", () => {
+		expect(PARENT_QUERY).toContain('plan { revision }');
+		expect(PARENT_QUERY).toContain('planApproval { revision }');
+	});
+
 	it("asks each last message's reviewer, which its card names", () => {
 		expect(PARENT_QUERY).toContain('lastMessages { task entry { id at source kind author reviewer detail ref body } }');
 	});

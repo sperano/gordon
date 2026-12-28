@@ -28,6 +28,12 @@ const DescriptionEditDetail = "edit-description"
 // it is read-only.
 var ErrTaskArchived = errors.New("task is archived")
 
+// ErrDescriptionLocked refuses a description edit of a task whose work
+// began: one out of the backlog (queued, run, finished), or one planned
+// (a plan revision proposed, or a plan asked for). Its description is the
+// input its run or its plan already read, so it is no longer edited.
+var ErrDescriptionLocked = errors.New("task is planned or started: its description is locked")
+
 // TaskDescription is a task's description and its format. Set is false
 // for a task whose row has none yet (neither synced, imported nor
 // edited): Text is then "".
@@ -94,29 +100,61 @@ func (s *Store) TaskBriefByID(ctx context.Context, id int64) (TaskBrief, error) 
 // EditTaskDescription sets the description of Gordon task id to text,
 // Markdown that by wrote in Gordon (the owner in the web app, or an ask's
 // agent), unless it already is exactly that: the task sync and the
-// import never overwrite it, and the task's transcript records the edit
+// import never overwrite it, and the task's transcript records it
 // (migration v2 0036's trigger). It reports whether the description
 // changed; ErrNoTask when there is no such task, ErrTaskArchived for an
-// archived one. The update re-checks archived_at on the row it locks, so
-// a task archived while the statement waits for the lock is left as it
-// is (reported unchanged), never edited.
+// archived one, ErrDescriptionLocked for one planned or out of the
+// backlog. It locks the task row first (FOR UPDATE, which also holds off
+// the foreign-key check of a first plan or planning row), then reads the
+// row and its plans in later statements, so a task archived, started or
+// planned while the edit waits for the lock is refused, never edited.
 func (s *Store) EditTaskDescription(ctx context.Context, id int64, text, by string) (bool, error) {
-	var archived, changed bool
-	err := s.pool.QueryRow(ctx, `WITH t AS (SELECT id, archived_at IS NOT NULL AS archived FROM tasks WHERE id = $1),
-		u AS (UPDATE tasks SET description = $2, description_format = $3, description_edited_at = now(),
-				description_edited_by = $4, updated_at = now()
-			FROM t WHERE tasks.id = t.id AND NOT t.archived AND tasks.archived_at IS NULL
-				AND (tasks.description, tasks.description_format) IS DISTINCT FROM ($2, $3)
-			RETURNING tasks.id)
-		SELECT t.archived, EXISTS (SELECT 1 FROM u) FROM t`,
-		id, text, string(FormatMarkdown), by).Scan(&archived, &changed)
+	var changed bool
+	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		if err := descriptionEditable(ctx, tx, id); err != nil {
+			return err
+		}
+		tag, err := tx.Exec(ctx, `UPDATE tasks SET description = $2, description_format = $3,
+				description_edited_at = now(), description_edited_by = $4, updated_at = now()
+			WHERE id = $1 AND (description, description_format) IS DISTINCT FROM ($2, $3)`,
+			id, text, string(FormatMarkdown), by)
+		changed = tag.RowsAffected() == 1
+		return err
+	})
 	switch {
-	case errors.Is(err, pgx.ErrNoRows):
-		return false, ErrNoTask
+	case errors.Is(err, ErrNoTask), errors.Is(err, ErrTaskArchived), errors.Is(err, ErrDescriptionLocked):
+		return false, err
 	case err != nil:
 		return false, fmt.Errorf("editing task %d's description: %w", id, err)
-	case archived:
-		return false, ErrTaskArchived
 	}
 	return changed, nil
+}
+
+// descriptionEditable locks task id's row until tx ends and refuses an
+// edit of its description: ErrNoTask, ErrTaskArchived or
+// ErrDescriptionLocked. The plan check runs after the lock, in its own
+// statement, so it sees a plan or planning row committed while it waited.
+func descriptionEditable(ctx context.Context, tx pgx.Tx, id int64) error {
+	var archived, started bool
+	err := tx.QueryRow(ctx, `SELECT archived_at IS NOT NULL, status <> $2 FROM tasks WHERE id = $1 FOR UPDATE`,
+		id, string(StatusBacklog)).Scan(&archived, &started)
+	switch {
+	case errors.Is(err, pgx.ErrNoRows):
+		return ErrNoTask
+	case err != nil:
+		return err
+	case archived:
+		return ErrTaskArchived
+	case started:
+		return ErrDescriptionLocked
+	}
+	var planned bool
+	if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM task_plans WHERE task_id = $1)
+		OR EXISTS (SELECT 1 FROM task_planning WHERE task_id = $1)`, id).Scan(&planned); err != nil {
+		return err
+	}
+	if planned {
+		return ErrDescriptionLocked
+	}
+	return nil
 }

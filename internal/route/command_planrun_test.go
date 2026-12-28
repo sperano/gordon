@@ -306,7 +306,7 @@ func TestNoPlanRunStop(t *testing.T) {
 		"another task's":    {cmd(t, cancelPlanning), active, backlog(otherTask), run.TaskCommand, route.Act, ""},
 		"plan-now": {cmd(t, planNow), handedState(route.PlanningSuperseded, "claude-opus"), backlog(activePlanRun),
 			run.TaskCommand, route.Act, ""},
-		"refused cancel": {cmd(t, cancelPlanning), handedState(route.PlanningFailed, "claude-opus"),
+		"refused cancel": {cmd(t, cancelPlanning), handedState(route.PlanningSuperseded, "claude-opus"),
 			backlog(activePlanRun), run.TaskCommand, route.Ignore, route.ReasonNoPlanning},
 		"hand-off": {gordonCmd(t, event.PlanRunCommand(5, planReq, "")), handedState(route.PlanningWaiting, "claude-opus"),
 			backlog(olderRun), run.TaskPlan, route.Dispatch, ""},

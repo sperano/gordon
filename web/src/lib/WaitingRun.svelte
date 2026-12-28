@@ -21,7 +21,6 @@
 
 <style>
 	.run {
-		margin-left: calc(2rem + var(--space-3));
 		padding: var(--space-3);
 		border: 1px dashed var(--color-border);
 		border-radius: var(--radius);

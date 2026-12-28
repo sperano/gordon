@@ -51,6 +51,9 @@ const (
 	PlanningReasonStarted   = "started"
 	PlanningReasonClosed    = "closed"
 	PlanningReasonApproved  = "approved"
+	// PlanningReasonKept is an answered request whose plan the owner
+	// kept for later (keep-plan): its task back in the backlog.
+	PlanningReasonKept = "kept"
 	// PlanningReasonUnavailable is a request whose ask was dead-lettered:
 	// its Session missing, failed, suspended by its spec, or its tries
 	// spent.
@@ -102,18 +105,19 @@ func (p *PlanningState) In(states []string) bool {
 // in its transaction, once the decision acts: Request, when set, starts
 // a new request of that key, waiting (its base the plan's latest
 // revision then); otherwise the open request, if any (PlanningOpen;
-// From when set), is superseded for Reason. With Run, Request is the
-// pending request a busy Session handed to a plan run: it becomes
-// planning under that run. With Failed, the pending request handed to a
-// plan run fails for Reason whatever the decision's outcome: its plan
-// run was refused.
+// From when set, and only one superseded for FromReason when that is
+// set), is superseded for Reason. With Run, Request is the pending
+// request a busy Session handed to a plan run: it becomes planning under
+// that run. With Failed, the pending request handed to a plan run fails
+// for Reason whatever the decision's outcome: its plan run was refused.
 type PlanningChange struct {
-	Task    int64    `json:"task"`
-	Request string   `json:"request,omitempty"`
-	From    []string `json:"from,omitempty"`
-	Reason  string   `json:"reason,omitempty"`
-	Run     string   `json:"run,omitempty"`
-	Failed  bool     `json:"failed,omitempty"`
+	Task       int64    `json:"task"`
+	Request    string   `json:"request,omitempty"`
+	From       []string `json:"from,omitempty"`
+	FromReason string   `json:"from_reason,omitempty"`
+	Reason     string   `json:"reason,omitempty"`
+	Run        string   `json:"run,omitempty"`
+	Failed     bool     `json:"failed,omitempty"`
 }
 
 // PlanNowPrompt is a planning request's instructions: they follow the

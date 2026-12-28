@@ -8,7 +8,6 @@ import (
 	"testing"
 
 	"github.com/sperano/gordon/internal/event"
-	"github.com/sperano/gordon/internal/route"
 	"github.com/sperano/gordon/internal/store"
 )
 
@@ -126,14 +125,14 @@ func TestCreateTaskCopiesAtMostTheCap(t *testing.T) {
 }
 
 // TestAskCreateTaskCopiesAnyTasksAttachments: an ask reads every task,
-// so its create_task copies an unrelated task's attachment into its
-// standalone proposal.
+// so its create_task copies an unrelated task's attachment into the
+// task it files.
 func TestAskCreateTaskCopiesAnyTasksAttachments(t *testing.T) {
-	f, cmds := withAskCreate(t, route.AgentSubtasks{})
+	f, cmds := withAskCommands(t)
 	withCopySources(f)
-	accepted(t, f.call(ToolCreateTask, fmt.Sprintf(`{"title":"Clone","copy_attachments":[%d,%d]}`,
+	createdTask(t, f.call(ToolCreateTask, fmt.Sprintf(`{"title":"Clone","copy_attachments":[%d,%d]}`,
 		unrelatedAttach, parentAttachment)))
-	if len(cmds.accepted) != 1 || !slices.Equal(cmds.accepted[0].Subtasks.Items[0].CopyAttachments,
+	if len(cmds.accepted) != 1 || !slices.Equal(cmds.accepted[0].NewTask.CopyAttachments,
 		[]int64{unrelatedAttach, parentAttachment}) {
 		t.Fatalf("accepted %+v", cmds.accepted)
 	}
@@ -142,7 +141,7 @@ func TestAskCreateTaskCopiesAnyTasksAttachments(t *testing.T) {
 // TestAskCreateTaskRefusesAMissingAttachment: an ask's copy still needs
 // stored content, and an unknown id is refused.
 func TestAskCreateTaskRefusesAMissingAttachment(t *testing.T) {
-	f, cmds := withAskCreate(t, route.AgentSubtasks{})
+	f, cmds := withAskCommands(t)
 	withCopySources(f)
 	if got := f.callError(ToolCreateTask, fmt.Sprintf(`{"title":"C","copy_attachments":[%d]}`, missingAttachment)); got !=
 		"attachment 81 has no stored content: too_large" {

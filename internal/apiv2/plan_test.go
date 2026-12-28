@@ -2,6 +2,7 @@ package apiv2
 
 import (
 	"errors"
+	"fmt"
 	"net/http"
 	"strings"
 	"testing"
@@ -38,12 +39,12 @@ func TestTaskPlanWithRevisionsAndApproval(t *testing.T) {
 	rec := send(tasksAPI(t, f).Handler(), http.MethodGet, "/v2/tasks/7/plan", testOwner, "")
 	rev1 := `{"revision":1,"title":"T1","brief":"B1","outcome":"","scope":"","exclusions":[],"acceptance":[],` +
 		`"assumptions":[],"questions":[],"shape":"task","task":{"agent":"codex","effort":"","cores":"","memory":""},` +
-		`"rationale":"why","children":[],"author":"claude-opus","created_at":"2026-12-28T10:00:00Z"}`
+		`"rationale":"why","children":[],"author":"claude-opus","created_at":"2026-12-28T10:00:00Z","kept_at":null}`
 	rev2 := `{"revision":2,"title":"T2","brief":"B2","outcome":"O","scope":"S","exclusions":["x"],"acceptance":["a"],` +
 		`"assumptions":["s"],"questions":["q"],"shape":"children","task":{"agent":"","effort":"","cores":"","memory":""},` +
 		`"rationale":"","children":[{"title":"C0","brief":"c0","agent":"","effort":"","cores":"","memory":"","blocked_by":[]},` +
 		`{"title":"C1","brief":"","agent":"","effort":"","cores":"4","memory":"","blocked_by":[0]}],` +
-		`"author":"claude-opus","created_at":"2026-12-28T11:00:00Z"}`
+		`"author":"claude-opus","created_at":"2026-12-28T11:00:00Z","kept_at":null}`
 	check(t, rec, http.StatusOK, `{"task_id":7,"latest":`+rev2+`,"revisions":[`+rev1+`,`+rev2+`],`+
 		`"approval":{"revision":2,"approved_at":"2026-12-28T11:30:00Z","resolved":{"children":[`+
 		`{"agent":"a","effort":"high","cores":"2","memory":"8"},{"agent":"a","effort":"high","cores":"4","memory":"8"}]},`+
@@ -65,6 +66,31 @@ func TestTaskPlanApprovalNotAppliedHasNoOriginal(t *testing.T) {
 			`"planning":null}`) {
 		t.Errorf("status %d body %s", rec.Code, rec.Body)
 	}
+}
+
+// TestTaskPlanKept: the revision kept carries when it was kept, in UTC;
+// any other revision's kept_at is null.
+func TestTaskPlanKept(t *testing.T) {
+	la := time.FixedZone("PST", -8*60*60)
+	f := &fakeTasks{plan: store.TaskPlan{
+		Revisions: []store.PlanRevisionRecord{
+			{PlanRevision: route.PlanRevision{Revision: 1, Title: "T1", Shape: route.PlanShapeTask}, Author: "a",
+				CreatedAt: planProposedAt},
+			{PlanRevision: route.PlanRevision{Revision: 2, Title: "T2", Shape: route.PlanShapeTask}, Author: "a",
+				CreatedAt: planProposedAt},
+		},
+		Kept: &store.PlanKeptRecord{Revision: 2, By: "command/task/7/k", KeptAt: planApprovedAt.In(la)},
+	}}
+	rec := send(tasksAPI(t, f).Handler(), http.MethodGet, "/v2/tasks/7/plan", testOwner, "")
+	rev := func(n int, keptAt string) string {
+		return fmt.Sprintf(`{"revision":%d,"title":"T%d","brief":"","outcome":"","scope":"","exclusions":[],`+
+			`"acceptance":[],"assumptions":[],"questions":[],"shape":"task",`+
+			`"task":{"agent":"","effort":"","cores":"","memory":""},"rationale":"","children":[],"author":"a",`+
+			`"created_at":"2026-12-28T10:00:00Z","kept_at":%s}`, n, n, keptAt)
+	}
+	rev2 := rev(2, `"2026-12-28T11:30:00Z"`)
+	check(t, rec, http.StatusOK, `{"task_id":7,"latest":`+rev2+`,"revisions":[`+rev(1, "null")+`,`+rev2+`],`+
+		`"approval":null,"planning":null}`+"\n")
 }
 
 func TestTaskPlanEmpty(t *testing.T) {

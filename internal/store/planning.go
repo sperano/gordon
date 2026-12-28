@@ -123,7 +123,23 @@ func recordPlanning(ctx context.Context, tx pgx.Tx, dec route.Decision) error {
 		}
 		return nil
 	}
+	if c.FromReason != "" {
+		return relabelPlanning(ctx, tx, c.Task, c.From, c.FromReason, c.Reason)
+	}
 	return supersedePlanning(ctx, tx, c.Task, c.From, c.Reason)
+}
+
+// relabelPlanning moves task's planning request, when it is in one of
+// from for reason from, to the superseded state for reason to: an
+// approval of a kept plan ends the request's kept mark.
+func relabelPlanning(ctx context.Context, tx pgx.Tx, task int64, from []string, fromReason, reason string) error {
+	_, err := tx.Exec(ctx, `UPDATE task_planning SET state = $3, reason = $4, updated_at = now()
+		WHERE task_id = $1 AND state = ANY($2) AND reason = $5`,
+		task, from, route.PlanningSuperseded, reason, fromReason)
+	if err != nil {
+		return fmt.Errorf("relabelling task %d's planning %s: %w", task, reason, err)
+	}
+	return nil
 }
 
 // supersedePlanning ends task's open planning request (one of from,

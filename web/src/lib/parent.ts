@@ -5,6 +5,7 @@
 import { graphql, type Fetch } from './api';
 import { isHtml, sanitize, withoutComments, type HtmlNode } from './html';
 import { isMarkdownNotice, noticeLines } from './notice';
+import { planAwaitsDecision } from './plan';
 import { AGENT_SUBTASKS_FIELDS, type AgentSubtasks } from './subtasks';
 import type { Entry, TaskStatus, TaskSummary } from './thread';
 import { taskNumber } from './tasknumber';
@@ -12,6 +13,8 @@ import { taskNumber } from './tasknumber';
 export const PARENT_QUERY = `query Parent($id: ID!) {
   task(id: $id) {
     ${AGENT_SUBTASKS_FIELDS}
+    plan { revision }
+    planApproval { revision }
   }
   taskGraph(id: $id) {
     task { ...GraphTask }
@@ -77,6 +80,15 @@ export interface TaskGraph {
 	schedule: ChainSchedule;
 	/** The subtasks the task's agent created and the wake it waits for. */
 	agentSubtasks?: AgentSubtasks;
+	/** Whether the task's own plan revision waits for the owner's decision (planAwaitsDecision). */
+	planPending?: boolean;
+}
+
+/** The task fields the parent query reads besides its graph. */
+interface ParentTask {
+	agentSubtasks: AgentSubtasks;
+	plan: { revision: number } | null;
+	planApproval: { revision: number } | null;
 }
 
 const SCHEDULE_LABELS: Record<ScheduleState, string> = {
@@ -106,7 +118,7 @@ export function scheduleText(s: ChainSchedule): string {
 
 /** Reads task id's graph; null when there is no such task. */
 export async function loadParent(fetchFn: Fetch, id: string): Promise<TaskGraph | null> {
-	const data = await graphql<{ task: { agentSubtasks: AgentSubtasks } | null; taskGraph: TaskGraph | null }>(
+	const data = await graphql<{ task: ParentTask | null; taskGraph: TaskGraph | null }>(
 		fetchFn,
 		PARENT_QUERY,
 		{ id }
@@ -114,7 +126,11 @@ export async function loadParent(fetchFn: Fetch, id: string): Promise<TaskGraph 
 	if (!data.taskGraph) {
 		return null;
 	}
-	return { ...data.taskGraph, agentSubtasks: data.task?.agentSubtasks };
+	return {
+		...data.taskGraph,
+		agentSubtasks: data.task?.agentSubtasks,
+		planPending: data.task ? planAwaitsDecision(data.task.plan, data.task.planApproval) : false
+	};
 }
 
 /** The parent page of a task (the app's route; see route.ts). */

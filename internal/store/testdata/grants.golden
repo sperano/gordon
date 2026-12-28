@@ -279,7 +279,7 @@ worker task_planning INSERT all
 worker task_planning UPDATE base_revision, handed, reason, request, requested_at, run_name, state, updated_at; not task_id
 worker task_plans SELECT all
 worker task_plans INSERT all
-worker task_plans UPDATE applied_at, approved_at, approved_by, approved_revision, latest, original_description, original_format, original_title, resolved, updated_at; not task_id
+worker task_plans UPDATE applied_at, approved_at, approved_by, approved_revision, kept_at, kept_by, kept_revision, latest, original_description, original_format, original_title, resolved, updated_at; not task_id
 worker task_pull_requests SELECT all
 worker task_pull_requests INSERT all
 worker task_relations SELECT all

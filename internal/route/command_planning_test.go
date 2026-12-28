@@ -176,8 +176,8 @@ func TestCancelPlanning(t *testing.T) {
 }
 
 // TestCancelPlanningRefusals: a closed task, and a task without an open
-// request (never planned, superseded, failed), are refused; an unread
-// planning is retried.
+// request (never planned, superseded, or failed with the task since
+// moved out of the backlog), are refused; an unread planning is retried.
 func TestCancelPlanningRefusals(t *testing.T) {
 	done := planningState(route.PlanningWaiting)
 	done.Task.Done = true
@@ -195,12 +195,32 @@ func TestCancelPlanningRefusals(t *testing.T) {
 		"failed":     {planningState(route.PlanningFailed), route.Ignore, route.ReasonNoPlanning},
 	} {
 		t.Run(name, func(t *testing.T) {
-			d, fd := decideCmd(t, planningRouter(), cancelPlanning, c.st, rowStatus(route.StatusBacklog))
+			status := route.StatusBacklog
+			if name == "failed" {
+				// A failed request is ended only while its task is in the
+				// backlog (TestCancelPlanningOfAFailedRequest).
+				status = route.StatusRunning
+			}
+			d, fd := decideCmd(t, planningRouter(), cancelPlanning, c.st, rowStatus(status))
 			expectFamily(t, fd, run.TaskCommand, c.outcome, c.reason)
 			if d.Planning != nil || d.StatusChange != nil {
 				t.Errorf("planning %+v, status %+v; want none", d.Planning, d.StatusChange)
 			}
 		})
+	}
+}
+
+// TestCancelPlanningOfAFailedRequest: the failed request of a task in
+// the backlog is ended as cancelled, only while still failed (From),
+// its task left in the backlog: the failed panel's Keep for later.
+func TestCancelPlanningOfAFailedRequest(t *testing.T) {
+	d, fd := decideCmd(t, planningRouter(), cancelPlanning, planningState(route.PlanningFailed),
+		rowStatus(route.StatusBacklog))
+	expectFamily(t, fd, run.TaskCommand, route.Act, "")
+	want := &route.PlanningChange{Task: 5, Reason: route.PlanningReasonCancelled, From: []string{route.PlanningFailed}}
+	if len(fd.Actions) != 0 || !reflect.DeepEqual(d.Planning, want) || d.StatusChange != nil {
+		t.Errorf("actions %v, planning %+v, status %+v; want none, %+v, none", keys(fd.Actions), d.Planning,
+			d.StatusChange, want)
 	}
 }
 
@@ -328,12 +348,12 @@ func TestApprovePlanSupersedesAPendingRequest(t *testing.T) {
 func TestPlanningCommandsReadThePlanning(t *testing.T) {
 	for name, want := range map[event.CommandName]bool{event.CommandPlanNow: true, event.CommandCancelPlanning: true,
 		event.CommandStart: true, event.CommandClose: true, event.CommandComplete: true, event.CommandDelete: true,
-		event.CommandApprovePlan: true, event.CommandAsk: false} {
+		event.CommandApprovePlan: true, event.CommandKeepPlan: true, event.CommandAsk: false} {
 		c := event.Command{Name: name}
 		switch name {
 		case event.CommandAsk:
 			c.Text = "why?"
-		case event.CommandApprovePlan:
+		case event.CommandApprovePlan, event.CommandKeepPlan:
 			c.Revision = 1
 		}
 		ev, err := event.Parse(cmd(t, c))

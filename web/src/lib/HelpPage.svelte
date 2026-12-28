@@ -84,6 +84,13 @@
 			asks that session for a plan without starting anything. Neither is offered while its planning request is under
 			way.
 		</li>
+		<li>
+			<strong>Keep for later</strong>: a plan ready for review waits on you until you approve it, ask for changes,
+			or keep it for later, which sends the task back to the backlog, out of <em>waiting on you</em>, its card
+			marked <em>Plan kept</em> with <strong>Review plan</strong>; the kept plan can still be approved on its task page
+			whenever you are ready. When a planning request fails, Keep for later ends it and leaves the task in the
+			backlog as a saved idea, to plan or start later.
+		</li>
 		<li><strong>Cancel</strong> stops a running or queued agent; its work so far stays on the branch.</li>
 		<li>
 			<strong>Approve</strong>: a subtask an agent proposes waits in the board's <em>needs approval</em> view
@@ -169,9 +176,8 @@
 	</p>
 
 	<p>
-		Then, on the task page, approve and start the plan (<strong>Approve and start</strong>, or <strong>Approve plan and
-		start</strong> for a plan of subtasks), ask for changes (<strong>Request changes</strong> or <strong>Edit
-		plan</strong>), or keep it for later.
+		Then, on the task's plan, approve and start it (<strong>Approve plan and start</strong>), ask for changes
+		(<strong>Request changes</strong> or <strong>Edit plan</strong>), or keep it for later.
 	</p>
 
 	<h2 id="pull-requests">{SECTIONS[5].title}</h2>
@@ -210,12 +216,15 @@
 	<ul>
 		<li>
 			An agent may split its task into subtasks. Every subtask is a proposal the owner approves: it waits on the
-			parent's Subtasks page for Approve or Reject. <strong>Approve all and start</strong> approves the ones waiting and
-			starts the parent's chain in one go, so they run in their blocked-by order.
+			parent's Subtasks page for <strong>Approve subtask</strong> or Reject. <strong>Approve all and start</strong>
+			approves the ones waiting and starts the parent's chain in one go, so they run in their blocked-by order. It is
+			not offered while the task's own plan waits for its decision: <strong>Approve plan and start</strong> approves
+			the plan, and no subtask button does.
 		</li>
 		<li>
-			A task a chat message files, in any project, is a proposal of the chatted task too, decided with its subtasks; approved,
-			it waits in its project's backlog until you start it.
+			A task a chat message files, in any project, goes straight to its project's backlog, related to the chatted task,
+			with no go to wait for; nothing starts it but you. One a chat message filed earlier as a proposal of the chatted
+			task still waits for your go (<strong>Approve task</strong>); approved, it waits in its backlog until you start it.
 		</li>
 		<li>A task waits for every task blocking it: its start stays queued until they are done.</li>
 		<li>

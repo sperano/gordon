@@ -84,7 +84,8 @@ func recordOperation(ctx context.Context, next graphql.OperationHandler) graphql
 // expiry, a name taken, an unknown token), a bad build id or build
 // Task name, a snooze's refusals (its
 // arguments, a past end, no open blocker, a closed task), an edit
-// of an archived task (its description, priority or tags), a tag's
+// of an archived task (its description, priority or tags) or of a
+// planned or started task's description, a tag's
 // refusals (a bad name or color, too many on a task, no such tag, a
 // name taken), a push subscription's refusals (web push off, a bad
 // subscription, too many), a page view's (a route too long or
@@ -94,7 +95,7 @@ var callerErrors = []error{graph.ErrBadID, graph.ErrBadLimit, graph.ErrBadProjec
 	graph.ErrSettingsChanged, onboard.ErrInvalid, graph.ErrOnboardingOff, graph.ErrForwardAuthOnly, graph.ErrTokensOff,
 	graph.ErrBadTokenName, graph.ErrBadTokenExpiry, graph.ErrTokenNameTaken, graph.ErrNoToken, graph.ErrBadBuildID,
 	graph.ErrBadTaskName, graph.ErrSnoozeChoice, graph.ErrSnoozeDays, graph.ErrSnoozePast, graph.ErrNoOpenBlocker,
-	graph.ErrTaskClosed, graph.ErrDescriptionArchived, graph.ErrWebPushOff, graph.ErrBadSubscription,
+	graph.ErrTaskClosed, graph.ErrDescriptionArchived, graph.ErrDescriptionLocked, graph.ErrWebPushOff, graph.ErrBadSubscription,
 	graph.ErrTooManySubscriptions, store.ErrBadTag, store.ErrBadTagColor, store.ErrTooManyTags, store.ErrNoTag,
 	store.ErrTagExists, graph.ErrRouteTooLong, graph.ErrUnknownRoute, graph.ErrNotChat}
 
