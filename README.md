@@ -1160,7 +1160,7 @@ labels, ntfy and auto-merge.
   *Execution settings* (agent, mode, effort, cores, memory, account and the
   flags, `src/lib/NewTaskExecutionSettings.svelte`) summarized by its
   resolved defaults. Three actions, each disabled with its reason beside it
-  when it cannot run: *Save for later* (no agent required), *Plan Now*
+  when it cannot run (a blank idea disables them without one): *Save for later* (no agent required), *Plan Now*
   (primary, Ctrl+Enter, the `planNow` field, a project with an ask lane
   required) and the send button, named after the mode (*Chat now*, *Do now*
   for the others; a project's ask lane or ops targets stay reachable through
