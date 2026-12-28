@@ -310,7 +310,8 @@ labels, ntfy and auto-merge.
   re-read per request), the Session reads and idle-resume annotation
   patches, and a pod exec stream over the API server's websocket;
   `kelostest` is a fake API for tests, with `Diff` of two Tasks.
-  Also the global Session's create and delete (UID precondition), its
+  Also the global Session's create (and its server-side dry run) and
+  delete (UID precondition), its
   workspace claim's read and a command run to its end (`Run`);
   `kelostest` serves the Sessions (optionally left terminating) and
   claims, not `Run`.
@@ -648,8 +649,8 @@ labels, ntfy and auto-merge.
   file gives `global_session` templates: a reconcile pass that compares
   the live Session with the owner's choice (`global_session` row) and
   queues a replace action, and its executor, which deletes another
-  Session, waits for it and its workspace claim to go, and creates the
-  chosen template's.
+  Session once a dry run of the new one's create is admitted, waits for
+  it and its workspace claim to go, and creates the chosen template's.
 - `internal/session`: The agent session store, on the worker's agent
   listener beside the MCP server: a run's Claude Code session file put and
   read by the run's Kelos Task UID (and its task's latest), in Postgres
