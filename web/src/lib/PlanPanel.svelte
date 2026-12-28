@@ -44,6 +44,8 @@
 		keepPlan?: (id: string, key: string, revision: number) => Promise<Receipt>;
 		/** Asks the project's Session to revise the plan, with the owner's text (planNow). */
 		planNow?: (id: string, key: string, text: string | null) => Promise<Receipt>;
+		/** Called once Gordon took the approval of a one-task plan: the task's run starts on this page. */
+		onstart?: () => void;
 		/** What became of a sent plan command (commandOutcome). */
 		outcome?: ReadPlanOutcome;
 		newKey: () => string;
@@ -73,6 +75,7 @@
 		approvePlan,
 		keepPlan,
 		planNow,
+		onstart,
 		outcome,
 		newKey,
 		ondecided,
@@ -100,7 +103,7 @@
 	const resolved = $derived(plan && plan.shape === 'TASK' ? resolveChoices(plan.task, project, coreChoices, memoryChoices) : undefined);
 	const busy = $derived(sending || archived);
 
-	function send(kind: PlanCommandKind, revision: number, call: (key: string) => Promise<Receipt>) {
+	function send(kind: PlanCommandKind, revision: number, call: (key: string) => Promise<Receipt>, onsent?: () => void) {
 		if (busy) {
 			return;
 		}
@@ -111,6 +114,7 @@
 		call(key)
 			.then((receipt) => {
 				tracker.track({ kind, revision, key, duplicate: receipt.duplicate }, outcome, pollMs, pollLimitMs, ondecided);
+				onsent?.();
 			})
 			.catch((e) => {
 				error = `Could not send the plan command: ${e instanceof Error ? e.message : String(e)}`;
@@ -124,7 +128,9 @@
 		const call = approvePlan;
 		if (call && plan) {
 			const revision = plan.revision;
-			send('approve', revision, (key) => call(id, key, revision));
+			// A subtasks plan starts its children's runs, on their own pages.
+			const started = plan.shape === 'TASK' ? onstart : undefined;
+			send('approve', revision, (key) => call(id, key, revision), started);
 		}
 	}
 

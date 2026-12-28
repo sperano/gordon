@@ -11,7 +11,7 @@ import TaskPage from './TaskPage.svelte';
 import { FakeSource } from './taskstream.fake';
 import type { PlanRevision, PlanApproval } from './plan';
 import type { Thread } from './thread';
-import { entry, thread } from './thread.fixture';
+import { entry, stream, thread } from './thread.fixture';
 
 const receipt = (command: string): Receipt => ({ task: '1', command, duplicate: false });
 
@@ -156,5 +156,78 @@ describe('TaskPage plan', () => {
 		await emit('task', { ...plan.task, project: 'other' });
 		await settle();
 		expect(api.options).toHaveBeenCalledTimes(2);
+	});
+});
+
+describe('TaskPage plan, approve and start', () => {
+	afterEach(cleanup);
+
+	const runItem = (uid: string) => screen.getByRole('region', { name: `Run ${uid}` }).closest('li');
+
+	async function scrolls(run: () => Promise<void>): Promise<Element[]> {
+		const scroll = vi.spyOn(Element.prototype, 'scrollIntoView');
+		try {
+			await run();
+			for (const args of scroll.mock.calls) {
+				expect(args).toEqual([{ block: 'start' }]);
+			}
+			return scroll.mock.contexts as Element[];
+		} finally {
+			scroll.mockRestore();
+		}
+	}
+
+	it('scrolls to the run the approval started, once, past the runs already shown', async () => {
+		const scrolled = await scrolls(async () => {
+			const { emit } = setup(withPlan());
+			await settle();
+			await emit('run', stream('aa', { runName: 'run-a' }));
+			await fireEvent.click(screen.getByRole('button', { name: 'Approve and start' }));
+			await settle();
+			await emit('run', stream('bb', { runName: 'run-b', createdAt: '2026-12-06T12:02:00Z' }));
+			await settle();
+			await emit('run', stream('cc', { runName: 'run-c', createdAt: '2026-12-06T12:03:00Z' }));
+			await settle();
+		});
+		expect(scrolled).toEqual([runItem('run-b')]);
+	});
+
+	it('leaves the page where it is when a run starts without an approval', async () => {
+		const scrolled = await scrolls(async () => {
+			const { emit } = setup(withPlan());
+			await settle();
+			await emit('run', stream('bb', { runName: 'run-b' }));
+			await settle();
+		});
+		expect(screen.getByRole('region', { name: 'Run run-b' })).toBeTruthy();
+		expect(scrolled).toEqual([]);
+	});
+
+	it('does not follow a run when approving a subtasks plan', async () => {
+		const scrolled = await scrolls(async () => {
+			const { emit } = setup(withPlan({ plan: { ...PLAN, shape: 'CHILDREN' } }));
+			await settle();
+			await fireEvent.click(screen.getByRole('button', { name: 'Approve plan and start' }));
+			await settle();
+			await emit('run', stream('bb', { runName: 'run-b' }));
+			await settle();
+		});
+		expect(screen.getByRole('region', { name: 'Run run-b' })).toBeTruthy();
+		expect(scrolled).toEqual([]);
+	});
+
+	it('does not follow a run when the approval could not be sent', async () => {
+		const scrolled = await scrolls(async () => {
+			const { commands, emit } = setup(withPlan());
+			vi.mocked(commands.approvePlan).mockRejectedValueOnce(new Error('offline'));
+			await settle();
+			await fireEvent.click(screen.getByRole('button', { name: 'Approve and start' }));
+			await settle();
+			expect(screen.getByRole('alert').textContent).toBe('Could not send the plan command: offline');
+			await emit('run', stream('bb', { runName: 'run-b' }));
+			await settle();
+		});
+		expect(screen.getByRole('region', { name: 'Run run-b' })).toBeTruthy();
+		expect(scrolled).toEqual([]);
 	});
 });

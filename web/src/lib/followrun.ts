@@ -1,0 +1,26 @@
+// The thread's item keys, and the run block the page scrolls to once the
+// owner approved and started the task's plan: the first run the thread
+// did not hold when the start was sent.
+import type { ThreadItem } from './placeruns';
+
+/** An item's key in the thread. */
+export function itemKey(item: ThreadItem): string {
+	switch (item.kind) {
+		case 'entry':
+			return `e${item.entry.id}`;
+		case 'run':
+			return `r${item.uid}`;
+		default:
+			return `w${item.run}`;
+	}
+}
+
+/** The keys of the thread's run blocks, waiting or stored. */
+export function runKeys(items: ThreadItem[]): Set<string> {
+	return new Set(items.filter((i) => i.kind !== 'entry').map(itemKey));
+}
+
+/** The key of the first run block of items not in before, or undefined. */
+export function firstNewRun(items: ThreadItem[], before: Set<string>): string | undefined {
+	return items.filter((i) => i.kind !== 'entry').map(itemKey).find((k) => !before.has(k));
+}

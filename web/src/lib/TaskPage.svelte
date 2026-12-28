@@ -99,9 +99,9 @@
 		liveRuns,
 		placeRuns,
 		WAITING_POD_POLL_LIMIT_MS,
-		WAITING_POD_POLL_MS,
-		type ThreadItem
+		WAITING_POD_POLL_MS
 	} from './placeruns';
+	import { firstNewRun, itemKey, runKeys } from './followrun';
 	import { isChat, isGlobalChat, type Entry, type RunEventPage, type TaskSummary, type Thread, type ThreadSide } from './thread';
 	import { withoutRedundantCreationAsk } from './creationask';
 	import { withoutHiddenNotices } from './hiddennotices';
@@ -528,18 +528,6 @@
 		return () => clearInterval(timer);
 	});
 
-	/** An item's key in the thread. */
-	function itemKey(item: ThreadItem): string {
-		switch (item.kind) {
-			case 'entry':
-				return `e${item.entry.id}`;
-			case 'run':
-				return `r${item.uid}`;
-			default:
-				return `w${item.run}`;
-		}
-	}
-
 	function message(e: unknown): string {
 		return e instanceof Error ? e.message : String(e);
 	}
@@ -637,6 +625,35 @@
 	async function toChatEnd() {
 		await tick();
 		threadBox?.scrollIntoView({ block: 'end' });
+	}
+
+	/** The thread's list of items, for scrolling one into view. */
+	let entriesList = $state<HTMLElement>();
+	/** The run blocks the thread held when the owner approved and started a one-task plan; null while not following. */
+	let followFrom = $state.raw<Set<string> | null>(null);
+
+	/** Follows the run the owner just started: the first new run block is scrolled into view. */
+	function followNextRun() {
+		followFrom = runKeys(items);
+	}
+
+	$effect(() => {
+		const from = followFrom;
+		if (!from) {
+			return;
+		}
+		const key = firstNewRun(items, from);
+		if (key !== undefined) {
+			followFrom = null;
+			void scrollToItem(key);
+		}
+	});
+
+	/** Scrolls the thread's item under key into view once it is drawn. */
+	async function scrollToItem(key: string) {
+		await tick();
+		const li = [...(entriesList?.children ?? [])].find((el) => el instanceof HTMLElement && el.dataset.item === key);
+		li?.scrollIntoView({ block: 'start' });
 	}
 
 	onMount(() => {
@@ -766,6 +783,7 @@
 				approvePlan={commands?.approvePlan}
 				keepPlan={commands?.keepPlan}
 				planNow={commands?.planNow}
+				onstart={followNextRun}
 				outcome={commands ? (key) => commands.outcome(id, key) : undefined}
 				{newKey}
 				ondecided={() => page && void refreshSide(page)}
@@ -829,9 +847,9 @@
 				/>
 				Show pull request notices
 			</label>
-			<ol class="entries" aria-label="Thread">
+			<ol class="entries" aria-label="Thread" bind:this={entriesList}>
 				{#each shownItems(items, hidePRNotices) as item (itemKey(item))}
-					<li>
+					<li data-item={itemKey(item)}>
 						{#if item.kind === 'entry'}
 							<ThreadEntry
 								entry={item.entry}
