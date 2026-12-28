@@ -22,8 +22,7 @@ const subtasksLock = `SELECT pg_advisory_xact_lock(hashtext('gordon/subtasks'), 
 // recordSubtasks writes a decision's subtask writes (route.SubtaskWrites)
 // in its transaction, under the parent's lock, checking again what the
 // router checked from a state another decision may have changed since: a
-// create-subtasks past the cap, a wait with nothing left to wait for, or
-// a go or no-go on proposals another command decided is turned, in
+// wait with nothing left to wait for, or a go or no-go on proposals another command decided is turned, in
 // place, into the refusal the router would now decide, with none of its
 // writes.
 func recordSubtasks(ctx context.Context, tx pgx.Tx, dec *route.Decision) error {
@@ -41,9 +40,7 @@ func recordSubtasks(ctx context.Context, tx pgx.Tx, dec *route.Decision) error {
 		return err
 	}
 	if len(w.Proposals) > 0 {
-		ok, err := insertProposals(ctx, tx, w)
-		if err != nil || !ok {
-			refuseSubtasks(dec, route.Reject, route.ReasonSubtaskCap)
+		if err := insertProposals(ctx, tx, w); err != nil {
 			return err
 		}
 	}
@@ -76,21 +73,16 @@ func refuseSubtasks(dec *route.Decision, o route.Outcome, reason string) {
 	dec.Outcome, dec.Reason = o, reason
 }
 
-// insertProposals records a create-subtasks' proposals, unless the
-// parent's subtasks would pass route.MaxAgentSubtasksPerTask (ok false).
-// A batch recorded already (its first key) is not recorded again.
-func insertProposals(ctx context.Context, tx pgx.Tx, w *route.SubtaskWrites) (bool, error) {
-	var have int
+// insertProposals records a create-subtasks' proposals. A batch
+// recorded already (its first key) is not recorded again.
+func insertProposals(ctx context.Context, tx pgx.Tx, w *route.SubtaskWrites) error {
 	var recorded bool
-	if err := tx.QueryRow(ctx, `SELECT count(*), coalesce(bool_or(batch = $2), false)
-		FROM agent_subtasks WHERE parent = $1`, w.Parent, w.Batch).Scan(&have, &recorded); err != nil {
-		return false, err
+	if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM agent_subtasks WHERE parent = $1 AND batch = $2)`,
+		w.Parent, w.Batch).Scan(&recorded); err != nil {
+		return err
 	}
-	switch {
-	case recorded:
-		return true, nil
-	case have+len(w.Proposals) > route.MaxAgentSubtasksPerTask:
-		return false, nil
+	if recorded {
+		return nil
 	}
 	for _, p := range w.Proposals {
 		if _, err := tx.Exec(ctx, `INSERT INTO agent_subtasks
@@ -101,10 +93,10 @@ func insertProposals(ctx context.Context, tx pgx.Tx, w *route.SubtaskWrites) (bo
 			ON CONFLICT (key) DO NOTHING`,
 			w.Parent, p.Key, w.Batch, p.Position, p.Title, p.Mode, p.State, p.BlockedBy, p.Standalone,
 			p.Cores, p.Memory); err != nil {
-			return false, err
+			return err
 		}
 	}
-	return true, nil
+	return nil
 }
 
 // decideProposals makes the owner's go or no-go, each proposal once:

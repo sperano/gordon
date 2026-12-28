@@ -146,8 +146,26 @@ func TestDerivedRequestIDSurvivesALimitRestart(t *testing.T) {
 	}
 }
 
-// TestCreateSubtasksBounds: a nested task, a batch past the per-task cap
-// or the per-call cap, and a forward blocker are refused, nothing queued.
+// manyProposals is more proposals than a task held when Gordon capped
+// them (24 per task): nothing caps them now.
+const manyProposals = 100
+
+// TestCreateSubtasksOnManyProposals: a task holding many proposals
+// already, subtasks and standalone tasks, still proposes more, through
+// either tool.
+func TestCreateSubtasksOnManyProposals(t *testing.T) {
+	f, cmds, subs := withSubtasks(t)
+	subs.have = route.AgentSubtasks{Items: make([]route.AgentSubtask, manyProposals),
+		Tasks: make([]route.AgentSubtask, manyProposals)}
+	accepted(t, f.call(ToolCreateSubtasks, batchArgs))
+	accepted(t, f.call(ToolCreateSubtask, `{"title":"One"}`))
+	if len(cmds.accepted) != 2 {
+		t.Fatalf("commands %+v, want both creates", cmds.accepted)
+	}
+}
+
+// TestCreateSubtasksBounds: a nested task, a batch past the per-call
+// cap, and a forward blocker are refused, nothing queued.
 func TestCreateSubtasksBounds(t *testing.T) {
 	many := `{"subtasks":[` + strings.Repeat(`{"title":"T","mode":"do"},`, event.MaxSubtasksPerCommand) +
 		`{"title":"T","mode":"do"}]}`
@@ -157,8 +175,6 @@ func TestCreateSubtasksBounds(t *testing.T) {
 		want       string
 	}{
 		{"nested", batchArgs, route.AgentSubtasks{Nested: true}, "creates no subtasks"},
-		{"per task", batchArgs, route.AgentSubtasks{Items: make([]route.AgentSubtask, route.MaxAgentSubtasksPerTask-1)},
-			"agent proposals of at most"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {

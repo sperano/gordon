@@ -45,6 +45,8 @@ const (
 	errNotProposal  = "task %d is no agent's proposed subtask of task %d"
 	errNoSubtaskIDs = "subtask_ids is empty: name at least one subtask, or omit it to decide every proposal " +
 		"still waiting"
+	errTooManyWaiting = "task %d has %d proposed subtasks waiting for the owner's go, more than one call " +
+		"decides (%d): name them in subtask_ids"
 )
 
 // subtaskIDsProperty is a proposal tool's subtask_ids.
@@ -111,9 +113,8 @@ func (s *Server) decideProposals(ctx context.Context, tool string, task int64, r
 
 // proposalIDs are the proposal ids of t's subtasks named (Gordon ids),
 // each one of t's agent's proposals whose task exists; none named: every
-// proposal of t still waiting, refused when there is none (never more
-// than event.MaxProposalsPerCommand: a task has at most
-// route.MaxAgentSubtasksPerTask).
+// proposal of t still waiting, refused when there is none or more than
+// one command names (event.MaxProposalsPerCommand).
 func (s *Server) proposalIDs(ctx context.Context, t scoped, subtasks []int64) ([]int64, *toolError) {
 	var have route.AgentSubtasks
 	if s.reads.Subtasks != nil {
@@ -127,8 +128,11 @@ func (s *Server) proposalIDs(ctx context.Context, t scoped, subtasks []int64) ([
 		for _, p := range have.Waiting() {
 			ids = append(ids, p.ID)
 		}
-		if len(ids) == 0 {
+		switch {
+		case len(ids) == 0:
 			return nil, fail(ResultRefused, errNoProposals, t.ID)
+		case len(ids) > event.MaxProposalsPerCommand:
+			return nil, fail(ResultRefused, errTooManyWaiting, t.ID, len(ids), event.MaxProposalsPerCommand)
 		}
 		return ids, nil
 	}

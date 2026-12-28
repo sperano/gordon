@@ -85,10 +85,23 @@ func link(t *testing.T, s *store.Store, dbURL, key string, i int, status string)
 	return sub
 }
 
-// TestProposalsRecordedOnceWithinCap: a batch is recorded once, its
-// blockers by proposal id; past the per-task cap the commit turns the
-// decision into the refusal, with no write.
-func TestProposalsRecordedOnceWithinCap(t *testing.T) {
+// manyProposals is more proposals than a task held when Gordon capped
+// them (24 per task): nothing caps them now.
+const manyProposals = 100
+
+// proposedStates are n proposed states.
+func proposedStates(n int) []string {
+	states := make([]string, n)
+	for i := range states {
+		states[i] = proposed
+	}
+	return states
+}
+
+// TestProposalsRecordedOnce: a batch is recorded with its blockers by
+// proposal id, however many proposals the parent holds, and a batch
+// recorded already is not recorded again.
+func TestProposalsRecordedOnce(t *testing.T) {
 	s, dbURL := storetest.Open(t)
 	complete(t, s, "k1", proposals("k1", subtaskParent, false, approved, proposed))
 	have, err := s.AgentSubtasksOf(ctx, subtaskParent)
@@ -96,18 +109,22 @@ func TestProposalsRecordedOnceWithinCap(t *testing.T) {
 		have.Items[0].State != route.ProposalApproved || have.Items[1].State != route.ProposalProposed {
 		t.Fatalf("subtasks %+v, %v", have, err)
 	}
-	states := make([]string, route.MaxAgentSubtasksPerTask-1)
-	for i := range states {
-		states[i] = proposed
-	}
+	states := proposedStates(manyProposals)
 	got := complete(t, s, "k2", proposals("k2", subtaskParent, false, states...))
-	if fd := got.Families[0]; fd.Outcome != route.Reject || fd.Reason != route.ReasonSubtaskCap || got.Subtasks != nil {
-		t.Errorf("over the cap %+v, want the cap's refusal", got)
+	if fd := got.Families[0]; fd.Outcome != route.Act || fd.Reason != "" || got.Subtasks == nil {
+		t.Errorf("many proposals %+v, want them recorded", got)
 	}
+	want := 2 + manyProposals
 	var n int
 	storetest.QueryRow(t, dbURL, `SELECT count(*) FROM agent_subtasks`, nil, &n)
-	if n != 2 {
-		t.Errorf("%d proposals stored, want 2", n)
+	if n != want {
+		t.Errorf("%d proposals stored, want %d", n, want)
+	}
+	// The k2 batch again, under another request: recorded already.
+	complete(t, s, "k2-again", proposals("k2", subtaskParent, false, proposed, proposed))
+	storetest.QueryRow(t, dbURL, `SELECT count(*) FROM agent_subtasks`, nil, &n)
+	if n != want {
+		t.Errorf("%d proposals stored after the batch again, want %d", n, want)
 	}
 }
 

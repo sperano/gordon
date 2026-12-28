@@ -54,23 +54,20 @@ func TestStandaloneProposalsReadApart(t *testing.T) {
 	}
 }
 
-// TestStandaloneProposalsShareTheCap: standalone proposals count toward
-// the parent's per-task cap with its subtasks.
-func TestStandaloneProposalsShareTheCap(t *testing.T) {
+// TestManyStandaloneProposalsLeaveRoomForSubtasks: a parent holding
+// many standalone proposals still records its subtasks.
+func TestManyStandaloneProposalsLeaveRoomForSubtasks(t *testing.T) {
 	s, dbURL := storetest.Open(t)
-	states := make([]string, route.MaxAgentSubtasksPerTask)
-	for i := range states {
-		states[i] = proposed
-	}
-	complete(t, s, "k1", standalone("k1", states...))
+	complete(t, s, "k1", standalone("k1", proposedStates(manyProposals)...))
 	got := complete(t, s, "k2", proposals("k2", subtaskParent, false, proposed))
-	if fd := got.Families[0]; fd.Outcome != route.Reject || fd.Reason != route.ReasonSubtaskCap || got.Subtasks != nil {
-		t.Errorf("past the cap %+v, want the cap's refusal", got)
+	if fd := got.Families[0]; fd.Outcome != route.Act || fd.Reason != "" || got.Subtasks == nil {
+		t.Errorf("a subtask after many standalone proposals %+v, want it recorded", got)
 	}
-	var n int
-	storetest.QueryRow(t, dbURL, `SELECT count(*) FROM agent_subtasks WHERE standalone`, nil, &n)
-	if n != route.MaxAgentSubtasksPerTask {
-		t.Errorf("%d standalone proposals stored", n)
+	var standalones, subtasks int
+	storetest.QueryRow(t, dbURL, `SELECT count(*) FILTER (WHERE standalone), count(*) FILTER (WHERE NOT standalone)
+		FROM agent_subtasks`, nil, &standalones, &subtasks)
+	if standalones != manyProposals || subtasks != 1 {
+		t.Errorf("%d standalone and %d subtask proposals stored, want %d and 1", standalones, subtasks, manyProposals)
 	}
 }
 

@@ -87,16 +87,15 @@ func TestCreateStandaloneTaskOwnProject(t *testing.T) {
 }
 
 // TestCreateStandaloneTasksRefusals: the asked task being an agent's
-// subtask refuses no standalone task; an unconfigured project, another
-// project's unread defaults, the cap counting both kinds and an unread
-// state refuse the batch, nothing written.
+// subtask refuses no standalone task, nor do many proposals of both
+// kinds; an unconfigured project, another project's unread defaults and
+// an unread state refuse the batch, nothing written.
 func TestCreateStandaloneTasksRefusals(t *testing.T) {
 	in := func(project string) event.Command {
 		return standaloneTasks(event.CommandNewSubtask{Title: "T", Mode: event.SubtaskDo, Project: project})
 	}
-	half := route.MaxAgentSubtasksPerTask / 2
-	full := &route.AgentSubtasks{Items: make([]route.AgentSubtask, half),
-		Tasks: make([]route.AgentSubtask, route.MaxAgentSubtasksPerTask-half)}
+	many := &route.AgentSubtasks{Items: make([]route.AgentSubtask, manyProposals),
+		Tasks: make([]route.AgentSubtask, manyProposals)}
 	nested := subtasksState(&route.AgentSubtasks{Nested: true, Own: route.ProposalApproved})
 	for _, c := range []struct {
 		name    string
@@ -110,9 +109,7 @@ func TestCreateStandaloneTasksRefusals(t *testing.T) {
 			route.ReasonProjectNotConfigured},
 		{"other defaults unread", in("puckdb"), subtasksState(&route.AgentSubtasks{}), route.Retry,
 			route.ReasonStateUnavailable},
-		{"cap", in(""), subtasksState(full), route.Reject, route.ReasonSubtaskCap},
-		{"subtasks past the cap of both", createSubtasks(event.CommandNewSubtask{Title: "S", Mode: event.SubtaskDo}),
-			subtasksState(full), route.Reject, route.ReasonSubtaskCap},
+		{"many proposals", in(""), subtasksState(many), route.Act, ""},
 		{"unread", in(""), subtasksState(nil), route.Retry, route.ReasonStateUnavailable},
 	} {
 		t.Run(c.name, func(t *testing.T) {

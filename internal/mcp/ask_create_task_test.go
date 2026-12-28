@@ -57,14 +57,20 @@ func TestAskCreateTaskOnANestedTask(t *testing.T) {
 	}
 }
 
-// TestAskCreateTaskRefusals: an unconfigured project, a task past the
-// per-task cap (its subtasks and standalone tasks counted together), a
-// mode no agent's task takes, and an unread proposal state are refused,
-// nothing queued.
+// TestAskCreateTaskOnManyProposals: a task holding many proposals
+// already, subtasks and standalone tasks, still files another.
+func TestAskCreateTaskOnManyProposals(t *testing.T) {
+	f, cmds := withAskCreate(t, route.AgentSubtasks{Items: make([]route.AgentSubtask, manyProposals),
+		Tasks: make([]route.AgentSubtask, manyProposals)})
+	accepted(t, f.call(ToolCreateTask, `{"title":"T"}`))
+	if len(cmds.accepted) != 1 {
+		t.Fatalf("commands %+v, want the one create", cmds.accepted)
+	}
+}
+
+// TestAskCreateTaskRefusals: an unconfigured project and a mode no
+// agent's task takes are refused, nothing queued.
 func TestAskCreateTaskRefusals(t *testing.T) {
-	half := route.MaxAgentSubtasksPerTask / 2
-	full := route.AgentSubtasks{Items: make([]route.AgentSubtask, half),
-		Tasks: make([]route.AgentSubtask, route.MaxAgentSubtasksPerTask-half)}
 	for _, c := range []struct {
 		name, args string
 		have       route.AgentSubtasks
@@ -72,7 +78,6 @@ func TestAskCreateTaskRefusals(t *testing.T) {
 	}{
 		{"unconfigured", `{"project":"nowhere","title":"T"}`, route.AgentSubtasks{},
 			`project "nowhere" is not configured in Gordon`},
-		{"cap", `{"title":"T"}`, full, "your task has 24 agent proposals of at most 24"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			f, cmds := withAskCreate(t, c.have)

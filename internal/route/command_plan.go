@@ -139,8 +139,8 @@ func applyPlanAction(task int64, revision int, apply PlanApply) action.Action {
 // create-task path in t's project (each after the one before it, so its
 // blockers among its siblings exist), its choices resolved into
 // resolved.Children. Refused whole, with no action, on a task that is
-// itself an agent's subtask (ReasonSubtaskDepth), past the subtask cap
-// or on a choice the configuration refuses. nil once fd holds why.
+// itself an agent's subtask (ReasonSubtaskDepth) or on a choice the
+// configuration refuses. nil once fd holds why.
 func (r Router) planChildren(fd *FamilyDecision, proj profile.Project, t event.Task, rev PlanRevision, st State,
 	resolved *PlanResolved) *SubtaskWrites {
 	have := storedSubtasks(fd, st)
@@ -149,9 +149,6 @@ func (r Router) planChildren(fd *FamilyDecision, proj profile.Project, t event.T
 		return nil
 	case have.Nested:
 		fd.Outcome, fd.Reason = Reject, ReasonSubtaskDepth
-		return nil
-	case len(have.Proposals())+len(rev.Children) > MaxAgentSubtasksPerTask:
-		fd.Outcome, fd.Reason = Reject, ReasonSubtaskCap
 		return nil
 	}
 	batch := PlanBatch(t.ID)

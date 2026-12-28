@@ -22,11 +22,6 @@ const (
 	ProposalFailed   = "failed"
 )
 
-// MaxAgentSubtasksPerTask bounds the subtasks the agents of one task may
-// create over its whole life, rejected proposals included: an agent in a
-// loop, or steered by injected text, cannot flood a project.
-const MaxAgentSubtasksPerTask = 24
-
 // AgentSubtask is one subtask an agent created (or proposed) for its
 // task, as the store holds it, with what the ledger says of its task.
 type AgentSubtask struct {

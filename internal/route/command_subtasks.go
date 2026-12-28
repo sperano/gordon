@@ -16,8 +16,6 @@ const (
 	// ReasonSubtaskDepth refuses subtasks of a task that is itself an
 	// agent's subtask: an agent's subtasks create none.
 	ReasonSubtaskDepth = "subtask-depth"
-	// ReasonSubtaskCap refuses subtasks past MaxAgentSubtasksPerTask.
-	ReasonSubtaskCap = "subtask-cap"
 	// ReasonNotAgentSubtask refuses a wait for a task that is not one of
 	// the task's agent subtasks.
 	ReasonNotAgentSubtask = "not-agent-subtask"
@@ -107,7 +105,7 @@ func storedSubtasks(fd *FamilyDecision, st State) *AgentSubtasks {
 // siblings exist when it is created), and the parent's notice listing
 // the proposals that wait for the owner's go: every subtask is a
 // proposal (a do, the one mode). Refused whole on a nested
-// task, past the cap, or on a field the configuration refuses.
+// task or on a field the configuration refuses.
 //
 // A standalone batch (an ask's create_task) proposes tasks related to t
 // instead, each in the project it names (t's by default), with that
@@ -121,9 +119,6 @@ func (r Router) cmdCreateSubtasks(fd *FamilyDecision, proj profile.Project, c ev
 		return nil
 	case have.Nested && !standalone:
 		fd.Outcome, fd.Reason = Reject, ReasonSubtaskDepth
-		return nil
-	case len(have.Proposals())+len(c.Subtasks.Items) > MaxAgentSubtasksPerTask:
-		fd.Outcome, fd.Reason = Reject, ReasonSubtaskCap
 		return nil
 	case st.Defaults == nil:
 		fd.Outcome, fd.Reason = Retry, ReasonStateUnavailable

@@ -8,9 +8,15 @@ import (
 	"github.com/sperano/gordon/internal/route"
 )
 
-// AgentSubtaskRows is the most rows a task's agentSubtasks reads, as
-// weighed: its proposals, with a task row and a run lookup each.
-const AgentSubtaskRows = 3 * route.MaxAgentSubtasksPerTask
+// WeighedAgentSubtasks is the proposals a task's agentSubtasks is
+// weighed as reading. Nothing caps a task's proposals: this is the
+// complexity weight's estimate, not a bound on what it returns.
+const WeighedAgentSubtasks = 24
+
+// AgentSubtaskRows is the rows a task's agentSubtasks is weighed as
+// reading: WeighedAgentSubtasks proposals, with a task row and a run
+// lookup each.
+const AgentSubtaskRows = 3 * WeighedAgentSubtasks
 
 // OwnProposalRows is the most rows a task's ownProposal reads: its
 // proposal, its parent's Gordon id and the parent's task row.
