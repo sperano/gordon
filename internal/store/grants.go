@@ -100,7 +100,7 @@ var workerUpdates = map[string]string{
 	// owner's set-account command sets its account choice.
 	// The sync and a create-task's stamp fill a description still unset;
 	// the web role (webDescriptionColumns) and an ask's edit_description
-	// through the worker's MCP server (EditAskDescription) edit one. The owner's
+	// through the worker's MCP server (EditTaskDescription) edit one. The owner's
 	// delete command marks a row deleted. It sets a task's origin
 	// from its label, never clears it. The owner's set-mode command sets
 	// its mode and ops target, and the worker's start moves the tasks of

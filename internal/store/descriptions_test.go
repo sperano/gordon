@@ -295,58 +295,41 @@ func waitForLockWait(t *testing.T, dbURL string) {
 	t.Fatal("no backend waits on a lock")
 }
 
-// TestEditAskDescriptionLimit: an ask agent's changes of one task stop
-// at MaxAskDescriptionEditsPerTask within AgentCommandWindow, refused
-// and left unwritten; the current text still answers unchanged, another
-// agent and the owner still edit, and an edit older than the window no
-// longer counts. The limit is per task: the same agent still changes
-// another task.
-func TestEditAskDescriptionLimit(t *testing.T) {
+// pastOldEditLimit is one more description edit of one task than the
+// removed hourly limit of 10 let an ask agent make.
+const pastOldEditLimit = 11
+
+// TestEditTaskDescriptionUnlimited: an ask agent, as the worker role,
+// changes a task's description however many times it changed it before,
+// each change recorded; the current text still answers unchanged.
+func TestEditTaskDescriptionUnlimited(t *testing.T) {
 	owner, dbURL := storetest.Open(t)
-	rows := []store.TaskRow{taskRow(101, store.StatusBacklog), taskRow(103, store.StatusBacklog)}
-	if _, err := owner.SeedTasks(ctx, rows, nil); err != nil {
+	if _, err := owner.SeedTasks(ctx, []store.TaskRow{taskRow(101, store.StatusBacklog)}, nil); err != nil {
 		t.Fatal(err)
 	}
 	ws := workerStore(t, owner, dbURL)
 	id := gordonID(t, owner, 101)
 	last := ""
-	for i := range store.MaxAskDescriptionEditsPerTask {
+	for i := range pastOldEditLimit {
 		last = "edit " + strconv.Itoa(i)
-		if changed, err := ws.EditAskDescription(ctx, id, last, "claude-opus"); err != nil || !changed {
+		if changed, err := ws.EditTaskDescription(ctx, id, last, "claude-opus"); err != nil || !changed {
 			t.Fatalf("edit %d = %v, %v; want changed", i, changed, err)
 		}
 	}
-	if _, err := ws.EditAskDescription(ctx, id, "one too many", "claude-opus"); !errors.Is(err, store.ErrAgentCommandLimit) {
-		t.Fatalf("past the limit: %v, want ErrAgentCommandLimit", err)
-	}
 	if d := description(t, owner, id); d != markdown(last) {
-		t.Fatalf("after the refusal: %+v, want %q", d, last)
+		t.Fatalf("description %+v, want %q", d, last)
 	}
-	if n := len(descriptionEdits(t, dbURL, 101)); n != store.MaxAskDescriptionEditsPerTask {
-		t.Fatalf("%d edit entries, want %d", n, store.MaxAskDescriptionEditsPerTask)
+	if n := len(descriptionEdits(t, dbURL, 101)); n != pastOldEditLimit {
+		t.Fatalf("%d edit entries, want %d", n, pastOldEditLimit)
 	}
-	if changed, err := ws.EditAskDescription(ctx, id, last, "claude-opus"); err != nil || changed {
-		t.Fatalf("current text at the limit = %v, %v; want unchanged", changed, err)
-	}
-	if changed, err := ws.EditAskDescription(ctx, gordonID(t, owner, 103), "other task", "claude-opus"); err != nil || !changed {
-		t.Fatalf("same agent, other task = %v, %v; want changed", changed, err)
-	}
-	if changed, err := ws.EditAskDescription(ctx, id, "other agent", "gpt-sol"); err != nil || !changed {
-		t.Fatalf("other agent = %v, %v; want changed", changed, err)
-	}
-	if changed, err := owner.EditTaskDescription(ctx, id, "owner", "claude-opus"); err != nil || !changed {
-		t.Fatalf("owner's editor = %v, %v; want changed, uncounted", changed, err)
-	}
-	storetest.Exec(t, dbURL, `UPDATE transcript_entries SET at = now() - make_interval(secs => $1) - interval '1 minute'
-		WHERE task_key = 101 AND detail = $2`, store.AgentCommandWindow.Seconds(), store.DescriptionEditDetail)
-	if changed, err := ws.EditAskDescription(ctx, id, "after the window", "claude-opus"); err != nil || !changed {
-		t.Fatalf("after the window = %v, %v; want changed", changed, err)
+	if changed, err := ws.EditTaskDescription(ctx, id, last, "claude-opus"); err != nil || changed {
+		t.Fatalf("current text = %v, %v; want unchanged", changed, err)
 	}
 }
 
-// TestEditAskDescriptionRefusals: no task, and an archived one, are
-// refused as EditTaskDescription refuses them.
-func TestEditAskDescriptionRefusals(t *testing.T) {
+// TestEditTaskDescriptionWorkerRefusals: as the worker role (an ask's
+// edit), no task and an archived one are refused.
+func TestEditTaskDescriptionWorkerRefusals(t *testing.T) {
 	owner, dbURL := storetest.Open(t)
 	if _, err := owner.SeedTasks(ctx, []store.TaskRow{taskRow(103, store.StatusBacklog)}, nil); err != nil {
 		t.Fatal(err)
@@ -354,10 +337,10 @@ func TestEditAskDescriptionRefusals(t *testing.T) {
 	ws := workerStore(t, owner, dbURL)
 	id := gordonID(t, owner, 103)
 	storetest.Exec(t, dbURL, `UPDATE tasks SET archived_at = now() WHERE id = $1`, id)
-	if _, err := ws.EditAskDescription(ctx, id, "x", "claude-opus"); !errors.Is(err, store.ErrTaskArchived) {
+	if _, err := ws.EditTaskDescription(ctx, id, "x", "claude-opus"); !errors.Is(err, store.ErrTaskArchived) {
 		t.Fatalf("archived: %v, want ErrTaskArchived", err)
 	}
-	if _, err := ws.EditAskDescription(ctx, 999999, "x", "claude-opus"); !errors.Is(err, store.ErrNoTask) {
+	if _, err := ws.EditTaskDescription(ctx, 999999, "x", "claude-opus"); !errors.Is(err, store.ErrNoTask) {
 		t.Fatalf("no task: %v, want ErrNoTask", err)
 	}
 }

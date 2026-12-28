@@ -15,7 +15,7 @@ import (
 	"github.com/sperano/gordon/internal/store"
 )
 
-// descriptionWrite is one EditAskDescription call.
+// descriptionWrite is one EditTaskDescription call.
 type descriptionWrite struct {
 	id       int64
 	text, by string
@@ -31,7 +31,7 @@ type fakeEditor struct {
 	err      error
 }
 
-func (f *fakeEditor) EditAskDescription(_ context.Context, id int64, text, by string) (bool, error) {
+func (f *fakeEditor) EditTaskDescription(_ context.Context, id int64, text, by string) (bool, error) {
 	if f.err != nil {
 		return false, f.err
 	}
@@ -116,8 +116,7 @@ func TestEditDescriptionReachesAnyTask(t *testing.T) {
 	}
 }
 
-// TestEditDescriptionRefusals: an archived task and a change past the
-// agent's edit limit are refused, a task gone
+// TestEditDescriptionRefusals: an archived task is refused, a task gone
 // meanwhile is not found and a failed write is unavailable.
 func TestEditDescriptionRefusals(t *testing.T) {
 	cases := []struct {
@@ -128,8 +127,6 @@ func TestEditDescriptionRefusals(t *testing.T) {
 	}{
 		{"archived", func(e *fakeEditor) { e.archived = map[int64]bool{7: true} },
 			"task 7 is archived (read-only): its description is not edited", ResultRefused},
-		{"limit", func(e *fakeEditor) { e.err = store.ErrAgentCommandLimit },
-			"task 7 reached its limit of 10 description edits of yours per 1h0m0s, retry later", ResultRefused},
 		{"gone", func(e *fakeEditor) { e.err = store.ErrNoTask }, "task 7 not found", ResultNotFound},
 		{"failed", func(e *fakeEditor) { e.err = errors.New("pool closed") },
 			"task description unavailable, retry later", ResultUnavailable},
@@ -208,7 +205,7 @@ func TestEditDescriptionDefinition(t *testing.T) {
 	if tl.Annotations["destructiveHint"] != true || tl.Annotations["idempotentHint"] != true {
 		t.Errorf("annotations %v", tl.Annotations)
 	}
-	for _, want := range []string{"Written at once, not queued", "a change past 10 edits of yours per task within 1h0m0s"} {
+	for _, want := range []string{"Written at once, not queued", "An archived task is refused."} {
 		if !strings.Contains(tl.Description, want) {
 			t.Errorf("description %q, want %q in it", tl.Description, want)
 		}

@@ -7,8 +7,6 @@ import (
 	"slices"
 
 	"github.com/jackc/pgx/v5"
-
-	"github.com/sperano/gordon/internal/event"
 )
 
 // MigrationLockKey exposes the advisory lock key to the external tests.
@@ -127,27 +125,6 @@ func MigrationNamesV2() []string {
 	}
 	return out
 }
-
-// AcceptAgentCommandWithin is AcceptAgentCommand of RunBudget with limit
-// in place of its maximum.
-func (s *Store) AcceptAgentCommandWithin(ctx context.Context, c event.Command, limit int) (string, bool, error) {
-	l := LimitCommandsPerTask
-	if c.Kind() == event.CommandProject {
-		l = LimitProjectCommands
-	}
-	_, pattern := agentCommandScope(c)
-	return s.acceptAgentCommand(ctx, c, RunBudget, agentLimit{l, pattern, limit})
-}
-
-// AcceptAgentFiledTaskWithin is AcceptAgentFiledTask of RunBudget with
-// toolMax and filerMax in place of its maximums.
-func (s *Store) AcceptAgentFiledTaskWithin(ctx context.Context, c event.Command, filer int64, toolMax, filerMax int) (string, bool, error) {
-	return s.acceptAgentFiledTask(ctx, c, filer, RunBudget, toolMax, filerMax)
-}
-
-// AgentCommandLockPrefix exposes the agent command lock key's prefix to
-// the external tests.
-const AgentCommandLockPrefix = agentCommandLockPrefix
 
 // APITokenNameLockPrefix exposes the mint's per-owner lock key prefix to
 // the external tests.

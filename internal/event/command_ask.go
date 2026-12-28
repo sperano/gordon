@@ -31,9 +31,8 @@ var AskOwnerCommands = []CommandName{CommandStart, CommandCancel, CommandRestart
 const AskCommandHeader = "X-Gordon-Ask-Command"
 
 // AskKeyPrefix starts the idempotency key of every owner's command an
-// ask sends: an agent's key (AgentKeyPrefix), so it counts toward the
-// task's agent command limit, followed by "ask-", which no MCP tool's
-// name is.
+// ask sends: an agent's key (AgentKeyPrefix) followed by "ask-", which
+// no MCP tool's name is.
 const AskKeyPrefix = AgentKeyPrefix + "ask-"
 
 // ValidAgent reports whether name is an agent name: 1 to MaxAgentLength

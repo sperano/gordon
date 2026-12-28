@@ -3645,7 +3645,7 @@ read-only and names a write's `request_id`):
 | `set_flag` | `flag` (`local` or `manual_steps`), `value` (required boolean): a `set-flag` command |
 | `github_rate_limits` | no argument: `{"resources":[{"resource","limit","used","remaining","resets_at","read_at","used_per_minute","history":[{"limit","used","remaining","resets_at","read_at"}]}],"note"}`, the GitHub App installation's rate limits the worker stored (see `GORDON_GITHUB_RATE_LIMIT_INTERVAL`), by resource (`core`, `graphql`): the latest reading, the last 24 readings oldest first (`github_rate_limit_readings`, kept 3 h; every worker replica records its own readings, so 24 span two hours at the default interval with one replica and about two hours divided by N with N), and `used_per_minute` (rounded to a tenth) between the oldest and the latest reading of the current window (same `resets_at`), left out without two such readings. `note` says the spend is not attributed per caller (Gordon and every agent's `GH_TOKEN` share the budget, and `/rate_limit` gives only its total) and which worker metrics count Gordon's own calls; without a reading `resources` is empty and `note` also says why. Task, ask and identity tokens read it; the `global-chat` identity without `task_id`. |
 | `move_task` | `project` (required, a configured project's name; another is refused not found), `task_id` (a Gordon id of a subtask the token's task's agent created, its proposal's task; omitted: the token's own task; any other task is refused the same whether or not it exists): a `move` command on that task, which waits for the task's live runs, the caller's own included, to end (see "Task commands"); its description tells the agent of a misfiled task to move it itself instead of asking the owner to, and end its run |
-| `create_task` | `title` (required, at most 250 bytes), `mode` (optional, `do` its only value), `project` (a configured project's name, another refused not found; omitted: the token's task's), `description` (Markdown, at most 16 KiB), `agent`, `effort`: a standalone task (no subtask), a `create-task` command on the project (`command/project/<project>/mcp-create_task-<task id>-<request id>`, the token's task's key, so one task's request id is no duplicate of another's) without an `origin`, related (`related`) to the token's task and never sent: nothing starts it but the owner; answered `{"project","request_id","duplicate","note"}`. An ask token's files a proposal of the asked task instead (see "Ask token"). One task's `create_task` calls and every task agent's together are bounded ("Agent command limits" below), counted apart from the cluster triage's `file_triage_task`, neither counting toward the task's own limit of agent commands; past either a new one is refused (`refused`, naming the limit and when room frees up) |
+| `create_task` | `title` (required, at most 250 bytes), `mode` (optional, `do` its only value), `project` (a configured project's name, another refused not found; omitted: the token's task's), `description` (Markdown, at most 16 KiB), `agent`, `effort`: a standalone task (no subtask), a `create-task` command on the project (`command/project/<project>/mcp-create_task-<task id>-<request id>`, the token's task's key, so one task's request id is no duplicate of another's) without an `origin`, related (`related`) to the token's task and never sent: nothing starts it but the owner; answered `{"project","request_id","duplicate","note"}`. An ask token's files a proposal of the asked task instead (see "Ask token"). |
 | `list_agents` | `project` (a configured project's name, another refused not found; omitted: the `task_id` task's): `{"project","default_agent","default_effort","agents":[{"name","runner","model","effort","efforts","purpose"}],"cores":{"choices":[{"name","cores"}],"default"},"memory":{"choices":[{"name","limit"}],"default"}}`, from trusted configuration and settings only: every routing `variants` entry by name with its `runner`, `model`, own `effort` and the `efforts` its runner accepts, and the dispatch configuration's `purpose` (left out without one); `default_agent` the agent a `create_task` or a subtask naming none takes in the project (its settings' `default_agent`, else its `auto_assign_variant`, else `default_variant`) and `default_effort` its settings' when those settings name the `default_agent` (left out otherwise: a fallback agent takes its own effort); the dispatch configuration's `core_choices` and `memory_choices` by name, each `default` the one a run of the project's tasks takes without a choice (the project settings', else the global settings', else `default_cores` / `default_memory`, each skipped when unlisted; left out without one). A worker without a dispatch configuration lists no purpose and no choice. Task and ask tokens read it, and the workstation and `global-chat` identities with their required `task_id` |
 | `get_request_status` | `tool` (required, the write tool called, 1 to 64 of `a-z _`), `request_id` (required, the write's answer's), `task_id` (the task the write was answered for, in the token's read scope): `{"task_id","tool","request_id","status","reason"}`, what became of the write stored as `command/task/<task id>/mcp-<tool>-<request id>` or, an ask's or a workstation agent's command for the owner, `command/task/<task id>/mcp-ask-<tool>-<request id>` (`store.CommandProgress`, the worker role's reads of `inbox` and `actions`): `queued` (not decided yet), `applying` (decided, an action it queued not made yet), `done`, `refused` or `unchanged` with the decision's reason (the verdict noted on the command's inbox row: see "Task commands"), or `failed` with why (the row or one of its actions dead-lettered, or an action cancelled; at most 300 characters, `dead-lettered` when none is recorded). A request never stored on that task is not found. A run's `create_task`, a command on a project, is not covered; an ask's, a command on the asked task, is |
 
@@ -3667,10 +3667,8 @@ token. Each stores a command in the inbox as
 command rows only with it), and answers
 `{"task_id","request_id","duplicate","note"}` before Gordon writes
 anything: `duplicate` is a request id already sent, whose first request
-is the one written. A task stores a bounded number of agent commands
-within an hour ("Agent command limits" below); past that a new
-request is refused (`refused`, naming the limit and when room frees up)
-and a repeated one still answers `duplicate`. The worker decides the command from the fresh task
+is the one written. No agent write is refused for how many came before
+it ("No agent command limits" below). The worker decides the command from the fresh task
 (see "Task commands") and writes it through the outbox:
 
 - A comment is a post-notice of kind `agent-reply` (detail
@@ -3704,39 +3702,14 @@ a Gordon id or task link. A declaration goes to Gordon's
 database only (the worker role inserts and deletes `post_merge_steps`
 rows); the write tools insert inbox rows.
 
-### Agent command limits
+### No agent command limits
 
-Every agent command counts, by its inbox row's `received_at`, within
-the sliding hour `store.AgentCommandWindow`, under one of two budgets
-counted apart: an ask token's rows carry `X-Gordon-Ask-Token: ask`
-(`store.AskTokenHeader`) and count only with each other, every other
-token's (a run's or review's task token, the cluster triage's, a
-workstation agent's, its lifecycle commands included) only with each
-other. So an ask filing a batch leaves the runs' room whole, and the
-reverse. The limits, in `internal/store/agent_limits.go`:
-
-| Limit | Run budget | Ask budget |
-| --- | --- | --- |
-| writes per task: every agent command on one task (an ask's owner's commands included) | 120 (`store.MaxAgentCommandsPerTask`) | 300 (`store.MaxAskCommandsPerTask`) |
-| filed tasks in total: one MCP tool's commands on projects (`create_task`; the triage's `file_triage_task` apart), all tokens of the budget together | 60 (`store.MaxAgentProjectCommands`) | 200 (`store.MaxAskProjectCommands`), counting no ask tool (below) |
-| filed tasks per task: the `create_task` calls of one task's agents (a workstation agent's without `task_id` share one count) | 15 (`store.MaxAgentFiledTasksPerTask`) | 50 (`store.MaxAskFiledTasksPerTask`), counting no ask tool (below) |
-
-An ask's `create_task` files a standalone proposal of the asked task
-("Standalone proposals" under "Agent subtasks"): a `create-subtasks`
-on the asked task, counted as a write per task and, with its subtasks, under
-`route.MaxAgentSubtasksPerTask`, not as a filed task. So no ask tool
-counts toward the ask budget's two filed-task limits.
-
-An ask writes only on the owner's explicit request, often a batch (a
-new project's plan, a split, follow-ups), so its limits only stop a
-runaway Session. The run budget stays bounded so an agent in a loop, or
-a triage run steered by injected log text, cannot flood the board.
-A refused call answers `refused` with the limit and the UTC time room
-for one more frees up (the window's oldest counted row leaves it):
-`the agent limit of 15 filed tasks per task within 1h0m0s is reached;
-room frees up at 2026-12-20T15:04:05Z, retry then`. A call whose key is
-stored already still answers `duplicate`. `edit_description` keeps its
-own limit (`store.MaxAskDescriptionEditsPerTask`, see "Ask token").
+Gordon counts no agent write against a time window: a task token's, an
+ask token's, the cluster triage's and a workstation agent's writes are
+refused only for what they carry (sizes, shapes, scope,
+`route.MaxAgentSubtasksPerTask` proposals per task), never for how many
+came before them. A call whose key is stored already still answers
+`duplicate`.
 
 ### Cluster triage identity
 
@@ -3770,10 +3743,7 @@ Only an agent's row may carry an `origin`, and an agent's `create-task`
 (with one, or without: a task token's `create_task`) cannot send,
 branch, attach uploads or set auto-merge (`event.Parse` refuses the
 others): its task takes the project's auto-merge setting ("Project
-settings"). The identity stores at most `store.MaxAgentProjectCommands`
-such commands an hour across all projects ("Agent command limits";
-counted per MCP tool, so the task agents' `create_task` calls do not use them up),
-apart from the tasks' own limit. The worker's insert policy admits an agent's
+settings"). The worker's insert policy admits an agent's
 project row only for `create-task` under an `mcp-` key.
 
 ### Workstation agents
@@ -3807,20 +3777,16 @@ call, so none is derived from the task's runs). `post_comment`'s
 `comment` command names its author, `workstation-<agent>`: the reply is
 recorded under that name rather than the task's agent's. Only an agent
 row (`X-Gordon-Agent-Command`) may carry a command's `author`, and only
-on a `comment`. The writes count toward the named task's limit of agent
-commands like a task token's, but `create_task`, which counts toward the
-named task's limit of filed tasks (without `task_id`, the shared one
-below) and every agent's per-tool limit (see its row in "Agent MCP
-server").
+on a `comment`. No write counts toward any limit ("No agent command
+limits").
 
 `create_task` takes `task_id` as optional, and `project`, required
 without it, defaults with it to the named task's project. With
 `task_id` it acts as above: the new task is related to the named task,
 in its project by default. Without it, no task row is read and the new
 task, in the project named, is related to no task; the workstation
-agents' and the global chat's tasks filed so share one limit of filed
-tasks (filer `0` in the key, `mcp-create_task-0-<request id>`), besides
-every agent's per-tool limit.
+agents' and the global chat's tasks filed so share filer `0` in the key
+(`mcp-create_task-0-<request id>`).
 
 After the task token's tools, the identity lists the ask's lifecycle
 tools (`start_task`, `cancel_task`, `restart_task`, `close_task`,
@@ -3829,8 +3795,8 @@ owner's command on the named task as an ask's does: an archived task
 refused at once but by `cancel_task`, stored as
 `command/task/<task id>/mcp-ask-<tool>-<request id>` (a random request
 id without one; the same one stored once) with
-`X-Gordon-Ask-Command: workstation-<agent>`, counted toward the task's
-agent commands, and decided by the worker from the task's fresh state.
+`X-Gordon-Ask-Command: workstation-<agent>`, and decided by the worker
+from the task's fresh state.
 Its transcript entry is `workstation-<agent>`'s, ref `ask-for-owner`.
 The global chat does not list them.
 
@@ -3994,16 +3960,16 @@ then reading the other (across projects too).
 It creates and updates tasks with the task token's writes on the asked
 task: `create_subtask`, `create_subtasks`, `set_relation`, `set_flag`,
 `move_task` and `create_task`, each an agent command like a task token's (same
-refusals and limits: the per-task write limit),
+refusals),
 but for `create_task`, which files a proposal of the asked task, not a
 backlog task ("Standalone proposals" under "Agent subtasks"): a
 standalone `create-subtasks` on the asked task, keyed
 `mcp-create_task-<request id>` like its other writes (so
 `get_request_status` reads it), answered `{"task_id","request_id","duplicate","note"}`,
-and bounded by the asked task's proposal cap instead of the filed-task limits.
+and bounded by the asked task's proposal cap.
 Its `set_relation` also takes `task_id`, so it relates any two tasks,
 in any projects, neither necessarily the asked one; the command is the task's it starts
-from, counted toward that task's write limit.
+from.
 An ask is no run of its task, so a write call without `request_id`
 (missing, empty or null) gets a fresh one, never one derived from the
 task's latest run, and `create_subtasks` refuses `wake_when_done: true`
@@ -4076,7 +4042,7 @@ one already started, ...) come as the refusal notice below.
 Each is stored as
 `command/task/<task id>/mcp-ask-<tool>-<request id>` with the
 `X-Gordon-Agent-Command` and `X-Gordon-Ask-Command: <agent>` headers,
-on the asked task or any other (`task_id`, the reads' scope), and counts toward the task's ask limit of agent commands ("Agent command limits"). The
+on the asked task or any other (`task_id`, the reads' scope). The
 worker decides it as the owner's command from the web app; its
 transcript entry is the agent's (author the agent, ref
 `ask-for-owner`, a do's `ask-for-owner/message/<id>`), never the owner's own, and one that did nothing gets
@@ -4099,7 +4065,7 @@ approval and past the cap (`refused`).
 `edit_description` (`description`, required, Markdown, at most 16 KiB,
 UTF-8 without NUL; `task_id` optional) is no command: like the web app's
 `editDescription` ("Task descriptions"), the worker's MCP server writes
-the description at once (`store.EditAskDescription`, the worker's
+the description at once (`store.EditTaskDescription`, the worker's
 `UPDATE` of the description columns on `tasks`), its editor
 (`description_edited_by`) the ask's agent, so the trigger's
 `edit-description` transcript entry names the agent, never the owner.
@@ -4107,14 +4073,8 @@ It answers `{task_id, changed}` (`changed` false when the description
 already was that text), takes no `request_id` (the edit is idempotent),
 refuses an archived task (`refused`, `task <id> is archived (read-only):
 its description is not edited`) and keeps the same scope and token rule
-as the command tools. It does not count toward the agent command limit
-but has its own: an ask agent's changes of one task stop at 10 within
-the hour (`store.MaxAskDescriptionEditsPerTask`, counted by the agent's
-`edit-description` transcript entries under a per-task advisory lock,
-so the worker also reads `transcript_entries`), refused (`refused`,
-`task <id> reached its limit of 10 description edits of yours per
-1h0m0s, retry later`); the text the task already has still answers
-`changed` false.
+as the command tools; the text the task already has answers `changed`
+false.
 `initialize`'s `instructions` tell the Session to read
 the task, its transcript and its attachments (almost always
 screenshots, which "this" usually means) before answering, that it
@@ -4172,9 +4132,7 @@ environment, ref, requested_by, status, note}`, `status` `queued` or
 `duplicate`, `note` telling the Session that the Builds page shows the
 build under its id, that the runner checks a SHA's reachability and
 that the id and status go in its answer. A request the router would
-refuse is invalid, its problems joined with `; `. A task's asks store at most 10 builds within the hour
-(`store.MaxAskImageBuildsPerTask`, counted by that header under a
-per-task advisory lock), refused (`refused`) past it. Writing Tasks
+refuse is invalid, its problems joined with `; `. Writing Tasks
 still submit signed requests with the shared dispatch key.
 
 ## Agent subtasks

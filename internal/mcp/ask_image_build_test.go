@@ -11,12 +11,10 @@ import (
 	"slices"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/sperano/gordon/internal/buildcatalog"
 	"github.com/sperano/gordon/internal/buildrequest"
 	"github.com/sperano/gordon/internal/event"
-	"github.com/sperano/gordon/internal/store"
 )
 
 // buildCatalog has two images of sperano/gordon (the fixture's own
@@ -243,21 +241,15 @@ func TestAskSubmitUnknownImageOfAProjectWithoutImages(t *testing.T) {
 	}
 }
 
-// TestAskSubmitStoreFailures: the store's limit refusal, a request it
-// refuses as malformed and failed reads or writes each answer as such.
+// TestAskSubmitStoreFailures: a request the store refuses as malformed
+// and failed reads or writes each answer as such.
 func TestAskSubmitStoreFailures(t *testing.T) {
-	freesAt := time.Date(2026, 12, 21, 18, 0, 0, 0, time.UTC)
-	limit := &store.AgentLimitError{Budget: store.AskBudget, Limit: store.LimitImageBuildsPerTask,
-		Max: store.MaxAskImageBuildsPerTask, FreesAt: freesAt}
 	cases := []struct {
 		name   string
 		prep   func(*fakeImageBuilds)
 		result string
 		want   string
 	}{
-		{"limit", func(b *fakeImageBuilds) { b.err = limit }, ResultRefused,
-			"the ask limit of 10 image builds per task within 1h0m0s is reached; room frees up at " +
-				"2026-12-21T18:00:00Z, retry then"},
 		{"store down", func(b *fakeImageBuilds) { b.err = errors.New("down") }, ResultUnavailable,
 			"inbox unavailable, retry later"},
 		{"ask state down", func(b *fakeImageBuilds) { b.underwayErr = errors.New("down") }, ResultUnavailable,

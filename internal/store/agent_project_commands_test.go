@@ -3,6 +3,7 @@ package store_test
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"reflect"
 	"strconv"
 	"testing"
@@ -67,11 +68,11 @@ func TestWorkerAcceptsAgentProjectCommands(t *testing.T) {
 	}
 	defer ws.Close()
 	c := triageTask("sillage", "mcp-file_triage_task-r1")
-	key, dup, err := ws.AcceptAgentCommand(ctx, c, store.RunBudget)
+	key, dup, err := ws.AcceptAgentCommand(ctx, c)
 	if err != nil || dup || key != "command/project/sillage/mcp-file_triage_task-r1" {
 		t.Fatalf("first = %q, %t, %v", key, dup, err)
 	}
-	if _, dup, err := ws.AcceptAgentCommand(ctx, c, store.RunBudget); err != nil || !dup {
+	if _, dup, err := ws.AcceptAgentCommand(ctx, c); err != nil || !dup {
 		t.Fatalf("again = %t, %v; want a duplicate", dup, err)
 	}
 	if got := count(t, dbURL, `SELECT count(*) FROM inbox WHERE kind = 'command/project' AND headers ? $1`,
@@ -121,75 +122,23 @@ func TestGrantWorkerInsertPolicyOnProjectRows(t *testing.T) {
 	}
 }
 
-// TestAgentProjectCommandLimit: an agent's create-tasks in every project
-// count toward one limit, apart from the tasks' own agent commands;
-// past it a new one is refused and not stored, while a repeated key
-// still answers dup.
-func TestAgentProjectCommandLimit(t *testing.T) {
-	owner, _ := storetest.Open(t)
-	flag := agentFlag
-	flag.Key = "mcp-set_flag-limit"
-	if _, _, err := owner.AcceptAgentCommandWithin(ctx, flag, agentLimit); err != nil {
-		t.Fatal(err)
-	}
-	for _, c := range []event.Command{triageTask("sillage", "mcp-file_triage_task-a"),
-		triageTask("gordon", "mcp-file_triage_task-b")} {
-		if _, dup, err := owner.AcceptAgentCommandWithin(ctx, c, agentLimit); err != nil || dup {
-			t.Fatalf("%s within the limit = %t, %v; want stored", c.DeliveryKey(), dup, err)
-		}
-	}
-	key, dup, err := owner.AcceptAgentCommandWithin(ctx, triageTask("gordon", "mcp-file_triage_task-c"), agentLimit)
-	if !errors.Is(err, store.ErrAgentCommandLimit) || dup || key != "command/project/gordon/mcp-file_triage_task-c" {
-		t.Fatalf("past the limit = %q, %t, %v; want ErrAgentCommandLimit", key, dup, err)
-	}
-	if _, dup, err := owner.AcceptAgentCommandWithin(ctx, triageTask("sillage", "mcp-file_triage_task-a"), agentLimit); err != nil || !dup {
-		t.Fatalf("repeat past the limit = %t, %v; want a duplicate", dup, err)
-	}
-}
+// pastOldProjectLimit is one more task the cluster triage files than the
+// removed hourly limit of 60 let it file, all projects together.
+const pastOldProjectLimit = 61
 
-// TestAgentProjectCommandDefaultLimit: AcceptAgentCommand counts a
-// project command against MaxAgentProjectCommands, not the tasks'
-// limit: the last within it is stored and the next refused.
-func TestAgentProjectCommandDefaultLimit(t *testing.T) {
-	const projectLimit = store.MaxAgentProjectCommands
-	owner, _ := storetest.Open(t)
-	for i := range projectLimit {
-		c := triageTask("sillage", "mcp-file_triage_task-d"+strconv.Itoa(i))
-		if _, dup, err := owner.AcceptAgentCommand(ctx, c, store.RunBudget); err != nil || dup {
-			t.Fatalf("command %d = %t, %v; want stored", i+1, dup, err)
+// TestTriageTasksUnlimited: the cluster triage files every task it
+// sends, however many came before it in any project.
+func TestTriageTasksUnlimited(t *testing.T) {
+	owner, dbURL := storetest.Open(t)
+	for i := range pastOldProjectLimit {
+		project := []string{"gordon", "sillage"}[i%2]
+		c := triageTask(project, fmt.Sprintf("mcp-file_triage_task-%d", i))
+		if _, dup, err := owner.AcceptAgentCommand(ctx, c); err != nil || dup {
+			t.Fatalf("triage task %d = %t, %v; want stored", i, dup, err)
 		}
 	}
-	_, dup, err := owner.AcceptAgentCommand(ctx, triageTask("sillage", "mcp-file_triage_task-over"), store.RunBudget)
-	if !errors.Is(err, store.ErrAgentCommandLimit) || dup {
-		t.Fatalf("command %d = %t, %v; want ErrAgentCommandLimit", projectLimit+1, dup, err)
-	}
-}
-
-// TestAgentProjectCommandLimitPerTool: each MCP tool's project commands
-// count against their own limit: the triage's filed tasks leave the task
-// agents' create_task room whole, and a key whose tool differs only
-// where the tool name has an underscore (a LIKE wildcard) is not counted
-// with it.
-func TestAgentProjectCommandLimitPerTool(t *testing.T) {
-	owner, _ := storetest.Open(t)
-	for _, c := range []event.Command{triageTask("gordon", "mcp-file_triage_task-a"),
-		triageTask("gordon", "mcp-file_triage_task-b"), triageTask("gordon", "mcp-createXtask-a"),
-		triageTask("gordon", "mcp-createXtask-b")} {
-		if _, dup, err := owner.AcceptAgentCommandWithin(ctx, c, agentLimit); err != nil || dup {
-			t.Fatalf("%s = %t, %v; want stored", c.DeliveryKey(), dup, err)
-		}
-	}
-	for _, key := range []string{"mcp-create_task-a", "mcp-create_task-b"} {
-		c := triageTask("sillage", key)
-		c.NewTask.Origin = ""
-		if _, dup, err := owner.AcceptAgentCommandWithin(ctx, c, agentLimit); err != nil || dup {
-			t.Fatalf("%s = %t, %v; want stored within create_task's own limit", c.DeliveryKey(), dup, err)
-		}
-	}
-	over := triageTask("sillage", "mcp-create_task-c")
-	over.NewTask.Origin = ""
-	if _, _, err := owner.AcceptAgentCommandWithin(ctx, over, agentLimit); !errors.Is(err, store.ErrAgentCommandLimit) {
-		t.Fatalf("create_task past its limit = %v, want ErrAgentCommandLimit", err)
+	if got := count(t, dbURL, `SELECT count(*) FROM inbox WHERE delivery_key LIKE 'command/project/%/mcp-file_triage_task-%'`); got != pastOldProjectLimit {
+		t.Fatalf("stored %d triage tasks, want %d", got, pastOldProjectLimit)
 	}
 }
 
@@ -200,47 +149,25 @@ func filedTask(filer int64, id string) event.Command {
 		Project: "gordon", NewTask: &event.CommandNewTask{Title: "Follow-up"}}
 }
 
-// TestAgentFiledTaskLimitPerTask: one task's filed tasks count toward
-// its own limit, which leaves another task's room whole (task 55 is not
-// counted with task 5), and every task's filed tasks still count toward
-// the tool's limit; one request id is no duplicate across tasks.
-func TestAgentFiledTaskLimitPerTask(t *testing.T) {
-	owner, _ := storetest.Open(t)
-	const toolMax, filerMax = 4, 2
-	for _, f := range []struct {
-		filer int64
-		id    string
-	}{{5, "a"}, {5, "b"}, {55, "a"}} {
-		c := filedTask(f.filer, f.id)
-		if _, dup, err := owner.AcceptAgentFiledTaskWithin(ctx, c, f.filer, toolMax, filerMax); err != nil || dup {
-			t.Fatalf("%s = %t, %v; want stored", c.DeliveryKey(), dup, err)
-		}
-	}
-	if _, _, err := owner.AcceptAgentFiledTaskWithin(ctx, filedTask(5, "c"), 5, toolMax, filerMax); !errors.Is(err, store.ErrAgentCommandLimit) {
-		t.Fatalf("task 5 past its limit = %v, want ErrAgentCommandLimit", err)
-	}
-	if _, dup, err := owner.AcceptAgentFiledTaskWithin(ctx, filedTask(5, "a"), 5, toolMax, filerMax); err != nil || !dup {
-		t.Fatalf("task 5 repeat = %t, %v; want a duplicate", dup, err)
-	}
-	if _, dup, err := owner.AcceptAgentFiledTaskWithin(ctx, filedTask(55, "b"), 55, toolMax, filerMax); err != nil || dup {
-		t.Fatalf("task 55 within its limit = %t, %v; want stored", dup, err)
-	}
-	if _, _, err := owner.AcceptAgentFiledTaskWithin(ctx, filedTask(7, "a"), 7, toolMax, filerMax); !errors.Is(err, store.ErrAgentCommandLimit) {
-		t.Fatalf("task 7 past the tool's limit = %v, want ErrAgentCommandLimit", err)
-	}
-}
+// pastOldFilerLimit is one more task filed from one task than the
+// removed hourly limit of 15 let a run file.
+const pastOldFilerLimit = 16
 
-// TestAgentFiledTaskDefaultLimit: AcceptAgentFiledTask refuses a task's
-// filed task past MaxAgentFiledTasksPerTask.
-func TestAgentFiledTaskDefaultLimit(t *testing.T) {
-	owner, _ := storetest.Open(t)
-	for i := range store.MaxAgentFiledTasksPerTask {
-		if _, dup, err := owner.AcceptAgentFiledTask(ctx, filedTask(5, strconv.Itoa(i)), 5, store.RunBudget); err != nil || dup {
+// TestAgentFiledTasksUnlimited: the agents of one task file every task
+// they send, however many came before it, and a repeated request id
+// still answers dup.
+func TestAgentFiledTasksUnlimited(t *testing.T) {
+	owner, dbURL := storetest.Open(t)
+	for i := range pastOldFilerLimit {
+		if _, dup, err := owner.AcceptAgentFiledTask(ctx, filedTask(5, strconv.Itoa(i)), 5); err != nil || dup {
 			t.Fatalf("filed task %d = %t, %v; want stored", i, dup, err)
 		}
 	}
-	if _, _, err := owner.AcceptAgentFiledTask(ctx, filedTask(5, "over"), 5, store.RunBudget); !errors.Is(err, store.ErrAgentCommandLimit) {
-		t.Fatalf("filed task past the limit = %v, want ErrAgentCommandLimit", err)
+	if _, dup, err := owner.AcceptAgentFiledTask(ctx, filedTask(5, "0"), 5); err != nil || !dup {
+		t.Fatalf("repeat = %t, %v; want a duplicate", dup, err)
+	}
+	if got := count(t, dbURL, `SELECT count(*) FROM inbox WHERE delivery_key LIKE 'command/project/%/mcp-create_task-5-%'`); got != pastOldFilerLimit {
+		t.Fatalf("stored %d filed tasks, want %d", got, pastOldFilerLimit)
 	}
 }
 
@@ -252,7 +179,7 @@ func TestAgentFiledTaskKeyOfAnotherTask(t *testing.T) {
 		Flag: &event.CommandFlag{Name: event.FlagLocal, Set: true}}
 	for name, c := range map[string]event.Command{"other filer": filedTask(55, "a"), "unprefixed": triageTask("gordon", "mcp-create_task-a"),
 		"set-flag": flag} {
-		if _, _, err := owner.AcceptAgentFiledTask(ctx, c, 5, store.RunBudget); !errors.Is(err, event.ErrMalformed) {
+		if _, _, err := owner.AcceptAgentFiledTask(ctx, c, 5); !errors.Is(err, event.ErrMalformed) {
 			t.Errorf("%s: %v, want ErrMalformed", name, err)
 		}
 	}

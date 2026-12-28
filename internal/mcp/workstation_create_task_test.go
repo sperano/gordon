@@ -109,7 +109,7 @@ func TestWorkstationCreateTaskWithoutTaskIDReadsNoTask(t *testing.T) {
 }
 
 // TestWorkstationCreateTaskRefusals: without task_id, a missing or
-// unconfigured project and a full limit are refused; a task_id given
+// unconfigured project are refused; a task_id given
 // but not a task id is refused as for every tool. Nothing is queued.
 func TestWorkstationCreateTaskRefusals(t *testing.T) {
 	f, cmds := workstationFixture(t)
@@ -128,12 +128,6 @@ func TestWorkstationCreateTaskRefusals(t *testing.T) {
 	}
 	if msg := f.callError(ToolCreateTask, `{"project":"nowhere","title":"T","mode":"do"}`); msg != `project "nowhere" is not configured in Gordon` {
 		t.Errorf("unconfigured project: %q", msg)
-	}
-	cmds.err = &store.AgentLimitError{Budget: store.RunBudget, Limit: store.LimitProjectCommands,
-		Max: store.MaxAgentProjectCommands, FreesAt: testFreesAt}
-	if msg := f.callError(ToolCreateTask, `{"project":"gordon","title":"T","mode":"do"}`); msg != "the agent limit "+
-		"of 60 filed tasks in total within 1h0m0s is reached; room frees up at 2026-12-20T15:04:05Z, retry then" {
-		t.Errorf("limit: %q", msg)
 	}
 	if len(cmds.accepted) != 0 {
 		t.Fatalf("accepted %+v, want none", cmds.accepted)

@@ -610,8 +610,8 @@ func TestGrantWorkerSyncsTasks(t *testing.T) {
 		t.Fatalf("worker TaskAccount = %q, %v; want primary", account, err)
 	}
 	gid := int64(count(t, dbURL, `SELECT id FROM tasks WHERE id = 2`))
-	if changed, err := ws.EditAskDescription(ctx, gid, "Ask *edit*", "claude-opus"); err != nil || !changed {
-		t.Fatalf("worker EditAskDescription = %v, %v; want changed", changed, err)
+	if changed, err := ws.EditTaskDescription(ctx, gid, "Ask *edit*", "claude-opus"); err != nil || !changed {
+		t.Fatalf("worker EditTaskDescription = %v, %v; want changed", changed, err)
 	}
 	if n := count(t, dbURL, `SELECT count(*) FROM tasks WHERE id = 2 AND description = 'Ask *edit*'
 		AND description_format = 'markdown' AND description_edited_by = 'claude-opus'
