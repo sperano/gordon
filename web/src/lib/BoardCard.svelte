@@ -218,12 +218,20 @@
 		color: var(--color-muted);
 		font-size: var(--font-size-xs);
 	}
+	/* Wraps rather than overflows the fixed-width column: a long badge
+	   pushes Task controls onto its own line, still right-aligned. */
 	.head {
 		display: flex;
+		flex-wrap: wrap;
 		align-items: center;
-		gap: var(--space-2);
+		gap: var(--space-1) var(--space-2);
+	}
+	.head .chip {
+		white-space: nowrap;
 	}
 	.open {
+		flex-shrink: 0;
+		white-space: nowrap;
 		margin-left: auto;
 		color: var(--color-muted);
 		font-size: var(--font-size-xs);
