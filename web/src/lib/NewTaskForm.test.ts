@@ -438,6 +438,19 @@ describe('NewTaskForm key and outcome', () => {
 		]);
 	});
 
+	it('takes a new key for another send kind at once after a refusal the API answered', async () => {
+		const { api } = mount();
+		api.create.mockRejectedValueOnce(new ApiError('bad command: no agent "x"', true));
+		await writeIdea('Fix it');
+		await save();
+		await fireEvent.click(screen.getByRole('button', { name: /Plan Now/ }));
+		await settle();
+		expect(api.create.mock.calls.map((c) => [c[0].project, c[1]])).toEqual([
+			['gordon', 'k1'],
+			['gordon', 'k2']
+		]);
+	});
+
 	it('says a stored task was refused, and gives its draft back to save again under a new key', async () => {
 		vi.useFakeTimers();
 		const outcome = vi.fn(async (): Promise<Outcome> => ({ state: 'refused', unchanged: false, reason: 'unknown-agent' }));

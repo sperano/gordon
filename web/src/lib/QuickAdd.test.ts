@@ -476,6 +476,21 @@ describe('QuickAdd key and outcome', () => {
 		]);
 	});
 
+	it('takes a new key for another send kind at once after a refusal the API answered', async () => {
+		const { api, line } = mount();
+		api.create.mockRejectedValueOnce(new ApiError('bad command: x', true));
+		await type(line, 'Fix it');
+		await fireEvent.keyDown(line, { key: 'Enter' });
+		await settle();
+		await type(line, 'Fix it');
+		await fireEvent.keyDown(line, { key: 'Enter', shiftKey: true });
+		await settle(DELAY);
+		expect(api.create.mock.calls.map((c) => [c[0].project, c[1]])).toEqual([
+			['gordon', 'k1'],
+			['gordon', 'k2']
+		]);
+	});
+
 	it('says a stored task was created, then collapses the notice after CREATED_NOTICE_MS', async () => {
 		const outcome = vi.fn(async (): Promise<Outcome> => ({ state: 'recorded' }));
 		const { line } = mount('gordon', outcome);
