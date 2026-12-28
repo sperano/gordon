@@ -109,12 +109,19 @@ func cmdCancelPlanning(res *commanded, t event.Task, st State, led Ledger) {
 // planningSuperseded is the planning change of command c that acted on
 // t: a start, a close, a complete or a delete supersedes t's open
 // request, and a plan's approval its pending one (an answered request's
-// plan is the one approved). Gordon's own start of an approved plan
+// plan is the one approved); the approval of the revision kept for
+// later relabels its kept request approved (FromReason), so the board's
+// kept mark ends with it, a children plan's task staying in the backlog.
+// Gordon's own start of an approved plan
 // (PlanStartKey) leaves it: its approval did. nil for any other command,
 // a refused one, or a task with no open request.
 func planningSuperseded(c event.Command, t event.Task, st State, res commanded) *PlanningChange {
 	reason, ok := supersedeReasons[c.Name]
 	switch {
+	case c.Name == event.CommandApprovePlan && (res.fd.Outcome == Act || res.fd.Outcome == Dispatch) &&
+		st.Plan != nil && st.Plan.Kept != 0 && st.Plan.Kept == c.Revision && st.Planning.In([]string{PlanningSuperseded}):
+		return &PlanningChange{Task: t.ID, Reason: reason, From: []string{PlanningSuperseded},
+			FromReason: PlanningReasonKept}
 	case !ok || c.Key == PlanStartKey || !st.Planning.In(PlanningOpen):
 		return nil
 	case res.fd.Outcome != Act && res.fd.Outcome != Dispatch:

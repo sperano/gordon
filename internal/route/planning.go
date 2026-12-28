@@ -90,10 +90,12 @@ func (p *PlanningState) In(states []string) bool {
 // in its transaction, once the decision acts: Request, when set, starts
 // a new request of that key, waiting (its base the plan's latest
 // revision then); otherwise the open request, if any (PlanningOpen;
-// From when set), is superseded for Reason.
+// From when set, and only one superseded for FromReason when that is
+// set), is superseded for Reason.
 type PlanningChange struct {
-	Task    int64    `json:"task"`
-	Request string   `json:"request,omitempty"`
-	From    []string `json:"from,omitempty"`
-	Reason  string   `json:"reason,omitempty"`
+	Task       int64    `json:"task"`
+	Request    string   `json:"request,omitempty"`
+	From       []string `json:"from,omitempty"`
+	FromReason string   `json:"from_reason,omitempty"`
+	Reason     string   `json:"reason,omitempty"`
 }

@@ -70,6 +70,7 @@ func TestKeepPlanReturnsTheTaskToTheBacklog(t *testing.T) {
 	}
 	approve := route.Decision{Outcome: route.Act, DeliveryKey: "command/task/5/a1",
 		Plan:     &route.PlanApproval{Task: transcriptTask, Revision: 1, By: "command/task/5/a1"},
+		Planning: keptApproved(),
 		Families: []route.FamilyDecision{{Family: run.TaskCommand, Outcome: route.Act}}}
 	if got := complete(t, owner, "a1", approve); got.Outcome != route.Act || got.Plan == nil {
 		t.Fatalf("approval of the kept revision %+v, want act", got)
@@ -77,6 +78,27 @@ func TestKeepPlanReturnsTheTaskToTheBacklog(t *testing.T) {
 	if plan, err := ws.PlanOf(ctx, transcriptTask); err != nil || plan.Approval == nil || plan.Approval.Revision != 1 {
 		t.Errorf("approval %+v, %v; want revision 1", plan.Approval, err)
 	}
+	expectPlanning(t, ws, "r1", route.PlanningSuperseded, route.PlanningReasonApproved)
+}
+
+// keptApproved is the planning change of an approval of the kept
+// revision: its kept request relabelled approved.
+func keptApproved() *route.PlanningChange {
+	return &route.PlanningChange{Task: transcriptTask, Reason: route.PlanningReasonApproved,
+		From: []string{route.PlanningSuperseded}, FromReason: route.PlanningReasonKept}
+}
+
+// TestKeptRelabelOnlyEndsAKeptRequest: the relabel of an approval of
+// the kept revision leaves a request superseded for another reason as
+// it is.
+func TestKeptRelabelOnlyEndsAKeptRequest(t *testing.T) {
+	owner, ws, _ := planningWorld(t)
+	readyPlan(t, owner, ws)
+	cancel := &route.PlanningChange{Task: transcriptTask, Reason: route.PlanningReasonCancelled,
+		From: route.PlanningAnswered}
+	complete(t, owner, "c1", planningDecision("c1", route.Act, cancel))
+	complete(t, owner, "a1", planningDecision("a1", route.Act, keptApproved()))
+	expectPlanning(t, ws, "r1", route.PlanningSuperseded, route.PlanningReasonCancelled)
 }
 
 // TestKeepPlanRefusedAtCommit: a keep whose revision a newer one

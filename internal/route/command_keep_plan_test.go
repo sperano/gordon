@@ -102,16 +102,44 @@ func TestKeepPlanRefusals(t *testing.T) {
 }
 
 // TestKeptPlanStaysApprovable: approving the kept revision from the
-// backlog starts the work as any approval does, its kept request left
-// as it is (only a pending request is superseded by an approval).
+// backlog starts the work as any approval does and relabels its kept
+// request approved (the board's kept mark ends with it, a children
+// plan's task staying in the backlog); a superseded request with no
+// revision kept is left as it is (only a pending request is superseded
+// by an approval).
 func TestKeptPlanStaysApprovable(t *testing.T) {
+	relabel := &route.PlanningChange{Task: 5, Reason: route.PlanningReasonApproved,
+		From: []string{route.PlanningSuperseded}, FromReason: route.PlanningReasonKept}
+	for _, c := range []struct {
+		name         string
+		kept         int
+		wantPlanning *route.PlanningChange
+	}{
+		{"kept", 2, relabel},
+		{"never kept", 0, nil},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			st := keepState(route.PlanningSuperseded)
+			st.Plan.Kept = c.kept
+			d, fd := decideCmd(t, planRouter(), approvePlan(2), st, rowStatus(route.StatusBacklog))
+			expectFamily(t, fd, run.TaskCommand, route.Act, "")
+			if d.Plan == nil || d.Plan.Revision != 2 || len(fd.Actions) != 1 || !applyOf(t, fd.Actions[0]).Start {
+				t.Fatalf("plan %+v, actions %v: want revision 2 approved and started", d.Plan, keys(fd.Actions))
+			}
+			if !reflect.DeepEqual(d.Planning, c.wantPlanning) {
+				t.Errorf("planning %+v, want %+v", d.Planning, c.wantPlanning)
+			}
+		})
+	}
+}
+
+// TestRefusedApprovalOfAKeptPlan: a refused approval of the kept
+// revision leaves its kept request as it is.
+func TestRefusedApprovalOfAKeptPlan(t *testing.T) {
 	st := keepState(route.PlanningSuperseded)
 	st.Plan.Kept = 2
-	d, fd := decideCmd(t, planRouter(), approvePlan(2), st, rowStatus(route.StatusBacklog))
-	expectFamily(t, fd, run.TaskCommand, route.Act, "")
-	if d.Plan == nil || d.Plan.Revision != 2 || len(fd.Actions) != 1 || !applyOf(t, fd.Actions[0]).Start {
-		t.Fatalf("plan %+v, actions %v: want revision 2 approved and started", d.Plan, keys(fd.Actions))
-	}
+	d, fd := decideCmd(t, planRouter(), approvePlan(2), st, rowStatus(route.StatusQueued))
+	expectFamily(t, fd, run.TaskCommand, route.Ignore, route.ReasonInProgress)
 	if d.Planning != nil {
 		t.Errorf("planning %+v, want none", d.Planning)
 	}
