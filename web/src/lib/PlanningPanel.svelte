@@ -41,13 +41,27 @@
 	let error = $state<string | undefined>();
 	/** Set once the owner chooses Keep for later: the panel hides until the page is loaded again (no command sent, nothing to undo). */
 	let keptForLater = $state(false);
+	/** Set from the first call() to the receipt, so a second click in that window is ignored (tracker.sent is only set once the receipt arrives). */
+	let sending = $state(false);
 
-	const busy = $derived(archived || tracker.sent !== undefined);
+	/** The request a sent command belongs to; a later request (a retry's fresh planNow, or a new Plan Now after a cancel) carries a new requestedAt, so the stale tracker and Keep for later are forgotten instead of hiding the new request's own actions. */
+	let trackedRequestedAt: string | undefined;
+	$effect(() => {
+		const requestedAt = planning?.requestedAt;
+		if (requestedAt !== trackedRequestedAt) {
+			trackedRequestedAt = requestedAt;
+			tracker.clear();
+			keptForLater = false;
+		}
+	});
+
+	const busy = $derived(archived || sending || tracker.sent !== undefined);
 
 	function send(kind: PlanningCommandKind, call: (key: string) => Promise<Receipt>) {
 		if (busy) {
 			return;
 		}
+		sending = true;
 		tracker.clear();
 		error = undefined;
 		const key = newKey();
@@ -57,6 +71,9 @@
 			})
 			.catch((e) => {
 				error = `Could not send the command: ${e instanceof Error ? e.message : String(e)}`;
+			})
+			.finally(() => {
+				sending = false;
 			});
 	}
 

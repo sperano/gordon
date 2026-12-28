@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Fetch } from './api';
 import type { PlanApproval, PlanRevision } from './plan';
+import { PLANNING_FIELDS, type PlanningActivity } from './planning';
 import { TASK_TAG_FIELDS } from './tags';
 import { entry, stream, thread } from './thread.fixture';
 import {
@@ -59,6 +60,13 @@ const PLAN_APPROVAL: PlanApproval = {
 	originalTitle: null,
 	originalDescription: null,
 	originalDescriptionFormat: null
+};
+
+const PLANNING: PlanningActivity = {
+	state: 'PLANNING',
+	reason: null,
+	requestedAt: '2026-12-06T11:00:00Z',
+	updatedAt: '2026-12-06T11:01:00Z'
 };
 
 function page(from: number, count: number, next: string | null) {
@@ -130,7 +138,8 @@ describe('loadThread', () => {
 				wake: { id: '6', members: ['5'] }
 			},
 			plan: PLAN,
-			planApproval: PLAN_APPROVAL
+			planApproval: PLAN_APPROVAL,
+			planning: PLANNING
 		});
 		const { entries, truncated, ...side } = t;
 		void entries;
@@ -153,6 +162,7 @@ describe('loadThread', () => {
 			expect(q).toContain('memoryChoices { name memory default }');
 			expect(q).toContain('accountChoices { name default }');
 			expect(q).toContain('runs { name family agent account state phase restartable');
+			expect(q).toContain(PLANNING_FIELDS);
 		}
 		for (const q of [TASK_QUERY, TRANSCRIPT_QUERY]) {
 			expect(q).toContain('entries { id at source kind author reviewer detail ref body key }');
@@ -223,6 +233,7 @@ describe('loadSide', () => {
 		const accountChoices = [{ name: 'primary', default: true }, { name: 'secondary', default: false }];
 		const plan = PLAN;
 		const planApproval = PLAN_APPROVAL;
+		const planning = PLANNING;
 		const side = {
 			description,
 			descriptionFormat,
@@ -238,7 +249,8 @@ describe('loadSide', () => {
 			memoryChoices,
 			accountChoices,
 			plan,
-			planApproval
+			planApproval,
+			planning
 		};
 		const { fetchFn, requests } = api({ task: { ...task, ...side } });
 		expect(await loadSide(fetchFn, '1')).toEqual({ task, ...side });

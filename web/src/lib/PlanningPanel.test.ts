@@ -134,4 +134,110 @@ describe('PlanningPanel', () => {
 		expect(cancelPlanning).not.toHaveBeenCalled();
 		expect(screen.queryByRole('heading', { name: 'Planning' })).toBeNull();
 	});
+
+	it('shows a later request kept hidden by an earlier Keep for later again', () => {
+		const { rerender } = render(
+			PlanningPanel,
+			base({ planning: activity({ state: 'FAILED', reason: 'turn-ended', requestedAt: '2026-01-01T00:00:00Z' }) })
+		);
+		fireEvent.click(screen.getByRole('button', { name: 'Keep for later' }));
+		expect(screen.queryByRole('heading', { name: 'Planning' })).toBeNull();
+		rerender(base({ planning: activity({ state: 'WAITING_FOR_SESSION', requestedAt: '2026-01-02T00:00:00Z' }) }));
+		expect(screen.getByRole('heading', { name: 'Planning' })).toBeTruthy();
+	});
+
+	it('offers Retry, Keep for later and Start Now again once the retried request fails too', async () => {
+		vi.useFakeTimers();
+		const retry = vi.fn(async () => receipt('plan-now'));
+		const startTask = vi.fn();
+		const outcome = vi.fn(async () => ({ state: 'recorded' as const }));
+		const ondecided = vi.fn();
+		const props = () => ({ retry, startTask, outcome, ondecided, pollMs: 1000, pollLimitMs: 3000 });
+		const { rerender } = render(
+			PlanningPanel,
+			base({ planning: activity({ state: 'FAILED', reason: 'turn-ended', requestedAt: '2026-01-01T00:00:00Z' }), ...props() })
+		);
+		await fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+		await vi.advanceTimersByTimeAsync(1000);
+		expect(screen.getByText('Sent: the project Session will try again.')).toBeTruthy();
+		expect(ondecided).toHaveBeenCalled();
+		rerender(
+			base({ planning: activity({ state: 'FAILED', reason: 'session-unavailable', requestedAt: '2026-01-02T00:00:00Z' }), ...props() })
+		);
+		expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Retry' }).disabled).toBe(false);
+		expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Keep for later' }).disabled).toBe(false);
+		expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Start Now' }).disabled).toBe(false);
+	});
+
+	it('shows a new request of its own, not the stale cancelled line, after Plan Now follows a cancel', async () => {
+		vi.useFakeTimers();
+		const cancelPlanning = vi.fn(async () => receipt('cancel-planning'));
+		const outcome = vi.fn(async () => ({ state: 'recorded' as const }));
+		const props = () => ({ cancelPlanning, outcome, pollMs: 1000, pollLimitMs: 3000 });
+		const { rerender } = render(
+			PlanningPanel,
+			base({ planning: activity({ state: 'PLANNING', requestedAt: '2026-01-01T00:00:00Z' }), ...props() })
+		);
+		await fireEvent.click(screen.getByRole('button', { name: 'Cancel planning' }));
+		await vi.advanceTimersByTimeAsync(1000);
+		expect(screen.getByText('Planning cancelled.')).toBeTruthy();
+		rerender(
+			base({ planning: activity({ state: 'WAITING_FOR_SESSION', requestedAt: '2026-01-02T00:00:00Z' }), ...props() })
+		);
+		expect(screen.queryByText('Planning cancelled.')).toBeNull();
+		expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Cancel planning' }).disabled).toBe(false);
+	});
+
+	it('sends a planning command only once while the first is still in flight', async () => {
+		let resolveReceipt!: (r: Receipt) => void;
+		const cancelPlanning = vi.fn(() => new Promise<Receipt>((resolve) => (resolveReceipt = resolve)));
+		render(PlanningPanel, base({ cancelPlanning }));
+		const button = screen.getByRole('button', { name: 'Cancel planning' });
+		await fireEvent.click(button);
+		await fireEvent.click(button);
+		expect(cancelPlanning).toHaveBeenCalledTimes(1);
+		resolveReceipt(receipt('cancel-planning'));
+	});
+
+	it('shows the error line and re-enables the button once a command is rejected', async () => {
+		const cancelPlanning = vi.fn(async () => {
+			throw new Error('down');
+		});
+		render(PlanningPanel, base({ cancelPlanning }));
+		const button = screen.getByRole<HTMLButtonElement>('button', { name: 'Cancel planning' });
+		await fireEvent.click(button);
+		expect(screen.getByRole('alert').textContent).toBe('Could not send the command: down');
+		expect(button.disabled).toBe(false);
+	});
+
+	it('shows Sending… before a command’s outcome is read', async () => {
+		const retry = vi.fn(async () => receipt('plan-now'));
+		const outcome = vi.fn(async () => ({ state: 'waiting' as const }));
+		render(PlanningPanel, base({ planning: activity({ state: 'FAILED', reason: 'turn-ended' }), retry, outcome }));
+		await fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+		expect(screen.getByRole('status').textContent).toBe('Sending…');
+	});
+
+	it('shows Starting… once a Start Now is recorded', async () => {
+		vi.useFakeTimers();
+		const startTask = vi.fn(async () => receipt('start-task'));
+		const outcome = vi.fn(async () => ({ state: 'recorded' as const }));
+		render(
+			PlanningPanel,
+			base({ planning: activity({ state: 'FAILED', reason: 'turn-ended' }), startTask, outcome, pollMs: 1000, pollLimitMs: 3000 })
+		);
+		await fireEvent.click(screen.getByRole('button', { name: 'Start Now' }));
+		await vi.advanceTimersByTimeAsync(1000);
+		expect(screen.getByText('Starting…')).toBeTruthy();
+	});
+
+	it('shows the unknown-outcome line once Gordon has not said what became of the command', async () => {
+		vi.useFakeTimers();
+		const cancelPlanning = vi.fn(async () => receipt('cancel-planning'));
+		const outcome = vi.fn(async () => ({ state: 'waiting' as const }));
+		render(PlanningPanel, base({ cancelPlanning, outcome, pollMs: 1000, pollLimitMs: 1000 }));
+		await fireEvent.click(screen.getByRole('button', { name: 'Cancel planning' }));
+		await vi.advanceTimersByTimeAsync(1000);
+		expect(screen.getByText('Sent, but Gordon has not said what became of it: look at the task.')).toBeTruthy();
+	});
 });

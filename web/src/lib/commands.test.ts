@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { Fetch } from './api';
 import {
 	autoMergeSent,
+	CANCEL_PLANNING_MUTATION,
 	commandDecided,
 	commandKey,
 	commandMutation,
@@ -74,6 +75,13 @@ describe('commandsApi', () => {
 		const receipt = { task: '1', command: 'retract', duplicate: false };
 		expect(await commandsApi(answering({ retract: receipt }, bodies)).retract('1', 'k2', '42')).toEqual(receipt);
 		expect(bodies).toEqual([{ query: RETRACT_MUTATION, variables: { id: '1', key: 'k2', message: '42' } }]);
+	});
+
+	it('cancels the open planning request', async () => {
+		const bodies: unknown[] = [];
+		const receipt = { task: '1', command: 'cancel-planning', duplicate: false };
+		expect(await commandsApi(answering({ cancelPlanning: receipt }, bodies)).cancelPlanning('1', 'k3')).toEqual(receipt);
+		expect(bodies).toEqual([{ query: CANCEL_PLANNING_MUTATION, variables: { id: '1', key: 'k3' } }]);
 	});
 
 	it('sets the agent named', async () => {
