@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/sperano/gordon/internal/event"
+	"github.com/sperano/gordon/internal/graph"
 	"github.com/sperano/gordon/internal/graph/graphtest"
 	"github.com/sperano/gordon/internal/route"
 	"github.com/sperano/gordon/internal/store"
@@ -135,5 +136,30 @@ func TestPlanMutationsStoreTheirCommand(t *testing.T) {
 				t.Fatalf("commands %+v, want %+v", s.Commands, want)
 			}
 		})
+	}
+}
+
+// TestPlanComplexity: a task's plan reads weigh their revisions and
+// approval, and the plan mutations weigh as commands.
+func TestPlanComplexity(t *testing.T) {
+	cfg := graph.NewConfig(&graph.Resolver{})
+	task := cfg.Complexity.Task
+	for name, got := range map[string]int{
+		"plan":          task.Plan(3),
+		"planRevisions": task.PlanRevisions(3),
+		"planApproval":  task.PlanApproval(3),
+	} {
+		if want := 1 + 3 + store.MaxPlanRevisionsPerTask + 1; got != want {
+			t.Errorf("%s complexity = %d, want %d", name, got, want)
+		}
+	}
+	m := cfg.Complexity.Mutation
+	for name, got := range map[string]int{
+		"approvePlan": m.ApprovePlan(3, 1, "k", 2),
+		"keepPlan":    m.KeepPlan(3, 1, "k", 2),
+	} {
+		if got != 3+graph.CommandCost {
+			t.Errorf("%s complexity = %d, want %d", name, got, 3+graph.CommandCost)
+		}
 	}
 }

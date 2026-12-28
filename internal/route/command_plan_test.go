@@ -280,6 +280,48 @@ func TestApprovePlanChildren(t *testing.T) {
 	if !reflect.DeepEqual(d.Subtasks, wantWrites) {
 		t.Errorf("subtask writes %+v, want %+v", d.Subtasks, wantWrites)
 	}
+	wantStatus := &route.StatusChange{TaskID: 5, Status: route.StatusBacklog, From: []string{route.StatusWaitingOnYou}}
+	if !reflect.DeepEqual(d.StatusChange, wantStatus) {
+		t.Errorf("status %+v, want %+v", d.StatusChange, wantStatus)
+	}
+}
+
+// TestApprovePlanChildrenReachesTheCap: a children plan that brings the
+// task's subtasks exactly to the cap is approved with every child.
+func TestApprovePlanChildrenReachesTheCap(t *testing.T) {
+	st := planState(childrenPlan())
+	st.AgentSubtasks.Items = make([]route.AgentSubtask, route.MaxAgentSubtasksPerTask-len(childrenPlan().Children))
+	d, fd := decideCmd(t, planRouter(), approvePlan(1), st, replay.Ledger{})
+	expectFamily(t, fd, run.TaskCommand, route.Act, "")
+	if d.Plan == nil || d.Subtasks == nil || len(d.Subtasks.Proposals) != len(childrenPlan().Children) {
+		t.Errorf("plan %+v, subtasks %+v: want the approval with both children", d.Plan, d.Subtasks)
+	}
+}
+
+// TestApprovePlanAccount: a one-task plan is refused when its resolved
+// agent's runner does not run the task's account, and approved when it
+// does.
+func TestApprovePlanAccount(t *testing.T) {
+	for _, c := range []struct {
+		account string
+		outcome route.Outcome
+		reason  string
+	}{
+		{"tertiary", route.Reject, route.ReasonUnknownAccount},
+		{"primary", route.Act, ""},
+	} {
+		t.Run(c.account, func(t *testing.T) {
+			r := accountsRouter()
+			r.Choices = planRouter().Choices
+			st := planState(oneTaskPlan(route.PlanChoices{Agent: "claude-opus"}))
+			st.Task.Account = c.account
+			d, fd := decideCmd(t, r, approvePlan(2), st, replay.Ledger{})
+			expectFamily(t, fd, run.TaskCommand, c.outcome, c.reason)
+			if approved := d.Plan != nil; approved != (c.outcome == route.Act) {
+				t.Errorf("plan %+v, want an approval only when the account is run", d.Plan)
+			}
+		})
+	}
 }
 
 // TestApprovePlanChildrenRefusals: a children plan is refused whole,

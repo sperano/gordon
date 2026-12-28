@@ -15,9 +15,10 @@ import (
 // the field tools and the description edit, the owner's note and
 // retract, the owner's do message relayed in the ask's words,
 // the pull request's re-review, merge when green and go for its
-// post-merge steps, and the owner's go and no-go on an agent's
-// proposals) follow them. An ask sends any of these writes only when the
-// owner's message asks for it (askInstructions). An ask is no run of its
+// post-merge steps, the owner's go and no-go on an agent's proposals,
+// and the plan tool, propose_plan) follow them. An ask sends any of
+// these writes only when the owner's message asks for it
+// (askInstructions). An ask is no run of its
 // task: nothing wakes it, so it gets neither wait_for_subtasks nor
 // create_subtasks' wake, no post_comment (the ask's reply is its
 // comment) and no tool that declares or lists steps (only run_steps, the

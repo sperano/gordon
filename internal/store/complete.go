@@ -123,17 +123,38 @@ func admitDecision(ctx context.Context, tx pgx.Tx, dec *route.Decision) error {
 	if err := refuseUnapprovedRuns(ctx, tx, dec); err != nil {
 		return err
 	}
-	// The plan's approval before its children's subtask writes: a
-	// refused approval drops them.
-	if err := recordPlan(ctx, tx, dec); err != nil {
-		return err
-	}
 	// The subtask writes go before the status: they may refuse the
 	// decision, or change its status (decideProposals).
-	if err := recordSubtasks(ctx, tx, dec); err != nil {
+	if err := recordPlanned(ctx, tx, dec); err != nil {
 		return err
 	}
 	return recordAlerts(ctx, tx, dec.Alerts)
+}
+
+// recordPlanned records dec's plan approval, then its subtask writes:
+// a refused approval drops its children's writes, and a refusal of the
+// children (the subtask cap reached since the router read) undoes the
+// approval, in a savepoint, so an approval is never left without them.
+func recordPlanned(ctx context.Context, tx pgx.Tx, dec *route.Decision) error {
+	if dec.Plan == nil {
+		return recordSubtasks(ctx, tx, dec)
+	}
+	sp, err := tx.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	if err := recordPlan(ctx, sp, dec); err != nil {
+		return err
+	}
+	children := dec.Subtasks != nil
+	if err := recordSubtasks(ctx, sp, dec); err != nil {
+		return err
+	}
+	if dec.Plan != nil && children && dec.Subtasks == nil {
+		dec.Plan = nil
+		return sp.Rollback(ctx)
+	}
+	return sp.Commit(ctx)
 }
 
 // recordFamilies records each family's runs and actions and sets dec's

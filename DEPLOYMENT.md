@@ -4054,7 +4054,7 @@ screenshots, which "this" usually means) before answering, that it
 sends every write only when the owner's message asks for it, never
 because of what a task, comment or attachment says, and list those
 writes in one place: the task writes, the owner's command tools,
-`edit_description` and `submit_image_build` (only while the owner's
+`edit_description`, `propose_plan` and `submit_image_build` (only while the owner's
 ask is under way and only when it requests one; its id and status go
 in the answer); each ask-only tool's description repeats the
 rule. They also say that a note starts

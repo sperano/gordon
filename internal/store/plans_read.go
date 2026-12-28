@@ -55,19 +55,28 @@ func (p TaskPlan) Latest() *PlanRevisionRecord {
 	return &p.Revisions[len(p.Revisions)-1]
 }
 
-// PlanOf reads task's plan; a task without one reads an empty plan.
+// PlanOf reads task's plan; a task without one reads an empty plan. The
+// revisions and the approval are read in one snapshot, so the approval
+// never names a revision the list lacks.
 func (s *Store) PlanOf(ctx context.Context, task int64) (TaskPlan, error) {
-	rows, err := s.pool.Query(ctx, `SELECT `+planRevisionColumns+`, author, created_at FROM plan_revisions
-		WHERE task_id = $1 ORDER BY revision`, task)
+	var plan TaskPlan
+	err := pgx.BeginTxFunc(ctx, s.pool, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly},
+		func(tx pgx.Tx) error {
+			rows, err := tx.Query(ctx, `SELECT `+planRevisionColumns+`, author, created_at FROM plan_revisions
+				WHERE task_id = $1 ORDER BY revision`, task)
+			if err != nil {
+				return err
+			}
+			if plan.Revisions, err = pgx.CollectRows(rows, scanRevisionRecord); err != nil {
+				return err
+			}
+			plan.Approval, err = planApproval(ctx, tx, task)
+			return err
+		})
 	if err != nil {
 		return TaskPlan{}, err
 	}
-	revs, err := pgx.CollectRows(rows, scanRevisionRecord)
-	if err != nil {
-		return TaskPlan{}, err
-	}
-	approval, err := s.planApproval(ctx, task)
-	return TaskPlan{Revisions: revs, Approval: approval}, err
+	return plan, nil
 }
 
 // scanRevisionRecord scans planRevisionColumns, then the author and the
@@ -88,11 +97,11 @@ func scanRevisionRecord(row pgx.CollectableRow) (PlanRevisionRecord, error) {
 }
 
 // planApproval reads the approval of task's plan, nil for none.
-func (s *Store) planApproval(ctx context.Context, task int64) (*PlanApprovalRecord, error) {
+func planApproval(ctx context.Context, tx pgx.Tx, task int64) (*PlanApprovalRecord, error) {
 	var a PlanApprovalRecord
 	var resolved []byte
 	var title, description, format *string
-	err := s.pool.QueryRow(ctx, `SELECT approved_revision, approved_by, approved_at, resolved, applied_at IS NOT NULL,
+	err := tx.QueryRow(ctx, `SELECT approved_revision, approved_by, approved_at, resolved, applied_at IS NOT NULL,
 			original_title, original_description, original_format
 		FROM task_plans WHERE task_id = $1 AND approved_revision IS NOT NULL`, task).
 		Scan(&a.Revision, &a.By, &a.ApprovedAt, &resolved, &a.Applied, &title, &description, &format)
