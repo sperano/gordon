@@ -45,7 +45,8 @@ describe('global subscription account settings', () => {
 						accountSetting({ name: 'primary', default: true, enabled: true, enabledUntil: null, offered: true }),
 						accountSetting({ name: 'secondary', default: false, enabled: true, enabledUntil: '2027-01-29', offered: true }),
 						accountSetting({ name: 'tertiary', default: false, enabled: true, enabledUntil: '2025-01-01', offered: false }),
-						accountSetting({ name: 'quaternary', default: false, enabled: false, enabledUntil: null, offered: false })
+						accountSetting({ name: 'quaternary', default: false, enabled: false, enabledUntil: null, offered: false }),
+						accountSetting({ name: 'quinary', default: false, enabled: false, enabledUntil: '2027-01-29', offered: false })
 					]
 				})
 			})
@@ -54,6 +55,7 @@ describe('global subscription account settings', () => {
 		expect(state('secondary')).toBe('on until 2027-01-29');
 		expect(state('tertiary')).toBe('ended on 2025-01-01');
 		expect(state('quaternary')).toBe('off');
+		expect(state('quinary')).toBe('off');
 	});
 
 	it("disables the default account's toggle and end date, and says why", async () => {
@@ -95,6 +97,30 @@ describe('global subscription account settings', () => {
 			]
 		});
 		expect(state('secondary')).toBe('off');
+	});
+
+	it('keeps a third account as stored when another one is changed', async () => {
+		const { globalSaves } = await mount(
+			page({
+				global: globalSettings({
+					accounts: [
+						accountSetting({ name: 'primary', default: true }),
+						accountSetting({ name: 'secondary', default: false }),
+						accountSetting({ name: 'tertiary', default: false, enabled: false, enabledUntil: '2027-03-01' })
+					]
+				})
+			})
+		);
+		await fireEvent.click(toggle('secondary'));
+		await settle();
+		expect(globalSaves.at(-1)).toEqual({
+			autoMerge: true,
+			accounts: [
+				{ name: 'primary', enabled: true, enabledUntil: null },
+				{ name: 'secondary', enabled: false, enabledUntil: null },
+				{ name: 'tertiary', enabled: false, enabledUntil: '2027-03-01' }
+			]
+		});
 	});
 
 	it('sets a non-default account end date', async () => {
@@ -154,6 +180,24 @@ describe('global subscription account settings', () => {
 		await fireEvent.click(toggle('secondary'));
 		await settle();
 		expect(toggle('secondary').checked).toBe(true);
+		expect(screen.getByRole('alert').textContent).toBe('Could not save the global settings: database unavailable');
+	});
+
+	it('puts the end date back when its save fails, and says why', async () => {
+		const fake = await mount(
+			page({
+				global: globalSettings({
+					accounts: [
+						accountSetting({ name: 'primary', default: true }),
+						accountSetting({ name: 'secondary', default: false, enabledUntil: '2027-02-14' })
+					]
+				})
+			})
+		);
+		vi.mocked(fake.api.updateGlobal).mockRejectedValueOnce(new ApiError('database unavailable'));
+		await fireEvent.change(until('secondary'), { target: { value: '2027-06-01' } });
+		await settle();
+		expect(until('secondary').value).toBe('2027-02-14');
 		expect(screen.getByRole('alert').textContent).toBe('Could not save the global settings: database unavailable');
 	});
 
