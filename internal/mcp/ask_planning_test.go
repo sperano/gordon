@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"reflect"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/sperano/gordon/internal/store"
@@ -63,6 +64,17 @@ func TestPlanningTokenListsItsTools(t *testing.T) {
 	}
 	if err := json.Unmarshal(f.rpc("initialize", `{}`).Result, &init); err != nil || init.Instructions != planInstructions {
 		t.Errorf("instructions %q, %v; want the planning ones", init.Instructions, err)
+	}
+}
+
+// TestPlanInstructionsPinsShortReplyRule: planInstructions tells the reply
+// is at most two short lines and never a restatement of the plan or its
+// choices, independently of the planInstructions constant itself.
+func TestPlanInstructionsPinsShortReplyRule(t *testing.T) {
+	const shortReplyRule = "Your answer is the request's reply, which Gordon records from your turn's text, " +
+		"shown beside the plan: at most two short lines, never a restatement of the plan or its choices."
+	if !strings.Contains(planInstructions, shortReplyRule) {
+		t.Errorf("planInstructions %q does not contain the short-reply rule %q", planInstructions, shortReplyRule)
 	}
 }
 
