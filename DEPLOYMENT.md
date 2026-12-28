@@ -132,7 +132,8 @@ so that two changes granting different tables edit different lines.
     revision, its approval (`approved_revision`, `approved_by`,
     `approved_at`, `resolved`), the original idea its `apply-plan` keeps
     (`original_title`, `original_description`, `original_format`,
-    `applied_at`) and `updated_at`, never `task_id`; nothing deleted)
+    `applied_at`), its last keep for later (`kept_revision`, `kept_by`,
+    `kept_at`) and `updated_at`, never `task_id`; nothing deleted)
   - `task_planning` (a task's latest planning request: "Planning
     requests"; `UPDATE` of `request`, `state`, `base_revision`, `reason`,
     `requested_at` and `updated_at`, never `task_id`; nothing deleted)
@@ -3517,9 +3518,9 @@ decided as the follow-up families decide a `/gordon` comment:
 | `delete` (owner only) | a task filed by mistake: its live implementation runs cancelled, its latest linked agent pull request (read fresh), when open, closed unmerged (a `close-pull-request` action, after the cancel), an open task closed as `close` closes it (the `Won't Do` label, then done; keys ending in the command's), the row `wont_do` (a closed row keeps its status), and `tasks.deleted_at` set in the decision's transaction: the board, the list and the inbox (`Tasks`) leave the task out, its page, transcript and runs stay. A task deleted already is the duplicate `task-deleted`; refused with `task-archived` | — |
 | `cancel-build` (web app: `cancelBuild`) | the cancel of image build `build` (a request id: its own row, or the branch-head row that merged it), read fresh: a `cancel-image-build` action on the build's queue (`image-build/<image>/<environment>`, key ending in the command's) cancels it as `policy.owner`, deleting its Task when it runs; a build finished meanwhile is left as it is. Refused with `image-builds-off` without a catalogue, `build-not-found` or `build-finished`; it waits (`retry`) while the build cannot be read. A command on no task: inbox kind `command/global`, delivery `command/global/<key>`; its row notes the action's end (`created`, or `failed <why>`), which `cancelBuildOutcome` reads (see "Builds") | — |
 | `approve-plan` (owner only: the web app's `approvePlan`, the `/v2/` API) | the owner's approval of plan revision `revision` of the task, the latest (see "Plan revisions"): its execution choices resolved now and recorded with the approval (`task_plans`, in the decision's transaction, only while `revision` is still the latest and none is approved), the row back in `backlog` from `waiting_on_you`, and an `apply-plan` action on `task/<id>` (value the revision) that keeps the task's title and description in `task_plans`, then gives the task the revision's title and brief (an `edit-description` transcript entry by `policy.owner`). A one-task plan's `apply-plan` also writes the resolved agent, effort, cores and memory to the task row and, in the same transaction, queues Gordon's own `start` of the task (`gordon-plan-start`), decided as any start; a children plan creates each child as an approved subtask of the task through `create-subtasks`' path (batch `t<id>.plan`, each create after the one before it, its blockers its `blocked_by`), which the agent subtask scheduler starts as their blockers allow: the parent gets no run of its own. A child whose create fails is recorded failed with why ("Agent subtasks"), the ones created stay. Refused with `task-done`, `task-archived`, `not-do-task`, `no-plan`, `unknown-plan-revision`, `plan-changed` (a newer revision exists, `stale`), `in-progress` (the row `queued`, `running`, `review` or `ready_to_merge`, or a run of the task ever recorded), `no-agent-label`, `proposal-not-approved`, a choice no longer configured (`unknown-agent`, `unknown-effort`, `unknown-cores-choice`, `unknown-memory-choice`, `unknown-account`; never replaced by a default), `no-default-agent`, and for a children plan `subtask-depth`; the approved revision again is the duplicate `plan-approved`, whatever its key | the start's run, or the children's runs, the start notice each |
-| `keep-plan` (owner only: the web app's `keepPlan`, the `/v2/` API) | nothing but the command's transcript entry: plan revision `revision`, the latest, stays an unapproved draft and nothing else changes. Refused with `task-done`, `task-archived`, `not-do-task`, `no-plan`, `unknown-plan-revision`, `plan-changed` (`stale`) and `plan-approved` (the approved revision is no draft) | — |
+| `keep-plan` (owner only: the web app's `keepPlan`, the `/v2/` API) | plan revision `revision`, the latest, kept for later as an unapproved draft: the keep recorded (`task_plans.kept_revision`, `kept_by`, `kept_at`, in the decision's transaction, only while `revision` is still the latest and none is approved), the answered planning request that put the task in `waiting_on_you` superseded (`kept`), and the row back in `backlog` from `waiting_on_you`. The revision stays approvable (`approve-plan` from `backlog`). Refused with `task-done`, `task-archived`, `not-do-task`, `no-plan`, `unknown-plan-revision`, `plan-changed` (`stale`), `plan-approved` (the approved revision is no draft) and `not-waiting-on-plan` (no answered planning request holds the task in `waiting_on_you` with no run ever recorded); the revision kept already, the row in `backlog`, is the duplicate `plan-kept` | — |
 | `plan-now` (owner only: the web app's `planNow` and `createTask`'s `planNow`, the `/v2/` API; Gordon's own `gordon-plan-now` of a task created with it) | a planning request (see "Planning requests"): an `ask-session` action on the project's ask Session whose detail carries `plan_request` (the command's key), the message the planning rules and the owner's optional `text`, under a planning token that only reads and proposes the plan; the request recorded `waiting` (`task_planning`, in the decision's transaction), and a task its answered request put in `waiting_on_you` back in `backlog`. It starts nothing. Refused with `task-done`, `task-archived`, `not-do-task`, `ask-lane-off`, `in-progress` (the row `queued`, `running`, `review` or `ready_to_merge`, a run of the task ever recorded, or `waiting_on_you` for anything but its planning), `planning-pending` (a request still `waiting` or `planning`) and `plan-approved` | the Session's reply |
-| `cancel-planning` (owner only: the web app's `cancelPlanning`, the `/v2/` API) | the task's open planning request superseded (`cancelled`), in the decision's transaction; a task its answered request put in `waiting_on_you` back in `backlog`. Its late reply is archived as superseded. Refused with `task-done`, `task-archived` and `no-planning` (no request `waiting`, `planning`, `needs_answer` or `plan_ready`) | — |
+| `cancel-planning` (owner only: the web app's `cancelPlanning`, the `/v2/` API) | the task's open planning request superseded (`cancelled`), in the decision's transaction; a task its answered request put in `waiting_on_you` back in `backlog`. Its late reply is archived as superseded. A `failed` request of a task in `backlog` is superseded (`cancelled`) the same way, the task left there (the failed panel's Keep for later). Refused with `task-done`, `task-archived` and `no-planning` (no request `waiting`, `planning`, `needs_answer` or `plan_ready`, nor a `failed` one of a task in `backlog`) | — |
 
 The worker refuses from the task row and the fresh task, and the refusal
 is the decision's reason: `task-done`, `in-progress` (a row `running`,
@@ -3580,7 +3581,8 @@ message: the same inbox row, the same id, the same run). `GET /v2/tasks/{id}` is
 revision (null without a plan), `revisions` every one oldest first, each
 `{"revision","title","brief","outcome","scope","exclusions","acceptance",
 "assumptions","questions","shape","task","rationale","children",
-"author","created_at"}`, and `approval` null before one, else
+"author","created_at","kept_at"}` (`kept_at` null unless Keep for
+later kept that revision), and `approval` null before one, else
 `{"revision","approved_at","resolved","applied","original_title",
 "original_description","original_format"}` (the `original_*` null until
 its `apply-plan` ran). Both need the owner's identity ("The
@@ -4410,7 +4412,10 @@ server refuses any other, and approval checks them again. At most
 one is approved.
 
 The owner approves one exact revision (`approve-plan`, see "Task
-commands"), or keeps it for later (`keep-plan`). Approval resolves every
+commands"), or keeps it for later (`keep-plan`): the task, which its
+answered planning request held in `waiting_on_you`, goes back to
+`backlog`, and the kept revision (`task_plans.kept_revision`) stays
+approvable from there. Approval resolves every
 choice the revision leaves to the defaults and stores what it resolved
 (`task_plans.resolved`), so a later default change does not alter what
 was approved: the agent the revision's, else the task's one agent (a
@@ -4427,7 +4432,8 @@ as a create-task writes its own, and the task's runs take it as any
 task's runs take their row's effort (see "Dispatch configuration").
 
 The plan is read by the web app (`Task.plan`, `planRevisions`,
-`planApproval`) and the `/v2/` API (`GET /v2/tasks/{id}/plan`).
+`planApproval`; a revision's `keptAt`, null unless it is the one kept)
+and the `/v2/` API (`GET /v2/tasks/{id}/plan`; a revision's `kept_at`).
 
 ## Planning requests
 
@@ -4454,7 +4460,7 @@ is no task status and no mode:
 | `planning` | posted to the Session (`MarkPlanning`), its turn under way | stays in `backlog` |
 | `needs_answer` | answered with no plan revision since the request: the Session asks the owner | `backlog` to `waiting_on_you` (notified) |
 | `plan_ready` | answered with a new revision (`task_plans.latest` past the request's `base_revision`) | `backlog` to `waiting_on_you` (notified) |
-| `superseded` | ended by the owner, `reason` `cancelled` (`cancel-planning`), `started` (a start), `closed` (a close, a complete, a delete, or a reply finding the task closed, archived or deleted) or `approved` (an approval while a newer request was pending) | as the command leaves it |
+| `superseded` | ended by the owner, `reason` `cancelled` (`cancel-planning`), `started` (a start), `closed` (a close, a complete, a delete, or a reply finding the task closed, archived or deleted), `approved` (an approval while a newer request was pending) or `kept` (`keep-plan` of an answered request's plan) | as the command leaves it |
 | `failed` | `session-unavailable` (its ask dead-lettered: a Session missing, failed or suspended by its spec fails it at once rather than after its tries) or `turn-ended` (its turn did not complete; the owner notified) | stays in `backlog` |
 
 A new `plan-now` replaces the row, `waiting`, so a failed or superseded
@@ -4475,7 +4481,7 @@ token is refused once its request is no longer pending, and on any task
 but its own. A decision's planning write (a request or a supersede)
 locks the task row first, as a reply does: the two never interleave. A
 `cancel-planning` supersedes the request only in the state it read
-(pending, or answered), so a reply that answered it first is left, its
+(pending, answered, or failed), so a reply that answered it first is left, its
 task waiting on the owner; and a reply whose request is superseded
 before its answer is written changes no status and notifies nothing.
 

@@ -75,6 +75,21 @@ func TestPlanChildrenRevision(t *testing.T) {
 		 "choices":{"agent":null,"effort":null,"cores":null,"memory":null}}]}}}`)
 }
 
+// TestPlanKeptAt: only the revision kept carries keptAt, on plan and
+// planRevisions alike; null before any keep.
+func TestPlanKeptAt(t *testing.T) {
+	s := planStore()
+	query := `{ task(id: 1) { plan { revision keptAt } planRevisions { revision keptAt } } }`
+	wantData(t, run(t, s, query), `{"task":{"plan":{"revision":2,"keptAt":null},
+		"planRevisions":[{"revision":1,"keptAt":null},{"revision":2,"keptAt":null}]}}`)
+
+	plan := s.Plans[1]
+	plan.Kept = &store.PlanKeptRecord{Revision: 2, By: "command/task/1/k", KeptAt: planAt.Add(2 * time.Hour)}
+	s.Plans[1] = plan
+	wantData(t, run(t, s, query), `{"task":{"plan":{"revision":2,"keptAt":"2026-12-03T11:00:00Z"},
+		"planRevisions":[{"revision":1,"keptAt":null},{"revision":2,"keptAt":"2026-12-03T11:00:00Z"}]}}`)
+}
+
 // TestTaskWithoutAPlan: no plan, no revisions, no approval.
 func TestTaskWithoutAPlan(t *testing.T) {
 	wantData(t, run(t, planStore(), `{ task(id: 2) { plan { revision } planRevisions { revision } planApproval { revision } } }`),

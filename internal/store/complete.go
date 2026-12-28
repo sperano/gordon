@@ -114,8 +114,8 @@ func (s *Store) CompleteWith(ctx context.Context, l Lease, dec route.Decision, t
 
 // admitDecision applies to dec what the commit reads before its status
 // is changed: the scheduler's admission of a chain's starts, the
-// refusal of unapproved start runs, a plan's approval, the subtask
-// writes and the alerts.
+// refusal of unapproved start runs, a plan's keep and its approval, the
+// subtask writes and the alerts.
 func admitDecision(ctx context.Context, tx pgx.Tx, dec *route.Decision) error {
 	// The scheduler admits a chain's starts first: its schedule is
 	// recorded with the decision as admitted.
@@ -124,6 +124,10 @@ func admitDecision(ctx context.Context, tx pgx.Tx, dec *route.Decision) error {
 	}
 	// Before the status: a refused start run drops its running.
 	if err := refuseUnapprovedRuns(ctx, tx, dec); err != nil {
+		return err
+	}
+	// A plan's keep goes before the status: it may refuse the decision.
+	if err := recordPlanKept(ctx, tx, dec); err != nil {
 		return err
 	}
 	// The subtask writes go before the status: they may refuse the

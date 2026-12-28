@@ -84,6 +84,13 @@
 			asks that session for a plan without starting anything. Neither is offered while its planning request is under
 			way.
 		</li>
+		<li>
+			<strong>Keep for later</strong>: a plan ready for review waits on you until you approve it, ask for changes,
+			or keep it for later, which sends the task back to the backlog, out of <em>waiting on you</em>, its card
+			marked <em>Plan kept</em> with <strong>Review plan</strong>; the kept plan can still be approved on its task page
+			whenever you are ready. When a planning request fails, Keep for later ends it and leaves the task in the
+			backlog as a saved idea, to plan or start later.
+		</li>
 		<li><strong>Cancel</strong> stops a running or queued agent; its work so far stays on the branch.</li>
 		<li>
 			<strong>Approve</strong>: a subtask an agent proposes waits in the board's <em>needs approval</em> view

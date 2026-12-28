@@ -13,11 +13,14 @@ import (
 const PathTaskPlan = Prefix + "tasks/{id}/plan"
 
 // PlanRevisionBody is one revision of a task's plan: route.PlanRevision's
-// own keys, then who proposed it and when (RFC 3339, UTC).
+// own keys, then who proposed it and when (RFC 3339, UTC), and when the
+// owner last kept it for later (keep-plan; null when it is not the
+// revision kept).
 type PlanRevisionBody struct {
 	route.PlanRevision
-	Author    string `json:"author"`
-	CreatedAt string `json:"created_at"`
+	Author    string  `json:"author"`
+	CreatedAt string  `json:"created_at"`
+	KeptAt    *string `json:"kept_at"`
 }
 
 // PlanApprovalBody is the approval of a task's plan: the revision, when,
@@ -80,7 +83,7 @@ func (a *API) taskPlan(w http.ResponseWriter, r *http.Request) {
 func planBody(id int64, plan store.TaskPlan) TaskPlanBody {
 	out := TaskPlanBody{TaskID: id, Revisions: make([]PlanRevisionBody, 0, len(plan.Revisions))}
 	for _, rec := range plan.Revisions {
-		out.Revisions = append(out.Revisions, revisionBody(rec))
+		out.Revisions = append(out.Revisions, revisionBody(rec, plan.KeptAt(rec.Revision)))
 	}
 	if n := len(out.Revisions); n > 0 {
 		out.Latest = &out.Revisions[n-1]
@@ -101,16 +104,22 @@ func planBody(id int64, plan store.TaskPlan) TaskPlanBody {
 	return out
 }
 
-// revisionBody is rec as the plan read shows it: its lists and children
-// are arrays, never null.
-func revisionBody(rec store.PlanRevisionRecord) PlanRevisionBody {
+// revisionBody is rec as the plan read shows it, kept at keptAt (nil
+// when it is not the revision kept): its lists and children are arrays,
+// never null.
+func revisionBody(rec store.PlanRevisionRecord, keptAt *time.Time) PlanRevisionBody {
 	rev := rec.PlanRevision
 	rev.Exclusions, rev.Acceptance = orEmpty(rev.Exclusions), orEmpty(rev.Acceptance)
 	rev.Assumptions, rev.Questions = orEmpty(rev.Assumptions), orEmpty(rev.Questions)
 	if rev.Children == nil {
 		rev.Children = []route.PlanChild{}
 	}
-	return PlanRevisionBody{PlanRevision: rev, Author: rec.Author, CreatedAt: rec.CreatedAt.UTC().Format(time.RFC3339)}
+	body := PlanRevisionBody{PlanRevision: rev, Author: rec.Author, CreatedAt: rec.CreatedAt.UTC().Format(time.RFC3339)}
+	if keptAt != nil {
+		at := keptAt.UTC().Format(time.RFC3339)
+		body.KeptAt = &at
+	}
+	return body
 }
 
 func orEmpty(list []string) []string {

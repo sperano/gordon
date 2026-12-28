@@ -32,7 +32,7 @@ enum PlanningState {
   NEEDS_YOUR_ANSWER
   "Answered with a new plan revision for the owner to review. The task waits on the owner."
   PLAN_READY
-  "Ended by the owner (cancelled, a start, a close or an approval): a late reply is archived as superseded."
+  "Ended by the owner (cancelled, a start, a close, an approval, or its plan kept for later): a late reply is archived as superseded."
   SUPERSEDED
   "The request never reached its Session, or its turn ended without completing. The task stays in the backlog, and Plan Now may be asked again."
   FAILED
@@ -43,7 +43,7 @@ type PlanningActivity {
   "Where the request stands."
   state: PlanningState!
   """
-  Why it was superseded (cancelled, started, closed, approved) or failed
+  Why it was superseded (cancelled, started, closed, approved, kept) or failed
   (session-unavailable, turn-ended); null otherwise.
   """
   reason: String
@@ -67,8 +67,10 @@ extend type Mutation {
   """
   Queues the cancel of the task's open planning request: a late reply is
   archived as superseded and the task is kept (back in the backlog when
-  the request had put it in waiting on the owner). Refused with
-  task-done, task-archived and no-planning.
+  the request had put it in waiting on the owner). A failed request of a
+  task in the backlog is ended the same way (superseded, cancelled): the
+  task kept for later. Refused with task-done, task-archived and
+  no-planning.
   """
   cancelPlanning(id: ID!, key: String!): CommandReceipt!
 }

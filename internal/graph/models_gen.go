@@ -719,13 +719,17 @@ type PlanRevision struct {
 	Author string `json:"author"`
 	// When the revision was proposed.
 	CreatedAt *time.Time `json:"createdAt,omitempty"`
+	// When the owner last kept this revision for later (keepPlan), its task
+	// back in the backlog; null when it is not the revision kept. A kept
+	// revision stays approvable.
+	KeptAt *time.Time `json:"keptAt,omitempty"`
 }
 
 // A task's latest planning request.
 type PlanningActivity struct {
 	// Where the request stands.
 	State PlanningState `json:"state"`
-	// Why it was superseded (cancelled, started, closed, approved) or failed
+	// Why it was superseded (cancelled, started, closed, approved, kept) or failed
 	// (session-unavailable, turn-ended); null otherwise.
 	Reason *string `json:"reason,omitempty"`
 	// When the owner asked for it.
@@ -1796,7 +1800,7 @@ const (
 	PlanningStateNeedsYourAnswer PlanningState = "NEEDS_YOUR_ANSWER"
 	// Answered with a new plan revision for the owner to review. The task waits on the owner.
 	PlanningStatePlanReady PlanningState = "PLAN_READY"
-	// Ended by the owner (cancelled, a start, a close or an approval): a late reply is archived as superseded.
+	// Ended by the owner (cancelled, a start, a close, an approval, or its plan kept for later): a late reply is archived as superseded.
 	PlanningStateSuperseded PlanningState = "SUPERSEDED"
 	// The request never reached its Session, or its turn ended without completing. The task stays in the backlog, and Plan Now may be asked again.
 	PlanningStateFailed PlanningState = "FAILED"
