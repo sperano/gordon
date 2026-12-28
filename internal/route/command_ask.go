@@ -45,12 +45,17 @@ type AskSpec struct {
 // key, so two tasks' asks sent under one key stay two writes.
 func AskValue(task int64, key string) string { return strconv.FormatInt(task, 10) + "/" + key }
 
-// cmdAsk posts the owner's message to the project's ask session: an
-// ask-session action on the Session, refused on a project without an ask
-// session. A closed task (done or won't do) is asked too: the Session
-// answers read-only and the task's status is left alone.
-func (r Router) cmdAsk(fd *FamilyDecision, proj profile.Project, c event.Command, t event.Task) {
-	s := proj.AskSession
+// cmdAsk posts the owner's message to the project's chat Session (the
+// ask-first ask, to its planning Session: AskAgents): an ask-session
+// action on the Session, refused on a project without an ask session. A
+// closed task (done or won't do) is asked too: the Session answers
+// read-only and the task's status is left alone.
+func (r Router) cmdAsk(fd *FamilyDecision, proj profile.Project, c event.Command, t event.Task, st State) {
+	levels := st.AskAgents.chat()
+	if c.Key == event.AskFirstKey {
+		levels = st.AskAgents.plan()
+	}
+	s := proj.AskSessionFor(levels...)
 	if s == nil {
 		refuse(fd, ReasonAskOff)
 		return

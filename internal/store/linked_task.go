@@ -32,8 +32,9 @@ type LinkedTask struct {
 	// Effort is the task row's effort: "" when there is no task, no row
 	// yet, or a row naming none.
 	Effort string
-	// DefaultAgent is the project's default agent: "" when the project
-	// has no settings row.
+	// DefaultAgent is the project's default agent; without a settings
+	// row the global settings' implementation agent, "" when they set
+	// none (the reader skips a name that is no configured agent).
 	DefaultAgent string
 	// FixSuggestions is the task row's fix-suggestions flag; without a
 	// row the project's setting, DefaultFixSuggestions without settings.
@@ -54,7 +55,8 @@ func (s *Store) LinkedTask(ctx context.Context, taskID int64, project string) (L
 			coalesce((SELECT project FROM tasks WHERE id = $1), ''),
 			coalesce((SELECT agent FROM tasks WHERE id = $1), ''),
 			coalesce((SELECT effort FROM tasks WHERE id = $1), ''),
-			coalesce((SELECT default_agent FROM project_settings WHERE project = $2), ''),
+			coalesce((SELECT default_agent FROM project_settings WHERE project = $2),
+				(SELECT default_agent FROM global_settings), ''),
 			coalesce((SELECT flag_fix_suggestions FROM tasks WHERE id = $1),
 				(SELECT fix_suggestions FROM project_settings WHERE project = $2), $3),
 			coalesce((SELECT cores FROM tasks WHERE id = $1), ''),

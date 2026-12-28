@@ -53,8 +53,10 @@ describe('settings data', () => {
 		expect(bodies[0].query).toContain(
 			'globalSettings { autoMerge autoMergeConfigured resourceDefaults { cores memory } ' +
 				'coreChoices { name cores default } memoryChoices { name memory default } ' +
-				'accounts { name enabled enabledUntil default offered } updatedAt updatedBy }'
+				'accounts { name enabled enabledUntil default offered } agentDefaults { implementation chat plan } agents ' +
+				'updatedAt updatedBy }'
 		);
+		expect(bodies[0].query).toContain('sessions { session agent }');
 	});
 
 	it('sends the global settings and answers the stored ones', async () => {
@@ -136,14 +138,14 @@ describe('settings data', () => {
 		expect((await updateSettings(fetchFn, 'gordon', draft, READ_AT)).defaultAgent).toBe('deepseek');
 		expect(bodies[0].variables).toEqual({
 			project: 'gordon',
-			settings: { color: '', defaultAgent: 'deepseek', defaultMode: 'DO', defaultEffort: null, reviewers: ['pr-challenger'], concurrencySlots: 7, fixSuggestions: false, autoMerge: null, resourceDefaults: { cores: null, memory: null } },
+			settings: { color: '', defaultAgent: 'deepseek', defaultMode: 'DO', defaultEffort: null, reviewers: ['pr-challenger'], concurrencySlots: 7, fixSuggestions: false, autoMerge: null, resourceDefaults: { cores: null, memory: null }, sessionAgents: { chat: null, plan: null } },
 			ifUpdatedAt: READ_AT
 		});
 	});
 
 	it('drafts the settings and sends them back unchanged', () => {
 		const draft = draftOf(settings());
-		expect(draft).toEqual({ color: '', defaultAgent: 'gpt-sol', defaultMode: 'DO', defaultEffort: 'high', reviewers: ['pr-challenger'], concurrencySlots: 2, fixSuggestions: true, autoMerge: null, defaultCores: null, defaultMemory: null });
+		expect(draft).toEqual({ color: '', defaultAgent: 'gpt-sol', defaultMode: 'DO', defaultEffort: 'high', reviewers: ['pr-challenger'], concurrencySlots: 2, fixSuggestions: true, autoMerge: null, defaultCores: null, defaultMemory: null, chatAgent: null, planAgent: null });
 		expect(changed(draft, settings())).toBe(false);
 		expect(draftOf(settings({ defaultEffort: null })).defaultEffort).toBe('');
 		expect(inputOf(draftOf(settings({ defaultEffort: null }))).defaultEffort).toBeNull();
@@ -158,7 +160,9 @@ describe('settings data', () => {
 		['the slots', { concurrencySlots: 3 }],
 		['the fix-suggestions flag', { fixSuggestions: false }],
 		['the auto-merge setting', { autoMerge: true }],
-		['the auto-merge setting turned off', { autoMerge: false }]
+		['the auto-merge setting turned off', { autoMerge: false }],
+		['the chat agent', { chatAgent: 'gpt-sol' }],
+		['the planning agent', { planAgent: 'claude-fable' }]
 	])('sees a change of %s', (_what, over) => {
 		expect(changed({ ...draftOf(settings()), ...over }, settings())).toBe(true);
 	});
@@ -227,7 +231,9 @@ describe('settings data', () => {
 		['invalid project settings: default_mode "ops": want one of [ask do]', 'defaultMode', 'default_mode "ops": want one of [ask do]'],
 		['invalid project settings: default_effort "max": agent gpt-sol takes ["low"]', 'defaultEffort', 'default_effort "max": agent gpt-sol takes ["low"]'],
 		['invalid project settings: reviewer "x" is named twice', 'reviewers', 'reviewer "x" is named twice'],
-		['invalid project settings: concurrency_slots 101: want 0 (unbounded) to 100', 'concurrencySlots', 'concurrency_slots 101: want 0 (unbounded) to 100']
+		['invalid project settings: concurrency_slots 101: want 0 (unbounded) to 100', 'concurrencySlots', 'concurrency_slots 101: want 0 (unbounded) to 100'],
+		['invalid project settings: chat_agent "x": no ask Session of gordon runs it', 'chatAgent', 'chat_agent "x": no ask Session of gordon runs it'],
+		['invalid project settings: plan_agent "x": no ask Session of gordon runs it', 'planAgent', 'plan_agent "x": no ask Session of gordon runs it']
 	])('puts %j beside its field', (message, field, text) => {
 		expect(refusedField(message)).toEqual({ field, text });
 	});

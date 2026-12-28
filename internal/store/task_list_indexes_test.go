@@ -114,18 +114,21 @@ func TestTaskPullRequestReadsUseTheTaskIndex(t *testing.T) {
 	}
 }
 
-// TestTasksPlanReadsLanesInIndexOrder: the board's read takes each
-// status lane's first tasks from tasks_lane_order, without a window over
-// every task of the lane.
+// TestTasksPlanReadsLanesInIndexOrder: the board's read, and the same
+// read counting the plans awaiting approval (PlanApproval, the inbox's),
+// take each status lane's first tasks from tasks_lane_order, without a
+// window over every task of the lane.
 func TestTasksPlanReadsLanesInIndexOrder(t *testing.T) {
 	dbURL := seedPlanTables(t)
 	statuses := []string{string(store.StatusBacklog), string(store.StatusDone)}
-	plan := explain(t, dbURL, store.TasksQuery, statuses, "", planLimit, true, false, true, false)
-	if !readsIndex(plan, "tasks_lane_order") {
-		t.Errorf("Tasks plan = %+v, want the lanes read by tasks_lane_order", plan)
-	}
-	if slices.ContainsFunc(plan, func(n planNode) bool { return n.NodeType == "WindowAgg" }) {
-		t.Errorf("Tasks plan = %+v, want no window", plan)
+	for _, plans := range []bool{false, true} {
+		plan := explain(t, dbURL, store.TasksQuery, statuses, "", planLimit, true, false, true, false, plans)
+		if !readsIndex(plan, "tasks_lane_order") {
+			t.Errorf("PlanApproval %v: Tasks plan = %+v, want the lanes read by tasks_lane_order", plans, plan)
+		}
+		if slices.ContainsFunc(plan, func(n planNode) bool { return n.NodeType == "WindowAgg" }) {
+			t.Errorf("PlanApproval %v: Tasks plan = %+v, want no window", plans, plan)
+		}
 	}
 }
 

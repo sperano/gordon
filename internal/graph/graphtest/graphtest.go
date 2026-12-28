@@ -143,8 +143,8 @@ func (s *Store) TaskView(_ context.Context, id int64) (store.TaskView, error) {
 	return v, nil
 }
 
-// Tasks implements graph.Store: a view's AwaitingApproval is the
-// test's to set.
+// Tasks implements graph.Store: a view's AwaitingApproval and
+// PlanAwaitingApproval are the test's to set.
 func (s *Store) Tasks(_ context.Context, q store.TaskQuery) ([]store.TaskView, map[store.TaskLane]int, error) {
 	s.Lock()
 	defer s.Unlock()
@@ -153,7 +153,7 @@ func (s *Store) Tasks(_ context.Context, q store.TaskQuery) ([]store.TaskView, m
 	}
 	var all []store.TaskView
 	for _, v := range s.Views {
-		selected := slices.Contains(q.Statuses, v.Row.Status) || (q.ApprovalAnyStatus && v.AwaitingApproval)
+		selected := slices.Contains(q.Statuses, v.Row.Status) || (q.ApprovalAnyStatus && q.AwaitsApproval(v))
 		if selected && (q.Project == "" || v.Row.Project == q.Project) &&
 			!v.Deleted && !(q.HideArchived && s.Marks[v.Row.Project].Archived) && !(q.Actionable && s.notActionable(v)) {
 			all = append(all, v)
@@ -167,7 +167,7 @@ func (s *Store) Tasks(_ context.Context, q store.TaskQuery) ([]store.TaskView, m
 	totals := map[store.TaskLane]int{}
 	var out []store.TaskView
 	for _, v := range all {
-		lane := store.LaneOf(v, q.SplitApproval)
+		lane := q.LaneOf(v)
 		if totals[lane]++; totals[lane] <= q.Limit {
 			out = append(out, v)
 		}
@@ -565,10 +565,13 @@ func (s *Store) ProjectSettings(_ context.Context, project string) (store.Projec
 }
 
 // withResources is p as the store reads it: its cores and memory
-// defaults always set.
+// defaults, and its chat and planning agents, always set.
 func withResources(p store.ProjectSettings) store.ProjectSettings {
 	if p.Resources == nil {
 		p.Resources = &store.ResourceDefaults{}
+	}
+	if p.SessionAgents == nil {
+		p.SessionAgents = &store.SessionAgents{}
 	}
 	return p
 }
@@ -623,6 +626,10 @@ func (s *Store) updateSettings(p store.ProjectSettings, unchanged *time.Time) (s
 	if p.Resources == nil {
 		// A write without them keeps the stored cores and memory defaults.
 		p.Resources = withResources(have).Resources
+	}
+	if p.SessionAgents == nil {
+		// Nor without them the stored chat and planning agents.
+		p.SessionAgents = withResources(have).SessionAgents
 	}
 	p.UpdatedAt = s.SettingsNow
 	s.Settings[p.Project] = p

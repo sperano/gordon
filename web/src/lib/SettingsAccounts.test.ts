@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { ApiError } from './api';
 import SettingsPage from './SettingsPage.svelte';
 import type { SettingsPage as Page } from './settings';
-import { DEFAULT_ACCOUNT_REASON } from './settings';
+import { DEFAULT_ACCOUNT_REASON } from './settingsaccounts';
 import { accountSetting, fakeApi, globalSettings, page } from './settings.fixture';
 import { fakeTokensApi } from './apitokens.fixture';
 

@@ -26,6 +26,7 @@
 	} from './settings';
 	import { failure } from './newtask';
 	import ProjectColor from './ProjectColor.svelte';
+	import SessionAgentFields from './SessionAgentFields.svelte';
 
 	interface Props {
 		/** The page the settings were read with: the choices an edit takes. */
@@ -142,7 +143,7 @@
 >
 	<div class="row">
 		<div class="field">
-			<label for={`${uid}-agent`}>Agent</label>
+			<label for={`${uid}-agent`}>Implementation agent</label>
 			<select
 				id={`${uid}-agent`}
 				bind:value={draft.defaultAgent}
@@ -198,6 +199,13 @@
 			{/if}
 		</div>
 	</div>
+	<SessionAgentFields
+		sessions={page.sessions}
+		global={page.global.agentDefaults}
+		bind:chatAgent={draft.chatAgent}
+		bind:planAgent={draft.planAgent}
+		{errors}
+	/>
 	<fieldset class="field colors" aria-describedby={errors.color ? errorId('color') : undefined}>
 		<legend>Project color</legend>
 		<label class="option">

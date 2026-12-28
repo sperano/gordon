@@ -42,8 +42,29 @@ type fakeDefaults struct {
 	err          error
 	autoMergeErr error
 	settingsErr  error
+	agentsErr    error
 	autoMerge    map[string]bool
 	projects     []string
+	// global are the global settings' default agents, sessionAgents
+	// sillage's chat and planning agents; agentReads the projects whose
+	// default agents were read.
+	global        store.AgentDefaults
+	sessionAgents store.SessionAgents
+	agentReads    []string
+}
+
+// AgentDefaults reads sillage's row (gpt-sol and sessionAgents), no row
+// for any other project, and the global agents.
+func (f *fakeDefaults) AgentDefaults(_ context.Context, project string) (store.AgentDefaultLevels, error) {
+	f.agentReads = append(f.agentReads, project)
+	if err := cmp.Or(f.agentsErr, f.err); err != nil {
+		return store.AgentDefaultLevels{}, err
+	}
+	d := store.AgentDefaultLevels{Global: f.global}
+	if project == "sillage" {
+		d.Project = store.AgentDefaults{Implementation: "gpt-sol", SessionAgents: f.sessionAgents}
+	}
+	return d, nil
 }
 
 func (f *fakeDefaults) AutoMergeDefault(_ context.Context, project string) (bool, error) {
@@ -187,8 +208,8 @@ func TestStateReaderReadsAStartsDefaultAgent(t *testing.T) {
 		t.Fatalf("state %+v (%v), want sillage's default agent", st, err)
 	}
 	st, err = sr.Read(context.Background(), commandOn(t, 8, event.CommandStart), replay.Ledger{})
-	if err != nil || st.Task == nil || st.DefaultAgent != "" || len(defaults.projects) != 1 {
-		t.Fatalf("unconfigured project: state %+v (%v), reads %v, want no settings read", st, err, defaults.projects)
+	if err != nil || st.Task == nil || st.DefaultAgent != "" || len(defaults.agentReads) != 1 {
+		t.Fatalf("unconfigured project: state %+v (%v), reads %v, want no settings read", st, err, defaults.agentReads)
 	}
 	noSettings := profiletest.Defaults()
 	noSettings.Projects = append(noSettings.Projects, profile.Project{Name: "empty", ID: 77})
@@ -424,4 +445,11 @@ func (f *failingFor) AutoMergeDefault(ctx context.Context, project string) (bool
 
 func (f *failingFor) ProjectSettings(ctx context.Context, project string) (store.ProjectSettings, error) {
 	return f.d.ProjectSettings(ctx, project)
+}
+
+func (f *failingFor) AgentDefaults(ctx context.Context, project string) (store.AgentDefaultLevels, error) {
+	if project == f.project {
+		return store.AgentDefaultLevels{}, f.err
+	}
+	return f.d.AgentDefaults(ctx, project)
 }

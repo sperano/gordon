@@ -82,15 +82,15 @@ func chatAction(s profile.AskSession, task int64, text, value string) action.Act
 const ReasonProjectChatTask = "project-chat-task"
 
 // projectChatCommand routes a command on project proj's chat task t: an
-// ask goes to the project's ask Session as a chat (AskSpec.Chat), refused
+// ask goes to the project's chat Session as a chat (AskSpec.Chat), refused
 // ask-lane-off without one; any other command is refused. Neither changes
 // the task's status.
-func (r Router) projectChatCommand(ev event.Event, proj profile.Project, t event.Task) Decision {
+func (r Router) projectChatCommand(ev event.Event, proj profile.Project, t event.Task, st State) Decision {
 	fd := r.family(run.TaskCommand, proj.Name)
 	if ev.Command.Name != event.CommandAsk {
 		refuse(&fd, ReasonProjectChatTask)
 		return Decision{Families: []FamilyDecision{fd}}
 	}
-	r.cmdAsk(&fd, proj, *ev.Command, t)
+	r.cmdAsk(&fd, proj, *ev.Command, t, st)
 	return Decision{Families: []FamilyDecision{fd}}
 }

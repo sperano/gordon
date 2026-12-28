@@ -88,6 +88,7 @@ func commandReads(task int64, c event.Command) Reads {
 		// A set-account checks its account against the agent a start would run.
 		ProjectDefaults: name == event.CommandStart || name == event.CommandSetAccount || name == event.CommandPlanRun ||
 			c.Start, Steps: name == event.CommandRunSteps, RelationCycle: cycle,
+		AskAgents: name == event.CommandAsk || name == event.CommandPlanNow,
 		AgentSubtasks: subtasks && name != event.CommandWake || name == event.CommandStart || name == event.CommandRestart ||
 			name == event.CommandApprovePlan,
 		Wake:      name == event.CommandWake,
@@ -145,7 +146,7 @@ func (r Router) command(ev event.Event, st State, led Ledger) Decision {
 		return Decision{Outcome: Ignore, Reason: ReasonProjectNotConfigured}
 	}
 	if st.Task.Origin == event.OriginProjectChat {
-		return r.projectChatCommand(ev, proj, *st.Task)
+		return r.projectChatCommand(ev, proj, *st.Task, st)
 	}
 	if ev.Command.Name == event.CommandDo && !led.TaskArchived(st.Task.ID) {
 		// runCommand refuses a do on an archived task.
@@ -261,7 +262,7 @@ func (r Router) runTaskCommand(res *commanded, c event.Command, proj profile.Pro
 func (r Router) runSettingCommand(fd *FamilyDecision, c event.Command, proj profile.Project, t event.Task, st State, led Ledger) {
 	switch c.Name {
 	case event.CommandAsk:
-		r.cmdAsk(fd, proj, c, t)
+		r.cmdAsk(fd, proj, c, t, st)
 	case event.CommandFanOut:
 		r.cmdFanOut(fd, proj, c, t)
 	case event.CommandNote:
