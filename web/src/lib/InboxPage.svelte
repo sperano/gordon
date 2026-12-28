@@ -106,7 +106,7 @@
 			heading="Waiting for approval"
 			tone="needs-approval"
 			tasks={inbox.awaitingApproval}
-			empty="No subtask waits for your approval."
+			empty="Nothing waits for your approval."
 			now={readAt}
 		/>
 		<InboxSection
