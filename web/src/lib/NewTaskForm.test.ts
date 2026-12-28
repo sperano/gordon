@@ -325,7 +325,14 @@ describe('NewTaskForm', () => {
 		expect(screen.getByRole('alert').textContent).toContain('*dooo: no mode or flag "dooo"');
 	});
 
-	it('sends the manual steps a quick-add line set until it is cleared', async () => {
+	it('sends the manual steps a quick-add line set when it is not cleared', async () => {
+		const { created } = mount({ ...emptyDraft(OPTIONS, 'gordon'), description: 'Fix it', manualSteps: true });
+		await fireEvent.click(screen.getByRole('button', { name: 'Save for later' }));
+		await settle();
+		expect(created.map((c) => c.draft.manualSteps)).toEqual([true]);
+	});
+
+	it('sends no manual steps once the quick-add line\'s flag is cleared', async () => {
 		const { created } = mount({ ...emptyDraft(OPTIONS, 'gordon'), description: 'Fix it', manualSteps: true });
 		const flags = screen.getByRole('group', { name: 'Flags' });
 		await fireEvent.click(within(flags).getByRole('button', { name: 'Clear' }));
