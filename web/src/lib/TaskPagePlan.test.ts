@@ -2,7 +2,7 @@
 // task's latest plan, sends approvePlan/keepPlan/planNow with the real
 // task id and a fresh key, and reads what became of a sent one back from
 // the transcript (commandOutcome's fallback, the same the other commands take).
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/svelte';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/svelte';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { CommandsApi, Outcome, Receipt } from './commands';
 import { fakeApi } from './newtask.fixture';
@@ -164,6 +164,43 @@ describe('TaskPage plan', () => {
 		setup(withPlan({ agentSubtasks, planApproval: approval }));
 		await settle();
 		expect(screen.getByRole('button', { name: 'Approve all and start' })).toBeTruthy();
+	});
+
+	it('shows the description above the planning and plan sections, which do not repeat it', async () => {
+		setup(
+			withPlan({
+				description: 'Let’s use **bold** text.',
+				descriptionFormat: 'MARKDOWN',
+				planning: { state: 'PLAN_READY', reason: null, requestedAt: '2026-12-28T00:00:00Z', updatedAt: '2026-12-28T00:00:00Z' }
+			})
+		);
+		await settle();
+		const description = screen.getByRole('region', { name: 'Description' });
+		const planning = screen.getByRole('region', { name: 'Planning' });
+		const plan = screen.getByRole('region', { name: 'Plan' });
+		expect(description.compareDocumentPosition(planning) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+		expect(planning.compareDocumentPosition(plan) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+		expect(within(description).getByText('bold').tagName).toBe('STRONG');
+		expect(within(plan).queryByText('bold')).toBeNull();
+		expect(screen.getAllByText('bold')).toHaveLength(1);
+		expect(screen.queryByText('Original idea')).toBeNull();
+	});
+
+	it('shows no original idea once the plan is applied, only the task’s current description', async () => {
+		const approval: PlanApproval = {
+			revision: 1,
+			approvedAt: '2026-12-28T00:00:00Z',
+			resolved: [{ agent: 'claude-opus', effort: 'high', cores: null, memory: null }],
+			applied: true,
+			originalTitle: 'Add retry',
+			originalDescription: '<p>too much text</p>',
+			originalDescriptionFormat: 'HTML'
+		};
+		setup(withPlan({ planApproval: approval, description: 'The applied brief.', descriptionFormat: 'MARKDOWN' }));
+		await settle();
+		expect(screen.queryByText('too much text')).toBeNull();
+		expect(screen.queryByText('Original idea')).toBeNull();
+		expect(within(screen.getByRole('region', { name: 'Description' })).getByText('The applied brief.')).toBeTruthy();
 	});
 
 	it('loads the plan’s project options once, not again on every later refresh once the load fails', async () => {

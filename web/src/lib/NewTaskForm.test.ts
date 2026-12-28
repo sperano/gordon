@@ -58,21 +58,25 @@ describe('NewTaskForm', () => {
 		mount();
 		expect(document.activeElement).toBe(field('Idea'));
 		expect(field<HTMLSelectElement>('Project').value).toBe('gordon');
-		expect(field<HTMLSelectElement>('Agent').selectedOptions[0].textContent).toBe('Default (gpt-sol)');
+		expect(field<HTMLSelectElement>('Agent').selectedOptions[0].textContent).toBe('gpt-sol');
+		// The default has no option of its own: none reads as it.
+		expect([...field<HTMLSelectElement>('Agent').options].map((o) => o.textContent)).toEqual([
+			'gpt-sol', 'claude-opus', 'deepseek'
+		]);
 		expect(field<HTMLSelectElement>('Mode').value).toBe('ASK');
 		expect([...field<HTMLSelectElement>('Mode').options].map((o) => o.textContent)).toEqual(['chat', 'do', 'ops']);
 		expect(screen.queryByLabelText('Ops target')).toBeNull();
 		expect([...field<HTMLSelectElement>('Cores').options].map((o) => o.textContent)).toEqual([
-			'Default (2 cores)', '1 core', '2 cores', '8 cores'
+			'2 cores', '1 core', '8 cores'
 		]);
-		expect([...field<HTMLSelectElement>('Cores').options].map((o) => o.value)).toEqual(['', 'cores:1', 'cores:2', 'cores:8']);
+		expect([...field<HTMLSelectElement>('Cores').options].map((o) => o.value)).toEqual(['', 'cores:1', 'cores:8']);
 		expect([...field<HTMLSelectElement>('Memory').options].map((o) => o.textContent)).toEqual([
-			'Default (16Gi)', '4Gi', '16Gi'
+			'16Gi', '4Gi'
 		]);
-		expect([...field<HTMLSelectElement>('Memory').options].map((o) => o.value)).toEqual(['', 'memory:4', 'memory:16']);
+		expect([...field<HTMLSelectElement>('Memory').options].map((o) => o.value)).toEqual(['', 'memory:4']);
 		expect(field<HTMLSelectElement>('Cores').value).toBe('');
 		expect(field<HTMLSelectElement>('Memory').value).toBe('');
-		expect(efforts()).toEqual(['Default (high)', 'low', 'medium', 'high', 'xhigh']);
+		expect(efforts()).toEqual(['high', 'low', 'medium', 'xhigh']);
 		expect(document.querySelector('input[type="file"]')).toBeNull();
 		expect(screen.getByText(/^One idea, no separate title/)).toBeTruthy();
 	});
@@ -91,22 +95,61 @@ describe('NewTaskForm', () => {
 		await choose('Agent', 'claude-opus');
 		expect(efforts()).toEqual(['Default', 'low', 'medium', 'high', 'xhigh', 'max']);
 		await fireEvent.click(screen.getByRole('radio', { name: 'max' }));
-		await choose('Agent', 'gpt-sol');
-		expect(screen.getByRole<HTMLInputElement>('radio', { name: 'Default (high)' }).checked).toBe(true);
+		await choose('Agent', '');
+		expect(screen.getByRole<HTMLInputElement>('radio', { name: 'high' }).checked).toBe(true);
 		await choose('Agent', 'deepseek');
 		expect(efforts()).toEqual([]);
 		expect(screen.getByText('deepseek takes no effort setting.')).toBeTruthy();
 		await choose('Cores', 'cores:8');
-		await choose('Memory', 'memory:16');
+		await choose('Memory', 'memory:4');
 		await choose('Project', 'wiki');
 		expect([...field<HTMLSelectElement>('Mode').options].map((o) => o.value)).toEqual(['DO']);
 		expect(field<HTMLSelectElement>('Mode').value).toBe('DO');
-		expect(field<HTMLSelectElement>('Agent').options[0].textContent).toBe('Default (claude-opus)');
+		expect(field<HTMLSelectElement>('Agent').options[0].textContent).toBe('claude-opus');
+		// wiki lacks cores:8 but lists memory:4, which stays chosen.
 		expect(field<HTMLSelectElement>('Cores').value).toBe('');
-		expect(field<HTMLSelectElement>('Memory').value).toBe('');
+		expect(field<HTMLSelectElement>('Memory').value).toBe('memory:4');
 		// wiki configures no default: no choice reads plain Default.
 		expect(field<HTMLSelectElement>('Cores').options[0].textContent).toBe('Default');
 		expect(field<HTMLSelectElement>('Memory').options[0].textContent).toBe('Default');
+		expect([...field<HTMLSelectElement>('Cores').options].map((o) => o.textContent)).toEqual(['Default', '2 cores']);
+		// wiki's default agent, claude-opus, takes no default effort: none reads plain Default.
+		await choose('Agent', '');
+		expect(efforts()).toEqual(['Default', 'low', 'medium', 'high', 'xhigh', 'max']);
+	});
+
+	it('reads no agent plainly where the project has no default agent', () => {
+		const options = OPTIONS.map((o) => (o.project === 'gordon' ? { ...o, defaultAgent: null } : o));
+		const { api } = fakeApi();
+		render(NewTaskForm, {
+			options,
+			initial: emptyDraft(options, 'gordon'),
+			notCarried: [],
+			create: api.create,
+			loadTasks: api.tasks,
+			loadTask: api.task,
+			newKey: keys(),
+			oncreated: () => {}
+		});
+		expect([...field<HTMLSelectElement>('Agent').options].map((o) => o.textContent)).toEqual([
+			'Default (none configured)', 'claude-opus', 'deepseek', 'gpt-sol'
+		]);
+	});
+
+	it('opens a draft naming the defaults explicitly at none, and saves none', async () => {
+		const initial: Draft = {
+			...emptyDraft(OPTIONS, 'gordon'), agent: 'gpt-sol', effort: 'high', cores: 'cores:2', memory: 'memory:16'
+		};
+		const { created } = mount(initial);
+		expect(field<HTMLSelectElement>('Agent').value).toBe('');
+		expect(field<HTMLSelectElement>('Agent').selectedOptions[0].textContent).toBe('gpt-sol');
+		expect(field<HTMLSelectElement>('Cores').selectedOptions[0].textContent).toBe('2 cores');
+		expect(field<HTMLSelectElement>('Memory').selectedOptions[0].textContent).toBe('16Gi');
+		expect(screen.getByRole<HTMLInputElement>('radio', { name: 'high' }).checked).toBe(true);
+		await writeIdea('Pinned');
+		await fireEvent.click(screen.getByRole('button', { name: 'Save for later' }));
+		await settle();
+		expect(created[0].draft).toMatchObject({ agent: '', effort: '', cores: '', memory: '' });
 	});
 
 	it('takes the new project\'s auto-merge default when the project changes', async () => {
@@ -150,7 +193,7 @@ describe('NewTaskForm', () => {
 		await writeIdea(' Fix it \nSee @eric and *this* +that');
 		await choose('Mode', 'DO');
 		await choose('Cores', 'cores:8');
-		await choose('Memory', 'memory:16');
+		await choose('Memory', 'memory:4');
 		await fireEvent.click(screen.getByRole('checkbox', { name: 'Local' }));
 		expect(screen.getByRole<HTMLInputElement>('checkbox', { name: 'Auto merge' }).checked).toBe(true);
 		await fireEvent.click(screen.getByRole('checkbox', { name: 'Auto merge' }));
@@ -169,7 +212,7 @@ describe('NewTaskForm', () => {
 					opsTarget: '',
 					effort: '',
 					cores: 'cores:8',
-					memory: 'memory:16',
+					memory: 'memory:4',
 					account: '',
 					local: true,
 					manualSteps: false,
@@ -197,7 +240,7 @@ describe('NewTaskForm', () => {
 		await choose('Agent', 'claude-opus');
 		expect(
 			within(field<HTMLSelectElement>('Account')).getAllByRole('option').map((o) => o.textContent)
-		).toEqual(['Default (primary)', 'primary', 'secondary']);
+		).toEqual(['primary', 'secondary']);
 		await choose('Account', 'secondary');
 		expect(field<HTMLSelectElement>('Account').value).toBe('secondary');
 		await choose('Agent', 'deepseek');

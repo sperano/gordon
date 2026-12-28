@@ -222,12 +222,12 @@ func TestTaskBriefByID(t *testing.T) {
 }
 
 // TestWebRoleWritesOnlyTheDescription: the web role, which edits a
-// description, may change no other task column, nor insert a transcript
-// entry itself (the edit's is the trigger's).
+// description and a title, may change no other task column, nor insert
+// a transcript entry itself (the edit's is the trigger's).
 func TestWebRoleWritesOnlyTheDescription(t *testing.T) {
 	_, _, dbURL, name := webRole(t)
 	conn := roleConn(t, dbURL, name)
-	for _, q := range []string{`UPDATE tasks SET title = 'x'`, `UPDATE tasks SET status = 'done'`,
+	for _, q := range []string{`UPDATE tasks SET agent = 'x'`, `UPDATE tasks SET status = 'done'`,
 		`UPDATE tasks SET archived_at = NULL`,
 		`INSERT INTO transcript_entries (task_key, source, kind) VALUES (101, 'gordon', 'command')`} {
 		if _, err := conn.Exec(ctx, q); !denied(err) {

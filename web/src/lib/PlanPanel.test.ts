@@ -51,7 +51,6 @@ function base(over: Record<string, unknown> = {}) {
 		status: 'WAITING_ON_YOU' as const,
 		openBlockers: 0,
 		archived: false,
-		originalIdea: 'Let’s translate Gordon to Italian.',
 		plan: taskPlan(),
 		approval: null,
 		coreChoices: CORES,
@@ -76,7 +75,6 @@ describe('PlanPanel', () => {
 		expect(screen.getByText('Interface labels use the Italian catalog.')).toBeTruthy();
 		expect(screen.getByText('Localization infrastructure already exists.')).toBeTruthy();
 		expect(screen.getByText('CLI output stays English.')).toBeTruthy();
-		expect(screen.getByText(/Let’s translate Gordon to Italian\./)).toBeTruthy();
 	});
 
 	it('resolves a one-task plan’s null choices instead of showing "Default"', () => {

@@ -282,6 +282,9 @@ so that two changes granting different tables edit different lines.
   `description_edited_by` and `updated_at` on `tasks` (the description
   editor, `editDescription`; its transcript entry is written by a `SECURITY
   DEFINER` trigger, never by the role, which inserts no transcript entry)
+- `UPDATE` of `title`, `title_edited_at`, `title_edited_by` and `updated_at`
+  on `tasks` (the title editor, `editTitle`; its transcript entry is
+  written by a `SECURITY DEFINER` trigger, as the description editor's)
 - `SELECT` on `api_tokens`, `INSERT` of its `owner`, `name`, `token_hash`
   and `expires_at` and `UPDATE` of its `last_used_at` and `revoked_at` (no
   delete; no other role may touch the table)
@@ -691,9 +694,10 @@ with no choice of its own reads the same way, by its default's value
 file's, each skipped when the file no longer lists it, as a run
 resolves it; or, while none of them sets one, "default cores" for
 cores and plain "default" for memory. The
-select's own no-choice option, among the others it offers, keeps the
-"default (...)" wording instead: "default (2 cores)", or plain
-"default" while none sets one; a row naming a choice the file no
+select's own no-choice option, among the others it offers, reads the
+same: the default's value ("2 cores"), which gets no option of its own
+(picking it means no choice), or plain "default" while none sets one; a
+row naming a choice the file no
 longer lists shows its name, its tooltip saying its runs are refused. A choice the row has
 is never overwritten or cleared but by the owner. The web API answers a
 task's choices (`Task.cores`, `Task.memory`) and lists the file's
@@ -2731,10 +2735,11 @@ server do not change.
   `send` (the form's *Chat now* or *Do now* button, after
   the mode: the first message follows the creation; without
   it the task waits in the backlog) and
-  `askFirst` (the quick-add line's Shift+Enter: see "Ask-first tasks";
-  retired from the full form, which offers *Plan Now* instead) and
-  `planNow` (the form's *Plan Now* button, Ctrl+Enter: see "Planning
-  requests"). A field left out takes the
+  `askFirst` (no longer sent by the web app, whose quick-add line and
+  full form offer *Plan Now* instead; kept for other clients: see
+  "Ask-first tasks") and
+  `planNow` (the form's *Plan Now* button and the quick-add line's
+  Ctrl+Enter: see "Planning requests"). A field left out takes the
   project's default when the worker decides the command, not when it is
   stored; the mutation refuses (`bad command: <why>`) what the worker
   would refuse with the settings read now. Its answer is `{project,
@@ -3036,6 +3041,18 @@ and run prompts (`.Title`, `.description`, `.Body`) read it there.
 - **Prompts**: `.description_format` is `HTML` or `Markdown`. While the
   row has no description, or its read fails, a run quotes the fresh
   task's title and description (`HTML`).
+
+### Task titles
+
+- **Edited in Gordon**: **`editTitle(id, title)`** (one line, at most 250
+  bytes once its surrounding spaces are trimmed, UTF-8 without NUL)
+  writes the task's title at once (no command) and answers the task. The
+  edit joins the task's transcript as a `command` entry (detail
+  `edit-title`, author the owner, body the new title), written by a
+  trigger as its owner (v2 migration `202612282138_task_title_edits`,
+  which also adds `title_edited_at` and `title_edited_by`); an edit to the
+  same title records nothing. An archived task is refused (`the task is
+  archived: it is read-only`).
 
 ### Project settings and new projects
 
@@ -4542,9 +4559,10 @@ different tasks of one project still run one after the other.
 ### Ask-first tasks
 
 The owner may create a task from free text and ask about it before
-anything runs: `createTask` with `fields: {askFirst: true}` (Shift+Enter
-on the quick-add line; retired from the full new task form, which
-offers *Plan Now* instead — see "Planning requests").
+anything runs: `createTask` with `fields: {askFirst: true}`. The web
+app no longer sends it: its quick-add line (Ctrl+Enter) and full new
+task form offer *Plan Now* instead (see "Planning requests"), and
+Shift+Enter on the quick-add line starts the task now.
 
 - The text is the description, else the title. A blank title becomes
   the text's first non-blank line, cut to 250 bytes (an ellipsis

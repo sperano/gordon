@@ -284,7 +284,7 @@ func TestGrantWebSnoozeRightsAreExact(t *testing.T) {
 	conn := roleConn(t, dbURL, name)
 	for _, q := range []string{
 		"UPDATE tasks SET status = 'done'",
-		"UPDATE tasks SET title = 'x'",
+		"UPDATE tasks SET agent = 'x'",
 		"UPDATE tasks SET created_at = now()",
 		"DELETE FROM tasks",
 	} {

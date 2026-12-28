@@ -29,6 +29,7 @@
 	import { openBuildsStream, type OpenBuildsStream } from './lib/buildsstream';
 	import { commandsApi } from './lib/commands';
 	import { descriptionsApi } from './lib/description';
+	import { titleApi } from './lib/title';
 	import { attachApi } from './lib/attachments';
 	import { avatarURL } from './lib/avatar';
 	import { loadCost } from './lib/cost';
@@ -233,6 +234,7 @@
 	const snooze = $derived(snoozeApi(fetchFn));
 	const priority = $derived(priorityApi(fetchFn));
 	const tags = $derived(tagsApi(fetchFn));
+	const titles = $derived(titleApi(fetchFn));
 	const globalChat = $derived(globalChatApi(fetchFn));
 	const projectChats = $derived(projectChatApi(fetchFn));
 	const markChatRead = $derived(markChatReadApi(fetchFn));
@@ -372,6 +374,7 @@
 		{snooze}
 		{priority}
 		{tags}
+		{titles}
 		{newKey}
 		{now}
 		onproject={(project) => (loadedProject = project)}

@@ -26,16 +26,45 @@ export function defaultChoice<T extends { default: boolean }>(choices: readonly 
 	return choices.find((c) => c.default);
 }
 
-/** How no cores choice reads: "default (2 cores)", or "default" without a configured default. */
-export function noCoresLabel(choices: readonly CoreChoice[], word = 'default'): string {
-	const d = defaultChoice(choices);
-	return d ? `${word} (${coresValue(d)})` : word;
+/** How a select's no-choice option reads where nothing is configured as the default. */
+export const NO_DEFAULT_CHOICE = 'default';
+
+/** An option of a choice select: its value ('' for none) and how it reads. */
+export interface ChoiceOption {
+	value: string;
+	label: string;
 }
 
-/** How no memory choice reads: "default (8Gi)", or "default" without a configured default. */
-export function noMemoryLabel(choices: readonly MemoryChoice[], word = 'default'): string {
+/** The options of a choice select: none first, read as noneLabel (the
+ * default's value), then every choice by label but the configured
+ * default, which none already stands for. */
+export function choiceOptions<T extends { name: string; default: boolean }>(
+	choices: readonly T[],
+	noneLabel: string,
+	label: (c: T) => string
+): ChoiceOption[] {
+	return [
+		{ value: '', label: noneLabel },
+		...choices.filter((c) => !c.default).map((c) => ({ value: c.name, label: label(c) }))
+	];
+}
+
+/** The choice name as its select holds it: '' (none) for the configured
+ * default's name, which reads the same and has no option of its own. */
+export function asChoice<T extends { name: string; default: boolean }>(choices: readonly T[], name: string): string {
+	return name !== '' && defaultChoice(choices)?.name === name ? '' : name;
+}
+
+/** How no cores choice reads: the configured default's value, "2 cores", or fallback without one. */
+export function noCoresLabel(choices: readonly CoreChoice[], fallback = NO_DEFAULT_CHOICE): string {
 	const d = defaultChoice(choices);
-	return d ? `${word} (${d.memory})` : word;
+	return d ? coresValue(d) : fallback;
+}
+
+/** How no memory choice reads: the configured default's value, "8Gi", or fallback without one. */
+export function noMemoryLabel(choices: readonly MemoryChoice[], fallback = NO_DEFAULT_CHOICE): string {
+	const d = defaultChoice(choices);
+	return d ? d.memory : fallback;
 }
 
 /** How a task's cores choice reads: its value, "8 cores"; without one, the configured default's value, or "default cores" without a configured default; its name when no choice is called so. */
@@ -52,7 +81,7 @@ export function coresLabel(choices: readonly CoreChoice[], name: string | null |
 export function memoryLabel(choices: readonly MemoryChoice[], name: string | null | undefined): string {
 	if (!name) {
 		const d = defaultChoice(choices);
-		return d ? d.memory : 'default';
+		return d ? d.memory : NO_DEFAULT_CHOICE;
 	}
 	return choices.find((c) => c.name === name)?.memory ?? name;
 }
@@ -69,10 +98,10 @@ export function memoryTitle(choices: readonly MemoryChoice[], name: string | nul
 	return choices.some((c) => c.name === name) ? MEMORY_TITLE : UNKNOWN_MEMORY_TITLE;
 }
 
-/** How no account choice reads: "default (primary)", or "default" without a default account. */
-export function noAccountLabel(choices: readonly AccountChoice[], word = 'default'): string {
+/** How no account choice reads: the default account's name, "primary", or fallback without one. */
+export function noAccountLabel(choices: readonly AccountChoice[], fallback = NO_DEFAULT_CHOICE): string {
 	const d = defaultChoice(choices);
-	return d ? `${word} (${d.name})` : word;
+	return d ? d.name : fallback;
 }
 
 /** How a task's account choice reads: its name; without one, as

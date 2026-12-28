@@ -32,3 +32,30 @@ func (s *Store) EditTaskDescription(_ context.Context, id int64, text, by string
 	}
 	return false, store.ErrNoTask
 }
+
+// EditTaskTitle implements graph.Store as the store does: the view's
+// title becomes title unless it already is, store.ErrNoTask for a task
+// no view has, store.ErrTaskArchived for an archived one. Editors
+// records who made each change, in order.
+func (s *Store) EditTaskTitle(_ context.Context, id int64, title, by string) (bool, error) {
+	s.Lock()
+	defer s.Unlock()
+	if err := s.read("EditTaskTitle"); err != nil {
+		return false, err
+	}
+	for i, v := range s.Views {
+		if v.ID != id {
+			continue
+		}
+		switch {
+		case v.Archived:
+			return false, store.ErrTaskArchived
+		case v.Row.Title == title:
+			return false, nil
+		}
+		s.Views[i].Row.Title = title
+		s.Editors = append(s.Editors, by)
+		return true, nil
+	}
+	return false, store.ErrNoTask
+}

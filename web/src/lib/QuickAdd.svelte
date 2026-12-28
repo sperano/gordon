@@ -4,9 +4,8 @@
 	import { modeLabel } from './inbox';
 	import { noticeOutro } from './motion';
 	import {
-		ASK_FIRST,
-		askFirstOffered,
 		draftOf,
+		draftProblem,
 		emptyDraft,
 		failure,
 		flagged,
@@ -14,7 +13,7 @@
 		lineProblems,
 		MAX_LINE_BYTES,
 		PARSE_DELAY_MS,
-		projectOptions,
+		PLAN_NOW,
 		withoutChip,
 		type Chip,
 		type CreateReceipt,
@@ -143,8 +142,8 @@
 		return value === STORED_ASK ? modeLabel('ASK') : value;
 	}
 
-	/** Enter saves the line's task for later; with send, its first message follows, and with
-	 * ASK_FIRST the line goes to its project's ask session first. A retry after a failure sends
+	/** Enter saves the line's task for later; with send, its first message follows (Start Now),
+	 * and with PLAN_NOW its project Session drafts a plan first. A retry after a failure sends
 	 * the same key; in another project only once the owner confirmed. */
 	async function submit(send: Send, confirmed = false) {
 		if (busy || line.trim() === '') {
@@ -165,13 +164,9 @@
 				return;
 			}
 			const draft = draftOf(p, options);
-			if (send === ASK_FIRST && !askFirstOffered(projectOptions(options, draft.project))) {
-				error = `Not saved. ${draft.project} has no chat lane: its tasks cannot be chatted first.`;
-				return;
-			}
-			const token = modeToken(p);
-			if (send === ASK_FIRST && token !== null && token !== 'do') {
-				error = `Not saved. A chat-first task is a do task: remove the line's ${token} mode token, or press Enter.`;
+			const problem = send === PLAN_NOW ? planNowProblem(p, draft) : '';
+			if (problem !== '') {
+				error = `Not saved. ${problem}`;
 				return;
 			}
 			const step = keyFor(held, draft.project, send, newKey, confirmed);
@@ -244,6 +239,16 @@
 		clearTimeout(fade);
 	});
 
+	/** Why the line's draft cannot be planned now; '' when it can. Plan Now makes a do task and
+	 * sends no mode, so a line whose *mode token names another is refused, not quietly changed. */
+	function planNowProblem(p: QuickAdd, draft: Draft): string {
+		const token = modeToken(p);
+		if (token !== null && token !== 'do') {
+			return `Plan Now makes a do task: remove the line's ${token} mode token, or press Enter.`;
+		}
+		return draftProblem(draft, options, PLAN_NOW);
+	}
+
 	/** Tab: the full form with what the line says. A token that names
 	 * nothing is listed there, never carried as text nor dropped unsaid. */
 	async function openForm() {
@@ -260,20 +265,19 @@
 		onform({ ...draft, title: line.trim() }, ['The line could not be read: its tokens are in the title as text.']);
 	}
 
-	/** Enter saves, Ctrl or Cmd+Enter asks now, Shift+Enter asks first, Tab opens the form. While
-	 * a word is composed, a bare Enter or Tab is the input method's (an
-	 * IME confirming its candidate) and left to it; Ctrl or Cmd+Enter
-	 * still asks: no input method takes it, and macOS's inline predictive
-	 * text holds the word being typed as a composition, so the keydown of
-	 * a line ended mid-word says it is composing. */
+	/** Enter saves for later, Ctrl or Cmd+Enter plans now (with Shift too), Shift+Enter starts
+	 * now, Tab opens the form. While a word is composed, Enter, Shift+Enter or Tab is the input
+	 * method's (an IME confirming its candidate) and left to it; Ctrl or Cmd+Enter still plans:
+	 * no input method takes it, and macOS's inline predictive text holds the word being typed as
+	 * a composition, so the keydown of a line ended mid-word says it is composing. */
 	function keydown(e: KeyboardEvent) {
-		const asks = e.key === 'Enter' && (e.ctrlKey || e.metaKey);
-		if (e.isComposing && !asks) {
+		const plans = e.key === 'Enter' && (e.ctrlKey || e.metaKey);
+		if (e.isComposing && !plans) {
 			return;
 		}
 		if (e.key === 'Enter') {
 			e.preventDefault();
-			void submit(e.shiftKey && !asks ? ASK_FIRST : asks);
+			void submit(plans ? PLAN_NOW : e.shiftKey);
 		} else if (e.key === 'Tab' && !e.shiftKey && !e.ctrlKey && !e.metaKey && !e.altKey) {
 			e.preventDefault();
 			void openForm();
@@ -358,8 +362,8 @@
 		<p class="notice" role="status" out:noticeOutro>{shown.text}</p>
 	{/if}
 	<p class="hint" id={`${uid}-hint`}>
-		<kbd>Enter</kbd> saves for later, <kbd>Ctrl</kbd>+<kbd>Enter</kbd> chats now, <kbd>Shift</kbd>+<kbd>Enter</kbd> chats
-		first (the project's chat session answers the line or proposes a plan), <kbd>Tab</kbd> opens the full form.
+		<kbd>Enter</kbd> saves for later, <kbd>Ctrl</kbd>+<kbd>Enter</kbd> plans now (the project's session drafts a plan
+		for you to review, nothing starts), <kbd>Shift</kbd>+<kbd>Enter</kbd> starts now, <kbd>Tab</kbd> opens the full form.
 		Tokens: <code>+project</code> <code>@agent</code> <code>*mode</code>, <code>*local</code> or <code>*no-auto-merge</code>
 		<code>!effort</code> <code>cores:choice</code> <code>mem:choice</code> <code>#task</code> (<code>#parent:12</code>, <code>#blocked:12</code>); write
 		<code>\@word</code> or <code>"@word"</code> for plain text.

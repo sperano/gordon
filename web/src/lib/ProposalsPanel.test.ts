@@ -210,9 +210,9 @@ describe('ProposalsPanel resources', () => {
 		expect(within(rows[2]).queryAllByRole('combobox')).toEqual([]);
 		const select = within(rows[0]).getByRole('combobox', { name: 'Change cores' });
 		const options = within(select).getAllByRole('option').map((o) => o.textContent);
-		expect(options).toEqual(['1 core', 'default (8 cores)', '8 cores']);
-		await fireEvent.change(select, { target: { value: '1' } });
-		expect(onresources).toHaveBeenCalledExactlyOnceWith('21', { cores: 'big', memory: 'hi' });
+		expect(options).toEqual(['1 core', '8 cores']);
+		await fireEvent.change(select, { target: { value: '0' } });
+		expect(onresources).toHaveBeenCalledExactlyOnceWith('21', { cores: '', memory: 'hi' });
 	});
 
 	it('disables the selects while a change is under way', () => {

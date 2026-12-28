@@ -15,7 +15,8 @@
 	// (plan-changed), read from the command's own outcome, never retried
 	// blindly. Once approved, the panel keeps the revision's content for
 	// context and hides only its actions, below which the outcome line
-	// takes their place.
+	// takes their place. It sits under the task description, so it does not
+	// repeat the idea it plans.
 	import { onDestroy, untrack } from 'svelte';
 	import Markdown from '../run/conversation/Markdown.svelte';
 	import { parseMarkdown } from '../run/lib/markdown';
@@ -40,7 +41,6 @@
 		status: TaskStatus;
 		openBlockers: number;
 		archived: boolean;
-		originalIdea: string | null;
 		plan: PlanRevision | null;
 		approval: PlanApproval | null;
 		coreChoices: CoreChoice[];
@@ -77,7 +77,6 @@
 		status,
 		openBlockers,
 		archived,
-		originalIdea,
 		plan,
 		approval,
 		coreChoices,
@@ -214,9 +213,6 @@
 			<h3 id="plan-heading">Plan</h3>
 			<span class="chip">revision {plan.revision} · {plan.shape === 'CHILDREN' ? 'subtasks' : 'one task'}</span>
 		</div>
-		{#if originalIdea}
-			<p class="idea">Original idea: “{originalIdea}”</p>
-		{/if}
 		<h4 class="title">{plan.title}</h4>
 		<div class="brief"><Markdown blocks={brief} /></div>
 		{#if plan.acceptanceCriteria.length > 0}
@@ -335,12 +331,6 @@
 	}
 	.title {
 		font-size: var(--font-size-lg);
-	}
-	.idea {
-		color: var(--color-muted);
-		font-style: italic;
-		white-space: pre-wrap;
-		overflow-wrap: anywhere;
 	}
 	.brief {
 		overflow-wrap: anywhere;
