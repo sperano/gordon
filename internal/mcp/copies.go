@@ -12,8 +12,8 @@ import (
 // a create_subtasks item.
 var copyAttachmentsProperty = map[string]any{"type": "array", "uniqueItems": true,
 	"maxItems": event.MaxNewTaskAttachments,
-	"description": "Attachment ids (list_attachments' id) of your task or of tasks directly related to it, " +
-		"copied, content included, into the new task's attachments once Gordon creates it.",
+	"description": "Attachment ids (list_attachments' id) of your task or of tasks directly related to it " +
+		"(any task for an ask token), copied, content included, into the new task's attachments once Gordon creates it.",
 	"items": map[string]any{"type": "integer", "minimum": 1}}
 
 // errCopyOutOfScope refuses an attachment the token does not read, the

@@ -177,7 +177,8 @@ func TestCreateSubtasksCopyAttachments(t *testing.T) {
 }
 
 // TestWorkstationCreateTaskCopies: with task_id, the named task scopes
-// the copies; without, copy_attachments is refused.
+// the copies, refusing an unrelated task's attachment; without,
+// copy_attachments is refused.
 func TestWorkstationCreateTaskCopies(t *testing.T) {
 	f, cmds := workstationFixture(t)
 	withCopySources(f)
@@ -188,5 +189,10 @@ func TestWorkstationCreateTaskCopies(t *testing.T) {
 	if got != errCopyTaskless || len(cmds.accepted) != 1 ||
 		!slices.Equal(cmds.accepted[0].NewTask.CopyAttachments, []int64{parentAttachment}) {
 		t.Fatalf("error %q, accepted %+v", got, cmds.accepted)
+	}
+	got = f.callError(ToolCreateTask, fmt.Sprintf(`{"task_id":7,"title":"T","copy_attachments":[%d]}`,
+		unrelatedAttach))
+	if got != fmt.Sprintf(copyOutOfScopeText, unrelatedAttach) || len(cmds.accepted) != 1 {
+		t.Fatalf("error %q, accepted %d; want the out-of-scope refusal and nothing new", got, len(cmds.accepted))
 	}
 }
