@@ -54,7 +54,7 @@ func TestCreateTaskAskFirstRefusals(t *testing.T) {
 			"bad command: an ask-first task sends its own first ask: it takes no send"},
 		"mode ask": {"gordon", `title: "T", fields: {askFirst: true, mode: ASK}`,
 			`bad command: an ask-first task is a do task: mode "ask"`},
-		"no ask lane": {"wiki", `title: "T", fields: {askFirst: true}`, "bad command: project wiki has no ask lane"},
+		"no ask lane": {"wiki", `title: "T", fields: {askFirst: true}`, "bad command: project wiki has no chat lane"},
 		"no text":     {"gordon", `title: " ", description: "\n", fields: {askFirst: true}`, "bad command: title is required"},
 	}
 	for name, c := range cases {

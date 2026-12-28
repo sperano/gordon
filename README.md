@@ -1159,7 +1159,7 @@ labels, ntfy and auto-merge.
   resolved defaults. Three actions, each disabled with its reason beside it
   when it cannot run: *Save for later* (no agent required), *Plan Now*
   (primary, Ctrl+Enter, the `planNow` field, a project with an ask lane
-  required) and the send button, named after the mode (*Ask now*, *Do now*
+  required) and the send button, named after the mode (*Chat now*, *Do now*
   for the others; a project's ask lane or ops targets stay reachable through
   the mode selector, under Execution settings). One idempotency key per task
   kept across a retry in the project and action it was sent for (another

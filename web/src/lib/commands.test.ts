@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Fetch } from './api';
 import {
+	detailLabel,
 	autoMergeSent,
 	CANCEL_PLANNING_MUTATION,
 	commandDecided,
@@ -16,6 +17,9 @@ import {
 	MOVE_MUTATION,
 	SET_ACCOUNT_MUTATION,
 	moveTargets,
+	pageCommands,
+	PLAN_NOW_COMMAND,
+	planNowRecorded,
 	resourcesChangeable,
 	resourcesLabel,
 	SET_RESOURCES_MUTATION,
@@ -406,6 +410,65 @@ describe('startRecorded', () => {
 	});
 });
 
+describe('planNowRecorded', () => {
+	const recorded: Outcome = { state: 'recorded' };
+	it('holds only a Plan Now the transcript recorded', () => {
+		expect(planNowRecorded([{ slot: 'planNow', outcome: recorded }])).toBe(true);
+		expect(planNowRecorded([{ slot: 'planNow', outcome: { state: 'waiting' } }])).toBe(false);
+		expect(planNowRecorded([{ slot: 'planNow', outcome: { state: 'refused', unchanged: true, reason: 'in-progress' } }])).toBe(false);
+		expect(planNowRecorded([{ slot: 'startTask', outcome: recorded }])).toBe(false);
+		expect(planNowRecorded([])).toBe(false);
+	});
+});
+
+describe('pageCommands', () => {
+	const backlog = rowCommands('BACKLOG', [], []);
+	const names = (specs: { command: string }[]) => specs.map((c) => c.command);
+	const recorded: Outcome = { state: 'recorded' };
+
+	it('places Plan Now before Start when it applies', () => {
+		expect(names(pageCommands(backlog, true, false, []))).toEqual([
+			'planNow',
+			'startTask',
+			'mergeWhenGreen',
+			'completeTask',
+			'closeTask',
+			'deleteTask'
+		]);
+		expect(pageCommands(backlog, true, false, [])[0]).toEqual({
+			command: 'planNow',
+			label: 'Plan Now',
+			hint: "Ask the project's Session for the task's plan, starting nothing (the board card's Plan Now)"
+		});
+	});
+
+	it('leaves the row as is when Plan Now does not apply', () => {
+		expect(pageCommands(backlog, false, false, [])).toEqual(backlog);
+	});
+
+	it('puts Plan Now first when Start is not offered', () => {
+		const noStart = backlog.filter((c) => c.command !== 'startTask');
+		expect(pageCommands(noStart, true, false, [])).toEqual([PLAN_NOW_COMMAND, ...noStart]);
+	});
+
+	it('offers neither Plan Now nor Start once either sent from the page is recorded', () => {
+		const rest = ['mergeWhenGreen', 'completeTask', 'closeTask', 'deleteTask'];
+		expect(names(pageCommands(backlog, true, false, [{ slot: 'planNow', outcome: recorded }]))).toEqual(rest);
+		expect(names(pageCommands(backlog, true, false, [{ slot: 'startTask', outcome: recorded }]))).toEqual(rest);
+	});
+
+	it('keeps both while a sent Plan Now waits or once it is refused', () => {
+		const both = ['planNow', 'startTask', 'mergeWhenGreen', 'completeTask', 'closeTask', 'deleteTask'];
+		expect(names(pageCommands(backlog, true, false, [{ slot: 'planNow', outcome: { state: 'waiting' } }]))).toEqual(both);
+		const refused: Outcome = { state: 'refused', unchanged: true, reason: 'planning-pending' };
+		expect(names(pageCommands(backlog, true, false, [{ slot: 'planNow', outcome: refused }]))).toEqual(both);
+	});
+
+	it('withholds Start while a planning request is pending', () => {
+		expect(names(pageCommands(backlog, false, true, []))).toEqual(['mergeWhenGreen', 'completeTask', 'closeTask', 'deleteTask']);
+	});
+});
+
 describe('commandDecided', () => {
 	it.each<[Outcome, boolean]>([
 		[{ state: 'waiting' }, false],
@@ -543,6 +606,14 @@ describe('outcomeOf', () => {
 	});
 });
 
+describe('detailLabel', () => {
+	it('shows the stored ask detail as chat and any other as stored', () => {
+		expect(detailLabel('ask')).toBe('chat');
+		expect(detailLabel('do')).toBe('do');
+		expect(detailLabel('fan-out')).toBe('fan-out');
+	});
+});
+
 describe('progressOf', () => {
 	it('reads nothing for a message not sent through Gordon', () => {
 		expect(progressOf(entry(1), [])).toBeUndefined();
@@ -551,25 +622,25 @@ describe('progressOf', () => {
 
 	it('follows an ask to its reply', () => {
 		const ask = sent(1, 'ask');
-		expect(progressOf(ask, [ask])).toEqual({ label: 'ask · answering…', tone: 'info' });
+		expect(progressOf(ask, [ask])).toEqual({ label: 'chat · answering…', tone: 'info' });
 		const other = entry(2, { source: 'gordon', kind: 'agent_reply', key: 'ask/ask-gordon/1001/web-k10' });
-		expect(progressOf(ask, [ask, other])?.label).toBe('ask · answering…');
+		expect(progressOf(ask, [ask, other])?.label).toBe('chat · answering…');
 		const reply = entry(3, { source: 'gordon', kind: 'agent_reply', key: 'ask/ask-gordon/1001/web-k1' });
-		expect(progressOf(ask, [ask, other, reply])).toEqual({ label: 'ask · answered', tone: 'success' });
+		expect(progressOf(ask, [ask, other, reply])).toEqual({ label: 'chat · answered', tone: 'success' });
 	});
 
 	it('says where a held ask stands until its reply', () => {
 		const ask = sent(1, 'ask');
 		const body = 'The ask is held: Session ask-gordon is resuming after its idle suspension.';
 		const held = entry(2, { source: 'gordon', kind: 'notice', detail: 'ask-held', key: 'ask-held/ask-gordon/1001/web-k1/1', body });
-		expect(progressOf(ask, [ask, held])).toEqual({ label: 'ask · answering… · relaunching session…', tone: 'info', title: body });
+		expect(progressOf(ask, [ask, held])).toEqual({ label: 'chat · answering… · relaunching session…', tone: 'info', title: body });
 		const failedBody = 'The ask is held: Session ask-gordon failed.';
 		const failed = entry(3, { source: 'gordon', kind: 'notice', detail: 'ask-held', key: 'ask-held/ask-gordon/1001/web-k1/2', body: failedBody });
-		expect(progressOf(ask, [ask, held, failed])).toEqual({ label: 'ask · answering… · held: session failed', tone: 'danger', title: failedBody });
+		expect(progressOf(ask, [ask, held, failed])).toEqual({ label: 'chat · answering… · held: session failed', tone: 'danger', title: failedBody });
 		const delivered = entry(4, { source: 'gordon', kind: 'notice', detail: 'ask-delivered', key: 'ask-held/ask-gordon/1001/web-k1/delivered' });
-		expect(progressOf(ask, [ask, held, delivered])).toEqual({ label: 'ask · answering…', tone: 'info' });
+		expect(progressOf(ask, [ask, held, delivered])).toEqual({ label: 'chat · answering…', tone: 'info' });
 		const reply = entry(5, { source: 'gordon', kind: 'agent_reply', key: 'ask/ask-gordon/1001/web-k1' });
-		expect(progressOf(ask, [ask, held, reply])).toEqual({ label: 'ask · answered', tone: 'success' });
+		expect(progressOf(ask, [ask, held, reply])).toEqual({ label: 'chat · answered', tone: 'success' });
 	});
 
 	it("follows a do through its run's events, retractable while queued", () => {
@@ -674,7 +745,7 @@ describe('progressOf', () => {
 			tone: 'danger'
 		});
 		const ask = sent(1, 'ask');
-		expect(progressOf(ask, [ask, refusal(2, 'refused ask-off')])?.label).toBe('ask · refused: ask-off');
+		expect(progressOf(ask, [ask, refusal(2, 'refused ask-off')])?.label).toBe('chat · refused: ask-off');
 	});
 });
 

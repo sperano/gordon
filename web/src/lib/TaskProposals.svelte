@@ -258,7 +258,7 @@
 			{@const parent = proposed.parent}
 			<p>
 				{#if proposed.standalone}
-					An ask on <a href={threadHref(parent.id)}>{parent.title}</a> proposed this task: it does not start until you
+					A chat message on <a href={threadHref(parent.id)}>{parent.title}</a> proposed this task: it does not start until you
 					approve it, then start it.
 				{:else}
 					The agent of <a href={threadHref(parent.id)}>{parent.title}</a> proposed this subtask: it does not start until

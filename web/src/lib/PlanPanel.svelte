@@ -15,9 +15,10 @@
 	// blindly. Once approved, the panel keeps the revision's content for
 	// context and hides only its actions, below which the outcome line
 	// takes their place.
-	import { onDestroy } from 'svelte';
+	import { onDestroy, untrack } from 'svelte';
 	import Markdown from '../run/conversation/Markdown.svelte';
 	import { parseMarkdown } from '../run/lib/markdown';
+	import { approvalEnded } from './followrun';
 	import PlanChildren from './PlanChildren.svelte';
 	import ResourceSelects from './ResourceSelects.svelte';
 	import type { Receipt, ResourceChoice, ResourceOptions } from './commands';
@@ -44,6 +45,10 @@
 		keepPlan?: (id: string, key: string, revision: number) => Promise<Receipt>;
 		/** Asks the project's Session to revise the plan, with the owner's text (planNow). */
 		planNow?: (id: string, key: string, text: string | null) => Promise<Receipt>;
+		/** Called once Gordon took the approval of a one-task plan: the task's run starts on this page. */
+		onstart?: () => void;
+		/** Called once Gordon refused or failed the approval, or never said what became of it: no run is coming to follow. */
+		onstartended?: () => void;
 		/** What became of a sent plan command (commandOutcome). */
 		outcome?: ReadPlanOutcome;
 		newKey: () => string;
@@ -73,6 +78,8 @@
 		approvePlan,
 		keepPlan,
 		planNow,
+		onstart,
+		onstartended,
 		outcome,
 		newKey,
 		ondecided,
@@ -94,13 +101,19 @@
 
 	onDestroy(() => tracker.close());
 
+	$effect(() => {
+		if (tracker.sent?.kind === 'approve' && approvalEnded(tracker.outcome)) {
+			untrack(() => onstartended?.());
+		}
+	});
+
 	/** Once approval names this revision, there is nothing left to decide: the panel hides its actions and shows the outcome line under the kept revision content. */
 	const decided = $derived(plan !== null && approval !== null && approval.revision === plan.revision);
 	const brief = $derived(plan ? parseMarkdown(plan.brief) : []);
 	const resolved = $derived(plan && plan.shape === 'TASK' ? resolveChoices(plan.task, project, coreChoices, memoryChoices) : undefined);
 	const busy = $derived(sending || archived);
 
-	function send(kind: PlanCommandKind, revision: number, call: (key: string) => Promise<Receipt>) {
+	function send(kind: PlanCommandKind, revision: number, call: (key: string) => Promise<Receipt>, onsent?: () => void) {
 		if (busy) {
 			return;
 		}
@@ -111,6 +124,7 @@
 		call(key)
 			.then((receipt) => {
 				tracker.track({ kind, revision, key, duplicate: receipt.duplicate }, outcome, pollMs, pollLimitMs, ondecided);
+				onsent?.();
 			})
 			.catch((e) => {
 				error = `Could not send the plan command: ${e instanceof Error ? e.message : String(e)}`;
@@ -124,7 +138,9 @@
 		const call = approvePlan;
 		if (call && plan) {
 			const revision = plan.revision;
-			send('approve', revision, (key) => call(id, key, revision));
+			// A subtasks plan starts its children's runs, on their own pages.
+			const started = plan.shape === 'TASK' ? onstart : undefined;
+			send('approve', revision, (key) => call(id, key, revision), started);
 		}
 	}
 

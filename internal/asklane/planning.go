@@ -28,13 +28,15 @@ const planNowPrompt = "The owner asked you for this task's plan (Plan Now). Read
 	"assumptions, and only the open questions whose answer would materially change the work. Prefer one task " +
 	"(task) when one coherent pull request can deliver and verify the outcome: several steps do not make several " +
 	"tasks. Split into children only when independently reviewable outcomes, a necessary order or genuinely " +
-	"independent work justify it. Pick each runnable task's agent, effort, cores and memory from list_agents. " +
-	"When a question must be answered before any sensible plan, ask it in your answer instead of proposing one. " +
-	"This request cannot start, approve, close or create anything: the owner reviews the plan and approves it. " +
-	"Your answer is the request's reply, shown beside the plan: at most two short lines, no progress notes, and " +
-	"never a restatement of the plan, its rationale or its choices, which the plan panel already shows; say why " +
-	"it is split only when it is split, and when a question blocks the plan, the reply is that question alone. " +
-	"The owner's text, when there is one, follows."
+	"independent work justify it. Pick each runnable task's agent, effort, cores and memory from list_agents, " +
+	"with a short rationale. Choose a Sonnet agent only when the work is very safe and Opus would add no value " +
+	"(mechanical edits, docs, a pattern copied exactly with no state, concurrency or cross-file invariants); " +
+	"otherwise choose Opus. When a question must be answered before any sensible plan, ask it in your answer " +
+	"instead of proposing one. This request cannot start, approve, close or create anything: the owner reviews " +
+	"the plan and approves it. Your answer is the request's reply, shown beside the plan: at most two short " +
+	"lines, no progress notes, and never a restatement of the plan, its rationale or its choices, which the plan " +
+	"panel already shows; say why it is split only when it is split, and when a question blocks the plan, the " +
+	"reply is that question alone. The owner's text, when there is one, follows."
 
 // errPlanSuperseded ends a planning request's ask that was never posted:
 // its request is no longer pending, so nothing is sent.

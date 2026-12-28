@@ -79,7 +79,7 @@ func TestParseQuickAddFlagsWhatItCannotSave(t *testing.T) {
 		"no such task": {"T #9", `{"parseQuickAdd":{"title":"T","ok":false,"problems":[],
 			"chips":[{"kind":"RELATION","value":null,"error":"no task #9"}]}}`},
 		"ask without a lane": {"T +wiki *ask", `{"parseQuickAdd":{"title":"T","ok":false,"problems":[],
-			"chips":[{"kind":"PROJECT","value":"wiki","error":null},{"kind":"MODE","value":null,"error":"project wiki has no ask lane"}]}}`},
+			"chips":[{"kind":"PROJECT","value":"wiki","error":null},{"kind":"MODE","value":null,"error":"project wiki has no chat lane"}]}}`},
 		"no title": {"@gpt-sol", `{"parseQuickAdd":{"title":"","ok":false,"problems":["the title is empty"],
 			"chips":[{"kind":"AGENT","value":"gpt-sol","error":null}]}}`},
 	}

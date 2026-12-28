@@ -11,7 +11,7 @@
 		{ id: 'start', title: 'Starting, stopping and closing' },
 		{ id: 'messages', title: 'Talking to the agent' },
 		{ id: 'quick-add', title: 'Quick add' },
-		{ id: 'ask-first', title: 'Asking first' },
+		{ id: 'ask-first', title: 'Chatting first' },
 		{ id: 'pull-requests', title: 'Pull requests' },
 		{ id: 'subtasks', title: 'Subtasks and chains' },
 		{ id: 'keys', title: 'Keyboard' }
@@ -55,7 +55,7 @@
 	</dl>
 	<p>
 		The mode says what a start does: <strong>do</strong> works on a branch and opens a pull request,
-		<strong>ask</strong> (in a project with an ask lane) has the project's warm session answer the description in
+		<strong>chat</strong> (in a project with a chat lane) has the project's warm session answer the description in
 		seconds, changing nothing.
 	</p>
 
@@ -73,9 +73,16 @@
 			Now</strong> button on its card (sends at once: there is no plan to miss). Dragging a card into the
 			<em>running</em> lane opens its drawer on its resolved settings instead of starting it at once, so a plan
 			ready for review is never approved sight unseen by a drag. In the new-task form, <kbd>Ctrl</kbd>+<kbd>Enter</kbd>
-			is Plan Now, which asks the project's session about the idea without starting anything; <kbd>Enter</kbd> only
-			adds a line to the idea field, and starting at once (an ask task is asked) takes an explicit click on the
-			form's own mode-named send button (<strong>Ask now</strong> or <strong>Do now</strong>), with no shortcut.
+			is Plan Now, which has the project's session weigh the idea without starting anything; <kbd>Enter</kbd> only
+			adds a line to the idea field, and starting at once (a chat task is sent) takes an explicit click on the
+			form's own mode-named send button (<strong>Chat now</strong> or <strong>Do now</strong>), with no shortcut.
+		</li>
+		<li>
+			<strong>Plan Now</strong>: a saved idea (a do task in the backlog, not archived, deleted or awaiting approval,
+			never planned or with its last planning request cancelled, no plan approved and no run recorded) offers it
+			beside Start, on its board card and in its task page's command row, when its project has an ask session; it
+			asks that session for a plan without starting anything. Neither is offered while its planning request is under
+			way.
 		</li>
 		<li><strong>Cancel</strong> stops a running or queued agent; its work so far stays on the branch.</li>
 		<li>
@@ -101,13 +108,13 @@
 	<h2 id="messages">{SECTIONS[2].title}</h2>
 	<p>The reply box at the bottom of a task's thread sends a message in one of three modes:</p>
 	<dl>
-		<dt>Ask</dt>
-		<dd>The project's ask lane answers in seconds and changes nothing (only in a project with one).</dd>
+		<dt>Chat</dt>
+		<dd>The project's chat lane answers in seconds and changes nothing (only in a project with one).</dd>
 		<dt>Do</dt>
 		<dd>
 			Work on the task. On a started task its agent runs on the message after the run answering the task, continuing
-			the work (amending the open pull request). A task not started takes no do: Start it first (ask and note work
-			meanwhile). A closed task takes no do: ask, or file a new task.
+			the work (amending the open pull request). A task not started takes no do: Start it first (chat and note work
+			meanwhile). A closed task takes no do: chat, or file a new task.
 		</dd>
 		<dt>Note</dt>
 		<dd>Recorded in the thread for you; no agent reads it.</dd>
@@ -118,9 +125,9 @@
 		starting it with <code>/gordon</code> always makes it a request.
 	</p>
 	<p>
-		<strong>Chat</strong> (<kbd>c</kbd>) is the global chat: one thread, no project's, whose ask reads every
+		<strong>Chat</strong> (<kbd>c</kbd>) is the global chat: one thread, no project's, whose chat reads every
 		project's tasks and changes nothing. When Settings chooses the global Session's model, the chat's header names it.
-		A project with an ask Session has its own chat too, answered by that Session: <kbd>c</kbd> on one of the project's
+		A project with a chat Session has its own chat too, answered by that Session: <kbd>c</kbd> on one of the project's
 		pages, or its <strong>Project chat</strong> link, opens it, and every chat page lists the others.
 	</p>
 
@@ -134,7 +141,7 @@
 		<tbody>
 			<tr><td><code>+gordon</code></td><td>the project</td></tr>
 			<tr><td><code>@claude-opus</code></td><td>the agent</td></tr>
-			<tr><td><code>*do</code> <code>*ask</code></td><td>the mode</td></tr>
+			<tr><td><code>*do</code> <code>*chat</code></td><td>the mode (<code>*ask</code> still works: it is the chat mode's stored name)</td></tr>
 			<tr>
 				<td><code>*local</code> <code>*manual-steps</code> <code>*auto-merge</code> <code>*no-auto-merge</code></td>
 				<td>a flag</td>
@@ -155,15 +162,16 @@
 	<h2 id="ask-first">{SECTIONS[4].title}</h2>
 	<p>
 		Not sure what a task takes yet? Write it as free text ("let's translate gordon to italian") and press
-		<kbd>Shift</kbd>+<kbd>Enter</kbd> on the quick-add line (only in a project with an ask lane) to ask first. Gordon
+		<kbd>Shift</kbd>+<kbd>Enter</kbd> on the quick-add line (only in a project with a chat lane) to chat first. Gordon
 		saves a do task in the backlog, the text as its description (its first line the title when you gave none), and
-		sends the text as the task's first ask. The project's ask session either answers it, or proposes a plan: subtasks
+		sends the text as the task's first chat message. The project's chat session either answers it, or proposes a plan: subtasks
 		of the task, each with its agent, effort, cores and memory, in blocked-by order, with its reasoning in the answer.
 		The new-task form's <strong>Plan Now</strong> (<kbd>Ctrl</kbd>+<kbd>Enter</kbd>) saves the idea the same way, but
 		only ever proposes a plan for it: it never answers it outright.
 	</p>
+
 	<p>
-		Then approve and start the plan (<strong>Approve all and start</strong>), reject it, or reply with an ask to
+		Then approve and start the plan (<strong>Approve all and start</strong>), reject it, or reply with a chat message to
 		revise it: the task keeps one conversation, so the session remembers the plan. The session never closes the task;
 		an answered task waits on you.
 	</p>
@@ -208,7 +216,7 @@
 			starts the parent's chain in one go, so they run in their blocked-by order.
 		</li>
 		<li>
-			A task an ask files, in any project, is a proposal of the asked task too, decided with its subtasks; approved,
+			A task a chat message files, in any project, is a proposal of the chatted task too, decided with its subtasks; approved,
 			it waits in its project's backlog until you start it.
 		</li>
 		<li>A task waits for every task blocking it: its start stays queued until they are done.</li>

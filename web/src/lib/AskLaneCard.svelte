@@ -25,7 +25,7 @@
 {/snippet}
 
 <section class="ask-lane" aria-labelledby={`${uid}-title`}>
-	<h3 id={`${uid}-title`}>Warm pod (ask lane)</h3>
+	<h3 id={`${uid}-title`}>Warm pod (chat lane)</h3>
 	{#if lane}
 		<dl>
 			<dt>Session</dt>
@@ -34,7 +34,7 @@
 			<dd>{lane.agent}</dd>
 			<dt>Turn timeout</dt>
 			<dd>{timeoutLabel(lane.turnTimeoutSeconds)}</dd>
-			<dt>Last ask</dt>
+			<dt>Last chat message</dt>
 			<dd>{@render turn(lane.lastAsk, 'none yet')}</dd>
 			<dt>Last reply</dt>
 			<dd>{@render turn(lane.lastReply, 'none yet')}</dd>
@@ -43,12 +43,12 @@
 			Read-only here. The session's name, agent and turn timeout are {project}'s <code>ask_session</code> in the routing
 			configuration, and the pod itself (image, idle suspend, clone) is deployed with Kelos: both change by a pull
 			request to the deployment's repository. Whether the pod is running, idle or suspended is not shown: only the
-			cluster knows, and this app does not read it. The last ask and reply come from the tasks' transcripts.
+			cluster knows, and this app does not read it. The last chat message and reply come from the tasks' transcripts.
 		</p>
 	{:else}
 		<p class="muted">
-			{project} has no ask lane: its routing configuration names no <code>ask_session</code>, so asks are refused and
-			a new task in ask mode takes do. Adding one is a pull request to the deployment's repository (the routing entry
+			{project} has no chat lane: its routing configuration names no <code>ask_session</code>, so chat messages are refused and
+			a new task in chat mode takes do. Adding one is a pull request to the deployment's repository (the routing entry
 			and the Kelos Session it names).
 		</p>
 	{/if}

@@ -36,10 +36,10 @@ describe('asking first', () => {
 		// Saved for later, the description names the idea: no separate title is required.
 		expect(draftProblem(DRAFT, OPTIONS)).toBe('');
 		expect(draftProblem({ ...DRAFT, description: ' \n ' }, OPTIONS, ASK_FIRST)).toBe(
-			'Write what to ask: a title or a description.'
+			'Write what to say: a title or a description.'
 		);
 		expect(draftProblem({ ...DRAFT, project: 'wiki' }, OPTIONS, ASK_FIRST)).toBe(
-			'wiki has no ask lane: its tasks cannot be asked first.'
+			'wiki has no chat lane: its tasks cannot be chatted first.'
 		);
 		const orphan = [{ ...OPTIONS[0], defaultAgent: null }];
 		expect(draftProblem(DRAFT, orphan, ASK_FIRST)).toBe('gordon has no default agent: pick one.');
@@ -72,7 +72,7 @@ describe('asking first', () => {
 
 	it('says the ask session answers or plans', () => {
 		expect(createdMessage('T', 'gordon', ASK_FIRST, false)).toBe(
-			'“T” is on its way to gordon: its ask session answers it or proposes a plan. It shows on the board once Gordon has created it.'
+			'“T” is on its way to gordon: its chat session answers it or proposes a plan. It shows on the board once Gordon has created it.'
 		);
 	});
 });

@@ -13,7 +13,7 @@ import type { AccountChoice, CoreChoice, Entry, MemoryChoice, PullRequest, RunSu
 export type MessageMode = 'ASK' | 'DO' | 'NOTE';
 
 /** How the reply box and its pending messages name each mode. */
-export const MODE_LABELS: Record<MessageMode, string> = { ASK: 'ask', DO: 'do', NOTE: 'note' };
+export const MODE_LABELS: Record<MessageMode, string> = { ASK: 'chat', DO: 'do', NOTE: 'note' };
 
 /** What a note does: nothing but its entry in the thread. */
 export const NOTE_HINT = 'Note: recorded in the thread for the record; no agent or model reads it.';
@@ -72,6 +72,7 @@ export type RowCommand =
 	| 'closeTask'
 	| 'cancelTask'
 	| 'startTask'
+	| 'planNow'
 	| 'restartTask'
 	| 'deleteTask';
 
@@ -421,6 +422,46 @@ export function startRecorded(sent: { slot: string; outcome: Outcome }[]): boole
 	return sent.some((i) => i.slot === START_SLOT && i.outcome.state === 'recorded');
 }
 
+/** The outbox slot of a Plan Now sent from the task page's row: its command's name. */
+export const PLAN_NOW_SLOT: RowCommand = 'planNow';
+
+/** The task page's Plan Now: the board card's, placed before Start (pageCommands). */
+export const PLAN_NOW_COMMAND: RowCommandSpec = {
+	command: PLAN_NOW_SLOT,
+	label: 'Plan Now',
+	hint: "Ask the project's Session for the task's plan, starting nothing (the board card's Plan Now)"
+};
+
+/** Whether a Plan Now sent from the page is recorded: the request is under way even while the page has yet to read the task's new planning. */
+export function planNowRecorded(sent: { slot: string; outcome: Outcome }[]): boolean {
+	return sent.some((i) => i.slot === PLAN_NOW_SLOT && i.outcome.state === 'recorded');
+}
+
+/**
+ * The task page's row commands: specs (rowCommands) with Plan Now placed
+ * before Start when planNow (planNowOffered) says it applies. Once a
+ * start or a Plan Now sent from the page is recorded, neither is
+ * offered again: the page has yet to read the task's new status or
+ * planning, and offering either then would send a second command. Start
+ * is not offered while a planning request is pending (planningPending):
+ * the planning panel's Cancel planning ends it first, as the board shows
+ * View planning instead.
+ */
+export function pageCommands(
+	specs: RowCommandSpec[],
+	planNow: boolean,
+	pending: boolean,
+	sent: { slot: string; outcome: Outcome }[]
+): RowCommandSpec[] {
+	const sentOne = startRecorded(sent) || planNowRecorded(sent);
+	const kept = specs.filter((c) => c.command !== START_SLOT || (!sentOne && !pending));
+	if (!planNow || sentOne) {
+		return kept;
+	}
+	const at = kept.findIndex((c) => c.command === START_SLOT);
+	return at < 0 ? [PLAN_NOW_COMMAND, ...kept] : [...kept.slice(0, at), PLAN_NOW_COMMAND, ...kept.slice(at)];
+}
+
 /** Whether what became of a sent command is decided: the task may have changed. */
 export function commandDecided(outcome: Outcome): boolean {
 	return outcome.state !== 'waiting' && outcome.state !== 'unknown';
@@ -594,6 +635,14 @@ export interface Progress {
 	retract?: string;
 }
 
+/** The chat mode's stored detail on a transcript entry. */
+const ASK_DETAIL = 'ask';
+
+/** A transcript entry's detail as shown: the stored `ask` reads as chat. */
+export function detailLabel(detail: string): string {
+	return detail === ASK_DETAIL ? 'chat' : detail;
+}
+
 /** The details of a message the owner sent through Gordon: ask, do, and plan, a former mode still in old threads (nothing new is sent as one). */
 const SENT_DETAILS = ['ask', 'do', 'plan'];
 
@@ -648,7 +697,7 @@ export function progressOf(entry: Entry, entries: Entry[]): Progress | undefined
 	}
 	const outcome = outcomeOf(entry.key, entries);
 	if (outcome.state === 'refused') {
-		return { label: `${entry.detail} · ${refusalText(outcome)}`, tone: outcome.unchanged ? 'neutral' : 'danger' };
+		return { label: `${detailLabel(entry.detail)} · ${refusalText(outcome)}`, tone: outcome.unchanged ? 'neutral' : 'danger' };
 	}
 	if (entry.detail === 'ask') {
 		return askProgress(entry.key.slice('command/task/'.length), entries);
@@ -676,10 +725,10 @@ function runProgress(mode: string, last: Entry): Progress {
 function askProgress(value: string, entries: Entry[]): Progress {
 	const answered = entries.some((e) => e.kind === 'agent_reply' && !!e.key && e.key.startsWith('ask/') && e.key.endsWith('/' + value));
 	if (answered) {
-		return { label: 'ask · answered', tone: 'success' };
+		return { label: 'chat · answered', tone: 'success' };
 	}
 	const hold = askHold(value, entries);
-	return hold ? { label: `ask · answering… · ${hold.label}`, tone: hold.tone, title: hold.text } : { label: 'ask · answering…', tone: 'info' };
+	return hold ? { label: `chat · answering… · ${hold.label}`, tone: hold.tone, title: hold.text } : { label: 'chat · answering…', tone: 'info' };
 }
 
 /** The mode the reply box starts in: ask where the task takes one, else do. */

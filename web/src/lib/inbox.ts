@@ -105,13 +105,14 @@ export function originLabel(origin: TaskOrigin): string {
 
 /** A mode as the tracker writes it: AWS_APPLY is aws-apply. */
 export function modeLabel(mode: TaskMode): string {
+	if (mode === 'ASK') return 'chat';
 	return mode.toLowerCase().replaceAll('_', '-');
 }
 
 /** The new task form's send button in each mode: what sending starts.
  * The ops modes start an agent on the task, as DO does. */
 const SEND_LABELS: Record<TaskMode, string> = {
-	ASK: 'Ask now',
+	ASK: 'Chat now',
 	DO: 'Do now',
 	OPS: 'Do now',
 	AWS_APPLY: 'Do now',

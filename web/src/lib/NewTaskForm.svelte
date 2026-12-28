@@ -20,6 +20,7 @@
 		reproject,
 		RELATION_KINDS,
 		RELATION_LABELS,
+		settle,
 		type CreateReceipt,
 		type Draft,
 		type NewTaskProject,
@@ -65,9 +66,12 @@
 	let { options, initial, notCarried = [], create, upload, loadTasks, loadTask, newKey, oncreated, outcome }: Props = $props();
 
 	const uid = $props.id();
-	// The form owns its draft from here: a later initial is another form's.
+	// The form owns its draft from here, settled so each select has its
+	// option: a later initial is another form's.
 	let draft = $state<Draft>(
-		untrack(() => foldTitle({ ...initial, relations: [...initial.relations], attachments: [...initial.attachments] }))
+		untrack(() =>
+			foldTitle(settle({ ...initial, relations: [...initial.relations], attachments: [...initial.attachments] }, options))
+		)
 	);
 	/** The files being uploaded, and why the last ones added could not be. */
 	let uploading = $state<{ id: number; name: string }[]>([]);
@@ -95,7 +99,7 @@
 	const send = $derived(sendLabel(draft.mode));
 	const sendHint = $derived(
 		draft.mode === 'ASK'
-			? `${send} sends the description (the title without one) to ${draft.project}'s ask session.`
+			? `${send} sends the description (the title without one) to ${draft.project}'s chat session.`
 			: `${send} starts ${agentName} on the task.`
 	);
 	/** The execution settings' summary, with the resolved defaults, shown
@@ -426,8 +430,14 @@
 		<fieldset class="flags">
 			<legend>Flags</legend>
 			<label class="option"><input type="checkbox" bind:checked={draft.local} /> Local</label>
-			<label class="option"><input type="checkbox" bind:checked={draft.manualSteps} /> Manual steps after merge</label>
 			<label class="option"><input type="checkbox" bind:checked={draft.autoMerge} /> Auto merge</label>
+			{#if draft.manualSteps}
+				<!-- The agent sets this flag with its pull request; only a quick-add *manual-steps token puts it in a draft, so it is shown and can be cleared, never offered. -->
+				<p class="muted" role="note">
+					Manual steps after merge, from <code>*manual-steps</code>.
+					<button type="button" onclick={() => (draft.manualSteps = false)}>Clear</button>
+				</p>
+			{/if}
 		</fieldset>
 	</details>
 	{#if error}

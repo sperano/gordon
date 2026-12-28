@@ -69,7 +69,7 @@ func refusal(reason, project string, spec route.NewTaskSpec) string {
 	case route.ReasonAccountDisabled:
 		return fmt.Sprintf("account %q is turned off in the settings", spec.Account)
 	case route.ReasonAskOff:
-		return fmt.Sprintf("project %s has no ask lane", project)
+		return fmt.Sprintf("project %s has no chat lane", project)
 	case route.ReasonAutoMergeOff:
 		return "auto-merge is not configured"
 	case route.ReasonOpsNotCovered:

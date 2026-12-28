@@ -1,11 +1,11 @@
 <script lang="ts">
 	// The command row's account select: lists the accounts the task is
-	// not set to by name, none among them ("default" with the runner's
-	// default account's name), and shows the task's own choice. A change
+	// not set to by name, none among them (read as the runner's default
+	// account's name, which has no option of its own), and shows the task's own choice. A change
 	// applies from the task's next run, which the select says while one
 	// is live.
 	import type { AccountChoice } from './thread';
-	import { accountChoiceLabel, noAccountLabel } from './resources';
+	import { accountChoiceLabel, asChoice, choiceOptions, noAccountLabel } from './resources';
 
 	interface Props {
 		choices: AccountChoice[];
@@ -21,9 +21,7 @@
 	let { choices, current, live, disabled, onchoose }: Props = $props();
 
 	const options = $derived(
-		[{ value: '', label: noAccountLabel(choices) }, ...choices.map((c) => ({ value: c.name, label: c.name }))].filter(
-			(o) => o.value !== current
-		)
+		choiceOptions(choices, noAccountLabel(choices), (c) => c.name).filter((o) => o.value !== asChoice(choices, current))
 	);
 
 	// An option's value is its index, so the empty name fits; the task's
