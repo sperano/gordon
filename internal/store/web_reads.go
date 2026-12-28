@@ -126,7 +126,7 @@ type ParentView struct {
 
 // taskViewColumns are a TaskView's columns of tasks t, in scanTaskView's
 // order.
-const taskViewColumns = `t.id, t.id, t.project, t.title, t.status, t.mode, coalesce(t.ops_target, ''),
+var taskViewColumns = `t.id, t.id, t.project, t.title, t.status, t.mode, coalesce(t.ops_target, ''),
 	coalesce(t.agent, ''),
 	coalesce(t.effort, ''), t.flag_local, t.flag_manual_steps, t.flag_fix_suggestions, coalesce(t.cores, ''),
 	coalesce(t.memory, ''), coalesce(t.account, ''), t.flag_auto_merge, coalesce(t.origin, ''), t.created_at, t.updated_at,
@@ -212,11 +212,11 @@ const proposedAwaiting = `(t.status NOT IN ('done', 'wont_do') AND t.id IN (SELE
 
 // laneAwaiting is SQL true for a task t that Tasks counts as awaiting
 // approval (TaskQuery.AwaitsApproval; $8 PlanApproval).
-const laneAwaiting = `(` + proposedAwaiting + ` OR ($8 AND ` + planAwaitingApproval + `))`
+var laneAwaiting = `(` + proposedAwaiting + ` OR ($8 AND ` + planAwaitingApproval + `))`
 
 // selectedTask is SQL true for a task t that Tasks' parameters select
 // ($1 statuses, $2 project, $4 to $8 TaskQuery's flags).
-const selectedTask = `(t.status = ANY($1) OR ($7 AND ` + laneAwaiting + `)) AND ($2 = '' OR t.project = $2)
+var selectedTask = `(t.status = ANY($1) OR ($7 AND ` + laneAwaiting + `)) AND ($2 = '' OR t.project = $2)
 	AND t.deleted_at IS NULL AND ` + listedTask + `
 	AND NOT ($4 AND EXISTS (SELECT 1 FROM project_marks m WHERE m.project = t.project AND m.archived))
 	AND NOT ($5 AND ` + notActionable + `)`
@@ -227,7 +227,7 @@ const selectedTask = `(t.status = ANY($1) OR ($7 AND ` + laneAwaiting + `)) AND 
 // the approval lane's from the proposals and, with $8, the unapproved
 // plans; taskViewColumns, the awaitingApproval EXISTS included, are
 // computed for those rows alone.
-const tasksQuery = `WITH proposed AS MATERIALIZED (
+var tasksQuery = `WITH proposed AS MATERIALIZED (
 		SELECT subtask FROM agent_subtasks WHERE state = 'proposed' AND subtask IS NOT NULL
 	), totals AS (
 		SELECT CASE WHEN $6 AND ` + laneAwaiting + ` THEN '' ELSE t.status END AS lane, count(*) AS total

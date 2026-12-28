@@ -3,7 +3,6 @@ package store_test
 import (
 	"reflect"
 	"slices"
-	"strings"
 	"testing"
 
 	"github.com/sperano/gordon/internal/run"
@@ -223,17 +222,5 @@ func TestWebTaskViewPlanAwaitingApprovalByStatus(t *testing.T) {
 	}
 	if v.PlanAwaitingApproval {
 		t.Error("task 102 without a plan: PlanAwaitingApproval = true, want false")
-	}
-}
-
-// TestPlanRunFamiliesAreTheTaskFamilies: the runs that keep a plan out of
-// the inbox are those approve-plan refuses as in progress.
-func TestPlanRunFamiliesAreTheTaskFamilies(t *testing.T) {
-	quoted := make([]string, len(run.TaskFamilies))
-	for i, f := range run.TaskFamilies {
-		quoted[i] = "'" + string(f) + "'"
-	}
-	if want := strings.Join(quoted, ", "); store.PlanRunFamilies != want {
-		t.Errorf("PlanRunFamilies = %s, want %s", store.PlanRunFamilies, want)
 	}
 }
