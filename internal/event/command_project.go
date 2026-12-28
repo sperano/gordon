@@ -89,6 +89,10 @@ type CommandNewTask struct {
 	// Attachments are the uploads (their ids) attached to the task once it
 	// is created, before its first message.
 	Attachments []int64 `json:"attachments,omitempty"`
+	// CopyAttachments are existing attachments (their Gordon ids) copied
+	// into the task's attachments once it is created, before its first
+	// message: an agent's create_task copies those of the tasks it reads.
+	CopyAttachments []int64 `json:"copy_attachments,omitempty"`
 	// Origin is who filed the task, one of NewTaskOrigins; "" for the
 	// owner's. Only an agent's row may set it (checkCreateTaskOrigin).
 	Origin string `json:"origin,omitempty"`
@@ -206,8 +210,8 @@ func (n CommandNewTask) validFields() error {
 	return n.validBranch()
 }
 
-// validAttachments checks a new task's uploads: at most
-// MaxNewTaskAttachments, each a positive id, each once.
+// validAttachments checks a new task's uploads and copied attachments:
+// at most MaxNewTaskAttachments of each, each a positive id, each once.
 func (n CommandNewTask) validAttachments() error {
 	if len(n.Attachments) > MaxNewTaskAttachments {
 		return fmt.Errorf("%w: a new task takes at most %d attachments", ErrMalformed, MaxNewTaskAttachments)
@@ -218,6 +222,23 @@ func (n CommandNewTask) validAttachments() error {
 			return fmt.Errorf("%w: an attachment must be a positive upload id", ErrMalformed)
 		case slices.Contains(n.Attachments[:i], id):
 			return fmt.Errorf("%w: upload %d is attached twice", ErrMalformed, id)
+		}
+	}
+	return validCopies(n.CopyAttachments)
+}
+
+// validCopies checks the attachments a new task copies: at most
+// MaxNewTaskAttachments, each a positive id, each once.
+func validCopies(ids []int64) error {
+	if len(ids) > MaxNewTaskAttachments {
+		return fmt.Errorf("%w: a new task copies at most %d attachments", ErrMalformed, MaxNewTaskAttachments)
+	}
+	for i, id := range ids {
+		switch {
+		case id <= 0:
+			return fmt.Errorf("%w: a copied attachment must be a positive attachment id", ErrMalformed)
+		case slices.Contains(ids[:i], id):
+			return fmt.Errorf("%w: attachment %d is copied twice", ErrMalformed, id)
 		}
 	}
 	return nil

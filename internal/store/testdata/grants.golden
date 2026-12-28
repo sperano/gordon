@@ -129,7 +129,7 @@ web tags DELETE
 web task_attachment_chunks SELECT all
 web task_attachment_chunks INSERT all
 web task_attachments SELECT all
-web task_attachments INSERT author, bytes, content_type, created_at, file_name, sha256, size, task_id, upload_id; not id, imported_at, missing
+web task_attachments INSERT author, bytes, content_type, created_at, file_name, sha256, size, task_id, upload_id; not copied_from, id, imported_at, missing
 web task_labels none
 web task_planning SELECT all
 web task_plans SELECT all

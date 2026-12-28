@@ -417,7 +417,9 @@ labels, ntfy and auto-merge.
   files attached in the web app (`uploads`, `upload_chunks`: stored by the
   web role, then copied into `task_attachments` without an imported
   attachment, by the worker for a task it creates and by the web role for an
-  existing one; never attached anywhere else), the owner's project marks
+  existing one; never attached anywhere else), the attachments an agent's
+  new task copies from another task's (`CopyAttachments`, by the worker
+  once it creates the task, each once by `copied_from`), the owner's project marks
   (`project_marks`: favorite and archived, the web role's alone; the
   projects that have tasks or are configured with their marks, and the every-project board's
   filter leaving archived projects out),

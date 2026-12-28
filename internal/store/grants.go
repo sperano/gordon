@@ -241,7 +241,8 @@ var uploadTables = []string{
 
 // workerAttachmentTables are the attachments the worker reads and
 // inserts into: an upload copied into a task's attachments
-// (store.CopyUploads).
+// (store.CopyUploads), and another task's attachment copied into a new
+// task's (store.CopyAttachments).
 var workerAttachmentTables = []string{
 	"task_attachment_chunks",
 	"task_attachments",

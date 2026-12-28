@@ -27,6 +27,10 @@ type Store interface {
 	// id, oldest first; AttachmentContent streams one's stored content
 	// (store.ErrNoAttachment for one without).
 	TaskAttachments(ctx context.Context, id int64) ([]store.StoredAttachment, error)
+	// AttachmentOwner reads an attachment and the Gordon task it is
+	// attached to (store.ErrNoAttachment for none): create_task's
+	// copy_attachments copies only those of tasks the token reads.
+	AttachmentOwner(ctx context.Context, id int64) (int64, store.StoredAttachment, error)
 	// SearchTasks finds tasks across every project for the global chat
 	// identity.
 	SearchTasks(ctx context.Context, q store.TaskSearch) ([]store.TaskView, error)
