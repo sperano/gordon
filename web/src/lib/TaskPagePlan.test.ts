@@ -4,7 +4,7 @@
 // the transcript (commandOutcome's fallback, the same the other commands take).
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/svelte';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { CommandsApi, Receipt } from './commands';
+import type { CommandsApi, Outcome, Receipt } from './commands';
 import { fakeApi } from './newtask.fixture';
 import type { NewTaskApi } from './newtask';
 import TaskPage from './TaskPage.svelte';
@@ -37,7 +37,12 @@ function withPlan(over: Partial<Thread> = {}): Thread {
 	return thread({ plan: PLAN, ...over });
 }
 
-function setup(t: Thread, tasks?: NewTaskApi) {
+/** The plan panel's poll, short enough to step through with fake timers. */
+const POLL_MS = 1_000;
+/** PlanPanel's default poll limit, after which an unanswered command reads unknown. */
+const PLAN_POLL_LIMIT_MS = 5 * 60_000;
+
+function setup(t: Thread, tasks?: NewTaskApi, relationPollMs?: number) {
 	const sources: FakeSource[] = [];
 	const commands: CommandsApi = {
 		sendMessage: vi.fn(async () => receipt('do')),
@@ -72,7 +77,8 @@ function setup(t: Thread, tasks?: NewTaskApi) {
 		defer: (render: () => void) => render(),
 		commands,
 		tasks,
-		newKey: () => `k${++n}`
+		newKey: () => `k${++n}`,
+		...(relationPollMs === undefined ? {} : { relationPollMs })
 	});
 	const emit = (type: string, value: unknown) => act(() => sources[sources.length - 1].emit(type, value));
 	return { commands, emit, loadSide };
@@ -80,6 +86,11 @@ function setup(t: Thread, tasks?: NewTaskApi) {
 
 async function settle() {
 	await act(() => new Promise((r) => setTimeout(r, 0)));
+}
+
+/** settle, under fake timers. */
+async function settleFake() {
+	await act(() => vi.advanceTimersByTimeAsync(0));
 }
 
 describe('TaskPage plan', () => {
@@ -164,6 +175,22 @@ describe('TaskPage plan, approve and start', () => {
 
 	const runItem = (uid: string) => screen.getByRole('region', { name: `Run ${uid}` }).closest('li');
 
+	/** Approves and starts, lets the panel poll for waitMs, runs check, then shows a new run, all under fake timers. */
+	async function approveUnderFakeTimers(waitMs: number, emit: (type: string, value: unknown) => Promise<void>, check: () => void = () => {}) {
+		vi.useFakeTimers();
+		try {
+			await settleFake();
+			await fireEvent.click(screen.getByRole('button', { name: 'Approve and start' }));
+			await settleFake();
+			await act(() => vi.advanceTimersByTimeAsync(waitMs));
+			check();
+			await emit('run', stream('bb', { runName: 'run-b' }));
+			await settleFake();
+		} finally {
+			vi.useRealTimers();
+		}
+	}
+
 	async function scrolls(run: () => Promise<void>): Promise<Element[]> {
 		const scroll = vi.spyOn(Element.prototype, 'scrollIntoView');
 		try {
@@ -229,5 +256,38 @@ describe('TaskPage plan, approve and start', () => {
 		});
 		expect(screen.getByRole('region', { name: 'Run run-b' })).toBeTruthy();
 		expect(scrolled).toEqual([]);
+	});
+
+	it.each<[string, Outcome]>([
+		['refused', { state: 'refused', unchanged: false, reason: 'plan-changed' }],
+		['failed', { state: 'failed', reason: 'boom' }]
+	])('stops following once Gordon %s the approval', async (_name, o) => {
+		const scrolled = await scrolls(async () => {
+			const { commands, emit } = setup(withPlan(), undefined, POLL_MS);
+			vi.mocked(commands.outcome).mockResolvedValue(o);
+			await approveUnderFakeTimers(POLL_MS, emit);
+		});
+		expect(screen.getByRole('region', { name: 'Run run-b' })).toBeTruthy();
+		expect(scrolled).toEqual([]);
+	});
+
+	it('stops following once Gordon never says what became of the approval', async () => {
+		const scrolled = await scrolls(async () => {
+			const { emit } = setup(withPlan(), undefined, POLL_MS);
+			await approveUnderFakeTimers(PLAN_POLL_LIMIT_MS, emit, () => {
+				expect(screen.getByText('Sent, but Gordon has not said what became of it: look at the task.')).toBeTruthy();
+			});
+		});
+		expect(screen.getByRole('region', { name: 'Run run-b' })).toBeTruthy();
+		expect(scrolled).toEqual([]);
+	});
+
+	it('keeps following once Gordon recorded the approval', async () => {
+		const scrolled = await scrolls(async () => {
+			const { commands, emit } = setup(withPlan(), undefined, POLL_MS);
+			vi.mocked(commands.outcome).mockResolvedValue({ state: 'recorded' });
+			await approveUnderFakeTimers(POLL_MS, emit);
+		});
+		expect(scrolled).toEqual([runItem('run-b')]);
 	});
 });

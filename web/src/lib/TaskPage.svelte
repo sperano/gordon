@@ -784,6 +784,7 @@
 				keepPlan={commands?.keepPlan}
 				planNow={commands?.planNow}
 				onstart={followNextRun}
+				onstartended={() => (followFrom = null)}
 				outcome={commands ? (key) => commands.outcome(id, key) : undefined}
 				{newKey}
 				ondecided={() => page && void refreshSide(page)}

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { firstNewRun, itemKey, runKeys } from './followrun';
+import type { Outcome } from './commands';
+import { approvalEnded, firstNewRun, itemKey, runKeys } from './followrun';
 import type { ThreadItem } from './placeruns';
 import { entry } from './thread.fixture';
 
@@ -22,5 +23,15 @@ describe('followrun', () => {
 	it('finds the first run block not held before', () => {
 		expect(firstNewRun(ITEMS, new Set(['raa']))).toBe('wrun-b');
 		expect(firstNewRun(ITEMS, new Set(['raa', 'wrun-b', 'rcc']))).toBeUndefined();
+	});
+
+	it.each<[Outcome, boolean]>([
+		[{ state: 'waiting' }, false],
+		[{ state: 'recorded' }, false],
+		[{ state: 'refused', unchanged: false, reason: 'no' }, true],
+		[{ state: 'failed', reason: 'boom' }, true],
+		[{ state: 'unknown' }, true]
+	])('ends the follow on %o: %s', (o, ended) => {
+		expect(approvalEnded(o)).toBe(ended);
 	});
 });

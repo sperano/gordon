@@ -1,6 +1,7 @@
 // The thread's item keys, and the run block the page scrolls to once the
 // owner approved and started the task's plan: the first run the thread
 // did not hold when the start was sent.
+import type { Outcome } from './commands';
 import type { ThreadItem } from './placeruns';
 
 /** An item's key in the thread. */
@@ -23,4 +24,13 @@ export function runKeys(items: ThreadItem[]): Set<string> {
 /** The key of the first run block of items not in before, or undefined. */
 export function firstNewRun(items: ThreadItem[], before: Set<string>): string | undefined {
 	return items.filter((i) => i.kind !== 'entry').map(itemKey).find((k) => !before.has(k));
+}
+
+/**
+ * Whether an approval's outcome means no run is coming to follow: Gordon
+ * refused or failed it, or the panel stopped asking (unknown) without
+ * hearing it was recorded.
+ */
+export function approvalEnded(o: Outcome): boolean {
+	return o.state === 'refused' || o.state === 'failed' || o.state === 'unknown';
 }
