@@ -57,10 +57,11 @@ function setup(t: Thread, tasks?: NewTaskApi) {
 	const { entries, truncated, ...side } = t;
 	void entries;
 	void truncated;
+	const loadSide = vi.fn(async () => side);
 	render(TaskPage, {
 		id: '1',
 		load: async () => t,
-		loadSide: async () => side,
+		loadSide,
 		loadEvents: async () => ({ events: [], next: null }),
 		openSource: (url: string) => {
 			const s = new FakeSource(url);
@@ -73,7 +74,7 @@ function setup(t: Thread, tasks?: NewTaskApi) {
 		newKey: () => `k${++n}`
 	});
 	const emit = (type: string, value: unknown) => act(() => sources[sources.length - 1].emit(type, value));
-	return { commands, emit };
+	return { commands, emit, loadSide };
 }
 
 async function settle() {
@@ -131,15 +132,28 @@ describe('TaskPage plan', () => {
 	it('loads the plan’s project options once, not again on every later refresh once the load fails', async () => {
 		const { api } = fakeApi();
 		api.options.mockRejectedValueOnce(new Error('boom'));
-		const { emit } = setup(withPlan(), api);
+		const { emit, loadSide } = setup(withPlan(), api);
 		await settle();
 		expect(api.options).toHaveBeenCalledTimes(1);
-		// Each new entry makes the page re-read its surroundings, replacing page.side (and its
-		// plan) with a fresh object of the same content; none of these should retry options().
-		await emit('entry', entry(10));
+		// Each new side-kind entry makes the page re-read its surroundings, replacing page.side
+		// (and its plan) with a fresh object of the same content; none of these should retry options().
+		await emit('entry', entry(10, { kind: 'run_event' }));
 		await settle();
-		await emit('entry', entry(11));
+		await emit('entry', entry(11, { kind: 'run_event' }));
+		await settle();
+		expect(loadSide).toHaveBeenCalledTimes(2);
+		expect(api.options).toHaveBeenCalledTimes(1);
+	});
+
+	it('retries a failed options load once the task moves to another project', async () => {
+		const { api } = fakeApi();
+		api.options.mockRejectedValueOnce(new Error('boom'));
+		const plan = withPlan();
+		const { emit } = setup(plan, api);
 		await settle();
 		expect(api.options).toHaveBeenCalledTimes(1);
+		await emit('task', { ...plan.task, project: 'other' });
+		await settle();
+		expect(api.options).toHaveBeenCalledTimes(2);
 	});
 });
