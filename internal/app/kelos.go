@@ -63,6 +63,12 @@ func executors(cfg config.Worker, s *store.Store, k *kelos.Client, app *githubap
 			// A nil *Keyring in the interface would mint with no key.
 			submitter.MCPTokens = keys
 		}
+		if app != nil {
+			// A nil *App in the interface would not be nil.
+			submitter.Repositories = submit.AppRepositories{App: app}
+			submitter.Projects, submitter.Notices = cfg.Routing.Projects, s
+			submitter.Author = cfg.Routing.Policy.ServiceUser
+		}
 		out[action.SubmitTask] = submitter
 		out[action.AskSession] = askExecutor(cfg, s, k, keys, log.With("executor", string(action.AskSession)))
 		out[action.ChatSession] = askExecutor(cfg, s, k, keys, log.With("executor", string(action.ChatSession)))

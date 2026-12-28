@@ -508,7 +508,11 @@ labels, ntfy and auto-merge.
   accounts: each account a budget of its own), held branches and one responder per
   task (another run of the task live, or one queued before it) keep
   submissions queued with why as their deferral reason, a model-free run counting
-  against no variant; a run cancelled meanwhile is never created), the run
+  against no variant; a run cancelled meanwhile is never created;
+  a run whose Workspace's repository the GitHub App's installation cannot
+  see (declared before it was created) is held the same way, its task told
+  once, and a failed check submits it),
+  the run
   cancellation (a cancel, a close or a done task's), the retraction of queued messages (with the
   waiting-on-you status of a task it leaves no run answering, written on the
   task's locked row), the review supersede, a restart's deletion of its
