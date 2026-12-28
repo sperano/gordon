@@ -45,6 +45,7 @@ const (
 	EventRun       = "run"
 	EventRunEvent  = "run-event"
 	EventDraft     = "draft"
+	EventPlan      = "plan"
 	EventReconnect = "reconnect"
 	EventGone      = "gone"
 )
@@ -81,7 +82,9 @@ var (
 // transcript entries (event entry) and of its followed runs' stored
 // output (event run for a stream's header, again whenever it changes;
 // event run-event for each event) and of its asks' reply drafts (event
-// draft, again whenever its body changes; no id), resumed from the cursor of
+// draft, again whenever its body changes; no id) and of its plan and
+// planning (event plan, again whenever either changes; not at first for
+// a task with neither; no id), resumed from the cursor of
 // Last-Event-ID or ?after (each entry and run event's id), until the
 // client goes, StreamLifetime passes or the API shuts down (both after
 // event reconnect without an id: a planned close the page does not
@@ -151,6 +154,8 @@ type stream struct {
 	headers map[string][]byte
 	// drafts are the ask drafts' bodies last sent, by key.
 	drafts map[string]string
+	// plan is the JSON of the plan stamp last sent (or read first).
+	plan []byte
 	// unchecked counts the polls since the token was last checked.
 	unchecked int
 }
@@ -191,7 +196,7 @@ func (s *stream) run(ctx context.Context, task graph.TaskSummary) {
 }
 
 // open writes the stream's headers and its first events: the task, its
-// entries, the followed runs' output and the ask drafts; false when the
+// entries, the followed runs' output, the ask drafts and the plan; false when the
 // stream ended.
 func (s *stream) open(ctx context.Context, task graph.TaskSummary) bool {
 	h := s.w.Header()
@@ -217,14 +222,18 @@ func (s *stream) open(ctx context.Context, task graph.TaskSummary) bool {
 		s.end(err)
 		return false
 	}
+	if _, err := s.sendPlan(ctx); err != nil {
+		s.end(err)
+		return false
+	}
 	return true
 }
 
 // poll sends the task if it changed, the entries recorded since the
-// last, the followed runs' output and the ask drafts that changed; sent
-// reports whether it wrote anything. A stream opened with an
-// API token first checks, every tokenTicks polls, that the token still
-// holds (errTokenEnded once it is revoked or expired).
+// last, the followed runs' output, the ask drafts and the plan that
+// changed; sent reports whether it wrote anything. A stream opened with
+// an API token first checks, every tokenTicks polls, that the token
+// still holds (errTokenEnded once it is revoked or expired).
 func (s *stream) poll(ctx context.Context) (sent bool, err error) {
 	if s.unchecked++; s.unchecked >= tokenTicks {
 		s.unchecked = 0
@@ -248,7 +257,11 @@ func (s *stream) poll(ctx context.Context) (sent bool, err error) {
 		return false, err
 	}
 	k, err := s.sendDrafts(ctx)
-	return sent || n > 0 || m > 0 || k > 0, err
+	if err != nil {
+		return false, err
+	}
+	p, err := s.sendPlan(ctx)
+	return sent || n > 0 || m > 0 || k > 0 || p > 0, err
 }
 
 // sendTask sends task unless it is the one last sent; sent reports

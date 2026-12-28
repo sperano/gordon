@@ -22,6 +22,7 @@ function recorder() {
 		run: (h) => calls.push(['run', h]),
 		runEvent: (m) => calls.push(['runEvent', m]),
 		draft: (d) => calls.push(['draft', d]),
+		plan: (p) => calls.push(['plan', p]),
 		gone: () => calls.push(['gone', null]),
 		status: (s) => calls.push(['status', s])
 	};
@@ -86,6 +87,7 @@ describe('openTaskStream', () => {
 		source.emit('run', '{"taskUid":"aa"}');
 		source.emit('run-event', '{"taskUid":"aa","pos":"3","event":{"id":"e"}}');
 		source.emit('draft', '{"key":"ask/s/7/k","body":"Fir"}');
+		source.emit('plan', '{"latest":2,"approved":0,"applied":false,"planningState":"plan_ready","planningAt":null}');
 		expect(calls).toEqual([
 			['status', 'connecting'],
 			['status', 'open'],
@@ -93,7 +95,8 @@ describe('openTaskStream', () => {
 			['entry', { id: '6' }],
 			['run', { taskUid: 'aa' }],
 			['runEvent', { taskUid: 'aa', pos: '3', event: { id: 'e' } }],
-			['draft', { key: 'ask/s/7/k', body: 'Fir' }]
+			['draft', { key: 'ask/s/7/k', body: 'Fir' }],
+			['plan', { latest: 2, approved: 0, applied: false, planningState: 'plan_ready', planningAt: null }]
 		]);
 	});
 

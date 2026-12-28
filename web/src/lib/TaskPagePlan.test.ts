@@ -146,6 +146,21 @@ describe('TaskPage plan', () => {
 		expect(api.options).toHaveBeenCalledTimes(1);
 	});
 
+	it('shows a later revision the stream announces, the task’s status unchanged', async () => {
+		const t = withPlan();
+		const { emit, loadSide } = setup(t);
+		await settle();
+		const { entries, truncated, ...side } = t;
+		void entries;
+		void truncated;
+		loadSide.mockResolvedValueOnce({ ...side, plan: { ...PLAN, revision: 2, title: 'Add retry with jitter' } });
+		await emit('plan', { latest: 2, approved: 0, applied: false, planningState: 'plan_ready', planningAt: null });
+		await settle();
+		expect(loadSide).toHaveBeenCalledTimes(1);
+		expect(screen.getByText('Add retry with jitter')).toBeTruthy();
+		expect(screen.queryByText('Add retry with backoff')).toBeNull();
+	});
+
 	it('retries a failed options load once the task moves to another project', async () => {
 		const { api } = fakeApi();
 		api.options.mockRejectedValueOnce(new Error('boom'));
