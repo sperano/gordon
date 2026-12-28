@@ -1,9 +1,8 @@
 <script lang="ts">
 	// The read-only rendering of description-shaped text, in its format: an
 	// imported HTML body (made safe, EntryBody) or Markdown, the attached
-	// images it names shown (descriptionimages). Shared by TaskDescription
-	// (the task's own description) and PlanPanel (the plan's recorded
-	// original idea), so both render exactly as the task description does.
+	// images it names shown (descriptionimages). TaskDescription renders
+	// the task's own description with it.
 	import Markdown from '../run/conversation/Markdown.svelte';
 	import { parseMarkdown } from '../run/lib/markdown';
 	import type { DescriptionFormat } from './description';

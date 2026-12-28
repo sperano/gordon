@@ -14,33 +14,25 @@
 	// (plan-changed), read from the command's own outcome, never retried
 	// blindly. Once approved, the panel keeps the revision's content for
 	// context and hides only its actions, below which the outcome line
-	// takes their place. The original idea renders in its own format
-	// (DescriptionBody), the same way the task description does, never as
-	// raw HTML or Markdown source.
+	// takes their place. It sits under the task description, so it does not
+	// repeat the idea it plans.
 	import { onDestroy, untrack } from 'svelte';
 	import Markdown from '../run/conversation/Markdown.svelte';
 	import { parseMarkdown } from '../run/lib/markdown';
 	import { approvalEnded } from './followrun';
-	import type { DescriptionFormat } from './description';
-	import DescriptionBody from './DescriptionBody.svelte';
 	import PlanChildren from './PlanChildren.svelte';
 	import ResourceSelects from './ResourceSelects.svelte';
 	import type { Receipt, ResourceChoice, ResourceOptions } from './commands';
 	import type { NewTaskProject } from './newtask';
 	import { PlanCommandTracker, type PlanCommandKind, type ReadPlanOutcome } from './plandecision.svelte';
 	import { planApprovedLine, planRefusalText, resolveChoices, type PlanApproval, type PlanRevision } from './plan';
-	import type { Attachment, CoreChoice, MemoryChoice, TaskStatus } from './thread';
+	import type { CoreChoice, MemoryChoice, TaskStatus } from './thread';
 
 	interface Props {
 		id: string;
 		status: TaskStatus;
 		openBlockers: number;
 		archived: boolean;
-		originalIdea: string | null;
-		/** The original idea's format; MARKDOWN when not given (a fixture or an older read with no format yet). */
-		originalIdeaFormat?: DescriptionFormat;
-		/** The task's attachments: the images a Markdown idea names among them are shown. */
-		attachments?: Attachment[];
 		plan: PlanRevision | null;
 		approval: PlanApproval | null;
 		coreChoices: CoreChoice[];
@@ -77,9 +69,6 @@
 		status,
 		openBlockers,
 		archived,
-		originalIdea,
-		originalIdeaFormat = 'MARKDOWN',
-		attachments = [],
 		plan,
 		approval,
 		coreChoices,
@@ -216,12 +205,6 @@
 			<h3 id="plan-heading">Plan</h3>
 			<span class="chip">revision {plan.revision} · {plan.shape === 'CHILDREN' ? 'subtasks' : 'one task'}</span>
 		</div>
-		{#if originalIdea}
-			<div class="idea">
-				<p class="label">Original idea</p>
-				<DescriptionBody text={originalIdea} format={originalIdeaFormat} {attachments} />
-			</div>
-		{/if}
 		<h4 class="title">{plan.title}</h4>
 		<div class="brief"><Markdown blocks={brief} /></div>
 		{#if plan.acceptanceCriteria.length > 0}
@@ -340,14 +323,6 @@
 	}
 	.title {
 		font-size: var(--font-size-lg);
-	}
-	.idea {
-		color: var(--color-muted);
-		margin-bottom: var(--space-3);
-	}
-	.idea .label {
-		margin: 0 0 var(--space-1);
-		font-style: italic;
 	}
 	.brief {
 		overflow-wrap: anywhere;
