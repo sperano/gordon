@@ -799,6 +799,10 @@
 				openBlockers={page.task.openBlockers ?? 0}
 				archived={page.task.archived}
 				originalIdea={page.side.planApproval?.applied ? page.side.planApproval.originalDescription : page.side.description}
+				originalIdeaFormat={(page.side.planApproval?.applied
+					? page.side.planApproval.originalDescriptionFormat
+					: page.side.descriptionFormat) ?? 'MARKDOWN'}
+				attachments={page.side.attachments}
 				plan={page.side.plan}
 				approval={page.side.planApproval}
 				coreChoices={page.side.coreChoices}
