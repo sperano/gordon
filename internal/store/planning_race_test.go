@@ -2,6 +2,7 @@ package store_test
 
 import (
 	"context"
+	"errors"
 	"testing"
 
 	"github.com/jackc/pgx/v5"
@@ -99,4 +100,30 @@ func TestReplyAfterASupersedeChangesNoStatus(t *testing.T) {
 			}
 		})
 	}
+}
+
+// TestProposePlanWaitsForAnApprovalSupersedingItsRequest: an approval
+// holding the plan's head, then superseding the planning request, is
+// not deadlocked by a plan proposed under that request, which waits for
+// the head before reading its request and is then refused.
+func TestProposePlanWaitsForAnApprovalSupersedingItsRequest(t *testing.T) {
+	owner, ws, dbURL := planningWorld(t)
+	if _, err := ws.ProposePlan(ctx, transcriptTask, taskRevision("First"), planAuthor, ""); err != nil {
+		t.Fatal(err)
+	}
+	requestPlan(t, owner, "r1")
+	approval := holdTaskRow(t, dbURL, `UPDATE task_plans SET approved_revision = latest, approved_at = now(), resolved = '{}'
+		WHERE task_id = $1`)
+	done := make(chan error, 1)
+	go func() {
+		_, err := ws.ProposePlan(ctx, transcriptTask, taskRevision("Late"), planAuthor, "r1")
+		done <- err
+	}()
+	awaitLockWaiter(t, dbURL, done)
+	commitWith(t, approval, `UPDATE task_planning SET state = 'superseded', reason = 'started'
+		WHERE task_id = $1`)
+	if err := <-done; !errors.Is(err, store.ErrPlanningSuperseded) {
+		t.Errorf("ProposePlan = %v, want ErrPlanningSuperseded", err)
+	}
+	expectPlanning(t, ws, "r1", route.PlanningSuperseded, route.PlanningReasonStarted)
 }

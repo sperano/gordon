@@ -55,6 +55,12 @@ func (s *Store) ProposePlan(ctx context.Context, task int64, rev route.PlanRevis
 		if err := plannable(ctx, tx, task); err != nil {
 			return err
 		}
+		// The plan's head before the request: an approval takes them in
+		// that order (recordPlan, then recordPlanning), so the two never
+		// wait on each other.
+		if err := lockPlanHead(ctx, tx, task); err != nil {
+			return err
+		}
 		if err := pendingPlanRequest(ctx, tx, task, request); err != nil {
 			return err
 		}
@@ -91,6 +97,15 @@ func plannable(ctx context.Context, tx pgx.Tx, task int64) error {
 		return ErrPlanTaskClosed
 	case mode != string(ModeDo):
 		return ErrNotDoTask
+	}
+	return nil
+}
+
+// lockPlanHead locks task's plan head, when it has one, until tx ends.
+func lockPlanHead(ctx context.Context, tx pgx.Tx, task int64) error {
+	_, err := tx.Exec(ctx, `SELECT 1 FROM task_plans WHERE task_id = $1 FOR UPDATE`, task)
+	if err != nil {
+		return fmt.Errorf("locking task %d's plan: %w", task, err)
 	}
 	return nil
 }

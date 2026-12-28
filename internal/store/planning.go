@@ -247,8 +247,8 @@ func settleFailedPlanning(ctx context.Context, tx pgx.Tx, u unmade) error {
 
 // pendingPlanRequest refuses a plan proposed for task's planning request
 // request ("" for an ordinary ask's, never refused) once it is no longer
-// pending (ErrPlanningSuperseded). The caller holds the task's plan row
-// or is about to take it.
+// pending (ErrPlanningSuperseded). The caller holds the task's plan
+// head (lockPlanHead) first, as an approval takes it before the request.
 func pendingPlanRequest(ctx context.Context, tx pgx.Tx, task int64, request string) error {
 	if request == "" {
 		return nil
