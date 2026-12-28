@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"unicode/utf8"
 
@@ -283,21 +284,12 @@ func (a proposePlanArgs) checkChildren() string {
 			switch {
 			case b < 0 || b >= i:
 				return fmt.Sprintf("%sblocked_by %d: a child waits only for an earlier one", at, b)
-			case containsInt(c.BlockedBy[:j], b):
+			case slices.Contains(c.BlockedBy[:j], b):
 				return fmt.Sprintf("%sblocked_by %d is named twice", at, b)
 			}
 		}
 	}
 	return ""
-}
-
-func containsInt(list []int, n int) bool {
-	for _, v := range list {
-		if v == n {
-			return true
-		}
-	}
-	return false
 }
 
 // checkPlanText is the refusal of a text of at most max bytes, UTF-8
