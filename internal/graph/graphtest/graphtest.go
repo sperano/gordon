@@ -143,8 +143,8 @@ func (s *Store) TaskView(_ context.Context, id int64) (store.TaskView, error) {
 	return v, nil
 }
 
-// Tasks implements graph.Store: a view's AwaitingApproval is the
-// test's to set.
+// Tasks implements graph.Store: a view's AwaitingApproval and
+// PlanAwaitingApproval are the test's to set.
 func (s *Store) Tasks(_ context.Context, q store.TaskQuery) ([]store.TaskView, map[store.TaskLane]int, error) {
 	s.Lock()
 	defer s.Unlock()
@@ -153,7 +153,7 @@ func (s *Store) Tasks(_ context.Context, q store.TaskQuery) ([]store.TaskView, m
 	}
 	var all []store.TaskView
 	for _, v := range s.Views {
-		selected := slices.Contains(q.Statuses, v.Row.Status) || (q.ApprovalAnyStatus && v.AwaitingApproval)
+		selected := slices.Contains(q.Statuses, v.Row.Status) || (q.ApprovalAnyStatus && q.AwaitsApproval(v))
 		if selected && (q.Project == "" || v.Row.Project == q.Project) &&
 			!v.Deleted && !(q.HideArchived && s.Marks[v.Row.Project].Archived) && !(q.Actionable && s.notActionable(v)) {
 			all = append(all, v)
@@ -167,7 +167,7 @@ func (s *Store) Tasks(_ context.Context, q store.TaskQuery) ([]store.TaskView, m
 	totals := map[store.TaskLane]int{}
 	var out []store.TaskView
 	for _, v := range all {
-		lane := store.LaneOf(v, q.SplitApproval)
+		lane := q.LaneOf(v)
 		if totals[lane]++; totals[lane] <= q.Limit {
 			out = append(out, v)
 		}

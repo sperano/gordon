@@ -83,3 +83,32 @@ func TestInboxAwaitingApprovalLeavesOutSnoozedTasks(t *testing.T) {
 func TestEmptyInboxAwaitsNoApproval(t *testing.T) {
 	wantData(t, run(t, &graphtest.Store{}, `{ inbox { awaitingApproval { id } } }`), `{"inbox":{"awaitingApproval":[]}}`)
 }
+
+// planWaits is a view of a task whose plan waits for the owner's go.
+func planWaits(id int64, status store.TaskStatus, minutes int) store.TaskView {
+	v := view(id, status, minutes)
+	v.PlanAwaitingApproval = true
+	return v
+}
+
+func TestInboxListsTasksWhosePlanWaitsUnderAwaitingApproval(t *testing.T) {
+	s := &graphtest.Store{Views: []store.TaskView{view(1, store.StatusWaitingOnYou, 0), planWaits(2, store.StatusBacklog, 4),
+		planWaits(3, store.StatusWaitingOnYou, 2), awaiting(4, store.StatusBacklog, 3)}}
+	// Plans 2 and 3 and subtask 4 share the section, the most recently
+	// changed first; 3 is not also waiting on you.
+	wantData(t, run(t, s, `{ inbox { waitingOnYou { id } awaitingApproval { id awaitingApproval planAwaitingApproval } } }`),
+		`{"inbox":{"waitingOnYou":[{"id":"1"}],
+		"awaitingApproval":[{"id":"2","awaitingApproval":false,"planAwaitingApproval":true},
+		{"id":"4","awaitingApproval":true,"planAwaitingApproval":false},
+		{"id":"3","awaitingApproval":false,"planAwaitingApproval":true}]}}`)
+}
+
+func TestBoardKeepsTasksWhosePlanWaitsInTheirColumn(t *testing.T) {
+	s := &graphtest.Store{Views: []store.TaskView{planWaits(1, store.StatusBacklog, 0), awaiting(2, store.StatusBacklog, 1)}}
+	wantData(t, run(t, s, `{ board(project: "gordon") { columns { status tasks { id planAwaitingApproval } }
+		needsApproval { total tasks { id } } } }`),
+		`{"board":{"columns":[{"status":"BACKLOG","tasks":[{"id":"1","planAwaitingApproval":true}]},
+		{"status":"QUEUED","tasks":[]},{"status":"RUNNING","tasks":[]},{"status":"WAITING_ON_YOU","tasks":[]},
+		{"status":"REVIEW","tasks":[]},{"status":"READY_TO_MERGE","tasks":[]},{"status":"DONE","tasks":[]},
+		{"status":"WONT_DO","tasks":[]}],"needsApproval":{"total":1,"tasks":[{"id":"2"}]}}}`)
+}

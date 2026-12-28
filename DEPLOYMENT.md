@@ -2582,7 +2582,10 @@ server do not change.
   `inbox` (`waitingOnYou`, `readyToMerge` and `review`, at most 200 each, most recently
   changed first, without the tasks awaiting approval;
   `awaitingApproval`: the open tasks waiting for the owner's go, whatever
-  their status, its 200 most recently changed; neither a snoozed task nor one waiting on you while an
+  their status (an agent's proposed subtask, or a do task whose plan
+  waits: not started, no revision approved, no planning request under
+  way, its `planAwaitingApproval`),
+  its 200 most recently changed; neither a snoozed task nor one waiting on you while an
   open task, neither done nor won't do, blocks it; `readyToMergePullRequests`:
   the ready tasks' agent pull requests, read at once, which the inbox links on
   their rows; `unreadChats`: the chats, the global one and the projects',

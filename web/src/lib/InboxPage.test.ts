@@ -99,6 +99,7 @@ describe('InboxPage', () => {
 		expect(within(approvalRow).getByRole('link').getAttribute('href')).toBe('/tasks/5');
 		expect(within(approvalRow).getByRole('link').textContent).toBe('Approve me');
 		expect([...approvalRow.querySelectorAll('.chip')].map((c) => c.textContent)).toEqual(['gordon', 'do', 'claude-opus']);
+
 		const review = screen.getByRole('region', { name: 'In review' });
 		const reviewRow = within(review).getByRole('listitem');
 		expect(within(reviewRow).getByRole('link').getAttribute('href')).toBe('/tasks/9');
@@ -109,6 +110,26 @@ describe('InboxPage', () => {
 			'manual steps'
 		]);
 		expect(document.title).toBe('(5) gordon');
+	});
+
+	it('lists a task whose plan waits for approval beside the proposed subtasks, marked plan, and counts it', async () => {
+		const plan = task({ id: '4', title: 'Approve my plan', status: 'BACKLOG', planAwaitingApproval: true });
+		render(InboxPage, {
+			load: loader({ ...FULL, awaitingApproval: [...FULL.awaitingApproval, plan] }),
+			now: () => NOW,
+			refreshMs: REFRESH
+		});
+		await settle();
+
+		const approval = screen.getByRole('region', { name: 'Waiting for approval' });
+		expect(within(approval).getByRole('heading', { level: 2 }).textContent).toMatch(/Waiting for approval\s*2/);
+		const rows = within(approval).getAllByRole('listitem');
+		expect(rows.map((r) => within(r).getByRole('link').textContent)).toEqual(['Approve me', 'Approve my plan']);
+		expect(within(rows[1]).getByRole('link').getAttribute('href')).toBe('/tasks/4');
+		expect([...rows[0].querySelectorAll('.chip')].map((c) => c.textContent)).toEqual(['gordon', 'do', 'claude-opus']);
+		expect([...rows[1].querySelectorAll('.chip')].map((c) => c.textContent)).toEqual(['gordon', 'do', 'plan']);
+		expect(rows[1].querySelector('.chip.attention')?.textContent).toBe('plan');
+		expect(document.title).toBe('(6) gordon');
 	});
 
 	it('lists a limited account in use with its windows still active and what to do', async () => {
@@ -228,7 +249,7 @@ describe('InboxPage', () => {
 		expect(screen.getByText('Reading the inbox…')).toBeTruthy();
 		await settle();
 		expect(screen.getByText('Nothing is waiting on you.')).toBeTruthy();
-		expect(screen.getByText('No subtask waits for your approval.')).toBeTruthy();
+		expect(screen.getByText('Nothing waits for your approval.')).toBeTruthy();
 		expect(screen.getByText('No pull request is ready to merge.')).toBeTruthy();
 		expect(screen.getByText('No pull request waits for your review.')).toBeTruthy();
 		expect(screen.queryByRole('region', { name: 'Unread chat answers' })).toBeNull();

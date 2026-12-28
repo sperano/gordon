@@ -849,6 +849,7 @@ type ComplexityRoot struct {
 		OpenBlockers          func(childComplexity int) int
 		OpsTarget             func(childComplexity int) int
 		Origin                func(childComplexity int) int
+		PlanAwaitingApproval  func(childComplexity int) int
 		Priority              func(childComplexity int) int
 		Project               func(childComplexity int) int
 		SnoozedUntil          func(childComplexity int) int
@@ -4820,6 +4821,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.TaskSummary.Origin(childComplexity), true
+	case "TaskSummary.planAwaitingApproval":
+		if e.ComplexityRoot.TaskSummary.PlanAwaitingApproval == nil {
+			break
+		}
+
+		return e.ComplexityRoot.TaskSummary.PlanAwaitingApproval(childComplexity), true
 	case "TaskSummary.priority":
 		if e.ComplexityRoot.TaskSummary.Priority == nil {
 			break
@@ -6632,6 +6639,8 @@ func (ec *executionContext) childFields_TaskSummary(ctx context.Context, field g
 		return ec.fieldContext_TaskSummary_tags(ctx, field)
 	case "awaitingApproval":
 		return ec.fieldContext_TaskSummary_awaitingApproval(ctx, field)
+	case "planAwaitingApproval":
+		return ec.fieldContext_TaskSummary_planAwaitingApproval(ctx, field)
 	case "cores":
 		return ec.fieldContext_TaskSummary_cores(ctx, field)
 	case "memory":
@@ -24047,6 +24056,29 @@ func (ec *executionContext) fieldContext_TaskSummary_awaitingApproval(_ context.
 	return graphql.NewScalarFieldContext("TaskSummary", field, false, false, "Boolean")
 }
 
+func (ec *executionContext) _TaskSummary_planAwaitingApproval(ctx context.Context, field graphql.CollectedField, obj *TaskSummary) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_TaskSummary_planAwaitingApproval(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.PlanAwaitingApproval, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v bool) graphql.Marshaler {
+			return ec.marshalNBoolean2bool(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_TaskSummary_planAwaitingApproval(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("TaskSummary", field, false, false, "Boolean")
+}
+
 func (ec *executionContext) _TaskSummary_cores(ctx context.Context, field graphql.CollectedField, obj *TaskSummary) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -31709,6 +31741,11 @@ func (ec *executionContext) _TaskSummary(ctx context.Context, sel ast.SelectionS
 			}
 		case "awaitingApproval":
 			out.Values[i] = ec._TaskSummary_awaitingApproval(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "planAwaitingApproval":
+			out.Values[i] = ec._TaskSummary_planAwaitingApproval(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}
