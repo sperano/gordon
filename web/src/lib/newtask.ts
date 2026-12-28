@@ -304,7 +304,7 @@ export interface CreateVariables extends Record<string, unknown> {
 
 /** The mutation's variables for draft under key: a field left at its
  * default is left out, so the worker takes the project's own when it
- * decides. send is the form's send button (Ask now or Do now, after
+ * decides. send is the form's send button (Chat now or Do now, after
  * the mode), ASK_FIRST (no mode is sent, Gordon makes the task a DO task
  * and its text is its first ask), or PLAN_NOW (no mode either, its text
  * goes to the project Session as a planning request). */

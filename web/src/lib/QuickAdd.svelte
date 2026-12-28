@@ -132,10 +132,15 @@
 		await fresh();
 	}
 
-	/** The mode the line's own *mode token names, not the project's default; null without one.
+	/** The chat mode's stored name, the value of a *chat (or *ask) chip. */
+	const STORED_ASK = 'ask';
+
+	/** The mode the line's own *mode token names, not the project's default, as the owner calls
+	 * it (the stored ask reads as chat); null without one.
 	 * The parser flags a second mode token, so a line that can be saved has one valued MODE chip at most. */
 	function modeToken(p: QuickAdd): string | null {
-		return p.chips.find((c) => c.kind === 'MODE' && c.value !== null)?.value ?? null;
+		const value = p.chips.find((c) => c.kind === 'MODE' && c.value !== null)?.value ?? null;
+		return value === STORED_ASK ? modeLabel('ASK') : value;
 	}
 
 	/** Enter saves the line's task for later; with send, its first message follows, and with

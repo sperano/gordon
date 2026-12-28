@@ -1,9 +1,9 @@
 <script lang="ts">
-	// The thread's reply box: a message to the task's responder. Ask (the
-	// project's read-only ask lane, an answer in seconds) is the default;
+	// The thread's reply box: a message to the task's responder. Chat (the
+	// project's read-only chat lane, an answer in seconds) is the default;
 	// do is work on the task, as a `/gordon` comment is: on a started task
 	// a follow-up run of its agent; a task that takes none (not started or
-	// closed) does not list it at all, where ask and note stay listed;
+	// closed) does not list it at all, where chat and note stay listed;
 	// note only records the text in the thread, and no model reads it.
 	// Without a choice (the global chat, which only asks), the modes are
 	// not listed and the message goes to the default one.

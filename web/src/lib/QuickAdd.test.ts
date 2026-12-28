@@ -26,15 +26,15 @@ function agentError(name: string): string | null {
 	return ['claude-opus', 'gpt-sol'].includes(name) ? null : `no agent "${name}"`;
 }
 
-/** As the Go parser's value: only ask and do are modes, an ops mode needs
+/** As the Go parser's value: only chat (stored as ask), ask and do are modes, an ops mode needs
  * the form, and a second mode token is flagged, so one MODE chip at most has a value. */
 function modeError(name: string, mode: string | null): string | null {
-	if (!['do', 'ask'].includes(name)) {
+	if (!['do', 'ask', 'chat'].includes(name)) {
 		return name === 'ops'
 			? 'mode ops needs an ops target: pick ops and its target in the form'
 			: `no mode or flag "${name}"`;
 	}
-	return mode === null ? null : `the mode is already ${mode}`;
+	return mode === null ? null : `the mode is already ${mode === 'ask' ? 'chat' : mode}`;
 }
 
 /** Parses as the Go parser would the few lines these tests type: an
@@ -50,11 +50,12 @@ function parser(line: string, project: string | null): Parse {
 		const isAgent = m[1] === '@';
 		const kind = isAgent ? ('AGENT' as const) : ('MODE' as const);
 		const error = isAgent ? agentError(m[2]) : modeError(m[2], mode);
-		chips.push(chip({ kind, start: m.index, end: m.index + m[0].length, text: m[0], value: error ? null : m[2], error }));
+		const value = !isAgent && m[2] === 'chat' ? 'ask' : m[2];
+		chips.push(chip({ kind, start: m.index, end: m.index + m[0].length, text: m[0], value: error ? null : value, error }));
 		if (error === null && isAgent) {
-			agent = m[2];
+			agent = value;
 		} else if (error === null) {
-			mode = m[2];
+			mode = value;
 		}
 	}
 	const named = /(?<=^|\s)\+(\S+)/.exec(line);
@@ -276,9 +277,20 @@ describe('QuickAdd', () => {
 		await settle();
 		expect(created).toEqual([]);
 		expect(screen.getByRole('alert').textContent).toBe(
-			'Not saved. A chat-first task is a do task: remove the line\'s ask mode token, or press Enter.'
+			'Not saved. A chat-first task is a do task: remove the line\'s chat mode token, or press Enter.'
 		);
 		expect(line.value).toBe('Clean the bucket *ask');
+	});
+
+	it('names a *chat token as chat when it refuses to ask first', async () => {
+		const { created, line } = mount();
+		await type(line, 'Clean the bucket *chat');
+		await fireEvent.keyDown(line, { key: 'Enter', shiftKey: true });
+		await settle();
+		expect(created).toEqual([]);
+		expect(screen.getByRole('alert').textContent).toBe(
+			'Not saved. A chat-first task is a do task: remove the line\'s chat mode token, or press Enter.'
+		);
 	});
 
 	it('refuses to ask first a line whose *ops token the parser flags', async () => {

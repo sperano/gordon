@@ -77,6 +77,24 @@ describe('ThreadEntry', () => {
 		expect(screen.queryByRole('link')).toBeNull();
 	});
 
+	it.each([
+		['ask', 'chat'],
+		['do', 'do']
+	])('shows a message\'s stored %s detail as %s', (detail, want) => {
+		const { container } = render(ThreadEntry, { now: NOW, entry: entry(1, { kind: 'agent_reply', detail }) });
+		expect(container.querySelector('header .chip.info')?.textContent).toBe(want);
+	});
+
+	it.each([
+		['ask', 'chat'],
+		['do', 'do']
+	])('shows an event\'s stored %s detail as %s', (detail, want) => {
+		const { container } = render(ThreadEntry, { now: NOW,
+			entry: entry(1, { source: 'gordon', kind: 'step', author: '', detail, ref: '', body: '' })
+		});
+		expect(container.querySelector('.event .what')?.textContent?.replace(/\s+/g, ' ').trim()).toBe(`step ${want}`);
+	});
+
 	it("shows an event as a line, Gordon's body as text behind Details", () => {
 		const { container } = render(ThreadEntry, { now: NOW,
 			entry: entry(1, {

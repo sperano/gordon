@@ -2692,8 +2692,8 @@ server do not change.
   on `TaskSummary`), always after a confirmation. `Task.messageModes` lists the modes the reply box offers a task:
   `DO` then `NOTE` in a configured project (`DO` only on a started task, row `running`, `review`, `ready_to_merge` or `waiting_on_you`: left out on a task not started and on a closed one, where the worker refuses it), `ASK` first where the project has an
   `ask_session`, none in a project the routing file lacks (the web app's
-  reply box defaults to ask, turns ask off with the reason where the
-  project has no ask lane, and shows no box for no mode); `FAN_OUT`,
+  reply box defaults to chat, turns chat off with the reason where the
+  project has no chat lane, and shows no box for no mode); `FAN_OUT`,
   which the reply box does not send, is never listed. A
   transcript entry's `key` is what deduplicates it: the entry of a
   command a mutation stored is keyed `command/task/<task id>/web-<key>`,
@@ -2728,7 +2728,7 @@ server do not change.
   mutation is refused) and
   `attachments` (at most 10 upload ids `POST /api/uploads` answered,
   each once, each stored, or the mutation is refused) and
-  `send` (the form's *Ask now* or *Do now* button, after
+  `send` (the form's *Chat now* or *Do now* button, after
   the mode: the first message follows the creation; without
   it the task waits in the backlog) and
   `askFirst` (the quick-add line's Shift+Enter: see "Ask-first tasks";

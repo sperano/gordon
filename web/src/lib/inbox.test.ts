@@ -115,6 +115,7 @@ describe('age', () => {
 
 describe('modeLabel', () => {
 	it.each([
+		['ASK', 'chat'],
 		['DO', 'do'],
 		['AWS_APPLY', 'aws-apply'],
 		['ANSIBLE_APPLY', 'ansible-apply']
