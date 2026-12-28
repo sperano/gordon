@@ -15,7 +15,7 @@ receiver github_rate_limits none
 receiver global_chat_entries SELECT all
 receiver global_session none
 receiver global_settings SELECT all
-receiver global_settings UPDATE auto_merge, updated_at, updated_by; not default_cores, default_memory, id
+receiver global_settings UPDATE accounts, auto_merge, updated_at, updated_by; not default_cores, default_memory, id
 receiver image_builds none
 receiver inbox SELECT delivery_key, id; not attempts, body, body_digest, finished_at, headers, kind, last_error, lease_owner, lease_token, lease_until, next_attempt_at, received_at, request_key, scope, source, state
 receiver inbox INSERT body, body_digest, delivery_key, headers, kind, request_key, scope, source; not attempts, finished_at, id, last_error, lease_owner, lease_token, lease_until, next_attempt_at, received_at, state
@@ -81,7 +81,7 @@ web global_chat_entries SELECT all
 web global_session SELECT all
 web global_session UPDATE revision, template, updated_at, updated_by; not id, running_at, running_revision, running_template, running_uid
 web global_settings SELECT all
-web global_settings UPDATE auto_merge, default_cores, default_memory, updated_at, updated_by; not id
+web global_settings UPDATE accounts, auto_merge, default_cores, default_memory, updated_at, updated_by; not id
 web image_builds SELECT all
 web inbox SELECT delivery_key, id, last_error, state; not attempts, body, body_digest, finished_at, headers, kind, lease_owner, lease_token, lease_until, next_attempt_at, received_at, request_key, scope, source
 web inbox INSERT body, delivery_key, headers, kind, request_key, scope, source; not attempts, body_digest, finished_at, id, last_error, lease_owner, lease_token, lease_until, next_attempt_at, received_at, state

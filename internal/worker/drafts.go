@@ -30,11 +30,7 @@ func (s StateReader) observeDraft(ctx context.Context, pr event.PullRequest) err
 	if s.Drafts == nil || pr.Repository == "" || pr.Number <= 0 {
 		return nil
 	}
-	now := time.Now
-	if s.Now != nil {
-		now = s.Now
-	}
 	return s.Drafts.ObserveDraft(ctx, store.DraftObservation{Repository: pr.Repository, Number: pr.Number,
 		Open: route.PRStateOf(pr) == route.PRStateOpen, Draft: pr.Draft,
-		ClearBefore: now().Add(-DraftClearMargin)})
+		ClearBefore: s.now().Add(-DraftClearMargin)})
 }

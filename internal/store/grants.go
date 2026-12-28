@@ -238,7 +238,7 @@ var workerAttachmentTables = []string{
 
 // workerReadTables are the tables the worker only reads: the global
 // settings (a create-task's auto-merge default, a run's cores and memory
-// defaults) and the status history
+// defaults, the accounts the owner turned off) and the status history
 // the tasks' triggers write (the usage report).
 var workerReadTables = []string{
 	"global_settings",
@@ -426,7 +426,7 @@ const receiverSettingsColumns = "color, default_agent, default_mode, default_eff
 // globalSettingsUpdate are the global_settings columns the receiver's
 // /v2/ API and the web role's settings page may update: the settings and
 // who edited them, never the row's id.
-const globalSettingsUpdate = "auto_merge, updated_at, updated_by"
+const globalSettingsUpdate = "auto_merge, accounts, updated_at, updated_by"
 
 // webResourceDefaultColumns are the project_settings and global_settings
 // columns only the web role's settings page updates: the cores and

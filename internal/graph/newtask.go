@@ -66,6 +66,8 @@ func refusal(reason, project string, spec route.NewTaskSpec) string {
 		return fmt.Sprintf("no memory choice %q", spec.Memory)
 	case route.ReasonUnknownAccount:
 		return fmt.Sprintf("agent %s's runner has no account %q", spec.Agent, spec.Account)
+	case route.ReasonAccountDisabled:
+		return fmt.Sprintf("account %q is turned off in the settings", spec.Account)
 	case route.ReasonAskOff:
 		return fmt.Sprintf("project %s has no ask lane", project)
 	case route.ReasonAutoMergeOff:
@@ -88,12 +90,12 @@ func (r *Resolver) efforts(v profile.Variant) []string {
 	return out
 }
 
-// agents are every configured agent with its efforts and accounts, by
-// name.
-func (r *Resolver) agents() []NewTaskAgent {
+// agents are every configured agent with its efforts and accounts (but
+// those off), by name.
+func (r *Resolver) agents(off []string) []NewTaskAgent {
 	out := make([]NewTaskAgent, 0, len(r.Routing.Variants))
 	for name, v := range r.Routing.Variants {
-		out = append(out, NewTaskAgent{Name: name, Efforts: r.efforts(v), Accounts: r.variantAccounts(name)})
+		out = append(out, NewTaskAgent{Name: name, Efforts: r.efforts(v), Accounts: r.variantAccounts(name, off)})
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Name < out[j].Name })
 	return out
@@ -107,7 +109,7 @@ func (r *Resolver) taskAgents(project string) []string {
 		return []string{}
 	}
 	out := make([]string, 0, len(r.Routing.Variants))
-	for _, a := range r.agents() {
+	for _, a := range r.agents(nil) {
 		out = append(out, a.Name)
 	}
 	return out
@@ -130,7 +132,11 @@ func (r *Resolver) moveProjects(project string) []string {
 // project: its defaults as the router resolves a task naming none, and
 // the configured cores and memory choices, its defaults marked.
 func (r *Resolver) newTaskOptions(ctx context.Context) ([]NewTaskProject, error) {
-	agents := r.agents()
+	off, err := r.offAccounts(ctx)
+	if err != nil {
+		return nil, err
+	}
+	agents := r.agents(off)
 	out := make([]NewTaskProject, 0, len(r.Routing.Projects))
 	for _, proj := range r.Routing.Projects {
 		d, err := r.defaults(ctx, proj.Name)
@@ -308,6 +314,9 @@ func (r *Resolver) createTask(ctx context.Context, project, key, title string, d
 	}
 	d, err := r.defaults(ctx, project)
 	if err != nil {
+		return nil, err
+	}
+	if d.OffAccounts, err = r.offAccounts(ctx); err != nil {
 		return nil, err
 	}
 	if spec, reason := r.router().NewTask(proj, d, *nt); reason != "" {

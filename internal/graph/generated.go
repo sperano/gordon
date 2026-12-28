@@ -59,6 +59,14 @@ type ComplexityRoot struct {
 		Windows       func(childComplexity int) int
 	}
 
+	AccountSetting struct {
+		Default      func(childComplexity int) int
+		Enabled      func(childComplexity int) int
+		EnabledUntil func(childComplexity int) int
+		Name         func(childComplexity int) int
+		Offered      func(childComplexity int) int
+	}
+
 	AccountUsage struct {
 		Account func(childComplexity int) int
 		Error   func(childComplexity int) int
@@ -266,6 +274,7 @@ type ComplexityRoot struct {
 	}
 
 	GlobalSettings struct {
+		Accounts            func(childComplexity int) int
 		AutoMerge           func(childComplexity int) int
 		AutoMergeConfigured func(childComplexity int) int
 		CoreChoices         func(childComplexity int) int
@@ -1012,6 +1021,37 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.AccountLimit.Windows(childComplexity), true
+
+	case "AccountSetting.default":
+		if e.ComplexityRoot.AccountSetting.Default == nil {
+			break
+		}
+
+		return e.ComplexityRoot.AccountSetting.Default(childComplexity), true
+	case "AccountSetting.enabled":
+		if e.ComplexityRoot.AccountSetting.Enabled == nil {
+			break
+		}
+
+		return e.ComplexityRoot.AccountSetting.Enabled(childComplexity), true
+	case "AccountSetting.enabledUntil":
+		if e.ComplexityRoot.AccountSetting.EnabledUntil == nil {
+			break
+		}
+
+		return e.ComplexityRoot.AccountSetting.EnabledUntil(childComplexity), true
+	case "AccountSetting.name":
+		if e.ComplexityRoot.AccountSetting.Name == nil {
+			break
+		}
+
+		return e.ComplexityRoot.AccountSetting.Name(childComplexity), true
+	case "AccountSetting.offered":
+		if e.ComplexityRoot.AccountSetting.Offered == nil {
+			break
+		}
+
+		return e.ComplexityRoot.AccountSetting.Offered(childComplexity), true
 
 	case "AccountUsage.account":
 		if e.ComplexityRoot.AccountUsage.Account == nil {
@@ -1790,6 +1830,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 
 		return e.ComplexityRoot.GlobalChatTemplate.Variant(childComplexity), true
 
+	case "GlobalSettings.accounts":
+		if e.ComplexityRoot.GlobalSettings.Accounts == nil {
+			break
+		}
+
+		return e.ComplexityRoot.GlobalSettings.Accounts(childComplexity), true
 	case "GlobalSettings.autoMerge":
 		if e.ComplexityRoot.GlobalSettings.AutoMerge == nil {
 			break
@@ -4570,6 +4616,7 @@ func (e *executableSchema) Exec(ctx context.Context) graphql.ResponseHandler {
 	ec := newExecutionContext(opCtx, e, make(chan graphql.DeferredResult))
 	inputUnmarshalers := func() *graphql.InputUnmarshalerIndex {
 		return graphql.NewInputUnmarshalerIndex(
+			graphql.NewInputUnmarshaler("AccountSettingInput", ec.unmarshalInputAccountSettingInput),
 			graphql.NewInputUnmarshaler("GlobalSettingsInput", ec.unmarshalInputGlobalSettingsInput),
 			graphql.NewInputUnmarshaler("NewProjectInput", ec.unmarshalInputNewProjectInput),
 			graphql.NewInputUnmarshaler("NewTaskFields", ec.unmarshalInputNewTaskFields),
@@ -4733,6 +4780,22 @@ func (ec *executionContext) childFields_AccountLimit(ctx context.Context, field 
 		return ec.fieldContext_AccountLimit_default(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type AccountLimit", field.Name)
+}
+
+func (ec *executionContext) childFields_AccountSetting(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "name":
+		return ec.fieldContext_AccountSetting_name(ctx, field)
+	case "enabled":
+		return ec.fieldContext_AccountSetting_enabled(ctx, field)
+	case "enabledUntil":
+		return ec.fieldContext_AccountSetting_enabledUntil(ctx, field)
+	case "default":
+		return ec.fieldContext_AccountSetting_default(ctx, field)
+	case "offered":
+		return ec.fieldContext_AccountSetting_offered(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type AccountSetting", field.Name)
 }
 
 func (ec *executionContext) childFields_AccountUsage(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
@@ -5163,6 +5226,8 @@ func (ec *executionContext) childFields_GlobalSettings(ctx context.Context, fiel
 		return ec.fieldContext_GlobalSettings_updatedAt(ctx, field)
 	case "updatedBy":
 		return ec.fieldContext_GlobalSettings_updatedBy(ctx, field)
+	case "accounts":
+		return ec.fieldContext_GlobalSettings_accounts(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type GlobalSettings", field.Name)
 }
@@ -7953,6 +8018,121 @@ func (ec *executionContext) _AccountLimit_default(ctx context.Context, field gra
 }
 func (ec *executionContext) fieldContext_AccountLimit_default(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("AccountLimit", field, false, false, "Boolean")
+}
+
+func (ec *executionContext) _AccountSetting_name(ctx context.Context, field graphql.CollectedField, obj *AccountSetting) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_AccountSetting_name(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Name, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_AccountSetting_name(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("AccountSetting", field, false, false, "String")
+}
+
+func (ec *executionContext) _AccountSetting_enabled(ctx context.Context, field graphql.CollectedField, obj *AccountSetting) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_AccountSetting_enabled(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Enabled, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v bool) graphql.Marshaler {
+			return ec.marshalNBoolean2bool(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_AccountSetting_enabled(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("AccountSetting", field, false, false, "Boolean")
+}
+
+func (ec *executionContext) _AccountSetting_enabledUntil(ctx context.Context, field graphql.CollectedField, obj *AccountSetting) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_AccountSetting_enabledUntil(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.EnabledUntil, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *string) graphql.Marshaler {
+			return ec.marshalOString2ᚖstring(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_AccountSetting_enabledUntil(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("AccountSetting", field, false, false, "String")
+}
+
+func (ec *executionContext) _AccountSetting_default(ctx context.Context, field graphql.CollectedField, obj *AccountSetting) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_AccountSetting_default(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Default, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v bool) graphql.Marshaler {
+			return ec.marshalNBoolean2bool(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_AccountSetting_default(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("AccountSetting", field, false, false, "Boolean")
+}
+
+func (ec *executionContext) _AccountSetting_offered(ctx context.Context, field graphql.CollectedField, obj *AccountSetting) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_AccountSetting_offered(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Offered, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v bool) graphql.Marshaler {
+			return ec.marshalNBoolean2bool(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_AccountSetting_offered(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("AccountSetting", field, false, false, "Boolean")
 }
 
 func (ec *executionContext) _AccountUsage_state(ctx context.Context, field graphql.CollectedField, obj *AccountUsage) (ret graphql.Marshaler) {
@@ -11250,6 +11430,38 @@ func (ec *executionContext) _GlobalSettings_updatedBy(ctx context.Context, field
 }
 func (ec *executionContext) fieldContext_GlobalSettings_updatedBy(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("GlobalSettings", field, false, false, "String")
+}
+
+func (ec *executionContext) _GlobalSettings_accounts(ctx context.Context, field graphql.CollectedField, obj *GlobalSettings) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_GlobalSettings_accounts(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Accounts, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v []AccountSetting) graphql.Marshaler {
+			return ec.marshalNAccountSetting2ᚕgithubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐAccountSettingᚄ(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_GlobalSettings_accounts(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "GlobalSettings",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_AccountSetting(ctx, field)
+		},
+	}
+	return fc, nil
 }
 
 func (ec *executionContext) _GraphEdge_task(ctx context.Context, field graphql.CollectedField, obj *GraphEdge) (ret graphql.Marshaler) {
@@ -23488,6 +23700,62 @@ func (ec *executionContext) fieldContext___Type_isOneOf(_ context.Context, field
 
 // region    **************************** input.gotpl *****************************
 
+func (ec *executionContext) unmarshalInputAccountSettingInput(ctx context.Context, obj any) (AccountSettingInput, error) {
+	var it AccountSettingInput
+	if obj == nil {
+		return it, nil
+	}
+
+	asMap := map[string]any{}
+	for k, v := range obj.(map[string]any) {
+		asMap[k] = v
+	}
+
+	fieldsInOrder := [...]string{"name", "enabled", "enabledUntil"}
+	for _, k := range fieldsInOrder {
+		v, ok := asMap[k]
+		if !ok {
+			continue
+		}
+		switch k {
+		case "name":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("name"))
+			data, err := ec.unmarshalNString2string(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.Name = data
+		case "enabled":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("enabled"))
+			data, err := ec.unmarshalNBoolean2bool(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.Enabled = data
+		case "enabledUntil":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("enabledUntil"))
+			data, err := ec.unmarshalOString2ᚖstring(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.EnabledUntil = data
+		}
+	}
+	return it, nil
+}
+
+// UnmarshalAccountSettingInput unmarshals raw into the AccountSettingInput input type, using the
+// unmarshaler bound to ctx's request. Call it from a resolver to decode an input
+// object that was not passed as a field argument.
+//
+// ctx must come from a gqlgen request; outside one there is no unmarshaler to use
+// and the returned error says so.
+func UnmarshalAccountSettingInput(ctx context.Context, raw any) (AccountSettingInput, error) {
+	var out AccountSettingInput
+	err := graphql.UnmarshalNamedInputFromContext(ctx, "AccountSettingInput", raw, &out)
+	return out, err
+}
+
 func (ec *executionContext) unmarshalInputGlobalSettingsInput(ctx context.Context, obj any) (GlobalSettingsInput, error) {
 	var it GlobalSettingsInput
 	if obj == nil {
@@ -23499,7 +23767,7 @@ func (ec *executionContext) unmarshalInputGlobalSettingsInput(ctx context.Contex
 		asMap[k] = v
 	}
 
-	fieldsInOrder := [...]string{"autoMerge", "resourceDefaults"}
+	fieldsInOrder := [...]string{"autoMerge", "resourceDefaults", "accounts"}
 	for _, k := range fieldsInOrder {
 		v, ok := asMap[k]
 		if !ok {
@@ -23520,6 +23788,13 @@ func (ec *executionContext) unmarshalInputGlobalSettingsInput(ctx context.Contex
 				return it, err
 			}
 			it.ResourceDefaults = data
+		case "accounts":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("accounts"))
+			data, err := ec.unmarshalOAccountSettingInput2ᚕgithubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐAccountSettingInputᚄ(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.Accounts = data
 		}
 	}
 	return it, nil
@@ -24091,6 +24366,59 @@ func (ec *executionContext) _AccountLimit(ctx context.Context, sel ast.Selection
 			out.Values[i] = ec._AccountLimit_default(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
 				atomic.AddUint32(&out.Invalids, 1)
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	if n := len(deferred.Defers); n > 0 {
+		atomic.AddInt32(&ec.Deferred, int32(min(n, math.MaxInt32)))
+		ec.ProcessDeferredGroup(deferred)
+	}
+
+	return out
+}
+
+var accountSettingImplementors = []string{"AccountSetting"}
+
+func (ec *executionContext) _AccountSetting(ctx context.Context, sel ast.SelectionSet, obj *AccountSetting) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, accountSettingImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := graphql.NewDeferredGroup(ctx)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("AccountSetting")
+		case "name":
+			out.Values[i] = ec._AccountSetting_name(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "enabled":
+			out.Values[i] = ec._AccountSetting_enabled(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "enabledUntil":
+			out.Values[i] = ec._AccountSetting_enabledUntil(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
+		case "default":
+			out.Values[i] = ec._AccountSetting_default(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "offered":
+			out.Values[i] = ec._AccountSetting_offered(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
 			}
 		default:
 			panic("unknown field " + strconv.Quote(field.Name))
@@ -25535,6 +25863,11 @@ func (ec *executionContext) _GlobalSettings(ctx context.Context, sel ast.Selecti
 		case "updatedBy":
 			out.Values[i] = ec._GlobalSettings_updatedBy(ctx, field, obj)
 			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
+		case "accounts":
+			out.Values[i] = ec._GlobalSettings_accounts(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}
 		default:
@@ -29502,6 +29835,31 @@ func (ec *executionContext) marshalNAccountLimitState2githubᚗcomᚋsperanoᚋg
 	return v
 }
 
+func (ec *executionContext) marshalNAccountSetting2githubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐAccountSetting(ctx context.Context, sel ast.SelectionSet, v AccountSetting) graphql.Marshaler {
+	return ec._AccountSetting(ctx, sel, &v)
+}
+
+func (ec *executionContext) marshalNAccountSetting2ᚕgithubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐAccountSettingᚄ(ctx context.Context, sel ast.SelectionSet, v []AccountSetting) graphql.Marshaler {
+	ret := graphql.MarshalSliceConcurrently(ctx, len(v), 0, false, func(ctx context.Context, i int) graphql.Marshaler {
+		fc := graphql.GetFieldContext(ctx)
+		fc.Result = &v[i]
+		return ec.marshalNAccountSetting2githubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐAccountSetting(ctx, sel, v[i])
+	})
+
+	for _, e := range ret {
+		if e == graphql.Null {
+			return graphql.Null
+		}
+	}
+
+	return ret
+}
+
+func (ec *executionContext) unmarshalNAccountSettingInput2githubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐAccountSettingInput(ctx context.Context, v any) (AccountSettingInput, error) {
+	res, err := ec.unmarshalInputAccountSettingInput(ctx, v)
+	return res, graphql.ErrorOnPath(ctx, err)
+}
+
 func (ec *executionContext) marshalNAgentSubtasks2ᚖgithubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐAgentSubtasks(ctx context.Context, sel ast.SelectionSet, v *AgentSubtasks) graphql.Marshaler {
 	if v == nil {
 		graphql.AddInvalidNullError(ctx, "AgentSubtasks!")
@@ -31072,6 +31430,23 @@ func (ec *executionContext) marshalN__TypeKind2string(ctx context.Context, sel a
 		graphql.AddInvalidNullFromMarshaler(ctx, "__TypeKind!")
 	}
 	return res
+}
+
+func (ec *executionContext) unmarshalOAccountSettingInput2ᚕgithubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐAccountSettingInputᚄ(ctx context.Context, v any) ([]AccountSettingInput, error) {
+	if v == nil {
+		return nil, nil
+	}
+	vSlice := graphql.CoerceList(v)
+	var err error
+	res := make([]AccountSettingInput, len(vSlice))
+	for i := range vSlice {
+		ctx := graphql.WithPathContext(ctx, graphql.NewPathWithIndex(i))
+		res[i], err = ec.unmarshalNAccountSettingInput2githubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐAccountSettingInput(ctx, vSlice[i])
+		if err != nil {
+			return nil, err
+		}
+	}
+	return res, nil
 }
 
 func (ec *executionContext) marshalOAccountUsage2ᚖgithubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐAccountUsage(ctx context.Context, sel ast.SelectionSet, v *AccountUsage) graphql.Marshaler {

@@ -27,9 +27,9 @@ so that two changes granting different tables edit different lines.
 - `SELECT` and `UPDATE` of a project's defaults, display `color` and
   `updated_by` (never `project`, `created_at`, `default_cores` or
   `default_memory`) on `project_settings`
-- `SELECT` and `UPDATE` of `auto_merge`, `updated_at` and `updated_by`
-  (never `id`, `default_cores` or `default_memory`) on `global_settings`
-  (`/v2/settings`)
+- `SELECT` and `UPDATE` of `auto_merge`, `accounts`, `updated_at` and
+  `updated_by` (never `id`, `default_cores` or `default_memory`) on
+  `global_settings` (`/v2/settings`)
 - `SELECT` of `id` and
   the status fields (`project`,
   `title`, `status`, `mode`, `agent`, `effort`, `flag_local`,
@@ -247,7 +247,7 @@ so that two changes granting different tables edit different lines.
 - `UPDATE` of a project's defaults and `updated_by` on `project_settings`
   (the receiver's columns: the settings page; never `project` or
   `created_at`, no insert or delete)
-- `UPDATE` of `auto_merge`, `updated_at` and `updated_by` on
+- `UPDATE` of `auto_merge`, `accounts`, `updated_at` and `updated_by` on
   `global_settings` (the settings page's global settings,
   `updateGlobalSettings`; never `id`, no insert or delete)
 - `UPDATE` of `default_cores` and `default_memory` on `project_settings`
@@ -716,7 +716,8 @@ without accounts ignores a task's choice (a codex reviewer on a pull
 request whose task chose a Claude account keeps its own credential). A
 runner that still lists accounts rejects the Task of a row naming one it
 no longer lists (`task-spec-unknown-account`) rather than fall back on
-the default.
+the default (an account it lists that the owner turned off falls back,
+below).
 `set-agent` rejects (`unknown-account`) an agent whose runner lists
 accounts but not the row's account, so a task cannot move to an agent
 whose runs that refusal would hold: the owner sets the account first.
@@ -740,6 +741,40 @@ When a runner first lists accounts, its Tasks still running from before
 carry no label: a run of an account also counts those that run on its
 account's credential Secret (`spec.worker.credentials.secretRef`), so
 they hold the budget of the account whose Secret they use.
+
+The owner turns an account off, or leaves it on until a date, without a
+deploy: the global settings' `accounts` (`global_settings.accounts`, v2
+`202612280032_account_settings`, the web API's `updateGlobalSettings`
+and `PUT /v2/settings`), per account name `enabled` (default on) and
+`enabled_until` (`YYYY-MM-DD`, none for no end). An account the setting
+does not name is on. The routing file still declares the accounts; the
+setting only marks them off. An account is offered while it is enabled
+and before the end of its `enabled_until` day in `America/Los_Angeles`
+(the next midnight there), read from the reader's clock: the worker's
+when it decides, the web API's when it answers. An edit is refused for
+an account no runner lists and for a runner's `default_account` turned
+off or given an end (its runs of tasks choosing none would have no
+account to fall back on). An account not offered is left out of the
+task page's and the new task form's choices (`accountChoices`,
+`NewTaskAgent.accounts`) and of the header's account limits
+(`accountLimits`), but for a runner's default account, which a routing
+change can make the default after the edit turned it off: its runs take
+it all the same, so it stays in its runner's choices and limits;
+`set-account` (an ask's `set_account` included) and a
+create task naming it are rejected `account-disabled`, but for the
+default account of the runner of the task's agent, which they accept as
+its choices offer it, while an account
+no runner lists stays `unknown-account`. A run whose task row (or linked
+task's row) still names it is not refused: it runs on its runner's
+default account (its `credential_secret` without one), and its profile
+records the choice it replaced (`account_off`, beside `account`), so a
+task pinned to an account does not stick on its end date. A restart
+(a limit restart, or a `restart` command) moves its copy of the stopped
+Task off an account not offered the same way: the copy's account label
+and `spec.worker.credentials.secretRef` become the default account's
+(the label dropped and `credential_secret` without a default), and its
+profile records `account_off`; a limit restart whose read of the
+settings fails waits for the next pass.
 
 ### Run names, branches and the task's branch
 
@@ -2231,11 +2266,14 @@ larger body, 503 when the routes are off, the database fails or four
 requests are already in flight.
 
 `GET /v2/settings` reads the global settings, `PUT` replaces them with
-`{"auto_merge"}` (a boolean, required; nothing else, at most 64 KiB),
+`{"auto_merge"}` (a boolean, required) and an optional `accounts` (the
+subscription accounts' settings, see "Subscription accounts"; omitted,
+the stored ones are kept), nothing else, at most 64 KiB,
 last write wins, keeping the cores and memory defaults; both answer
-`{"auto_merge","default_cores","default_memory","updated_at","updated_by"}`
+`{"auto_merge","default_cores","default_memory","accounts","updated_at","updated_by"}`
 and share the project routes' identity check, bound and refusals (no
-404: the row always exists).
+404: the row always exists; an invalid `accounts` is a 400 naming the
+account).
 
 The web app's settings page (`/settings/{project}`) edits the same row
 through the web API's `updateProjectSettings` mutation, which runs the
@@ -2943,9 +2981,12 @@ marks, notifications, page views); all are the owner's only.
   (`invalid project settings: default_effort …`).
   **`globalSettings`** reads the global settings (`autoMerge`, and
   `autoMergeConfigured`, whether the routing file names the auto-merge
-  label and its creator) and **`updateGlobalSettings(settings)`**
+  label and its creator, and `accounts`, every account a runner lists
+  with its setting, whether it is a default and whether it is offered
+  now) and **`updateGlobalSettings(settings)`**
   replaces them, as `PUT /v2/settings` does, with the owner as
-  `updatedBy`.
+  `updatedBy` (its `accounts`, a list of `{name, enabled, enabledUntil}`,
+  each account once; null keeps the stored ones).
 - **`projectList`** lists the projects that have tasks or are configured
   (an onboarded project with no task yet included) with the owner's
   marks: favorites first, then the others, archived ones last.
@@ -3359,7 +3400,7 @@ decided as the follow-up families decide a `/gordon` comment:
 | `note` | nothing but the owner's `text` (Markdown) recorded in the task's transcript as an `owner_message`, detail `note`: no run, no ask, no status change. It is for the record: no model reads it, as run prompts' transcript and the MCP server's `read_transcript` leave notes out. Refused only on an archived task | — |
 | `comment` (agents only) | the agent's reply recorded on the task's thread (see "Agent MCP server") | — |
 | `create-subtask` (agents only) | a task created in Gordon in the task's project, then related as its subtask | — |
-| `create-task` (web app, the cluster triage's `file_triage_task`: see "Cluster triage identity", and a task agent's `create_task`: see "Agent MCP server") | a task created in Gordon alone ("Tasks Gordon creates") in the named project, titled and described as asked, under the create key `task:<project's id>/<key>` (by which a retry finds it instead of creating another), with its typed fields (`new_task`: `agent`, `mode` `ask`, `do` or `ops` with `ops_target` (`cluster`, `aws` or `ansible`; only the web app's command, and only a target covering the project, else `ops-target-not-covered`), `effort`, `cores`, `memory`, `account`, `local`, `manual_steps`, `auto_merge`, `relations`, `send`, `ask_first`), each left out taking the project's settings read at the decision (the agent: `default_agent`, else the project's `auto_assign_variant`, else `default_variant`; the effort: `default_effort`, for the default agent only; the mode: `default_mode`, do for ask without an `ask_session`; cores and memory: no choice, so the configured defaults; a `file_triage_task` is always do). The row holds the agent, mode, ops target, effort, named resource choices and flags; its labels (in Gordon) are the flags' labels and `auto_merge` as the `auto_merge_label` its `auto_merge_label_creator` made; the relations (`parent`, `blocked_by`, `related`, ...) are Gordon's, each related task (by Gordon id) checked before anything is created. Refused with `project-not-configured` for a project the routing file does not name, `no-default-agent`, `unknown-agent`, `unknown-effort`, `unknown-cores`, `unknown-memory`, `unknown-account` (an account the task's agent's runner does not list), `ask-lane-off` or, for `auto_merge` without the label and its creator configured, `auto-merge-not-configured`; it waits (`retry`) while the settings cannot be read. A command on a project, not a task: inbox kind `command/project`, delivery `command/project/<project>/<key>`, no project scope. A task branched from a message (`new_task.branched_from`, the transcript entry's id, with exactly one `parent` relation, the message's task) is recorded in that parent's thread: the command at the decision, and once the action created the task, the task itself (see "Task transcript"); the action is not applied before that entry is written. With `attachments` (at most 10 ids of `POST /api/uploads`, `createTask` refusing an id no upload has), once the task is created the uploads are copied into Gordon's attachments of the task, all or none and each once, before the first message is queued, a task done before its setup included; an upload gone, or copied into another task already, fails the action for good, leaving the task created and its parent's thread entry but no first message | with `send`, Gordon's own command on the new task (delivery `command/task/<Gordon id>/gordon-new-task`, header `X-Gordon-Synthetic: new-task`), queued once the task is set up: a `start` (do and ops: the run reads the description) or, in mode ask, an `ask` of the description (the title without one); with `ask_first` (a do task, refused with `send`, another mode or by an agent, and `ask-lane-off` without an `ask_session`), an `ask` of the description (the title without one) under the key `gordon-ask-first` (see "Ask-first tasks") |
+| `create-task` (web app, the cluster triage's `file_triage_task`: see "Cluster triage identity", and a task agent's `create_task`: see "Agent MCP server") | a task created in Gordon alone ("Tasks Gordon creates") in the named project, titled and described as asked, under the create key `task:<project's id>/<key>` (by which a retry finds it instead of creating another), with its typed fields (`new_task`: `agent`, `mode` `ask`, `do` or `ops` with `ops_target` (`cluster`, `aws` or `ansible`; only the web app's command, and only a target covering the project, else `ops-target-not-covered`), `effort`, `cores`, `memory`, `account`, `local`, `manual_steps`, `auto_merge`, `relations`, `send`, `ask_first`), each left out taking the project's settings read at the decision (the agent: `default_agent`, else the project's `auto_assign_variant`, else `default_variant`; the effort: `default_effort`, for the default agent only; the mode: `default_mode`, do for ask without an `ask_session`; cores and memory: no choice, so the configured defaults; a `file_triage_task` is always do). The row holds the agent, mode, ops target, effort, named resource choices and flags; its labels (in Gordon) are the flags' labels and `auto_merge` as the `auto_merge_label` its `auto_merge_label_creator` made; the relations (`parent`, `blocked_by`, `related`, ...) are Gordon's, each related task (by Gordon id) checked before anything is created. Refused with `project-not-configured` for a project the routing file does not name, `no-default-agent`, `unknown-agent`, `unknown-effort`, `unknown-cores`, `unknown-memory`, `unknown-account` (an account the task's agent's runner does not list), `account-disabled` (an account the global settings do not offer, see "Subscription accounts"), `ask-lane-off` or, for `auto_merge` without the label and its creator configured, `auto-merge-not-configured`; it waits (`retry`) while the settings cannot be read. A command on a project, not a task: inbox kind `command/project`, delivery `command/project/<project>/<key>`, no project scope. A task branched from a message (`new_task.branched_from`, the transcript entry's id, with exactly one `parent` relation, the message's task) is recorded in that parent's thread: the command at the decision, and once the action created the task, the task itself (see "Task transcript"); the action is not applied before that entry is written. With `attachments` (at most 10 ids of `POST /api/uploads`, `createTask` refusing an id no upload has), once the task is created the uploads are copied into Gordon's attachments of the task, all or none and each once, before the first message is queued, a task done before its setup included; an upload gone, or copied into another task already, fails the action for good, leaving the task created and its parent's thread entry but no first message | with `send`, Gordon's own command on the new task (delivery `command/task/<Gordon id>/gordon-new-task`, header `X-Gordon-Synthetic: new-task`), queued once the task is set up: a `start` (do and ops: the run reads the description) or, in mode ask, an `ask` of the description (the title without one); with `ask_first` (a do task, refused with `send`, another mode or by an agent, and `ask-lane-off` without an `ask_session`), an `ask` of the description (the title without one) under the key `gordon-ask-first` (see "Ask-first tasks") |
 | `create-subtasks` (agents only) | the agent's subtasks of its own task, created through `create-task`'s path in the task's project with the task as parent (see "Agent subtasks"): each a `do` proposed; with `wake`, the agent's wake request over them. With `standalone` (an ask's `create_task`; no `wake`, no `blocked_by`), standalone tasks related to the task instead, each in the project its item names ("Standalone proposals") | the parent's `subtasks-proposed` notice lists the proposals waiting for the go; the scheduler starts the approved ones. A standalone batch's `tasks-proposed` notice lists its tasks with their projects; nothing starts an approved one but the owner |
 | `wait-for-subtasks` (agents only) | the agent's wake request over the agent subtasks it names (Gordon ids), or every one no fired wake reported | the wake, once they are all settled |
 | `approve-subtasks`, `reject-subtasks` (owner, and an ask for the owner through `approve_subtasks`, `reject_subtasks`) | the owner's go or no-go for the task's proposals named in `proposals` (1 to 64 proposal ids: the web app sends the ones its page shows, "all" included; an empty list is refused); only the owner's one-word `/gordon approve-subtasks` or `/gordon reject-subtasks` comment names none, and it decides every proposal still proposed when the worker processes it, one an agent proposed after the comment was written included; each decided exactly once; a rejected subtask already created closed as won't do; with `start`, the same command also starts the task's chain (a chain parent not under way starts as `start` starts it), refused whole, approving nothing, as a start of the task is (task-done, task-archived, run-active, in-progress, no-agent-assignee) | approved ones join the scheduler's set; a pending wake the decision settles fires |
@@ -3368,7 +3409,7 @@ decided as the follow-up families decide a `/gordon` comment:
 | `set-agent` | `agent` (a configured agent variant) made the task's one agent: a `set-agent` action on `task/<id>`, value the agent, its key ending in the command's, that writes the task row's `agent` on the task lock's transaction; an action a set-agent of the task queued after it supersedes (one not dead-lettered or cancelled) changes nothing, whichever takes the lock first. Rejected with `unknown-agent`, and with `unknown-account` for an agent whose runner lists accounts but not the task row's account (a runner without accounts ignores it); refused with `task-done`, `no-agent-label`, `run-active` while an implementation run of the task is live (it keeps the agent it started with). A command naming the task's current agent still queues the action, which then writes nothing unless an earlier set-agent still queued changes the agent first, so the last command wins. The row's effort is left as it is | the task's next start, follow-up, conflict run and wake take the agent (its model) |
 | `set-mode` (web API only: `setMode`) | the task's `mode` (`do`, or `ops` with `ops_target` `cluster`, `aws` or `ansible`) made the row's: a `set-mode` action on `task/<id>`, value `do` or `ops:<target>`, its key ending in the command's, that writes the task row's `mode` and `ops_target` on the task lock's transaction; an action a set-mode of the task queued after it supersedes (one not dead-lettered or cancelled) changes nothing, so the owner's last command wins. The event parser refuses it on any row but the web app's (its header, a `web-` key, neither synthetic nor an agent's), and the `/v2/` API refuses it. Refused with `task-done`, `task-archived`, `mode-not-settable` on an ask, `ops-target-not-covered` for a target that does not cover the task's project, and `run-active` while an implementation run of the task is live | the task's next start runs its target's run, or its implementation run (see "Ops runs") |
 | `set-resources` | the task row's `cores` and `memory` choices set to `resources` (`{"cores","memory"}`, each the name of a `core_choices` / `memory_choices` choice of the worker's dispatch configuration, `""` for none: NULL, `default_cores` / `default_memory` decide): a `set-resources` action on `task/<id>`, detail the choices (JSON), its key ending in the command's, that writes the row on the task lock's transaction (a task without a row has nothing written); an action a set-resources of the task queued after it supersedes (one not dead-lettered or cancelled) changes nothing, whichever takes the lock first, so the owner's last command is the row's whole choice. Rejected with `unknown-cores-choice` or `unknown-memory-choice` (a worker without Kelos lists no choice); refused with `task-done` and `task-archived`. A live run keeps the resources it started with: the change applies from the task's next run. A NULL choice leaves the default choices to decide (see the dispatch's row choices) | its next runs request the choices' cores and memory limit |
-| `set-account` | the task row's `account` choice set to `account` (the name of an account the runner of the task's agent lists, else, without one agent (none, or several), the project's default agent's, as a start naming no agent picks it, else `default_variant`'s, and with several agents every agent's runner that lists accounts too; `""` for none: NULL, the runner's `default_account` decides): a `set-account` action on `task/<id>`, value the account, its key ending in the command's, that writes the row on the task lock's transaction (a task without a row has nothing written); an action a set-account of the task queued after it supersedes changes nothing, so the owner's last command wins. Rejected with `unknown-account` (a runner without accounts lists none); refused with `task-done` and `task-archived`. A live run keeps the account it started with: the change applies from the task's next run (see "Subscription accounts") | its next runs take the account's credential Secret |
+| `set-account` | the task row's `account` choice set to `account` (the name of an account the runner of the task's agent lists, else, without one agent (none, or several), the project's default agent's, as a start naming no agent picks it, else `default_variant`'s, and with several agents every agent's runner that lists accounts too; `""` for none: NULL, the runner's `default_account` decides): a `set-account` action on `task/<id>`, value the account, its key ending in the command's, that writes the row on the task lock's transaction (a task without a row has nothing written); an action a set-account of the task queued after it supersedes changes nothing, so the owner's last command wins. Rejected with `unknown-account` (a runner without accounts lists none) and `account-disabled` (an account the global settings do not offer: see "Subscription accounts"); refused with `task-done` and `task-archived`. A live run keeps the account it started with: the change applies from the task's next run (see "Subscription accounts") | its next runs take the account's credential Secret |
 | `move` (owner, and agents through `move_task`) | the task moved to `project` (a configured project's name): a `move-task` action on `task/<id>`, value the project's configured `id`, detail its name, its key ending in the command's, that writes the task row's `project` on the task lock's transaction; an action a move of the task queued after it supersedes changes nothing. Rejected with `unknown-project`; refused with `run-active` while an implementation run of the task is live (the owner's move only: an agent's, keyed `mcp-`, is not), `pr-open` while it is in `review` or `ready_to_merge` or its latest linked agent pull request (read fresh) is open, and `task-archived`; a move to the task's own project is the duplicate `same-project`. The action is deferred (no attempt counted) while a run of the task (implementation, follow-up, wake or alert triage) is live, and cancelled when the task is in `review` or `ready_to_merge` by then: so the agent of a misfiled task moves it from its own run, and the move applies once that run ended (`get_request_status` answers `applying` until then). Its runs, branch and transcript keep their names (they are keyed by the task's ids, not its project) | the task's next runs take the new project's Workspace, repository and settings |
 | `delete` (owner only) | a task filed by mistake: its live implementation runs cancelled, its latest linked agent pull request (read fresh), when open, closed unmerged (a `close-pull-request` action, after the cancel), an open task closed as `close` closes it (the `Won't Do` label, then done; keys ending in the command's), the row `wont_do` (a closed row keeps its status), and `tasks.deleted_at` set in the decision's transaction: the board, the list and the inbox (`Tasks`) leave the task out, its page, transcript and runs stay. A task deleted already is the duplicate `task-deleted`; refused with `task-archived` | — |
 | `cancel-build` (web app: `cancelBuild`) | the cancel of image build `build` (a request id: its own row, or the branch-head row that merged it), read fresh: a `cancel-image-build` action on the build's queue (`image-build/<image>/<environment>`, key ending in the command's) cancels it as `policy.owner`, deleting its Task when it runs; a build finished meanwhile is left as it is. Refused with `image-builds-off` without a catalogue, `build-not-found` or `build-finished`; it waits (`retry`) while the build cannot be read. A command on no task: inbox kind `command/global`, delivery `command/global/<key>`; its row notes the action's end (`created`, or `failed <why>`), which `cancelBuildOutcome` reads (see "Builds") | — |
@@ -3920,7 +3961,7 @@ tools:
 | `set_agent` | `agent` (required): a `set-agent`, as `setAgent`: refused on a done task, one no agent may take and while an agent run of the task is live; an agent none of the configured ones is rejected (`unknown-agent`), and one whose runner lists accounts but not the task's account (`unknown-account`) |
 | `set_fix_suggestions` | `on` (required): a `set-fix-suggestions`, as `setFixSuggestions` |
 | `set_resources` | `cores` and `memory` (both required, `""` for none: the command sets both, so a missing one would clear it): a `set-resources`, as `setResources` |
-| `set_account` | `account` (required, `""` for none: the runner's default account): a `set-account`, as `setAccount`: refused on a done task; an account the runner of the task's agent does not list is rejected (`unknown-account`) |
+| `set_account` | `account` (required, `""` for none: the runner's default account): a `set-account`, as `setAccount`: refused on a done task; an account the runner of the task's agent does not list is rejected (`unknown-account`), one the global settings do not offer `account-disabled` |
 | `add_note` | `text` (required, Markdown, at most 16 KiB): a `note`, as `sendMessage` in note mode: its `owner_message` entry (detail `note`) is the agent's, it starts nothing and no model reads it (`read_transcript` leaves it out). It is not the ask's reply, which Gordon still records from the turn's text |
 | `send_do` | `instruction` (required, Markdown, at most 16 KiB as the web app's message: the owner's instruction in the ask's words): a `do`, as `sendMessage` in do mode: decided as a `/gordon` comment, a follow-up on the task's branch once it has run (waiting on the owner, ready to merge, in review, running) or its pull request is open, refused `task-not-started` on a task not started (backlog, or queued for its blockers: `start_task` starts it) and `task-done` on a closed task. The way to resume a task that has run, which `start_task` refuses (`in-progress`) |
 | `retract` | `message` (a Gordon message id, the `message/<id>` ref of a do entry, `ask-for-owner/message/<id>` for an ask's), optional; none: every queued message. A `retract`, as `retract`; nothing queued is refused (`nothing-queued`) |

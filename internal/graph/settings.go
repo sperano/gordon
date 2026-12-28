@@ -87,8 +87,12 @@ func (r *Resolver) projectSettings(ctx context.Context, project *string) (*Proje
 	if err != nil || !ok {
 		return nil, err
 	}
+	off, err := r.offAccounts(ctx)
+	if err != nil {
+		return nil, err
+	}
 	page := &ProjectSettingsPage{Project: proj.Name, Repository: proj.Repository, Workspace: proj.Workspace,
-		Projects: r.projectNames(), Agents: r.agents(), Modes: settingsModes(), Reviewers: reviewerNames(r.Routing),
+		Projects: r.projectNames(), Agents: r.agents(off), Modes: settingsModes(), Reviewers: reviewerNames(r.Routing),
 		MaxConcurrencySlots: settings.MaxConcurrencySlots, ColorPresets: slices.Clone(settings.ColorPresets)}
 	p, err := r.Store.ProjectSettings(ctx, proj.Name)
 	switch {
@@ -203,14 +207,22 @@ func (r *Resolver) globalSettings(ctx context.Context) (*GlobalSettings, error) 
 
 // updateGlobalSettings replaces the settings that are no project's, as
 // the owner's edit; its cores and memory defaults must name configured
-// choices (ErrUnknownChoice).
+// choices (ErrUnknownChoice), its accounts each once
+// (ErrDuplicateAccount) and as settings.ValidateAccounts checks them.
 func (r *Resolver) updateGlobalSettings(ctx context.Context, in GlobalSettingsInput) (*GlobalSettings, error) {
 	resources, err := r.Choices.resourceDefaultsEdit(in.ResourceDefaults)
 	if err != nil {
 		return nil, err
 	}
+	accounts, err := accountSettingsEdit(in.Accounts)
+	if err != nil {
+		return nil, err
+	}
+	if err := settings.ValidateAccounts(r.Routing, accounts); err != nil {
+		return nil, err
+	}
 	g, err := r.Store.UpdateGlobalSettings(ctx, store.GlobalSettings{AutoMerge: in.AutoMerge, Resources: resources,
-		UpdatedBy: r.Owner})
+		Accounts: accounts, UpdatedBy: r.Owner})
 	if err != nil {
 		return nil, err
 	}
@@ -223,5 +235,6 @@ func (r *Resolver) updateGlobalSettings(ctx context.Context, in GlobalSettingsIn
 func (r *Resolver) globalSettingsOf(g store.GlobalSettings) *GlobalSettings {
 	return &GlobalSettings{AutoMerge: g.AutoMerge, AutoMergeConfigured: r.autoMergeOn(),
 		ResourceDefaults: resourceDefaultsOf(g.Resources), CoreChoices: r.Choices.coreChoices(),
-		MemoryChoices: r.Choices.memoryChoices(), UpdatedAt: g.UpdatedAt, UpdatedBy: optional(g.UpdatedBy)}
+		MemoryChoices: r.Choices.memoryChoices(), Accounts: r.accountSettingsOf(g.Accounts), UpdatedAt: g.UpdatedAt,
+		UpdatedBy: optional(g.UpdatedBy)}
 }

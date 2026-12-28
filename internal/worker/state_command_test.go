@@ -89,11 +89,11 @@ func TestStateReaderReadsACreateTasksDefaults(t *testing.T) {
 	sr := StateReader{Config: profiletest.Defaults(), Tasks: tasks, Defaults: defaults}
 	st, err := sr.Read(context.Background(), createIn(t, "sillage"), replay.Ledger{})
 	want := route.ProjectDefaults{Agent: "gpt-sol", Mode: "ask", Effort: "high", AutoMerge: true}
-	if err != nil || st.Defaults == nil || *st.Defaults != want || st.Task != nil {
+	if err != nil || st.Defaults == nil || !reflect.DeepEqual(*st.Defaults, want) || st.Task != nil {
 		t.Fatalf("state %+v (%v), want sillage's defaults %+v and no task", st, err, want)
 	}
 	st, err = sr.Read(context.Background(), createIn(t, "vigie"), replay.Ledger{})
-	if err != nil || st.Defaults == nil || *st.Defaults != (route.ProjectDefaults{AutoMerge: true}) {
+	if err != nil || st.Defaults == nil || !reflect.DeepEqual(*st.Defaults, route.ProjectDefaults{AutoMerge: true}) {
 		t.Fatalf("project without settings: state %+v (%v), want empty defaults but the global auto-merge", st, err)
 	}
 	st, err = sr.Read(context.Background(), createIn(t, "nowhere"), replay.Ledger{})

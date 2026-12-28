@@ -28,6 +28,7 @@ import (
 	"time"
 
 	"github.com/sperano/gordon/internal/action"
+	"github.com/sperano/gordon/internal/dispatch"
 	"github.com/sperano/gordon/internal/kelos"
 	"github.com/sperano/gordon/internal/metrics"
 	"github.com/sperano/gordon/internal/profile"
@@ -83,11 +84,21 @@ type TaskLister interface {
 	List(ctx context.Context, selector string) ([]kelos.Task, error)
 }
 
+// AccountSettingsReader reads the subscription accounts' settings
+// (store.Store.AccountSettings).
+type AccountSettingsReader interface {
+	AccountSettings(ctx context.Context) (route.AccountSettings, error)
+}
+
 // Reaper is the limit restart pass (a worker.Pass).
 type Reaper struct {
 	Store  Store
 	Kelos  TaskLister
 	Config profile.Config
+	// Accounts reads the accounts' settings, so a restart leaves an
+	// account the owner turned off (dispatch.OffAccountMoved); without
+	// it every account is offered.
+	Accounts AccountSettingsReader
 	// MaxRestarts bounds a chain; Grace is waited after the reset,
 	// Fallback after the completion when no reset time is known.
 	MaxRestarts     int
@@ -254,11 +265,28 @@ func (r *Reaper) newest(ctx context.Context, s stopped) error {
 		r.Log.Warn("limit restart name too long", "task", s.run.Name, "restart", name)
 		return r.decide(ctx, s.run, store.LimitNameTooLong, nil, r.unfinishedReview(s))
 	}
-	rn := route.Run{Name: id.Name(), Branch: id.Branch(), Identity: id, Profile: s.run.Profile}
-	task := Task(s.task, rn.Name, attempt)
-	rn.Task = &task
+	off, err := r.offAccounts(ctx)
+	if err != nil {
+		return fmt.Errorf("limit stop %s: account settings: %w", s.run.Name, err)
+	}
+	rn := route.Run{Name: id.Name(), Branch: id.Branch(), Identity: id}
+	task, prof := dispatch.OffAccountMoved(Task(s.task, rn.Name, attempt), s.run.Profile, r.Config, off)
+	rn.Task, rn.Profile = &task, prof
 	r.Log.Info("limit stop restarted", "task", s.run.Name, "restart", rn.Name)
 	return r.decide(ctx, s.run, store.LimitRestarted, &rn, r.restartWrites(s.run, rn))
+}
+
+// offAccounts are the accounts the global settings do not offer at the
+// pass's clock (route.AccountSettings.OffAt); none without a reader.
+func (r *Reaper) offAccounts(ctx context.Context) ([]string, error) {
+	if r.Accounts == nil {
+		return nil, nil
+	}
+	a, err := r.Accounts.AccountSettings(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return a.OffAt(r.now()), nil
 }
 
 // decide records one decision, counted.

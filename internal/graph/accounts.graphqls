@@ -7,7 +7,7 @@
 extend type Task {
   "The name of the task's account choice (one of accountChoices); null without one, when its runs take their runner's default account."
   account: String
-  "The accounts setAccount takes: those the runner of the task's agent (without one, the configuration's default agent) lists, by name; empty when that runner lists none, or for a task of a project the configuration does not name."
+  "The accounts setAccount takes: those the runner of the task's agent (without one, the configuration's default agent) lists and the global settings offer (GlobalSettings.accounts), by name; empty when that runner lists none, or for a task of a project the configuration does not name."
   accountChoices: [AccountChoice!]!
 }
 
@@ -17,13 +17,15 @@ extend type Mutation {
   from the next run on (a live run keeps the account it started with):
   the name of an account the runner of the task's agent lists, or "" for
   none, when the runs take the runner's default account. Refused on a
-  done or an archived task; a name the runner does not list is rejected.
+  done or an archived task; a name the runner does not list is rejected
+  (unknown-account), and so is one the global settings do not offer
+  (account-disabled).
   """
   setAccount(id: ID!, key: String!, account: String!): CommandReceipt!
 }
 
 extend type NewTaskAgent {
-  "The accounts a task of the agent may choose (its runner's), by name; empty when its runner lists none."
+  "The accounts a task of the agent may choose (its runner's that the global settings offer), by name; empty when its runner lists none."
   accounts: [AccountChoice!]!
 }
 
@@ -44,4 +46,35 @@ extend type AccountLimit {
   account: String
   "Whether it is its runner's default account."
   default: Boolean!
+}
+
+extend type GlobalSettings {
+  "Every subscription account a runner of the routing configuration lists, by name, with the owner's setting of it: an account turned off, or past the end of its last day, is left out of accountChoices, NewTaskAgent.accounts and accountLimits, refused by setAccount and createTask (account-disabled), and a run of a task still choosing it takes its runner's default account (its credential_secret without one). A runner's default account stays in its choices and limits even when its setting is off."
+  accounts: [AccountSetting!]!
+}
+
+extend input GlobalSettingsInput {
+  "The accounts' settings, each account once, each one a runner lists; an account left out is on, with no end. A runner's default account cannot be turned off or given an end. Null keeps the stored ones."
+  accounts: [AccountSettingInput!]
+}
+
+"The owner's setting of a subscription account."
+type AccountSetting {
+  name: String!
+  "Whether the owner left it on."
+  enabled: Boolean!
+  "The last day it stays on (YYYY-MM-DD, America/Los_Angeles); null for no end."
+  enabledUntil: String
+  "Whether it is a runner's default account, which cannot be turned off."
+  default: Boolean!
+  "Whether it is offered now: enabled, and before the end of enabledUntil's day."
+  offered: Boolean!
+}
+
+"An account's setting, as an edit of the global settings sets it."
+input AccountSettingInput {
+  name: String!
+  enabled: Boolean!
+  "The last day it stays on (YYYY-MM-DD, America/Los_Angeles); null or omitted for no end."
+  enabledUntil: String
 }

@@ -123,10 +123,14 @@ func (s StateReader) readDefaultAgent(ctx context.Context, st *route.State) erro
 
 // readNewTaskDefaults reads the settings of the project a create-task
 // names, and its auto-merge default; a project without settings has
-// empty defaults but the global auto-merge setting. A failed read leaves
+// empty defaults but the global auto-merge setting, and the accounts the
+// global settings do not offer. A failed read leaves
 // them unread, which the router answers with retry.
 func (s StateReader) readNewTaskDefaults(ctx context.Context, project string, st *route.State) error {
 	d, err := s.projectDefaults(ctx, project)
+	if err == nil {
+		d.OffAccounts, err = s.offAccounts(ctx)
+	}
 	if err == nil {
 		st.Defaults = &d
 	}

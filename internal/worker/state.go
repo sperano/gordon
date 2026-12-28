@@ -114,10 +114,14 @@ type StateReader struct {
 	// nil discards it.
 	Log *slog.Logger
 	// Drafts takes each fresh pull request read into Gordon's draft
-	// records (nil: none kept); Now is the clock of those reads (nil:
-	// time.Now).
+	// records (nil: none kept); Now is the clock of those reads and of
+	// the accounts' end dates (nil: time.Now).
 	Drafts DraftRecords
 	Now    func() time.Time
+	// Accounts reads the subscription accounts' settings, with a task
+	// row's or a linked task's account choice and a create-task's
+	// defaults (nil: every account is offered).
+	Accounts AccountSettingsReader
 	// Subtasks reads a task's agent-created subtasks and fired wakes
 	// (nil: a decision that needs them is retried).
 	Subtasks AgentSubtaskReader
@@ -176,6 +180,9 @@ func (s StateReader) readPRState(ctx context.Context, ev event.Event, need route
 	if need.LinkedTask != "" && st.PullRequest != nil {
 		errs = append(errs, s.readPRTask(ctx, need.LinkedTask, st))
 	}
+	if st.PRTask != nil {
+		errs = append(errs, s.readOffAccounts(ctx, st))
+	}
 	if need.History {
 		errs = append(errs, s.readHistory(ctx, ev, st))
 	}
@@ -204,6 +211,9 @@ func (s StateReader) readTaskState(ctx context.Context, ev event.Event, need rou
 	}
 	if s.Resources != nil && st.Task != nil {
 		errs = append(errs, s.readTaskResources(ctx, st))
+	}
+	if st.TaskResources != nil {
+		errs = append(errs, s.readOffAccounts(ctx, st))
 	}
 	if (need.TaskPullRequest || need.ProjectDefaults || need.RelationCycle || need.Thread) && st.Task != nil {
 		errs = append(errs, s.readCommand(ctx, need, ev, st))

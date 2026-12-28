@@ -177,7 +177,7 @@ func argoCDSyncs(cfg config.Worker, commits argocd.Commits) (*argocd.Syncs, erro
 
 // limitRestarts is the limit restart pass.
 func limitRestarts(cfg config.Worker, s *store.Store, k *kelos.Client, m *metrics.Metrics, log *slog.Logger) *restart.Reaper {
-	return &restart.Reaper{Store: s, Kelos: k, Config: cfg.Routing,
+	return &restart.Reaper{Store: s, Kelos: k, Config: cfg.Routing, Accounts: s,
 		MaxRestarts: cfg.Restart.Max, Grace: cfg.Restart.Grace, Fallback: cfg.Restart.Fallback,
 		Metrics: m, Log: log.With("pass", "limit-restart")}
 }
