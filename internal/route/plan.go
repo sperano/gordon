@@ -34,6 +34,13 @@ const (
 	// ReasonNotDoTask refuses a plan command on a task that is not a do
 	// task: a plan is implemented by do runs.
 	ReasonNotDoTask = "not-do-task"
+	// ReasonNotWaitingOnPlan refuses a keep-plan of a task its planning
+	// does not hold in waiting on the owner (planningHeldStart): there
+	// is no ready plan to set aside.
+	ReasonNotWaitingOnPlan = "not-waiting-on-plan"
+	// ReasonPlanKept is a keep-plan of the revision kept already, its
+	// task back in the backlog: a duplicate.
+	ReasonPlanKept = "plan-kept"
 )
 
 // PlanChoices are a runnable task's execution choices: its agent
@@ -78,11 +85,13 @@ type PlanRevision struct {
 }
 
 // PlanState is what a plan command reads of its task's plan: the latest
-// revision's number, the approved one's (0 for none) and the revision
-// the command names (nil when the task has no such revision).
+// revision's number, the approved one's and the kept one's (0 for none)
+// and the revision the command names (nil when the task has no such
+// revision).
 type PlanState struct {
 	Latest   int           `json:"latest"`
 	Approved int           `json:"approved,omitempty"`
+	Kept     int           `json:"kept,omitempty"`
 	Revision *PlanRevision `json:"revision,omitempty"`
 }
 
@@ -105,6 +114,18 @@ type PlanApproval struct {
 	Revision int          `json:"revision"`
 	By       string       `json:"by"`
 	Resolved PlanResolved `json:"resolved"`
+}
+
+// PlanKeep is the keep a keep-plan's decision asks the store to record
+// in its transaction: revision Revision of task Task, under the
+// command's delivery key By. The store records it only while Revision
+// is still the task's latest and none is approved, else it turns the
+// decision into the refusal the router would now decide
+// (ReasonPlanChanged, ReasonPlanApproved), with none of its writes.
+type PlanKeep struct {
+	Task     int64  `json:"task"`
+	Revision int    `json:"revision"`
+	By       string `json:"by"`
 }
 
 // PlanApply is an apply-plan action's detail: the title and the brief

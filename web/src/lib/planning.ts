@@ -61,6 +61,14 @@ export function savedIdea(planning: PlanningActivity | null | undefined): boolea
 	return !planning || planning.state === 'SUPERSEDED';
 }
 
+/** kept (route.PlanningReasonKept): the reason a request is superseded once its plan is kept for later (keepPlan). */
+export const PLANNING_REASON_KEPT = 'kept';
+
+/** Whether the latest request ended with its plan kept for later (keepPlan): the task is back in the backlog, its plan still approvable. */
+export function planKept(planning: PlanningActivity | null | undefined): boolean {
+	return planning?.state === 'SUPERSEDED' && planning.reason === PLANNING_REASON_KEPT;
+}
+
 /** Whether a planning request is under way, before the Session answered: neither Plan Now nor Start is offered then (the board shows View planning, the planning panel Cancel planning). */
 export function planningPending(planning: PlanningActivity | null | undefined): boolean {
 	return planning?.state === 'WAITING_FOR_SESSION' || planning?.state === 'PLANNING';

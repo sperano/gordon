@@ -151,8 +151,8 @@ func nonNilChildren(children []route.PlanChild) []route.PlanChild {
 // none of that number). A task without a plan reads Latest 0.
 func (s *Store) PlanStateOf(ctx context.Context, task int64, revision int) (route.PlanState, error) {
 	var p route.PlanState
-	err := s.pool.QueryRow(ctx, `SELECT latest, coalesce(approved_revision, 0) FROM task_plans WHERE task_id = $1`,
-		task).Scan(&p.Latest, &p.Approved)
+	err := s.pool.QueryRow(ctx, `SELECT latest, coalesce(approved_revision, 0), coalesce(kept_revision, 0)
+		FROM task_plans WHERE task_id = $1`, task).Scan(&p.Latest, &p.Approved, &p.Kept)
 	switch {
 	case errors.Is(err, pgx.ErrNoRows):
 		return route.PlanState{}, nil

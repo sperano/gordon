@@ -53,6 +53,8 @@ export interface PlanRevision {
 	children: PlanChild[];
 	author: string;
 	createdAt: string | null;
+	/** When the owner last kept this revision for later (keepPlan), the task back in the backlog; null when it is not the revision kept. */
+	keptAt: string | null;
 }
 
 /** The owner's approval of one revision of a task's plan. */
@@ -72,7 +74,7 @@ export const PLAN_FIELDS = `plan {
       task { agent effort cores memory }
       rationale
       children { position title brief choices { agent effort cores memory } blockedBy }
-      author createdAt
+      author createdAt keptAt
     }
     planApproval {
       revision approvedAt applied
@@ -193,6 +195,9 @@ export function resolveChoices(
 		memory: memoryLabel(memoryChoices, choices?.memory ?? null)
 	};
 }
+
+/** What a kept revision, or a recorded keepPlan, shows above its actions: still approvable, from the backlog. */
+export const PLAN_KEPT_TEXT = 'Kept for later: the task is back in the backlog. Approve it, or ask for changes, whenever you are ready.';
 
 /** The refusal of a plan command sent on a revision a later one replaced. */
 export const PLAN_CHANGED_REASON = 'plan-changed';

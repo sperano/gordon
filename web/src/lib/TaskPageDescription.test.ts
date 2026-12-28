@@ -33,7 +33,8 @@ const PLAN: PlanRevision = {
 	rationale: null,
 	children: [],
 	author: 'session',
-	createdAt: '2026-12-28T00:00:00Z'
+	createdAt: '2026-12-28T00:00:00Z',
+	keptAt: null
 };
 
 function withStatus(status: TaskStatus, over: Partial<Thread> = {}): Thread {

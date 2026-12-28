@@ -40,13 +40,33 @@ type OriginalIdea struct {
 	Description TaskDescription
 }
 
+// PlanKeptRecord is the owner's last keep of a task's plan for later:
+// the revision kept, the command that kept it (its delivery key) and
+// when.
+type PlanKeptRecord struct {
+	Revision int
+	By       string
+	KeptAt   time.Time
+}
+
 // TaskPlan is a task's plan: its revisions, oldest first (the latest is
-// the last), its approval (nil before one), and its planning activity
-// (nil for a task never planned).
+// the last), its approval (nil before one), its last keep (nil before
+// one) and its planning activity (nil for a task never planned).
 type TaskPlan struct {
 	Revisions []PlanRevisionRecord
 	Approval  *PlanApprovalRecord
+	Kept      *PlanKeptRecord
 	Planning  *PlanningRecord
+}
+
+// KeptAt is when revision was kept for later, nil when it is not the
+// revision kept.
+func (p TaskPlan) KeptAt(revision int) *time.Time {
+	if p.Kept == nil || p.Kept.Revision != revision {
+		return nil
+	}
+	at := p.Kept.KeptAt
+	return &at
 }
 
 // Latest is the plan's latest revision, nil for a task without a plan.
@@ -73,6 +93,9 @@ func (s *Store) PlanOf(ctx context.Context, task int64) (TaskPlan, error) {
 				return err
 			}
 			if plan.Approval, err = planApproval(ctx, tx, task); err != nil {
+				return err
+			}
+			if plan.Kept, err = planKept(ctx, tx, task); err != nil {
 				return err
 			}
 			plan.Planning, err = planningOf(ctx, tx, task)
@@ -123,6 +146,20 @@ func planApproval(ctx context.Context, tx pgx.Tx, task int64) (*PlanApprovalReco
 		a.Original = OriginalIdea{Title: *title, Description: scanDescription(description, *format)}
 	}
 	return &a, nil
+}
+
+// planKept reads the last keep of task's plan, nil for none.
+func planKept(ctx context.Context, tx pgx.Tx, task int64) (*PlanKeptRecord, error) {
+	var k PlanKeptRecord
+	err := tx.QueryRow(ctx, `SELECT kept_revision, kept_by, kept_at FROM task_plans
+		WHERE task_id = $1 AND kept_revision IS NOT NULL`, task).Scan(&k.Revision, &k.By, &k.KeptAt)
+	switch {
+	case errors.Is(err, pgx.ErrNoRows):
+		return nil, nil
+	case err != nil:
+		return nil, err
+	}
+	return &k, nil
 }
 
 // planStart is Gordon's own start of a task whose one-task plan was

@@ -51,6 +51,9 @@ const (
 	PlanningReasonStarted   = "started"
 	PlanningReasonClosed    = "closed"
 	PlanningReasonApproved  = "approved"
+	// PlanningReasonKept is an answered request whose plan the owner
+	// kept for later (keep-plan): its task back in the backlog.
+	PlanningReasonKept = "kept"
 	// PlanningReasonUnavailable is a request whose ask was dead-lettered:
 	// its Session missing, failed, suspended by its spec, or its tries
 	// spent.

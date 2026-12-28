@@ -69,6 +69,9 @@ type Decision struct {
 	// Plan is an approve-plan's approval; the store records it in the
 	// decision's transaction, before the subtask writes.
 	Plan *PlanApproval `json:"plan,omitempty"`
+	// PlanKept is a keep-plan's keep; the store records it in the
+	// decision's transaction, before the status change.
+	PlanKept *PlanKeep `json:"plan_kept,omitempty"`
 	// Planning is the task's planning write (a plan-now's request, the
 	// supersede of an open one); the store makes it in the decision's
 	// transaction once the decision acts.

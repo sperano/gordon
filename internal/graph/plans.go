@@ -19,7 +19,7 @@ func (r *Resolver) latestPlan(ctx context.Context, task *Task) (*PlanRevision, e
 	if err != nil || p.Latest() == nil {
 		return nil, err
 	}
-	rev := planRevision(*p.Latest())
+	rev := planRevision(*p.Latest(), p)
 	return &rev, nil
 }
 
@@ -31,7 +31,7 @@ func (r *Resolver) planRevisions(ctx context.Context, task *Task) ([]PlanRevisio
 	}
 	out := make([]PlanRevision, len(p.Revisions))
 	for i, rev := range p.Revisions {
-		out[i] = planRevision(rev)
+		out[i] = planRevision(rev, p)
 	}
 	return out, nil
 }
@@ -45,13 +45,13 @@ func (r *Resolver) planApproval(ctx context.Context, task *Task) (*PlanApproval,
 	return planApproval(*p.Approval), nil
 }
 
-// planRevision is the schema's view of a stored revision.
-func planRevision(s store.PlanRevisionRecord) PlanRevision {
+// planRevision is the schema's view of a stored revision of plan.
+func planRevision(s store.PlanRevisionRecord, plan store.TaskPlan) PlanRevision {
 	at := s.CreatedAt
 	out := PlanRevision{Revision: s.Revision, Title: s.Title, Brief: s.Brief, Outcome: s.Outcome, Scope: s.Scope,
 		Exclusions: emptyIfNil(s.Exclusions), AcceptanceCriteria: emptyIfNil(s.Acceptance),
 		Assumptions: emptyIfNil(s.Assumptions), OpenQuestions: emptyIfNil(s.Questions),
-		Shape: PlanShapeTask, Children: []PlanChild{}, Author: s.Author, CreatedAt: &at}
+		Shape: PlanShapeTask, Children: []PlanChild{}, Author: s.Author, CreatedAt: &at, KeptAt: plan.KeptAt(s.Revision)}
 	if s.Shape != route.PlanShapeChildren {
 		out.Task = planChoices(s.Task)
 		out.Rationale = optional(s.Rationale)

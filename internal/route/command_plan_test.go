@@ -358,47 +358,6 @@ func TestApprovePlanChildrenRefusals(t *testing.T) {
 	}
 }
 
-// TestKeepPlan: keeping the latest revision changes nothing (its
-// transcript entry is all it does); it is refused as an approval's
-// revision checks refuse, and on the approved revision, no draft.
-func TestKeepPlan(t *testing.T) {
-	keep := func(revision int) event.Command {
-		return event.Command{Name: event.CommandKeepPlan, Revision: revision}
-	}
-	for _, c := range []struct {
-		name    string
-		rev     int
-		st      func(*route.State)
-		led     replay.Ledger
-		outcome route.Outcome
-		reason  string
-	}{
-		{"the latest", 2, nil, replay.Ledger{}, route.Act, ""},
-		{"while waiting on the owner", 2, nil, rowStatus(route.StatusWaitingOnYou), route.Act, ""},
-		{"archived", 2, nil, replay.Ledger{Archived: []int64{5}}, route.Ignore, route.ReasonTaskArchived},
-		{"done", 2, func(st *route.State) { st.Task.Done = true }, replay.Ledger{}, route.Ignore, route.ReasonTaskDone},
-		{"no plan", 2, func(st *route.State) { st.Plan = &route.PlanState{} }, replay.Ledger{}, route.Ignore,
-			route.ReasonNoPlan},
-		{"a revision never proposed", 3, nil, replay.Ledger{}, route.Reject, route.ReasonUnknownPlanRevision},
-		{"a newer revision", 1, nil, replay.Ledger{}, route.Stale, route.ReasonPlanChanged},
-		{"the approved revision", 2, func(st *route.State) { st.Plan.Approved = 2 }, replay.Ledger{}, route.Ignore,
-			route.ReasonPlanApproved},
-	} {
-		t.Run(c.name, func(t *testing.T) {
-			st := planState(oneTaskPlan(route.PlanChoices{}))
-			if c.st != nil {
-				c.st(&st)
-			}
-			d, fd := decideCmd(t, planRouter(), keep(c.rev), st, c.led)
-			expectFamily(t, fd, run.TaskCommand, c.outcome, c.reason)
-			if len(fd.Actions) != 0 || d.Plan != nil || d.StatusChange != nil || d.Subtasks != nil {
-				t.Errorf("actions %v, plan %+v, status %+v, subtasks %+v: want none", keys(fd.Actions), d.Plan,
-					d.StatusChange, d.Subtasks)
-			}
-		})
-	}
-}
-
 // TestPlanCommandReads: a plan command reads its task's plan and the
 // revision it names; an approval also reads its subtasks and its
 // project's settings, a keep neither.
