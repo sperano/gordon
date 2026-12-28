@@ -149,6 +149,7 @@ func (s *Store) TaskPriorities(ctx context.Context, ids []int64) (map[int64]Task
 	if err != nil {
 		return nil, fmt.Errorf("reading task priorities: %w", err)
 	}
+	defer rows.Close()
 	out := map[int64]TaskPriority{}
 	for rows.Next() {
 		var id int64
