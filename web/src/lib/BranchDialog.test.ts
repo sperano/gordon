@@ -45,7 +45,7 @@ describe('BranchDialog', () => {
 		await settle();
 		expect(screen.getByText('Reading the projects…')).toBeTruthy();
 		expect(screen.queryByRole('alert')).toBeNull();
-		expect(screen.queryByLabelText('Title')).toBeNull();
+		expect(screen.queryByLabelText('Idea')).toBeNull();
 	});
 
 	it('shows the failure when the projects cannot be read, and no form', async () => {
@@ -55,7 +55,7 @@ describe('BranchDialog', () => {
 		await settle();
 		expect(screen.getByRole('alert').textContent).toBe('Could not read the projects: database unavailable');
 		expect(screen.queryByText('Reading the projects…')).toBeNull();
-		expect(screen.queryByLabelText('Title')).toBeNull();
+		expect(screen.queryByLabelText('Idea')).toBeNull();
 	});
 
 	it('shows a thrown non-Error as text in the failure', async () => {
@@ -72,7 +72,7 @@ describe('BranchDialog', () => {
 		mount({ api });
 		await settle();
 		expect(screen.getByRole('alert').textContent).toBe('No project is configured: no task can be created.');
-		expect(screen.queryByLabelText('Title')).toBeNull();
+		expect(screen.queryByLabelText('Idea')).toBeNull();
 	});
 
 	it('reads the options once', async () => {
@@ -81,15 +81,14 @@ describe('BranchDialog', () => {
 		expect(api.options).toHaveBeenCalledTimes(1);
 	});
 
-	it('opens the form prefilled from the message and the task', async () => {
+	it('opens the form prefilled from the message and the task, its title folded into the one idea field', async () => {
 		mount({ task: { id: '1', project: 'wiki', title: 'Add retry' } });
 		await settle();
 		const dialog = screen.getByRole('dialog');
-		expect(dialog.contains(screen.getByLabelText('Title'))).toBe(true);
+		expect(dialog.contains(screen.getByLabelText('Idea'))).toBe(true);
 		expect(screen.getByLabelText<HTMLSelectElement>('Project').value).toBe('wiki');
-		expect(screen.getByLabelText<HTMLInputElement>('Title').value).toBe('Retry the upload');
-		expect(screen.getByLabelText<HTMLTextAreaElement>('Description').value).toBe(
-			'> Retry the upload\n> after a pause\n\nBranched from a message by eric in “Add retry”.\n'
+		expect(screen.getByLabelText<HTMLTextAreaElement>('Idea').value).toBe(
+			'Retry the upload\n\n> Retry the upload\n> after a pause\n\nBranched from a message by eric in “Add retry”.\n'
 		);
 	});
 
@@ -97,8 +96,8 @@ describe('BranchDialog', () => {
 		mount({ task: { kind: 'GLOBAL_CHAT', project: 'wiki' } });
 		await settle();
 		expect(screen.getByLabelText<HTMLSelectElement>('Project').value).toBe('gordon');
-		expect(screen.getByLabelText<HTMLTextAreaElement>('Description').value).toBe(
-			'> Retry the upload\n> after a pause\n\nBranched from a message by eric in the global chat.\n'
+		expect(screen.getByLabelText<HTMLTextAreaElement>('Idea').value).toBe(
+			'Retry the upload\n\n> Retry the upload\n> after a pause\n\nBranched from a message by eric in the global chat.\n'
 		);
 	});
 
@@ -113,22 +112,27 @@ describe('BranchDialog', () => {
 		expect(created[0].key).toBe('k1');
 		expect(created[0].send).toBe(false);
 		expect(draft.project).toBe('gordon');
-		expect(draft.title).toBe('Retry the upload');
-		expect(draft.description).toBe('> Retry the upload\n> after a pause\n\nBranched from a message by eric in “Add retry”.\n');
+		// The title folds into the idea field: the draft sent carries none of its own.
+		expect(draft.title).toBe('');
+		expect(draft.description).toBe(
+			'Retry the upload\n\n> Retry the upload\n> after a pause\n\nBranched from a message by eric in “Add retry”.\n'
+		);
 		expect(draft.relations).toEqual([{ kind: 'PARENT', task: '1', title: 'Add retry' }]);
 		expect(draft.branchedFrom).toEqual({ entry: '5', parent: '1' });
 		expect(onbranched.mock.calls).toEqual([[{ project: 'gordon', key: 'k1', title: 'Retry the upload', branch: true }]]);
 		expect(onclose).toHaveBeenCalledTimes(1);
 	});
 
-	it('sends the edited title and reports no branch once the parent is removed', async () => {
+	it('sends the edited idea and reports no branch once the parent is removed', async () => {
 		const { created, onbranched } = mount({ task: { id: '1', project: 'gordon', title: 'Add retry' } });
 		await settle();
-		await fireEvent.input(screen.getByLabelText('Title'), { target: { value: ' Retried ' } });
+		const idea = screen.getByLabelText<HTMLTextAreaElement>('Idea');
+		await fireEvent.input(idea, { target: { value: idea.value.replace('Retry the upload\n\n', ' Retried \n') } });
 		await fireEvent.click(screen.getByRole('button', { name: 'Remove parent #1' }));
 		await fireEvent.click(screen.getByRole('button', { name: 'Save for later' }));
 		await settle();
-		expect(created[0].draft.title).toBe(' Retried ');
+		expect(created[0].draft.title).toBe('');
+		expect(created[0].draft.description.startsWith(' Retried \n')).toBe(true);
 		expect(created[0].draft.relations).toEqual([]);
 		expect(onbranched.mock.calls).toEqual([[{ project: 'gordon', key: 'k1', title: 'Retried', branch: false }]]);
 	});
@@ -148,7 +152,7 @@ describe('BranchDialog', () => {
 		const { onclose } = mount();
 		await settle();
 		const esc = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true });
-		screen.getByLabelText('Title').dispatchEvent(esc);
+		screen.getByLabelText('Idea').dispatchEvent(esc);
 		expect(esc.defaultPrevented).toBe(true);
 		expect(onclose).toHaveBeenCalledTimes(1);
 	});

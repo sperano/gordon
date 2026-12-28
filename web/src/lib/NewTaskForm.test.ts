@@ -48,10 +48,15 @@ async function choose(name: string, value: string) {
 	await fireEvent.change(field<HTMLSelectElement>(name), { target: { value } });
 }
 
+/** Writes idea, the form's sole input (no separate title). */
+async function writeIdea(text: string) {
+	await fireEvent.input(field<HTMLTextAreaElement>('Idea'), { target: { value: text } });
+}
+
 describe('NewTaskForm', () => {
-	it('opens at the project\'s defaults, the title focused, and offers no attachment without an upload', () => {
+	it('opens at the project\'s defaults, the idea focused, and offers no attachment without an upload', () => {
 		mount();
-		expect(document.activeElement).toBe(field('Title'));
+		expect(document.activeElement).toBe(field('Idea'));
 		expect(field<HTMLSelectElement>('Project').value).toBe('gordon');
 		expect(field<HTMLSelectElement>('Agent').selectedOptions[0].textContent).toBe('Default (gpt-sol)');
 		expect(field<HTMLSelectElement>('Mode').value).toBe('ASK');
@@ -69,7 +74,16 @@ describe('NewTaskForm', () => {
 		expect(field<HTMLSelectElement>('Memory').value).toBe('');
 		expect(efforts()).toEqual(['Default (high)', 'low', 'medium', 'high', 'xhigh']);
 		expect(document.querySelector('input[type="file"]')).toBeNull();
-		expect(screen.getByText('Markdown, saved as written: no token is read here.')).toBeTruthy();
+		expect(screen.getByText(/^One idea, no separate title/)).toBeTruthy();
+	});
+
+	it('shows the resolved defaults on the execution settings summary', async () => {
+		mount();
+		expect(screen.getByText('Execution settings: gpt-sol · ask · 2 cores · 16Gi')).toBeTruthy();
+		await choose('Agent', 'claude-opus');
+		await choose('Mode', 'DO');
+		await choose('Cores', 'cores:8');
+		expect(screen.getByText('Execution settings: claude-opus · do · 8 cores · 16Gi')).toBeTruthy();
 	});
 
 	it('follows the project and the agent: modes, efforts and the default\'s name', async () => {
@@ -118,7 +132,7 @@ describe('NewTaskForm', () => {
 
 	it('offers an ops task the project\'s targets, and sends the one picked', async () => {
 		const { created } = mount();
-		await fireEvent.input(field('Title'), { target: { value: 'Rotate the keys' } });
+		await writeIdea('Rotate the keys');
 		await choose('Mode', 'OPS');
 		const target = field<HTMLSelectElement>('Ops target');
 		expect([...target.options].map((o) => o.textContent)).toEqual(['cluster', 'aws']);
@@ -133,8 +147,7 @@ describe('NewTaskForm', () => {
 
 	it('saves for later with typed fields, then starts a new task under a new key', async () => {
 		const { created, made } = mount();
-		await fireEvent.input(field('Title'), { target: { value: ' Fix it ' } });
-		await fireEvent.input(field('Description'), { target: { value: 'See @eric and *this* +that' } });
+		await writeIdea(' Fix it \nSee @eric and *this* +that');
 		await choose('Mode', 'DO');
 		await choose('Cores', 'cores:8');
 		await choose('Memory', 'memory:16');
@@ -149,8 +162,8 @@ describe('NewTaskForm', () => {
 				send: false,
 				draft: {
 					project: 'gordon',
-					title: ' Fix it ',
-					description: 'See @eric and *this* +that',
+					title: '',
+					description: ' Fix it \nSee @eric and *this* +that',
 					agent: '',
 					mode: 'DO',
 					opsTarget: '',
@@ -170,9 +183,10 @@ describe('NewTaskForm', () => {
 		const status = screen.getByRole('status');
 		expect(status.textContent).toContain('“Fix it” is on its way to gordon: it waits in the backlog');
 		expect(within(status).getByRole('link', { name: "Open gordon's board" }).getAttribute('href')).toBe('/board/gordon');
-		expect(field('Title').value).toBe('');
-		await fireEvent.input(field('Title'), { target: { value: 'Next' } });
-		await fireEvent.click(screen.getByRole('button', { name: 'Ask now' }));
+		expect(field('Idea').value).toBe('');
+		await writeIdea('Next');
+		await choose('Mode', 'DO');
+		await fireEvent.click(screen.getByRole('button', { name: 'Do now' }));
 		await settle();
 		expect(created[1]).toMatchObject({ key: 'k2', send: true });
 	});
@@ -191,59 +205,91 @@ describe('NewTaskForm', () => {
 		await choose('Agent', 'claude-opus');
 		expect(field<HTMLSelectElement>('Account').value).toBe('');
 		await choose('Account', 'secondary');
-		await fireEvent.input(field('Title'), { target: { value: 'Why' } });
-		await fireEvent.keyDown(field('Title'), { key: 'Enter', ctrlKey: true });
+		await writeIdea('Why');
+		await fireEvent.keyDown(field('Idea'), { key: 'Enter', ctrlKey: true });
 		await settle();
 		expect(created.map((c) => c.draft.account)).toEqual(['secondary']);
 	});
 
-	it('asks now on Ctrl+Enter and saves for later on the form\'s Enter', async () => {
+	it('plans now on Ctrl+Enter; the form\'s own Enter in the idea field is a newline', async () => {
 		const { created } = mount();
-		await fireEvent.input(field('Title'), { target: { value: 'Why' } });
-		await fireEvent.keyDown(field('Title'), { key: 'Enter', ctrlKey: true });
+		await writeIdea('Why');
+		await fireEvent.keyDown(field('Idea'), { key: 'Enter', ctrlKey: true });
 		await settle();
-		await fireEvent.input(field('Title'), { target: { value: 'Later' } });
-		await fireEvent.submit(screen.getByRole('form', { name: 'New task' }));
-		await settle();
-		expect(created.map((c) => [c.draft.title, c.send])).toEqual([
-			['Why', true],
-			['Later', false]
-		]);
+		expect(created.map((c) => [c.draft.description, c.send])).toEqual([['Why', 'plan-now']]);
+		// Enter alone never submits: it is the textarea's own newline, left to the browser.
+		await writeIdea('Later\n');
+		await fireEvent.keyDown(field('Idea'), { key: 'Enter' });
+		expect(created).toHaveLength(1);
 	});
 
-	it('names the send button and says what it does in the chosen mode', async () => {
+	it('names each send button and says what Start Now does in the chosen mode', async () => {
 		const { created } = mount();
 		expect(screen.getByRole('button', { name: 'Ask now' })).toBeTruthy();
-		expect(document.querySelector('.actions .muted')?.textContent).toBe(
-			"Ask now sends the description (the title without one) to gordon's ask session. Ctrl+Enter does the same. " +
-				"Ask first saves a do task and sends its text (the description, else the title) to gordon's ask session, " +
-				'which answers it or proposes a plan of subtasks for you to approve.'
-		);
+		expect(screen.getByText(/^Ask now sends the description/)).toBeTruthy();
 		await choose('Mode', 'DO');
 		expect(screen.queryByRole('button', { name: 'Ask now' })).toBeNull();
 		expect(screen.getByText(/Do now starts gpt-sol on the task\./)).toBeTruthy();
-		await fireEvent.input(field('Title'), { target: { value: 'Build' } });
+		await writeIdea('Build');
 		await fireEvent.click(screen.getByRole('button', { name: 'Do now' }));
 		await settle();
 		expect(created.map((c) => [c.draft.mode, c.send])).toEqual([['DO', true]]);
 	});
 
-	it('sends nothing without a title', async () => {
+	it('derives the title from the idea\'s first non-blank line', async () => {
+		const { created } = mount();
+		await writeIdea('\n  Rotate the keys  \nand check the logs');
+		expect(screen.getByText('One idea, no separate title: its provisional title is "Rotate the keys", the first non-blank line.', { exact: false })).toBeTruthy();
+		await fireEvent.click(screen.getByRole('button', { name: 'Save for later' }));
+		await settle();
+		expect(created[0].draft.title).toBe('');
+		expect(screen.getByRole('status').textContent).toContain('“Rotate the keys” is on its way to gordon');
+	});
+
+	it('says why each action is unavailable beside it, while the idea is blank', () => {
+		mount();
+		// Save for later takes a blank idea no better than the others: all three need one.
+		expect(screen.getAllByText('Write the idea.')).toHaveLength(3);
+		expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Save for later' }).disabled).toBe(true);
+		expect(screen.getByRole<HTMLButtonElement>('button', { name: /Plan Now/ }).disabled).toBe(true);
+		expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Ask now' }).disabled).toBe(true);
+	});
+
+	it('says Save for later needs no agent, unlike Plan Now and Start Now', async () => {
+		const orphan = OPTIONS.map((o) => (o.project === 'gordon' ? { ...o, defaultAgent: null } : o));
+		const { api } = fakeApi();
+		render(NewTaskForm, {
+			options: orphan,
+			initial: emptyDraft(orphan, 'gordon'),
+			create: api.create,
+			loadTasks: api.tasks,
+			loadTask: api.task,
+			newKey: keys(),
+			oncreated: () => {}
+		});
+		await fireEvent.input(screen.getByLabelText('Idea'), { target: { value: 'Fix it' } });
+		expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Save for later' }).disabled).toBe(false);
+		expect(screen.getByRole<HTMLButtonElement>('button', { name: /Plan Now/ }).disabled).toBe(true);
+		expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Ask now' }).disabled).toBe(true);
+		expect(screen.getAllByText('gordon has no default agent: pick one.')).toHaveLength(2);
+	});
+
+	it('sends nothing without an idea', async () => {
 		const { created } = mount();
 		await fireEvent.click(screen.getByRole('button', { name: 'Ask now' }));
 		await settle();
 		expect(created).toEqual([]);
-		expect(screen.getByRole('alert').textContent).toBe('Give the task a title.');
+		expect(screen.getByRole('alert').textContent).toBe('Write the idea.');
 	});
 
 	it('keeps the draft and its key when the save fails', async () => {
 		const { api } = mount();
 		api.create.mockRejectedValueOnce(new Error('bad command: no agent "x"'));
-		await fireEvent.input(field('Title'), { target: { value: 'Fix it' } });
+		await writeIdea('Fix it');
 		await fireEvent.click(screen.getByRole('button', { name: 'Save for later' }));
 		await settle();
 		expect(screen.getByRole('alert').textContent).toBe('Could not save the task: bad command: no agent "x"');
-		expect(field('Title').value).toBe('Fix it');
+		expect(field('Idea').value).toBe('Fix it');
 		await fireEvent.click(screen.getByRole('button', { name: 'Save for later' }));
 		await settle();
 		expect(api.create.mock.calls.map((c) => c[1])).toEqual(['k1', 'k1']);
@@ -262,7 +308,8 @@ describe('NewTaskForm', () => {
 			relations: [{ kind: 'BLOCKED_BY', task: '12', title: 'Add retry' }]
 		};
 		mount(draft, ['*dooo: no mode or flag "dooo"']);
-		expect(field('Title').value).toBe('Fix it');
+		// A title the quick-add line carried folds into the one idea field.
+		expect(field('Idea').value).toBe('Fix it');
 		expect(field<HTMLSelectElement>('Project').value).toBe('wiki');
 		expect(field<HTMLSelectElement>('Agent').value).toBe('gpt-sol');
 		expect(screen.getByRole<HTMLInputElement>('radio', { name: 'xhigh' }).checked).toBe(true);
@@ -276,7 +323,7 @@ describe('NewTaskForm', () => {
 
 	it('picks relations by title or id, each task once, and removes them', async () => {
 		const { api, created } = mount();
-		await fireEvent.input(field('Title'), { target: { value: 'Fix it' } });
+		await writeIdea('Fix it');
 		await fireEvent.input(field('Parent'), { target: { value: 'retry' } });
 		await settle();
 		const found = within(screen.getByRole('list', { name: 'Parent: matching tasks' })).getAllByRole('button');
@@ -325,7 +372,7 @@ describe('NewTaskForm', () => {
 
 	it('says under which key and title the task was stored, and that it is no branch', async () => {
 		const { stored } = mount();
-		await fireEvent.input(field('Title'), { target: { value: ' Fix it ' } });
+		await writeIdea(' Fix it ');
 		await fireEvent.click(screen.getByRole('button', { name: 'Save for later' }));
 		await settle();
 		expect(stored).toEqual([{ key: 'k1', title: 'Fix it', branch: false }]);
@@ -345,7 +392,7 @@ describe('NewTaskForm key and outcome', () => {
 	it('asks before saving in another project after a failure that may have stored the task', async () => {
 		const { api } = mount();
 		api.create.mockRejectedValueOnce(new ApiError('database unavailable'));
-		await fireEvent.input(field('Title'), { target: { value: 'Fix it' } });
+		await writeIdea('Fix it');
 		await save();
 		await choose('Project', 'wiki');
 		await save();
@@ -367,7 +414,7 @@ describe('NewTaskForm key and outcome', () => {
 	it('keeps the key when the project comes back to the one it was sent for', async () => {
 		const { api } = mount();
 		api.create.mockRejectedValueOnce(new Error('Gordon is unreachable'));
-		await fireEvent.input(field('Title'), { target: { value: 'Fix it' } });
+		await writeIdea('Fix it');
 		await save();
 		await choose('Project', 'wiki');
 		await choose('Project', 'gordon');
@@ -381,7 +428,7 @@ describe('NewTaskForm key and outcome', () => {
 	it('takes a new key for another project at once after a refusal the API answered', async () => {
 		const { api } = mount();
 		api.create.mockRejectedValueOnce(new ApiError('bad command: no agent "x"', true));
-		await fireEvent.input(field('Title'), { target: { value: 'Fix it' } });
+		await writeIdea('Fix it');
 		await save();
 		await choose('Project', 'wiki');
 		await save();
@@ -395,7 +442,7 @@ describe('NewTaskForm key and outcome', () => {
 		vi.useFakeTimers();
 		const outcome = vi.fn(async (): Promise<Outcome> => ({ state: 'refused', unchanged: false, reason: 'unknown-agent' }));
 		const { api } = mount(emptyDraft(OPTIONS, 'gordon'), [], outcome);
-		await fireEvent.input(field('Title'), { target: { value: 'Fix it' } });
+		await writeIdea('Fix it');
 		await fireEvent.click(screen.getByRole('button', { name: 'Save for later' }));
 		await act(() => vi.advanceTimersByTimeAsync(0));
 		expect(screen.getByRole('status').textContent).toContain('“Fix it” is on its way to gordon');
@@ -405,7 +452,7 @@ describe('NewTaskForm key and outcome', () => {
 		const alert = screen.getByRole('alert');
 		expect(alert.textContent).toContain('“Fix it” was not created in gordon: refused: unknown-agent.');
 		await fireEvent.click(within(alert).getByRole('button', { name: 'Edit it again' }));
-		expect(field('Title').value).toBe('Fix it');
+		expect(field('Idea').value).toBe('Fix it');
 		await fireEvent.click(screen.getByRole('button', { name: 'Save for later' }));
 		await act(() => vi.advanceTimersByTimeAsync(0));
 		expect(api.create.mock.calls.map((c) => c[1])).toEqual(['k1', 'k2']);
@@ -418,7 +465,7 @@ describe('NewTaskForm key and outcome', () => {
 			.mockResolvedValueOnce({ state: 'waiting' })
 			.mockResolvedValue({ state: 'recorded' });
 		mount(emptyDraft(OPTIONS, 'gordon'), [], outcome);
-		await fireEvent.input(field('Title'), { target: { value: 'Fix it' } });
+		await writeIdea('Fix it');
 		await fireEvent.click(screen.getByRole('button', { name: 'Ask now' }));
 		await act(() => vi.advanceTimersByTimeAsync(CREATE_POLL_MS * 2));
 		expect(screen.getByRole('status').textContent).toContain('“Fix it” was created in gordon: its first message follows.');
@@ -430,7 +477,7 @@ describe('NewTaskForm key and outcome', () => {
 		vi.useFakeTimers();
 		const outcome = vi.fn(async (): Promise<Outcome> => ({ state: 'recorded' }));
 		mount(emptyDraft(OPTIONS, 'gordon'), [], outcome);
-		await fireEvent.input(field('Title'), { target: { value: 'Fix it' } });
+		await writeIdea('Fix it');
 		await fireEvent.click(screen.getByRole('button', { name: 'Ask now' }));
 		await act(() => vi.advanceTimersByTimeAsync(CREATE_POLL_MS));
 		expect(screen.getByRole('status').textContent).toContain('“Fix it” was created in gordon');
@@ -449,7 +496,7 @@ describe('NewTaskForm key and outcome', () => {
 		vi.useFakeTimers();
 		const outcome = vi.fn(async (): Promise<Outcome> => ({ state: 'recorded' }));
 		const { unmount } = mount(emptyDraft(OPTIONS, 'gordon'), [], outcome);
-		await fireEvent.input(field('Title'), { target: { value: 'Fix it' } });
+		await writeIdea('Fix it');
 		await fireEvent.click(screen.getByRole('button', { name: 'Ask now' }));
 		await act(() => vi.advanceTimersByTimeAsync(CREATE_POLL_MS));
 		expect(screen.getByRole('status').textContent).toContain('“Fix it” was created in gordon');
@@ -464,11 +511,11 @@ describe('NewTaskForm key and outcome', () => {
 			.fn<(project: string, key: string) => Promise<Outcome>>()
 			.mockImplementation(async (_project, key) => (key === 'k1' ? { state: 'recorded' } : { state: 'waiting' }));
 		mount(emptyDraft(OPTIONS, 'gordon'), [], outcome);
-		await fireEvent.input(field('Title'), { target: { value: 'Fix it' } });
+		await writeIdea('Fix it');
 		await fireEvent.click(screen.getByRole('button', { name: 'Ask now' }));
 		await act(() => vi.advanceTimersByTimeAsync(CREATE_POLL_MS));
 		expect(screen.getByRole('status').textContent).toContain('“Fix it” was created in gordon');
-		await fireEvent.input(field('Title'), { target: { value: 'Fix that' } });
+		await writeIdea('Fix that');
 		await fireEvent.click(screen.getByRole('button', { name: 'Ask now' }));
 		await act(() => vi.advanceTimersByTimeAsync(CREATED_NOTICE_MS));
 		expect(screen.getByRole('status').textContent).toContain('“Fix that” is on its way to gordon');
@@ -485,15 +532,15 @@ describe('NewTaskForm key and outcome', () => {
 					release = () => resolve({ project: draft.project, command: 'create-task', duplicate: false });
 				})
 		);
-		await fireEvent.input(field('Title'), { target: { value: 'Fix it' } });
+		await writeIdea('Fix it');
 		await fireEvent.click(screen.getByRole('button', { name: 'Save for later' }));
-		await fireEvent.input(field('Title'), { target: { value: 'Fix it now' } });
+		await writeIdea('Fix it now');
 		release();
 		await act(() => vi.advanceTimersByTimeAsync(0));
-		expect(field('Title').value).toBe('Fix it now');
+		expect(field('Idea').value).toBe('Fix it now');
 		expect(screen.getByRole('status').textContent).toContain('“Fix it” is on its way to gordon');
 		await act(() => vi.advanceTimersByTimeAsync(CREATE_POLL_MS));
 		await fireEvent.click(within(screen.getByRole('alert')).getByRole('button', { name: 'Edit it again' }));
-		expect(field('Title').value).toBe('Fix it');
+		expect(field('Idea').value).toBe('Fix it');
 	});
 });

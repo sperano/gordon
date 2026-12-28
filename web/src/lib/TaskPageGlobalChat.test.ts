@@ -138,13 +138,13 @@ describe('TaskPage of the global chat', () => {
 		await fireEvent.click(branch);
 		await settle();
 		const dialog = within(screen.getByRole('dialog', { name: 'Branch into a new task' }));
-		expect(dialog.getByLabelText<HTMLTextAreaElement>('Description').value).toBe(
-			'> Cover the backoff cap\n\nBranched from a message by claude-opus in the global chat.\n'
+		expect(dialog.getByLabelText<HTMLTextAreaElement>('Idea').value).toBe(
+			'Cover the backoff cap\n\n> Cover the backoff cap\n\nBranched from a message by claude-opus in the global chat.\n'
 		);
 		await fireEvent.click(dialog.getByRole('button', { name: 'Save for later' }));
 		await settle();
 		expect(created).toHaveLength(1);
-		expect(created[0].draft).toMatchObject({ project: 'gordon', title: 'Cover the backoff cap', relations: [] });
+		expect(created[0].draft).toMatchObject({ project: 'gordon', title: '', relations: [] });
 		expect(created[0].draft.branchedFrom).toBeUndefined();
 	});
 

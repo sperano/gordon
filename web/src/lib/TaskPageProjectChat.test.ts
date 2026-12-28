@@ -155,13 +155,13 @@ describe("TaskPage of a project's chat", () => {
 		await fireEvent.click(screen.getByRole('button', { name: 'Branch into a new task' }));
 		await settle();
 		const dialog = within(screen.getByRole('dialog', { name: 'Branch into a new task' }));
-		expect(dialog.getByLabelText<HTMLTextAreaElement>('Description').value).toBe(
-			'> Two are open\n\nBranched from a message by claude-opus in the wiki chat.\n'
+		expect(dialog.getByLabelText<HTMLTextAreaElement>('Idea').value).toBe(
+			'Two are open\n\n> Two are open\n\nBranched from a message by claude-opus in the wiki chat.\n'
 		);
 		await fireEvent.click(dialog.getByRole('button', { name: 'Save for later' }));
 		await settle();
 		expect(created).toHaveLength(1);
-		expect(created[0].draft).toMatchObject({ project: 'wiki', title: 'Two are open', relations: [] });
+		expect(created[0].draft).toMatchObject({ project: 'wiki', title: '', relations: [] });
 		expect(created[0].draft.branchedFrom).toBeUndefined();
 	});
 

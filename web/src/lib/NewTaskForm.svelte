@@ -3,25 +3,23 @@
 	import type { Outcome } from './commands';
 	import { boardHref } from './board';
 	import { isBranch } from './branch';
-	import { modeLabel, opsTargetLabel, sendLabel } from './inbox';
-	import { coresValue, noAccountLabel, noCoresLabel, noMemoryLabel } from './resources';
+	import { modeLabel, sendLabel } from './inbox';
+	import { coresLabel, memoryLabel } from './resources';
 	import { noticeOutro } from './motion';
+	import NewTaskExecutionSettings from './NewTaskExecutionSettings.svelte';
 	import RelationPicker from './RelationPicker.svelte';
 	import {
-		ASK_FIRST,
-		askFirstOffered,
 		draftProblem,
-		accountsOf,
-		effortsOf,
 		emptyDraft,
 		failure,
+		foldTitle,
 		MAX_RELATIONS,
+		noticeTitle,
+		PLAN_NOW,
 		projectOptions,
 		reproject,
 		RELATION_KINDS,
 		RELATION_LABELS,
-		noticeTitle,
-		settle,
 		type CreateReceipt,
 		type Draft,
 		type NewTaskProject,
@@ -69,7 +67,7 @@
 	const uid = $props.id();
 	// The form owns its draft from here: a later initial is another form's.
 	let draft = $state<Draft>(
-		untrack(() => ({ ...initial, relations: [...initial.relations], attachments: [...initial.attachments] }))
+		untrack(() => foldTitle({ ...initial, relations: [...initial.relations], attachments: [...initial.attachments] }))
 	);
 	/** The files being uploaded, and why the last ones added could not be. */
 	let uploading = $state<{ id: number; name: string }[]>([]);
@@ -89,31 +87,27 @@
 	let stopWatch: (() => void) | undefined;
 	/** Clears the notice of a created task once CREATED_NOTICE_MS passed. */
 	let fade: ReturnType<typeof setTimeout> | undefined;
-	let title: HTMLInputElement;
+	let idea: HTMLTextAreaElement;
 
 	const project = $derived(projectOptions(options, draft.project));
-	const efforts = $derived(effortsOf(project, draft.agent));
-	const accounts = $derived(accountsOf(project, draft.agent));
 	const agentName = $derived(draft.agent === '' ? (project?.defaultAgent ?? 'the default agent') : draft.agent);
-	const defaultEffort = $derived(
-		draft.agent === '' || draft.agent === project?.defaultAgent ? (project?.defaultEffort ?? null) : null
-	);
-	const taken = $derived(draft.relations.map((r) => r.task));
+	const ideaTitle = $derived(noticeTitle(draft));
 	const send = $derived(sendLabel(draft.mode));
 	const sendHint = $derived(
 		draft.mode === 'ASK'
 			? `${send} sends the description (the title without one) to ${draft.project}'s ask session.`
 			: `${send} starts ${agentName} on the task.`
 	);
-	const askFirst = $derived(askFirstOffered(project));
-	const askFirstHint = $derived(
-		`Ask first saves a do task and sends its text (the description, else the title) to ${draft.project}'s ask ` +
-			'session, which answers it or proposes a plan of subtasks for you to approve.'
+	/** The execution settings' summary, with the resolved defaults, shown
+	 * on the collapsible's summary line. */
+	const settingsSummary = $derived(
+		`${agentName} · ${modeLabel(draft.mode)} · ${coresLabel(project?.cores ?? [], draft.cores || null)} · ` +
+			memoryLabel(project?.memory ?? [], draft.memory || null)
 	);
-
-	function changed() {
-		draft = settle(draft, options);
-	}
+	const saveProblem = $derived(draftProblem(draft, options, false));
+	const planNowProblem = $derived(draftProblem(draft, options, PLAN_NOW));
+	const startProblem = $derived(draftProblem(draft, options, true));
+	const taken = $derived(draft.relations.map((r) => r.task));
 
 	function projectChanged() {
 		draft = reproject(draft, options);
@@ -224,10 +218,11 @@
 		}
 	}
 
-	/** Stores the task: for later, with its first message (send), or
-	 * asked first (ASK_FIRST). A retry after a failure sends the same key,
-	 * so the task is created once; in another project only once the owner
-	 * confirmed (confirmed), when the earlier attempt may be stored. */
+	/** Stores the task: for later, with its first message (send), asked
+	 * first (ASK_FIRST, QuickAdd only), or planned now (PLAN_NOW). A retry
+	 * after a failure sends the same key, so the task is created once; in
+	 * another project only once the owner confirmed (confirmed), when the
+	 * earlier attempt may be stored. */
 	async function submit(send: Send, confirmed = false) {
 		if (busy) {
 			return;
@@ -258,7 +253,7 @@
 			const receipt = await create(sent, sending.key, send);
 			stored(sent, sending.key, send, receipt.duplicate);
 			held = undefined;
-			title.focus();
+			idea.focus();
 		} catch (e) {
 			held = afterFailure(sending, e);
 			notice = undefined;
@@ -306,7 +301,7 @@
 		if (notice) {
 			draft = { ...notice.draft, relations: [...notice.draft.relations], attachments: [...notice.draft.attachments] };
 			notice = undefined;
-			title.focus();
+			idea.focus();
 		}
 	}
 
@@ -315,14 +310,16 @@
 		clearTimeout(fade);
 	});
 
+	/** Ctrl/Cmd+Enter is Plan Now; the form's own Enter (in the idea field)
+	 * stays a newline. Start Now takes an explicit click: no shortcut. */
 	function keydown(e: KeyboardEvent) {
 		if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
 			e.preventDefault();
-			void submit(true);
+			void submit(PLAN_NOW);
 		}
 	}
 
-	onMount(() => title.focus());
+	onMount(() => idea.focus());
 </script>
 
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
@@ -347,98 +344,18 @@
 			</ul>
 		</div>
 	{/if}
-	<div class="row">
-		<div class="field project">
-			<label for={`${uid}-project`}>Project</label>
-			<select id={`${uid}-project`} bind:value={draft.project} onchange={projectChanged}>
-				{#each options as o (o.project)}
-					<option value={o.project}>{o.project}</option>
-				{/each}
-			</select>
-		</div>
-		<div class="field grow">
-			<label for={`${uid}-title`}>Title</label>
-			<input bind:this={title} id={`${uid}-title`} type="text" autocomplete="off" aria-required="true" bind:value={draft.title} />
-		</div>
-	</div>
-	<div class="row">
-		<div class="field">
-			<label for={`${uid}-agent`}>Agent</label>
-			<select id={`${uid}-agent`} bind:value={draft.agent} onchange={changed}>
-				<option value="">Default ({project?.defaultAgent ?? 'none configured'})</option>
-				{#each project?.agents ?? [] as a (a.name)}
-					<option value={a.name}>{a.name}</option>
-				{/each}
-			</select>
-		</div>
-		<div class="field">
-			<label for={`${uid}-mode`}>Mode</label>
-			<select id={`${uid}-mode`} bind:value={draft.mode} onchange={changed}>
-				{#each project?.modes ?? [] as m (m)}
-					<option value={m}>{modeLabel(m)}</option>
-				{/each}
-			</select>
-		</div>
-		{#if draft.mode === 'OPS'}
-			<div class="field">
-				<label for={`${uid}-target`}>Ops target</label>
-				<select id={`${uid}-target`} bind:value={draft.opsTarget}>
-					{#each project?.opsTargets ?? [] as target (target)}
-						<option value={target}>{opsTargetLabel(target)}</option>
-					{/each}
-				</select>
-			</div>
-		{/if}
-		<div class="field">
-			<label for={`${uid}-cores`}>Cores</label>
-			<select id={`${uid}-cores`} bind:value={draft.cores}>
-				<option value="">{noCoresLabel(project?.cores ?? [], 'Default')}</option>
-				{#each project?.cores ?? [] as choice (choice.name)}
-					<option value={choice.name}>{coresValue(choice)}</option>
-				{/each}
-			</select>
-		</div>
-		<div class="field">
-			<label for={`${uid}-memory`}>Memory</label>
-			<select id={`${uid}-memory`} bind:value={draft.memory}>
-				<option value="">{noMemoryLabel(project?.memory ?? [], 'Default')}</option>
-				{#each project?.memory ?? [] as choice (choice.name)}
-					<option value={choice.name}>{choice.memory}</option>
-				{/each}
-			</select>
-		</div>
-		{#if accounts.length > 0}
-			<div class="field">
-				<label for={`${uid}-account`}>Account</label>
-				<select id={`${uid}-account`} bind:value={draft.account}>
-					<option value="">{noAccountLabel(accounts, 'Default')}</option>
-					{#each accounts as choice (choice.name)}
-						<option value={choice.name}>{choice.name}</option>
-					{/each}
-				</select>
-			</div>
-		{/if}
-		<fieldset class="field efforts">
-			<legend>Effort</legend>
-			{#if efforts.length === 0}
-				<p class="muted">{agentName} takes no effort setting.</p>
-			{:else}
-				<label class="option">
-					<input type="radio" name={`${uid}-effort`} value="" bind:group={draft.effort} />
-					Default{defaultEffort ? ` (${defaultEffort})` : ''}
-				</label>
-				{#each efforts as e (e)}
-					<label class="option">
-						<input type="radio" name={`${uid}-effort`} value={e} bind:group={draft.effort} />
-						{e}
-					</label>
-				{/each}
-			{/if}
-		</fieldset>
+	<div class="field">
+		<label for={`${uid}-project`}>Project</label>
+		<select id={`${uid}-project`} bind:value={draft.project} onchange={projectChanged}>
+			{#each options as o (o.project)}
+				<option value={o.project}>{o.project}</option>
+			{/each}
+		</select>
 	</div>
 	<div class="field">
-		<label for={`${uid}-description`}>Description</label>
+		<label for={`${uid}-description`}>Idea</label>
 		<textarea
+			bind:this={idea}
 			id={`${uid}-description`}
 			rows="8"
 			bind:value={draft.description}
@@ -446,7 +363,10 @@
 			onpaste={paste}
 		></textarea>
 		<p class="muted" id={`${uid}-description-hint`}>
-			Markdown, saved as written: no token is read here.{upload ? ' Paste screenshots to attach them and show them in the description, or drop files to attach them.' : ''}
+			One idea, no separate title: its provisional title is "{ideaTitle || '…'}", the first non-blank line.
+			Markdown, saved as written: no token is read here.{upload
+				? ' Paste screenshots to attach them and show them in the description, or drop files to attach them.'
+				: ''}
 		</p>
 	</div>
 	{#if upload}
@@ -500,12 +420,16 @@
 			The message's task is no longer this task's one parent: it will be created without a link from the message.
 		</p>
 	{/if}
-	<fieldset class="flags">
-		<legend>Flags</legend>
-		<label class="option"><input type="checkbox" bind:checked={draft.local} /> Local</label>
-		<label class="option"><input type="checkbox" bind:checked={draft.manualSteps} /> Manual steps after merge</label>
-		<label class="option"><input type="checkbox" bind:checked={draft.autoMerge} /> Auto merge</label>
-	</fieldset>
+	<details class="settings" open>
+		<summary>Execution settings: {settingsSummary}</summary>
+		<NewTaskExecutionSettings {options} bind:draft />
+		<fieldset class="flags">
+			<legend>Flags</legend>
+			<label class="option"><input type="checkbox" bind:checked={draft.local} /> Local</label>
+			<label class="option"><input type="checkbox" bind:checked={draft.manualSteps} /> Manual steps after merge</label>
+			<label class="option"><input type="checkbox" bind:checked={draft.autoMerge} /> Auto merge</label>
+		</fieldset>
+	</details>
 	{#if error}
 		<p class="error" role="alert">{error}</p>
 	{/if}
@@ -526,14 +450,34 @@
 		</p>
 	{/if}
 	<div class="actions">
-		<p class="muted">
-			{sendHint} <kbd>Ctrl</kbd>+<kbd>Enter</kbd> does the same.{askFirst ? ` ${askFirstHint}` : ''}
-		</p>
-		<button type="submit" disabled={busy || uploading.length > 0}>Save for later</button>
-		{#if askFirst}
-			<button type="button" disabled={busy || uploading.length > 0} onclick={() => submit(ASK_FIRST)}>Ask first</button>
-		{/if}
-		<button type="button" class="primary" disabled={busy || uploading.length > 0} onclick={() => submit(true)}>{send}</button>
+		<p class="muted">{sendHint}</p>
+		<div class="action">
+			<button type="submit" disabled={busy || uploading.length > 0 || saveProblem !== ''}>Save for later</button>
+			{#if saveProblem}
+				<p class="problem">{saveProblem}</p>
+			{/if}
+		</div>
+		<div class="action">
+			<button
+				type="button"
+				class="primary"
+				disabled={busy || uploading.length > 0 || planNowProblem !== ''}
+				onclick={() => submit(PLAN_NOW)}
+			>
+				Plan Now <span class="shortcut"><kbd>Ctrl</kbd>+<kbd>Enter</kbd></span>
+			</button>
+			{#if planNowProblem}
+				<p class="problem">{planNowProblem}</p>
+			{/if}
+		</div>
+		<div class="action">
+			<button type="button" disabled={busy || uploading.length > 0 || startProblem !== ''} onclick={() => submit(true)}
+				>{send}</button
+			>
+			{#if startProblem}
+				<p class="problem">{startProblem}</p>
+			{/if}
+		</div>
 	</div>
 </form>
 
@@ -543,20 +487,11 @@
 		flex-direction: column;
 		gap: var(--space-4);
 	}
-	.row {
-		display: flex;
-		flex-wrap: wrap;
-		gap: var(--space-4);
-	}
 	.field {
 		display: flex;
 		flex-direction: column;
 		gap: var(--space-1);
 		min-width: 0;
-	}
-	.grow {
-		flex: 1;
-		min-width: 14rem;
 	}
 	.field > label,
 	legend {
@@ -568,17 +503,6 @@
 		margin: 0;
 		padding: 0;
 		border: none;
-	}
-	.efforts {
-		flex-direction: row;
-		flex-wrap: wrap;
-		align-items: center;
-		gap: var(--space-1) var(--space-3);
-	}
-	.efforts legend {
-		float: left;
-		width: 100%;
-		margin-bottom: var(--space-1);
 	}
 	.relations {
 		display: flex;
@@ -599,6 +523,16 @@
 		max-width: 100%;
 		max-height: 12rem;
 	}
+	.settings {
+		display: flex;
+		flex-direction: column;
+		gap: var(--space-3);
+	}
+	.settings summary {
+		cursor: pointer;
+		font-size: var(--font-size-sm);
+		font-weight: 600;
+	}
 	.flags {
 		display: flex;
 		flex-wrap: wrap;
@@ -608,7 +542,6 @@
 		float: left;
 		width: 100%;
 	}
-	.field > label.option,
 	.option {
 		display: inline-flex;
 		align-items: center;
@@ -659,12 +592,30 @@
 	.actions {
 		display: flex;
 		flex-wrap: wrap;
-		align-items: center;
+		align-items: flex-start;
 		justify-content: flex-end;
 		gap: var(--space-2);
 	}
 	.actions .muted {
 		flex: 1;
 		min-width: 14rem;
+		align-self: center;
+	}
+	.action {
+		display: flex;
+		flex-direction: column;
+		gap: var(--space-1);
+		align-items: flex-end;
+	}
+	.action .problem {
+		margin: 0;
+		max-width: 16rem;
+		color: var(--color-danger);
+		font-size: var(--font-size-sm);
+		text-align: right;
+	}
+	.shortcut {
+		font-weight: 400;
+		font-size: var(--font-size-sm);
 	}
 </style>

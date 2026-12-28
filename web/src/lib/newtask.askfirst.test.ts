@@ -6,6 +6,7 @@ import {
 	createVariables,
 	draftProblem,
 	emptyDraft,
+	foldTitle,
 	MAX_ASK_FIRST_TITLE_BYTES,
 	noticeTitle,
 	type Draft
@@ -18,7 +19,8 @@ describe('asking first', () => {
 	it('sends askFirst and neither a mode, a send nor an ops target', () => {
 		const v = createVariables({ ...DRAFT, mode: 'OPS', opsTarget: 'AWS', agent: 'claude-opus' }, 'k', ASK_FIRST);
 		expect(v.fields).toEqual({ askFirst: true, agent: 'claude-opus', local: false, manualSteps: false, autoMerge: true });
-		expect(v.title).toBe('');
+		// The mutation's title is always the derived one, never the draft's own blank field.
+		expect(v.title).toBe("let's translate gordon");
 		expect(v.description).toBe("let's translate gordon\nto italian");
 	});
 
@@ -31,7 +33,8 @@ describe('asking first', () => {
 	it('takes a description without a title, and says why a draft cannot be asked first', () => {
 		expect(draftProblem(DRAFT, OPTIONS, ASK_FIRST)).toBe('');
 		expect(draftProblem({ ...DRAFT, mode: 'OPS', opsTarget: '' }, OPTIONS, ASK_FIRST)).toBe('');
-		expect(draftProblem(DRAFT, OPTIONS)).toBe('Give the task a title.');
+		// Saved for later, the description names the idea: no separate title is required.
+		expect(draftProblem(DRAFT, OPTIONS)).toBe('');
 		expect(draftProblem({ ...DRAFT, description: ' \n ' }, OPTIONS, ASK_FIRST)).toBe(
 			'Write what to ask: a title or a description.'
 		);
@@ -56,6 +59,15 @@ describe('asking first', () => {
 		// 'é' is two bytes: byte 247 falls inside the 124th, which is dropped whole.
 		expect(noticeTitle({ ...DRAFT, description: 'é'.repeat(130) })).toBe('é'.repeat(123) + '…');
 		expect(noticeTitle({ ...DRAFT, description: 'a'.repeat(246) + ' bcdef' })).toBe('a'.repeat(246) + '…');
+	});
+
+	it('folds a title into the idea text, for the full form\'s one field', () => {
+		expect(foldTitle({ ...DRAFT, title: 'Fix it', description: '' })).toMatchObject({ title: '', description: 'Fix it' });
+		expect(foldTitle({ ...DRAFT, title: 'Fix it', description: 'See @eric' })).toMatchObject({
+			title: '',
+			description: 'Fix it\n\nSee @eric'
+		});
+		expect(foldTitle({ ...DRAFT, title: '  ' })).toEqual({ ...DRAFT, title: '  ' });
 	});
 
 	it('says the ask session answers or plans', () => {

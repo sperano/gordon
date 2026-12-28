@@ -226,15 +226,30 @@ export async function loadRelationTask(
 /** The new-task views' third choice, beside saving for later (false)
  * and sending now (true): the task is created as a DO task and its text
  * goes to the project's ask session first, which answers it or proposes
- * a plan of subtasks for the owner to approve and start. */
+ * a plan of subtasks for the owner to approve and start. Superseded, on
+ * the full new-task form, by Plan Now (PLAN_NOW); QuickAdd's line still
+ * offers it. */
 export const ASK_FIRST = "ask-first";
 
-/** How a new task is stored: for later, sent now, or asked first. */
-export type Send = boolean | typeof ASK_FIRST;
+/** The new-task form's primary action, beside saving for later (false)
+ * and starting now (true): the task is created as a DO task and its
+ * project Session is asked for a plan revision to review (Task.planning);
+ * nothing is started. */
+export const PLAN_NOW = "plan-now";
+
+/** How a new task is stored: for later, sent now, asked first, or planned now. */
+export type Send = boolean | typeof ASK_FIRST | typeof PLAN_NOW;
 
 /** Whether a task of project o may be asked first: only in a project with an ask lane. */
 export function askFirstOffered(o: NewTaskProject | undefined): boolean {
   return o?.modes.includes("ASK") ?? false;
+}
+
+/** Whether a task of project o may be planned now: only in a project
+ * with an ask lane (the same condition as askFirstOffered; its project
+ * Session is what drafts the plan). */
+export function planNowOffered(o: NewTaskProject | undefined): boolean {
+  return askFirstOffered(o);
 }
 
 /** The longest title, in UTF-8 bytes, Gordon gives an ask-first task
@@ -270,6 +285,19 @@ export function noticeTitle(draft: Draft): string {
   return cutTitle(draft.description.split("\n").map((l) => l.trim()).find((l) => l !== "") ?? "");
 }
 
+/** draft for the full form's one idea field: a title it carries (from a
+ * quick-add line's chips) folds into the idea text, as its first line,
+ * so the form shows the whole text to edit; noticeTitle then derives the
+ * same title back from it. A draft with no title is unchanged. */
+export function foldTitle(draft: Draft): Draft {
+  const title = draft.title.trim();
+  if (title === "") {
+    return draft;
+  }
+  const description = draft.description.trim() === "" ? title : `${title}\n\n${draft.description}`;
+  return { ...draft, title: "", description };
+}
+
 export interface CreateVariables extends Record<string, unknown> {
   fields: Record<string, unknown>;
 }
@@ -277,8 +305,9 @@ export interface CreateVariables extends Record<string, unknown> {
 /** The mutation's variables for draft under key: a field left at its
  * default is left out, so the worker takes the project's own when it
  * decides. send is the form's send button (Ask now or Do now, after
- * the mode), or ASK_FIRST: then no mode is sent, Gordon makes the task
- * a DO task, and its text is its first ask. */
+ * the mode), ASK_FIRST (no mode is sent, Gordon makes the task a DO task
+ * and its text is its first ask), or PLAN_NOW (no mode either, its text
+ * goes to the project Session as a planning request). */
 export function createVariables(
   draft: Draft,
   key: string,
@@ -291,11 +320,13 @@ export function createVariables(
   };
   if (send === ASK_FIRST) {
     fields.askFirst = true;
+  } else if (send === PLAN_NOW) {
+    fields.planNow = true;
   } else {
     fields.mode = draft.mode;
     fields.send = send;
   }
-  if (send !== ASK_FIRST && draft.mode === "OPS" && draft.opsTarget !== "") {
+  if (send !== ASK_FIRST && send !== PLAN_NOW && draft.mode === "OPS" && draft.opsTarget !== "") {
     fields.opsTarget = draft.opsTarget;
   }
   if (draft.agent !== "") {
@@ -333,7 +364,7 @@ export function createVariables(
   return {
     project: draft.project,
     key,
-    title: draft.title.trim(),
+    title: noticeTitle(draft),
     description: draft.description,
     fields,
   };
@@ -494,9 +525,11 @@ function opsTargetOf(
   return target !== "" && targets.includes(target) ? target : (targets[0] ?? "");
 }
 
-/** Why draft cannot be stored as send says yet; '' when it can. Asked
- * first, a description without a title will do (Gordon titles the task
- * from it), and the mode is not the draft's. */
+/** Why draft cannot be stored as send says yet; '' when it can. The idea
+ * (the title, else the description) must say something; an agent is
+ * required only once send starts something (Start Now, else Plan Now or
+ * Ask first, which each check their own project condition): Save for
+ * later takes a project with no default agent all the same. */
 export function draftProblem(draft: Draft, options: NewTaskProject[], send: Send = false): string {
   const o = projectOptions(options, draft.project);
   if (!o) {
@@ -505,10 +538,13 @@ export function draftProblem(draft: Draft, options: NewTaskProject[], send: Send
   if (send === ASK_FIRST) {
     return askFirstProblem(draft, o);
   }
-  if (draft.title.trim() === "") {
-    return "Give the task a title.";
+  if (send === PLAN_NOW) {
+    return planNowProblem(draft, o);
   }
-  if (draft.agent === "" && o.defaultAgent === null) {
+  if (noticeTitle(draft) === "") {
+    return "Write the idea.";
+  }
+  if (send !== false && draft.agent === "" && o.defaultAgent === null) {
     return `${o.project} has no default agent: pick one.`;
   }
   if (draft.mode === "OPS" && draft.opsTarget === "") {
@@ -524,6 +560,20 @@ function askFirstProblem(draft: Draft, o: NewTaskProject): string {
   }
   if (noticeTitle(draft) === "") {
     return "Write what to ask: a title or a description.";
+  }
+  if (draft.agent === "" && o.defaultAgent === null) {
+    return `${o.project} has no default agent: pick one.`;
+  }
+  return "";
+}
+
+/** Why draft cannot be planned now in project o; '' when it can. */
+function planNowProblem(draft: Draft, o: NewTaskProject): string {
+  if (!planNowOffered(o)) {
+    return `${o.project} has no ask lane: Plan Now needs one.`;
+  }
+  if (noticeTitle(draft) === "") {
+    return "Write the idea.";
   }
   if (draft.agent === "" && o.defaultAgent === null) {
     return `${o.project} has no default agent: pick one.`;
@@ -599,6 +649,9 @@ export function createdMessage(
 export function sentThen(send: Send): string {
   if (send === ASK_FIRST) {
     return "its ask session answers it or proposes a plan";
+  }
+  if (send === PLAN_NOW) {
+    return "its project Session drafts a plan for you to review";
   }
   return send ? "its first message follows" : "it waits in the backlog";
 }
