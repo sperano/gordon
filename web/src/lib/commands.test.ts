@@ -16,6 +16,9 @@ import {
 	MOVE_MUTATION,
 	SET_ACCOUNT_MUTATION,
 	moveTargets,
+	pageCommands,
+	PLAN_NOW_COMMAND,
+	planNowRecorded,
 	resourcesChangeable,
 	resourcesLabel,
 	SET_RESOURCES_MUTATION,
@@ -403,6 +406,65 @@ describe('startRecorded', () => {
 		expect(startRecorded([{ slot: 'startTask', outcome: { state: 'refused', unchanged: true, reason: 'in-progress' } }])).toBe(false);
 		expect(startRecorded([{ slot: 'rereview', outcome: recorded }])).toBe(false);
 		expect(startRecorded([])).toBe(false);
+	});
+});
+
+describe('planNowRecorded', () => {
+	const recorded: Outcome = { state: 'recorded' };
+	it('holds only a Plan Now the transcript recorded', () => {
+		expect(planNowRecorded([{ slot: 'planNow', outcome: recorded }])).toBe(true);
+		expect(planNowRecorded([{ slot: 'planNow', outcome: { state: 'waiting' } }])).toBe(false);
+		expect(planNowRecorded([{ slot: 'planNow', outcome: { state: 'refused', unchanged: true, reason: 'in-progress' } }])).toBe(false);
+		expect(planNowRecorded([{ slot: 'startTask', outcome: recorded }])).toBe(false);
+		expect(planNowRecorded([])).toBe(false);
+	});
+});
+
+describe('pageCommands', () => {
+	const backlog = rowCommands('BACKLOG', [], []);
+	const names = (specs: { command: string }[]) => specs.map((c) => c.command);
+	const recorded: Outcome = { state: 'recorded' };
+
+	it('places Plan Now before Start when it applies', () => {
+		expect(names(pageCommands(backlog, true, false, []))).toEqual([
+			'planNow',
+			'startTask',
+			'mergeWhenGreen',
+			'completeTask',
+			'closeTask',
+			'deleteTask'
+		]);
+		expect(pageCommands(backlog, true, false, [])[0]).toEqual({
+			command: 'planNow',
+			label: 'Plan Now',
+			hint: "Ask the project's Session for the task's plan, starting nothing (the board card's Plan Now)"
+		});
+	});
+
+	it('leaves the row as is when Plan Now does not apply', () => {
+		expect(pageCommands(backlog, false, false, [])).toEqual(backlog);
+	});
+
+	it('puts Plan Now first when Start is not offered', () => {
+		const noStart = backlog.filter((c) => c.command !== 'startTask');
+		expect(pageCommands(noStart, true, false, [])).toEqual([PLAN_NOW_COMMAND, ...noStart]);
+	});
+
+	it('offers neither Plan Now nor Start once either sent from the page is recorded', () => {
+		const rest = ['mergeWhenGreen', 'completeTask', 'closeTask', 'deleteTask'];
+		expect(names(pageCommands(backlog, true, false, [{ slot: 'planNow', outcome: recorded }]))).toEqual(rest);
+		expect(names(pageCommands(backlog, true, false, [{ slot: 'startTask', outcome: recorded }]))).toEqual(rest);
+	});
+
+	it('keeps both while a sent Plan Now waits or once it is refused', () => {
+		const both = ['planNow', 'startTask', 'mergeWhenGreen', 'completeTask', 'closeTask', 'deleteTask'];
+		expect(names(pageCommands(backlog, true, false, [{ slot: 'planNow', outcome: { state: 'waiting' } }]))).toEqual(both);
+		const refused: Outcome = { state: 'refused', unchanged: true, reason: 'planning-pending' };
+		expect(names(pageCommands(backlog, true, false, [{ slot: 'planNow', outcome: refused }]))).toEqual(both);
+	});
+
+	it('withholds Start while a planning request is pending', () => {
+		expect(names(pageCommands(backlog, false, true, []))).toEqual(['mergeWhenGreen', 'completeTask', 'closeTask', 'deleteTask']);
 	});
 });
 

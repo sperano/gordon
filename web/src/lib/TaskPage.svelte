@@ -55,10 +55,10 @@
 		autoMergeSent,
 		CANCEL_MERGE_WHEN_GREEN,
 		MERGE_WHEN_GREEN,
+		pageCommands,
+		PLAN_NOW_SLOT,
 		rowCommands,
 		sentThroughGordon,
-		START_SLOT,
-		startRecorded,
 		type AutoMergeSend,
 		type CommandsApi,
 		type MessageMode,
@@ -66,8 +66,9 @@
 		type RowCommandSpec
 	} from './commands';
 	import { APP_TITLE, CLOCK_MS } from './inbox';
+	import { planNowOffered, planningPending } from './planning';
 	import { MODE_SLOT, modeTargets, type ModeChoice } from './taskmode';
-	import { projectOptions, type NewTaskApi, type NewTaskProject, type RelationTask } from './newtask';
+	import { askFirstOffered, projectOptions, type NewTaskApi, type NewTaskProject, type RelationTask } from './newtask';
 	import { CREATED_NOTICE_MS } from './newtaskoutcome';
 	import type { AttachApi } from './attachments';
 	import { attachmentSources } from './descriptionimages';
@@ -99,9 +100,9 @@
 		liveRuns,
 		placeRuns,
 		WAITING_POD_POLL_LIMIT_MS,
-		WAITING_POD_POLL_MS,
-		type ThreadItem
+		WAITING_POD_POLL_MS
 	} from './placeruns';
+	import { firstNewRun, itemKey, runKeys } from './followrun';
 	import { isChat, isGlobalChat, type Entry, type RunEventPage, type TaskSummary, type Thread, type ThreadSide } from './thread';
 	import { withoutRedundantCreationAsk } from './creationask';
 	import { withoutHiddenNotices } from './hiddennotices';
@@ -247,13 +248,23 @@
 	let clock = $state(now());
 	let missing = $state(false);
 	let error = $state<string | undefined>();
-	/** The project's new-task options, for a plan's resolved agent and effort; undefined while not loaded. */
+	/** The new-task options, for a plan's resolved agent and effort and the project's ask lane (Plan Now); undefined while not loaded. */
 	let planOptions = $state<NewTaskProject[] | undefined>();
 	/** The project planOptions was last loaded or attempted for, so a later move retries; a failure keeps it set so it is not retried in a loop. */
 	let planOptionsProject = $state<string | undefined>();
+	/** Whether Plan Now applies if the project has an ask lane, which only planOptions tells. */
+	const planNowIfAskLane = $derived(
+		page
+			? planNowOffered(page.task, page.side.planning, {
+					askLane: true,
+					planApproved: page.side.planApproval !== null,
+					hasRuns: page.side.runs.length > 0
+				})
+			: false
+	);
 	$effect(() => {
 		const project = page?.task.project;
-		if (project && page?.side.plan && tasks && planOptionsProject !== project) {
+		if (project && (page?.side.plan || planNowIfAskLane) && tasks && planOptionsProject !== project) {
 			planOptionsProject = project;
 			void tasks
 				.options()
@@ -332,15 +343,20 @@
 	});
 	const applicable = $derived(
 		page
-			? rowCommands(
-					page.task.status,
-					page.side.pullRequests,
-					page.side.runs,
-					page.task.archived,
-					page.task.deleted,
-					autoMerge,
-					page.side.relations.subtasks.length > 0
-				).filter((c) => c.command !== START_SLOT || !startRecorded(sentCommands))
+			? pageCommands(
+					rowCommands(
+						page.task.status,
+						page.side.pullRequests,
+						page.side.runs,
+						page.task.archived,
+						page.task.deleted,
+						autoMerge,
+						page.side.relations.subtasks.length > 0
+					),
+					planNowIfAskLane && askFirstOffered(planProject),
+					planningPending(page.side.planning),
+					sentCommands
+				)
 			: []
 	);
 	const agentChoices = $derived(
@@ -396,7 +412,7 @@
 			if (toggle && !autoMergeSends.some((s) => s.key === key)) {
 				autoMergeSends = [...autoMergeSends, { key, on: spec.command === MERGE_WHEN_GREEN }];
 			}
-			return api.command(spec.command, id, key);
+			return spec.command === PLAN_NOW_SLOT ? api.planNow(id, key, null) : api.command(spec.command, id, key);
 		});
 	}
 
@@ -528,18 +544,6 @@
 		return () => clearInterval(timer);
 	});
 
-	/** An item's key in the thread. */
-	function itemKey(item: ThreadItem): string {
-		switch (item.kind) {
-			case 'entry':
-				return `e${item.entry.id}`;
-			case 'run':
-				return `r${item.uid}`;
-			default:
-				return `w${item.run}`;
-		}
-	}
-
 	function message(e: unknown): string {
 		return e instanceof Error ? e.message : String(e);
 	}
@@ -639,6 +643,35 @@
 	async function toChatEnd() {
 		await tick();
 		threadBox?.scrollIntoView({ block: 'end' });
+	}
+
+	/** The thread's list of items, for scrolling one into view. */
+	let entriesList = $state<HTMLElement>();
+	/** The run blocks the thread held when the owner approved and started a one-task plan; null while not following. */
+	let followFrom = $state.raw<Set<string> | null>(null);
+
+	/** Follows the run the owner just started: the first new run block is scrolled into view. */
+	function followNextRun() {
+		followFrom = runKeys(items);
+	}
+
+	$effect(() => {
+		const from = followFrom;
+		if (!from) {
+			return;
+		}
+		const key = firstNewRun(items, from);
+		if (key !== undefined) {
+			followFrom = null;
+			void scrollToItem(key);
+		}
+	});
+
+	/** Scrolls the thread's item under key into view once it is drawn. */
+	async function scrollToItem(key: string) {
+		await tick();
+		const li = [...(entriesList?.children ?? [])].find((el) => el instanceof HTMLElement && el.dataset.item === key);
+		li?.scrollIntoView({ block: 'start' });
 	}
 
 	onMount(() => {
@@ -772,6 +805,8 @@
 				approvePlan={commands?.approvePlan}
 				keepPlan={commands?.keepPlan}
 				planNow={commands?.planNow}
+				onstart={followNextRun}
+				onstartended={() => (followFrom = null)}
 				outcome={commands ? (key) => commands.outcome(id, key) : undefined}
 				{newKey}
 				ondecided={() => page && void refreshSide(page)}
@@ -835,9 +870,9 @@
 				/>
 				Show pull request notices
 			</label>
-			<ol class="entries" aria-label="Thread">
+			<ol class="entries" aria-label="Thread" bind:this={entriesList}>
 				{#each shownItems(items, hidePRNotices) as item (itemKey(item))}
-					<li>
+					<li data-item={itemKey(item)}>
 						{#if item.kind === 'entry'}
 							<ThreadEntry
 								entry={item.entry}
