@@ -52,14 +52,16 @@ describe('TaskDescription', () => {
 		expect(editor().value).toBe('');
 	});
 
-	it('offers no add when adding is not allowed, and shows nothing', () => {
-		render(TaskDescription, { description: null, format: 'HTML', onsave: vi.fn(), addable: false });
-		expect(screen.queryByRole('region', { name: 'Description' })).toBeNull();
-	});
-
-	it('keeps an existing description editable when adding is not allowed', () => {
-		render(TaskDescription, { description: 'x', format: 'MARKDOWN', onsave: vi.fn(), addable: false });
-		expect(screen.getByRole('button', { name: 'Edit description' })).not.toBeNull();
+	it('refuses a save once the editor was left without onsave, keeping the text', async () => {
+		const onsave = vi.fn(async () => {});
+		const { rerender } = render(TaskDescription, { description: 'x', format: 'MARKDOWN', onsave });
+		await fireEvent.click(screen.getByRole('button', { name: 'Edit description' }));
+		await fireEvent.input(editor(), { target: { value: 'late' } });
+		await rerender({ description: 'x', format: 'MARKDOWN', onsave: undefined });
+		await fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+		expect(onsave).not.toHaveBeenCalled();
+		expect(screen.getByRole('alert').textContent).toBe('Not saved: the task is planned or started, so its description is locked.');
+		expect(editor().value).toBe('late');
 	});
 
 	it('keeps the editor open with why a save failed', async () => {

@@ -188,6 +188,10 @@ type editDescriptionArgs struct {
 // app's editor does.
 const errDescriptionArchived = "task %d is archived (read-only): its description is not edited"
 
+// errDescriptionLocked refuses an edit of a task planned or out of the
+// backlog, as the web app's editor does.
+const errDescriptionLocked = "task %d is planned or started: its description is locked"
+
 // editDescriptionTool is edit_description: written at once, as the web
 // app's editor writes it (no command, no request_id), its editor the
 // ask's agent.
@@ -196,7 +200,8 @@ func editDescriptionTool() askOwnerTool {
 		"the task's description with description, Markdown (GitHub flavour), as the owner's editor in the web " +
 		"app does. Written at once, not queued: the task's transcript records the edit as yours, the task " +
 		"sync never overwrites it, and changed is false when the description already was exactly that text. " +
-		"Send it only when the owner's message asks for it. An archived task is refused.",
+		"Send it only when the owner's message asks for it. An archived task is refused, and so is one " +
+		"planned (a plan proposed or asked for) or out of the backlog: its plan or its run read it.",
 		InputSchema: map[string]any{"type": "object", "additionalProperties": false, "required": []string{"description"},
 			"properties": map[string]any{"task_id": ownerTaskIDProperty, "description": map[string]any{
 				"type": "string", "maxLength": event.MaxSubtaskDescText, "description": "The whole new " +
@@ -233,6 +238,8 @@ func (s *Server) editDescription(ctx context.Context, task int64, raw json.RawMe
 	switch {
 	case errors.Is(err, store.ErrTaskArchived):
 		return nil, fail(ResultRefused, errDescriptionArchived, t.ID)
+	case errors.Is(err, store.ErrDescriptionLocked):
+		return nil, fail(ResultRefused, errDescriptionLocked, t.ID)
 	case errors.Is(err, store.ErrNoTask):
 		return nil, fail(ResultNotFound, "task %d not found", t.ID)
 	case err != nil:

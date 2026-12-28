@@ -17,15 +17,16 @@
 		format: DescriptionFormat;
 		/** The task's attachments: the images a Markdown description names among them are shown. */
 		attachments?: Attachment[];
-		/** Writes the edited Markdown; without it the description is only read (an archived task, no API). */
+		/** Writes the edited Markdown; without it the description is only read (an archived, planned or started task, no API). */
 		onsave?: (text: string) => Promise<void>;
 		/** Attaches the files pasted into the editor to task; without it a pasted file is ignored. */
 		paste?: PasteTarget;
-		/** Whether an empty description offers "Add a description" (descriptionAddable); an existing one stays editable. */
-		addable?: boolean;
 	}
 
-	let { description, format, attachments = [], onsave, paste, addable = true }: Props = $props();
+	let { description, format, attachments = [], onsave, paste }: Props = $props();
+
+	/** Why a save is refused once the editor was left without onsave (the task planned or started meanwhile). */
+	const LOCKED = 'Not saved: the task is planned or started, so its description is locked.';
 
 	let editing = $state(false);
 	let saving = $state(false);
@@ -39,7 +40,7 @@
 	// The task's attachments read again: those pasted here and listed now count only once.
 	$effect(() => files.seen(paste));
 	const shown = $derived(description !== null && description.trim() !== '');
-	const editable = $derived(onsave !== undefined && (shown || addable));
+	const editable = $derived(onsave !== undefined);
 
 	function open() {
 		text = editableText(description, format);
@@ -48,7 +49,12 @@
 	}
 
 	async function save() {
-		if (!onsave || saving) {
+		if (saving) {
+			return;
+		}
+		if (!onsave) {
+			// The task was planned or started while the editor was open.
+			problem = LOCKED;
 			return;
 		}
 		if (files.pasting > 0) {

@@ -179,6 +179,73 @@ func TestEditTaskDescriptionRefusals(t *testing.T) {
 	}
 }
 
+// TestEditTaskDescriptionLocked: a task out of the backlog, one with a
+// plan revision and one a plan was asked for refuse the edit
+// (ErrDescriptionLocked) and keep their description, the web role's
+// edit and an ask agent's alike.
+func TestEditTaskDescriptionLocked(t *testing.T) {
+	owner, web, dbURL := webStore(t)
+	queued, planned, asked := gordonID(t, owner, 101), gordonID(t, owner, 102), gordonID(t, owner, 103)
+	storetest.Exec(t, dbURL, `UPDATE tasks SET status = 'queued' WHERE id = $1`, queued)
+	storetest.Exec(t, dbURL, `INSERT INTO task_plans (task_id, latest) VALUES ($1, 1)`, planned)
+	storetest.Exec(t, dbURL, `INSERT INTO task_planning (task_id, request, state) VALUES ($1, 'r1', 'failed')`, asked)
+	for _, s := range []*store.Store{web, owner} {
+		for _, id := range []int64{queued, planned, asked} {
+			if changed, err := s.EditTaskDescription(ctx, id, "x", "eric"); changed || !errors.Is(err, store.ErrDescriptionLocked) {
+				t.Fatalf("edit of %d = %v, %v; want ErrDescriptionLocked", id, changed, err)
+			}
+			if d := description(t, owner, id); d.Set {
+				t.Fatalf("locked task %d's description %+v, want none", id, d)
+			}
+		}
+	}
+	for _, v := range []int64{101, 102, 103} {
+		if edits := descriptionEdits(t, dbURL, v); edits != nil {
+			t.Fatalf("task %d's edit entries %v, want none", v, edits)
+		}
+	}
+}
+
+// TestEditTaskDescriptionStartedWhileWaiting: an edit waiting on the
+// row lock of a task that leaves the backlog meanwhile leaves it as it
+// is.
+func TestEditTaskDescriptionStartedWhileWaiting(t *testing.T) {
+	owner, web, dbURL := webStore(t)
+	id := gordonID(t, owner, 105)
+	conn, err := pgx.Connect(ctx, dbURL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close(ctx)
+	tx, err := conn.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback(ctx) //nolint:errcheck // committed below
+	if _, err := tx.Exec(ctx, `UPDATE tasks SET status = 'running' WHERE id = $1`, id); err != nil {
+		t.Fatal(err)
+	}
+	type result struct {
+		changed bool
+		err     error
+	}
+	done := make(chan result, 1)
+	go func() {
+		changed, err := web.EditTaskDescription(ctx, id, "late", "eric")
+		done <- result{changed, err}
+	}()
+	waitForLockWait(t, dbURL)
+	if err := tx.Commit(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if r := <-done; r.err != nil || r.changed {
+		t.Fatalf("edit = %v, %v; want unchanged", r.changed, r.err)
+	}
+	if d := description(t, owner, id); d.Set {
+		t.Fatalf("started task's description %+v, want none", d)
+	}
+}
+
 // TestEditDescriptionOfAGordonOnlyTask: a Gordon-only task takes
 // the edit, recorded on its transcript, keyed by its Gordon id.
 func TestEditDescriptionOfAGordonOnlyTask(t *testing.T) {

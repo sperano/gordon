@@ -13,6 +13,10 @@ import (
 // it is read-only.
 var ErrDescriptionArchived = errors.New("the task is archived: it is read-only")
 
+// ErrDescriptionLocked refuses a description edit of a task planned or
+// out of the backlog: its plan or its run already read it.
+var ErrDescriptionLocked = errors.New("the task is planned or started: its description is locked")
+
 // editDescription replaces task id's description with the owner's
 // Markdown, written at once (no command), and
 // answers the task.
@@ -29,6 +33,8 @@ func (r *Resolver) editDescription(ctx context.Context, id int64, description st
 		return nil, ErrNoTask
 	case errors.Is(err, store.ErrTaskArchived):
 		return nil, ErrDescriptionArchived
+	case errors.Is(err, store.ErrDescriptionLocked):
+		return nil, ErrDescriptionLocked
 	case err != nil:
 		return nil, err
 	}

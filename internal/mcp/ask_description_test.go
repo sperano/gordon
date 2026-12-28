@@ -116,7 +116,8 @@ func TestEditDescriptionReachesAnyTask(t *testing.T) {
 	}
 }
 
-// TestEditDescriptionRefusals: an archived task is refused, a task gone
+// TestEditDescriptionRefusals: an archived task and a planned or started
+// one are refused, a task gone
 // meanwhile is not found and a failed write is unavailable.
 func TestEditDescriptionRefusals(t *testing.T) {
 	cases := []struct {
@@ -127,6 +128,8 @@ func TestEditDescriptionRefusals(t *testing.T) {
 	}{
 		{"archived", func(e *fakeEditor) { e.archived = map[int64]bool{7: true} },
 			"task 7 is archived (read-only): its description is not edited", ResultRefused},
+		{"locked", func(e *fakeEditor) { e.err = store.ErrDescriptionLocked },
+			"task 7 is planned or started: its description is locked", ResultRefused},
 		{"gone", func(e *fakeEditor) { e.err = store.ErrNoTask }, "task 7 not found", ResultNotFound},
 		{"failed", func(e *fakeEditor) { e.err = errors.New("pool closed") },
 			"task description unavailable, retry later", ResultUnavailable},
@@ -205,7 +208,8 @@ func TestEditDescriptionDefinition(t *testing.T) {
 	if tl.Annotations["destructiveHint"] != true || tl.Annotations["idempotentHint"] != true {
 		t.Errorf("annotations %v", tl.Annotations)
 	}
-	for _, want := range []string{"Written at once, not queued", "An archived task is refused."} {
+	for _, want := range []string{"Written at once, not queued", "An archived task is refused, and so is one " +
+		"planned (a plan proposed or asked for) or out of the backlog"} {
 		if !strings.Contains(tl.Description, want) {
 			t.Errorf("description %q, want %q in it", tl.Description, want)
 		}

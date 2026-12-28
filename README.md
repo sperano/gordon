@@ -746,6 +746,8 @@ labels, ntfy and auto-merge.
   app's `editDescription` (`store.EditTaskDescription`, its editor and
   transcript author the ask's agent), through the worker's
   `Reads.Descriptions`.
+  Both refuse a task planned (a plan revision or a planning request)
+  or out of the backlog (`store.ErrDescriptionLocked`).
   `add_note` and `retract` (`ask_messages.go`) send the owner's `note`
   and `retract` the same way: a note joins the transcript as the
   agent's for the owner and starts nothing, apart from the ask's reply,
@@ -1087,7 +1089,8 @@ labels, ntfy and auto-merge.
   the runs, subtasks and siblings on the side; the description
   under the header, an imported HTML one or Gordon's Markdown, edited in place as
   Markdown (`TaskDescription.svelte`, `description.ts`: an HTML one
-  converted for the editor, saved with `editDescription`)); the title
+  converted for the editor, saved with `editDescription`; read-only once
+  the task is planned or out of the backlog, `descriptionEditable`)); the title
   edited in place by clicking it (`TaskTitle.svelte`, `title.ts`: one line,
   saved with `editTitle` on Enter or when the field loses focus, Escape
   puts it back); `/board` for

@@ -1,6 +1,6 @@
-// The description's "Add a description" on the task page: offered on an
-// idle task never planned, gone once a plan was asked for or the work
-// started, while an existing description stays editable.
+// The description's editor on the task page: "Add a description" and
+// "Edit description" offered on an idle task never planned, gone once a
+// plan was asked for or the work started, the description then read-only.
 import { act, cleanup, render, screen } from '@testing-library/svelte';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { DescriptionsApi } from './description';
@@ -59,6 +59,8 @@ async function show(t: Thread) {
 }
 
 const add = () => screen.queryByRole('button', { name: 'Add a description' });
+const edit = () => screen.queryByRole('button', { name: 'Edit description' });
+const MD = { description: 'Do it', descriptionFormat: 'MARKDOWN' as const };
 
 describe('TaskPage description', () => {
 	afterEach(cleanup);
@@ -87,9 +89,28 @@ describe('TaskPage description', () => {
 		}
 	);
 
-	it('keeps an existing description editable once the work started', async () => {
-		await show(withStatus('RUNNING', { description: 'Do it', descriptionFormat: 'MARKDOWN' }));
-		expect(screen.getByRole('region', { name: 'Description' }).textContent).toContain('Do it');
-		expect(screen.queryByRole('button', { name: 'Edit description' })).not.toBeNull();
+	it('offers to edit an existing description of an idle task never planned', async () => {
+		await show(withStatus('BACKLOG', MD));
+		expect(edit()).not.toBeNull();
 	});
+
+	it('offers no edit once planning was asked for', async () => {
+		await show(withStatus('BACKLOG', { ...MD, planning: PLANNING }));
+		expect(screen.getByRole('region', { name: 'Description' }).textContent).toContain('Do it');
+		expect(edit()).toBeNull();
+	});
+
+	it('offers no edit once a plan was written', async () => {
+		await show(withStatus('BACKLOG', { ...MD, plan: PLAN }));
+		expect(edit()).toBeNull();
+	});
+
+	it.each<TaskStatus>(['QUEUED', 'RUNNING', 'WAITING_ON_YOU', 'REVIEW', 'READY_TO_MERGE', 'DONE', 'WONT_DO'])(
+		'shows the description read-only on a task out of the backlog (%s)',
+		async (status) => {
+			await show(withStatus(status, MD));
+			expect(screen.getByRole('region', { name: 'Description' }).textContent).toContain('Do it');
+			expect(edit()).toBeNull();
+		}
+	);
 });

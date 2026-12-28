@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Fetch } from './api';
 import { parseMarkdown } from '../run/lib/markdown';
-import { descriptionAddable, descriptionsApi, EDIT_DESCRIPTION_MUTATION, editableText, htmlToMarkdown } from './description';
+import { descriptionEditable, descriptionsApi, EDIT_DESCRIPTION_MUTATION, editableText, htmlToMarkdown } from './description';
 
 describe('htmlToMarkdown', () => {
 	it.each([
@@ -79,19 +79,19 @@ describe('descriptionsApi', () => {
 	});
 });
 
-describe('descriptionAddable', () => {
+describe('descriptionEditable', () => {
 	it('allows an idle task never planned', () => {
-		expect(descriptionAddable('BACKLOG', false)).toBe(true);
+		expect(descriptionEditable('BACKLOG', false)).toBe(true);
 	});
 
 	it('refuses a planned task', () => {
-		expect(descriptionAddable('BACKLOG', true)).toBe(false);
+		expect(descriptionEditable('BACKLOG', true)).toBe(false);
 	});
 
 	it.each(['QUEUED', 'RUNNING', 'WAITING_ON_YOU', 'REVIEW', 'READY_TO_MERGE', 'DONE', 'WONT_DO'] as const)(
 		'refuses a task out of the backlog (%s)',
 		(status) => {
-			expect(descriptionAddable(status, false)).toBe(false);
+			expect(descriptionEditable(status, false)).toBe(false);
 		}
 	);
 });
