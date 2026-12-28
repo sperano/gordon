@@ -67,9 +67,14 @@ describe('HelpPage', () => {
 		expect([...modeRow.cells[0].querySelectorAll('code')].map((c) => c.textContent)).toEqual(['*do', '*chat']);
 		const subtasks = document.querySelector('#subtasks ~ ul')!.querySelector('li')!.textContent?.replace(/\s+/g, ' ').trim();
 		expect(subtasks).toBe(
-			"An agent may split its task into subtasks. Every subtask is a proposal the owner approves: it waits on the parent's Subtasks page for Approve or Reject. " +
+			"An agent may split its task into subtasks. Every subtask is a proposal the owner approves: it waits on the parent's Subtasks page for Approve subtask or Reject. " +
 				"Approve all and start approves the ones waiting and starts the parent's chain in one go, so they run in " +
-				'their blocked-by order.'
+				"their blocked-by order. It is not offered while the task's own plan waits for its decision: Approve plan and start approves the plan, and no subtask button does."
+		);
+		const asked = document.querySelectorAll('#subtasks ~ ul > li')[1].textContent?.replace(/\s+/g, ' ').trim();
+		expect(asked).toBe(
+			"A task a chat message files, in any project, goes straight to its project's backlog, related to the chatted task, with no go to wait for; nothing starts it but you. " +
+				'One a chat message filed earlier as a proposal of the chatted task still waits for your go (Approve task); approved, it waits in its backlog until you start it.'
 		);
 	});
 
@@ -84,7 +89,7 @@ describe('HelpPage', () => {
 				'On the quick-add line, Enter saves the task for later instead and Shift+Enter starts it now.'
 		);
 		expect(then).toBe(
-			'Then, on the task page, approve and start the plan (Approve and start, or Approve plan and start for a plan of subtasks), ask for changes (Request changes or Edit plan), or keep it for later.'
+			"Then, on the task's plan, approve and start it (Approve plan and start), ask for changes (Request changes or Edit plan), or keep it for later."
 		);
 	});
 

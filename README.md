@@ -716,9 +716,9 @@ labels, ntfy and auto-merge.
   from it
   (subtasks, relations, flags, moves) but posts no comment and asks for
   no wake.
-  Its `create_task` (`ask_create_task.go`) files a proposal of the
-  asked task, in any configured project: a standalone `create-subtasks`
-  the owner approves or rejects with the asked task's subtasks.
+  Its `create_task` is a task token's: a backlog task in any
+  configured project, related to the asked task, with no go to wait
+  for.
   An ask token naming the Session's agent
   (`gmcp1_ask-<task>_<agent in base64url>_<MAC>`, `MintAskAs`) also
   reaches the ask-only tools that send the owner's commands

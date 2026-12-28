@@ -107,8 +107,9 @@ func storedSubtasks(fd *FamilyDecision, st State) *AgentSubtasks {
 // proposal (a do, the one mode). Refused whole on a nested
 // task or on a field the configuration refuses.
 //
-// A standalone batch (an ask's create_task) proposes tasks related to t
-// instead, each in the project it names (t's by default), with that
+// A standalone batch (an ask's create_task once sent one; nothing sends
+// one now, but a stored one is still decided) proposes tasks related to
+// t instead, each in the project it names (t's by default), with that
 // project's defaults: t being itself an agent's subtask does not refuse
 // it, since it creates no subtask.
 func (r Router) cmdCreateSubtasks(fd *FamilyDecision, proj profile.Project, c event.Command, t event.Task, st State) *SubtaskWrites {

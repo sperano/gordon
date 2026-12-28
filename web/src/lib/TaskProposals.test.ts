@@ -71,7 +71,7 @@ describe('TaskProposals banner', () => {
 		const b = banner()!;
 		expect(b.textContent!.replace(/\s+/g, ' ')).toContain('The agent of Epic proposed this subtask: it does not start until you approve it.');
 		expect(within(b).getByRole('link', { name: 'Epic' }).getAttribute('href')).toBe('/tasks/3');
-		expect(within(b).getAllByRole('button').map((x) => x.textContent?.trim())).toEqual(['Approve', 'Reject']);
+		expect(within(b).getAllByRole('button').map((x) => x.textContent?.trim())).toEqual(['Approve subtask', 'Reject']);
 	});
 
 	it('says a standalone task an ask proposed waits for the go and then its start, naming the asking task', async () => {
@@ -80,13 +80,14 @@ describe('TaskProposals banner', () => {
 		expect(b.textContent!.replace(/\s+/g, ' ')).toContain(
 			'A chat message on Epic proposed this task: it does not start until you approve it, then start it.'
 		);
+		expect(within(b).getAllByRole('button').map((x) => x.textContent?.trim())).toEqual(['Approve task', 'Reject']);
 		expect(b.textContent).not.toContain('subtask');
-		await fireEvent.click(within(b).getByRole('button', { name: 'Approve' }));
+		await fireEvent.click(within(b).getByRole('button', { name: 'Approve task' }));
 		expect(decide).toHaveBeenCalledWith('approve', '3', 'k1', ['8']);
 	});
 
 	it.each([
-		['Approve', 'approve', 'Go for 1 proposal sent: waiting for Gordon to apply it.'],
+		['Approve subtask', 'approve', 'Go for 1 proposal sent: waiting for Gordon to apply it.'],
 		['Reject', 'reject', 'No-go for 1 proposal sent: waiting for Gordon to apply it.']
 	] as const)('%s sends the decision on its parent with its proposal id', async (button, decision, message) => {
 		const { decide, ondecided } = setup();
@@ -99,7 +100,7 @@ describe('TaskProposals banner', () => {
 
 	it('says a decision was already sent', async () => {
 		setup({ decide: async (d, id) => ({ task: id, command: `${d}-subtasks`, duplicate: true }) });
-		await fireEvent.click(screen.getByRole('button', { name: 'Approve' }));
+		await fireEvent.click(screen.getByRole('button', { name: 'Approve subtask' }));
 		await settle();
 		expect(screen.getByRole('status').textContent).toBe('Go for 1 proposal was already sent: waiting for Gordon to apply it.');
 	});
@@ -123,7 +124,7 @@ describe('TaskProposals banner', () => {
 		let answer: (v: { task: string; command: string; duplicate: boolean }) => void = () => undefined;
 		const decide = vi.fn<Decide>(() => new Promise((r) => (answer = r)));
 		setup({ decide });
-		await fireEvent.click(screen.getByRole('button', { name: 'Approve' }));
+		await fireEvent.click(screen.getByRole('button', { name: 'Approve subtask' }));
 		expect(within(banner()!).queryAllByRole('button')).toEqual([]);
 		expect(decide).toHaveBeenCalledOnce();
 		answer({ task: '3', command: 'approve-subtasks', duplicate: false });
@@ -138,11 +139,11 @@ describe('TaskProposals banner', () => {
 				throw new Error('HTTP 502');
 			}
 		});
-		await fireEvent.click(screen.getByRole('button', { name: 'Approve' }));
+		await fireEvent.click(screen.getByRole('button', { name: 'Approve subtask' }));
 		await settle();
 		const buttons = within(banner()!).getAllByRole<HTMLButtonElement>('button');
 		expect(buttons.map((b) => [b.textContent?.trim(), b.disabled])).toEqual([
-			['Approve', false],
+			['Approve subtask', false],
 			['Reject', false]
 		]);
 	});
@@ -191,7 +192,7 @@ describe('TaskProposals panel', () => {
 	it('decides one proposal on the task the page shows', async () => {
 		const { decide } = setup({ ownProposal: null, agentSubtasks: subtasks });
 		const rows = within(panel()!).getAllByRole('listitem');
-		await fireEvent.click(within(rows[2]).getByRole('button', { name: 'Approve' }));
+		await fireEvent.click(within(rows[2]).getByRole('button', { name: 'Approve subtask' }));
 		await settle();
 		expect(decide).toHaveBeenCalledExactlyOnceWith('approve', '10', 'k1', ['5']);
 		expect(screen.getByRole('status').textContent).toBe('Go for 1 proposal sent: waiting for Gordon to apply it.');
@@ -200,7 +201,7 @@ describe('TaskProposals panel', () => {
 	it('drops the buttons of a decided proposal, and keeps them gone after the next decision', async () => {
 		const { decide } = setup({ ownProposal: null, agentSubtasks: subtasks });
 		const rows = () => within(panel()!).getAllByRole('listitem');
-		await fireEvent.click(within(rows()[2]).getByRole('button', { name: 'Approve' }));
+		await fireEvent.click(within(rows()[2]).getByRole('button', { name: 'Approve subtask' }));
 		await settle();
 		expect(within(rows()[2]).queryAllByRole('button')).toEqual([]);
 		expect(screen.getAllByRole('button', { name: /all/ }).map((b) => b.textContent)).toEqual(['Approve all and start']);
@@ -261,11 +262,11 @@ describe('TaskProposals from the keyboard', () => {
 		setup({ agentSubtasks: { proposals: [proposal('1'), proposal('5')], wake: null } });
 		const buttons = screen.getAllByRole<HTMLButtonElement>('button');
 		expect(buttons.map((b) => b.textContent?.trim())).toEqual([
-			'Approve',
+			'Approve subtask',
 			'Reject',
-			'Approve',
+			'Approve subtask',
 			'Reject',
-			'Approve',
+			'Approve subtask',
 			'Reject',
 			'Approve all and start',
 			'Approve all 2',
@@ -300,7 +301,7 @@ describe('TaskProposals after a sent decision', () => {
 
 	it('reads again until the subtask is decided, then stops', async () => {
 		const { ondecided, read } = setup();
-		await fireEvent.click(screen.getByRole('button', { name: 'Approve' }));
+		await fireEvent.click(screen.getByRole('button', { name: 'Approve subtask' }));
 		await settle();
 		expect(ondecided).toHaveBeenCalledTimes(1);
 		await elapse(POLL_MS);
@@ -325,7 +326,7 @@ describe('TaskProposals after a sent decision', () => {
 
 	it('stops reading once the limit passes', async () => {
 		const { ondecided } = setup();
-		await fireEvent.click(screen.getByRole('button', { name: 'Approve' }));
+		await fireEvent.click(screen.getByRole('button', { name: 'Approve subtask' }));
 		await settle();
 		await elapse(POLL_LIMIT_MS + 3 * POLL_MS);
 		expect(ondecided).toHaveBeenCalledTimes(1 + POLL_LIMIT_MS / POLL_MS);
@@ -334,7 +335,7 @@ describe('TaskProposals after a sent decision', () => {
 	it('does not read while the page is hidden', async () => {
 		vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
 		const { ondecided } = setup();
-		await fireEvent.click(screen.getByRole('button', { name: 'Approve' }));
+		await fireEvent.click(screen.getByRole('button', { name: 'Approve subtask' }));
 		await settle();
 		await elapse(2 * POLL_MS);
 		expect(ondecided).toHaveBeenCalledTimes(1);
@@ -346,7 +347,7 @@ describe('TaskProposals after a sent decision', () => {
 				throw new Error('HTTP 502');
 			}
 		});
-		await fireEvent.click(screen.getByRole('button', { name: 'Approve' }));
+		await fireEvent.click(screen.getByRole('button', { name: 'Approve subtask' }));
 		await settle();
 		await elapse(2 * POLL_MS);
 		expect(ondecided).not.toHaveBeenCalled();
@@ -372,7 +373,7 @@ describe('TaskProposals says what became of a sent decision', () => {
 	}
 
 	async function approve() {
-		await fireEvent.click(screen.getByRole('button', { name: 'Approve' }));
+		await fireEvent.click(screen.getByRole('button', { name: 'Approve subtask' }));
 		await settle();
 	}
 
@@ -392,7 +393,7 @@ describe('TaskProposals says what became of a sent decision', () => {
 		);
 		const outcome = answering({ state: 'recorded' });
 		const { unmount } = setup({ decide, outcome });
-		await fireEvent.click(screen.getByRole('button', { name: 'Approve' }));
+		await fireEvent.click(screen.getByRole('button', { name: 'Approve subtask' }));
 		expect(decide).toHaveBeenCalledOnce();
 		unmount();
 		answer();
@@ -431,7 +432,7 @@ describe('TaskProposals says what became of a sent decision', () => {
 		const calls = ondecided.mock.calls.length;
 		await elapse(3 * POLL_MS);
 		expect(ondecided).toHaveBeenCalledTimes(calls);
-		expect(within(banner()!).getAllByRole('button').map((b) => b.textContent?.trim())).toEqual(['Approve', 'Reject']);
+		expect(within(banner()!).getAllByRole('button').map((b) => b.textContent?.trim())).toEqual(['Approve subtask', 'Reject']);
 	});
 
 	it('says a decision that changed nothing as a status, not an alert', async () => {
@@ -482,7 +483,7 @@ describe('TaskProposals says what became of a sent decision', () => {
 		const subtasks: AgentSubtasks = { proposals: [proposal('1'), proposal('5')], wake: null };
 		setup({ ownProposal: null, agentSubtasks: subtasks, outcome, newKey: () => keys.shift()! });
 		const rows = () => within(screen.getByRole('region', { name: 'Agent subtasks' })).getAllByRole('listitem');
-		await fireEvent.click(within(rows()[0]).getByRole('button', { name: 'Approve' }));
+		await fireEvent.click(within(rows()[0]).getByRole('button', { name: 'Approve subtask' }));
 		await settle();
 		await elapse(POLL_MS);
 		await fireEvent.click(within(rows()[1]).getByRole('button', { name: 'Reject' }));
@@ -490,7 +491,7 @@ describe('TaskProposals says what became of a sent decision', () => {
 		expect(within(rows()[0]).queryAllByRole('button')).toEqual([]);
 		await elapse(POLL_MS);
 		expect(outcome).toHaveBeenCalledWith('10', 'a');
-		expect(within(rows()[0]).getAllByRole('button').map((b) => b.textContent?.trim())).toEqual(['Approve', 'Reject']);
+		expect(within(rows()[0]).getAllByRole('button').map((b) => b.textContent?.trim())).toEqual(['Approve subtask', 'Reject']);
 		expect(within(rows()[1]).queryAllByRole('button')).toEqual([]);
 		expect(screen.getByRole('status').textContent).toBe('No-go for 1 proposal sent: waiting for Gordon to apply it.');
 	});
@@ -500,7 +501,7 @@ describe('TaskProposals says what became of a sent decision', () => {
 		const outcome = answering({ state: 'waiting' });
 		const subtasks: AgentSubtasks = { proposals: [proposal('1'), proposal('5')], wake: null };
 		const { unmount } = setup({ ownProposal: null, agentSubtasks: subtasks, outcome, newKey: () => keys.shift()! });
-		await fireEvent.click(screen.getAllByRole('button', { name: 'Approve' })[0]);
+		await fireEvent.click(screen.getAllByRole('button', { name: 'Approve subtask' })[0]);
 		await settle();
 		await fireEvent.click(screen.getAllByRole('button', { name: 'Reject' })[0]);
 		await settle();
@@ -530,7 +531,7 @@ describe('TaskProposals says what became of a sent decision', () => {
 			newKey: () => keys.shift()!
 		});
 		const rows = () => within(screen.getByRole('region', { name: 'Agent subtasks' })).getAllByRole('listitem');
-		await fireEvent.click(within(rows()[0]).getByRole('button', { name: 'Approve' }));
+		await fireEvent.click(within(rows()[0]).getByRole('button', { name: 'Approve subtask' }));
 		await settle();
 		await fireEvent.click(within(rows()[1]).getByRole('button', { name: 'Reject' }));
 		await settle();
@@ -559,6 +560,6 @@ describe('TaskProposals says what became of a sent decision', () => {
 		expect(outcome).toHaveBeenCalledTimes(POLL_LIMIT_MS / POLL_MS);
 		expect(ondecided).toHaveBeenCalledTimes(before);
 		expect(within(rows()[0]).queryAllByRole('button')).toEqual([]);
-		expect(within(rows()[1]).getAllByRole('button').map((b) => b.textContent?.trim())).toEqual(['Approve', 'Reject']);
+		expect(within(rows()[1]).getAllByRole('button').map((b) => b.textContent?.trim())).toEqual(['Approve subtask', 'Reject']);
 	});
 });

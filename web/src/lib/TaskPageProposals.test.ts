@@ -54,7 +54,7 @@ describe('TaskPage go or no-go', () => {
 			thread({ ownProposal: { ...PROPOSED, state: 'APPROVED' } })
 		);
 		await wait();
-		await fireEvent.click(screen.getByRole('button', { name: 'Approve' }));
+		await fireEvent.click(screen.getByRole('button', { name: 'Approve subtask' }));
 		await wait();
 		expect(decide).toHaveBeenCalledExactlyOnceWith('approve', '3', 'k1', ['8']);
 		expect(loadSide).toHaveBeenCalledWith('1');
@@ -72,7 +72,7 @@ describe('TaskPage go or no-go', () => {
 		setup(closed, closed);
 		await wait();
 		expect(screen.queryByRole('region', { name: 'Waiting for your go' })).toBeNull();
-		expect(screen.queryByRole('button', { name: 'Approve' })).toBeNull();
+		expect(screen.queryByRole('button', { name: 'Approve subtask' })).toBeNull();
 	});
 
 	it('decides an archived parent\'s proposals', async () => {
@@ -81,7 +81,7 @@ describe('TaskPage go or no-go', () => {
 		const { decide } = setup(archived, archived);
 		await wait();
 		const panel = screen.getByRole('region', { name: 'Agent subtasks' });
-		await fireEvent.click(within(panel).getByRole('button', { name: 'Approve' }));
+		await fireEvent.click(within(panel).getByRole('button', { name: 'Approve subtask' }));
 		await wait();
 		expect(decide).toHaveBeenCalledExactlyOnceWith('approve', '1', 'k1', ['1']);
 	});
@@ -111,7 +111,7 @@ describe('TaskPage go or no-go refused', () => {
 		setup(thread({ ownProposal: PROPOSED }), thread({ ownProposal: PROPOSED }), commands);
 		await wait();
 		vi.useFakeTimers();
-		await fireEvent.click(screen.getByRole('button', { name: 'Approve' }));
+		await fireEvent.click(screen.getByRole('button', { name: 'Approve subtask' }));
 		await act(() => vi.advanceTimersByTimeAsync(POLL_MS));
 		expect(outcome).toHaveBeenCalledWith('3', 'k1');
 		expect(screen.getByRole('alert').textContent).toBe('Go for 1 proposal refused: task-done.');

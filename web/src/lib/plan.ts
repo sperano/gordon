@@ -66,6 +66,14 @@ export interface PlanApproval {
 	originalDescriptionFormat: DescriptionFormat | null;
 }
 
+/** Whether plan's revision still waits for the owner's decision: no approval names it (kept for later included). A plain boolean, not a type predicate: false holds for a decided plan too, not only for none. */
+export function planAwaitsDecision(
+	plan: Pick<PlanRevision, 'revision'> | null,
+	approval: Pick<PlanApproval, 'revision'> | null
+): boolean {
+	return plan !== null && (approval === null || approval.revision !== plan.revision);
+}
+
 /** The plan fields read on the task and its side query. */
 export const PLAN_FIELDS = `plan {
       revision title brief outcome scope exclusions acceptanceCriteria assumptions openQuestions shape
