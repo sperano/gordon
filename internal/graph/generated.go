@@ -333,6 +333,7 @@ type ComplexityRoot struct {
 		DeleteTag             func(childComplexity int, name string) int
 		DeleteTask            func(childComplexity int, id ID, key string) int
 		EditDescription       func(childComplexity int, id ID, description string) int
+		EditTitle             func(childComplexity int, id ID, title string) int
 		KeepPlan              func(childComplexity int, id ID, key string, revision int) int
 		MarkChatRead          func(childComplexity int, task ID, upTo ID) int
 		MarkNotificationsRead func(childComplexity int, upTo ID, task *ID) int
@@ -947,6 +948,7 @@ type MutationResolver interface {
 	ApproveSubtasks(ctx context.Context, id ID, key string, proposals []ID, start *bool) (*CommandReceipt, error)
 	RejectSubtasks(ctx context.Context, id ID, key string, proposals []ID) (*CommandReceipt, error)
 	EditDescription(ctx context.Context, id ID, description string) (*Task, error)
+	EditTitle(ctx context.Context, id ID, title string) (*Task, error)
 	MintAPIToken(ctx context.Context, name string, expiresInDays *int) (*MintedAPIToken, error)
 	RevokeAPIToken(ctx context.Context, id ID) (*APIToken, error)
 	SetProjectFavorite(ctx context.Context, project string, favorite bool) (*ProjectEntry, error)
@@ -2231,6 +2233,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Mutation.EditDescription(childComplexity, args["id"].(ID), args["description"].(string)), true
+	case "Mutation.editTitle":
+		if e.ComplexityRoot.Mutation.EditTitle == nil {
+			break
+		}
+
+		args, err := ec.field_Mutation_editTitle_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Mutation.EditTitle(childComplexity, args["id"].(ID), args["title"].(string)), true
 	case "Mutation.keepPlan":
 		if e.ComplexityRoot.Mutation.KeepPlan == nil {
 			break
@@ -7160,6 +7173,28 @@ func (ec *executionContext) field_Mutation_editDescription_args(ctx context.Cont
 		return nil, err
 	}
 	args["description"] = arg1
+	return args, nil
+}
+
+func (ec *executionContext) field_Mutation_editTitle_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+	var err error
+	args := map[string]any{}
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "id",
+		func(ctx context.Context, v any) (ID, error) {
+			return ec.unmarshalNID2githubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐID(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["id"] = arg0
+	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "title",
+		func(ctx context.Context, v any) (string, error) {
+			return ec.unmarshalNString2string(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["title"] = arg1
 	return args, nil
 }
 
@@ -13774,6 +13809,50 @@ func (ec *executionContext) fieldContext_Mutation_editDescription(ctx context.Co
 	}()
 	ctx = graphql.WithFieldContext(ctx, fc)
 	if fc.Args, err = ec.field_Mutation_editDescription_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+		ec.Error(ctx, err)
+		return fc, err
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _Mutation_editTitle(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Mutation_editTitle(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Mutation().EditTitle(ctx, fc.Args["id"].(ID), fc.Args["title"].(string))
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *Task) graphql.Marshaler {
+			return ec.marshalNTask2ᚖgithubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐTask(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Mutation_editTitle(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Mutation",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_Task(ctx, field)
+		},
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = ec.Recover(ctx, r)
+			ec.Error(ctx, err)
+		}
+	}()
+	ctx = graphql.WithFieldContext(ctx, fc)
+	if fc.Args, err = ec.field_Mutation_editTitle_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
 		ec.Error(ctx, err)
 		return fc, err
 	}
@@ -28394,6 +28473,13 @@ func (ec *executionContext) _Mutation(ctx context.Context, sel ast.SelectionSet)
 		case "editDescription":
 			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
 				return ec._Mutation_editDescription(ctx, field)
+			})
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "editTitle":
+			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
+				return ec._Mutation_editTitle(ctx, field)
 			})
 			if out.Values[i] == graphql.Null {
 				out.Invalids++

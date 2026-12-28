@@ -244,6 +244,14 @@ type Mutation {
   on an archived task.
   """
   editDescription(id: ID!, description: String!): Task!
+  """
+  Replaces the task's title with title (one line, at most 250 bytes,
+  surrounding spaces trimmed) and answers the task. Not a command: it is
+  written at once, and the task's transcript records it (a command
+  entry, detail edit-title, body the new title) unless it changed
+  nothing. Refused on an archived task.
+  """
+  editTitle(id: ID!, title: String!): Task!
 }
 
 "How a task's description is written."

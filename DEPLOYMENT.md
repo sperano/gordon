@@ -282,6 +282,9 @@ so that two changes granting different tables edit different lines.
   `description_edited_by` and `updated_at` on `tasks` (the description
   editor, `editDescription`; its transcript entry is written by a `SECURITY
   DEFINER` trigger, never by the role, which inserts no transcript entry)
+- `UPDATE` of `title`, `title_edited_at`, `title_edited_by` and `updated_at`
+  on `tasks` (the title editor, `editTitle`; its transcript entry is
+  written by a `SECURITY DEFINER` trigger, as the description editor's)
 - `SELECT` on `api_tokens`, `INSERT` of its `owner`, `name`, `token_hash`
   and `expires_at` and `UPDATE` of its `last_used_at` and `revoked_at` (no
   delete; no other role may touch the table)
@@ -3037,6 +3040,18 @@ and run prompts (`.Title`, `.description`, `.Body`) read it there.
 - **Prompts**: `.description_format` is `HTML` or `Markdown`. While the
   row has no description, or its read fails, a run quotes the fresh
   task's title and description (`HTML`).
+
+### Task titles
+
+- **Edited in Gordon**: **`editTitle(id, title)`** (one line, at most 250
+  bytes once its surrounding spaces are trimmed, UTF-8 without NUL)
+  writes the task's title at once (no command) and answers the task. The
+  edit joins the task's transcript as a `command` entry (detail
+  `edit-title`, author the owner, body the new title), written by a
+  trigger as its owner (v2 migration `202612282138_task_title_edits`,
+  which also adds `title_edited_at` and `title_edited_by`); an edit to the
+  same title records nothing. An archived task is refused (`the task is
+  archived: it is read-only`).
 
 ### Project settings and new projects
 

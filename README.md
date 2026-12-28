@@ -1087,7 +1087,10 @@ labels, ntfy and auto-merge.
   the runs, subtasks and siblings on the side; the description
   under the header, an imported HTML one or Gordon's Markdown, edited in place as
   Markdown (`TaskDescription.svelte`, `description.ts`: an HTML one
-  converted for the editor, saved with `editDescription`)); `/board` for
+  converted for the editor, saved with `editDescription`)); the title
+  edited in place by clicking it (`TaskTitle.svelte`, `title.ts`: one line,
+  saved with `editTitle` on Enter or when the field loses focus, Escape
+  puts it back); `/board` for
   every project and `/board/{project}` for one, the kanban board page
   (`src/lib/BoardPage.svelte`: the `board` query, read again every 30 s
   like the inbox, six active lanes (backlog, queued, running, waiting on
