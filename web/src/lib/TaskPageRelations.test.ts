@@ -253,12 +253,11 @@ describe('TaskPage branch into subtask', () => {
 		expect(screen.getAllByRole('button', { name: 'Branch into subtask' }).length).toBe(1);
 	});
 
-	it('opens the form with the title, the quote and the parent from the message, all editable', async () => {
+	it('opens the form with the title folded into the idea field, the quote and the parent from the message, all editable', async () => {
 		await open();
 		const dialog = within(screen.getByRole('dialog', { name: 'Branch into a subtask' }));
-		expect(dialog.getByLabelText<HTMLInputElement>('Title').value).toBe('Cover the backoff cap');
-		expect(dialog.getByLabelText<HTMLTextAreaElement>('Description').value).toBe(
-			'> Cover the backoff cap\n>\n> It is never tested.\n\nBranched from a message by claude-opus in “Add retry”.\n'
+		expect(dialog.getByLabelText<HTMLTextAreaElement>('Idea').value).toBe(
+			'Cover the backoff cap\n\n> Cover the backoff cap\n>\n> It is never tested.\n\nBranched from a message by claude-opus in “Add retry”.\n'
 		);
 		expect(dialog.getByLabelText<HTMLSelectElement>('Project').value).toBe('gordon');
 		expect(dialog.getByRole('list', { name: 'Parent: picked' }).textContent).toContain('#1 Add retry');
@@ -267,7 +266,8 @@ describe('TaskPage branch into subtask', () => {
 	it('creates the subtask as edited, with its parent and the message it comes from, then follows it in the thread', async () => {
 		const { created, emit } = await open();
 		const dialog = within(screen.getByRole('dialog', { name: 'Branch into a subtask' }));
-		await fireEvent.input(dialog.getByLabelText('Title'), { target: { value: 'Test the cap' } });
+		const idea = dialog.getByLabelText<HTMLTextAreaElement>('Idea');
+		await fireEvent.input(idea, { target: { value: idea.value.replace('Cover the backoff cap', 'Test the cap') } });
 		await fireEvent.click(dialog.getByRole('button', { name: 'Save for later' }));
 		await settle();
 		expect(created).toHaveLength(1);
@@ -276,7 +276,7 @@ describe('TaskPage branch into subtask', () => {
 			send: false,
 			draft: {
 				project: 'gordon',
-				title: 'Test the cap',
+				title: '',
 				relations: [{ kind: 'PARENT', task: '1' }],
 				branchedFrom: { entry: '31', parent: '1' }
 			}

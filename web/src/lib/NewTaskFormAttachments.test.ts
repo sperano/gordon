@@ -41,8 +41,8 @@ function listed(): string[] {
 	return [...document.querySelectorAll('.attachments li')].map((li) => li.textContent!.replace(/\s+/g, ' ').trim());
 }
 
-async function saveAs(title: string) {
-	await fireEvent.input(screen.getByLabelText('Title'), { target: { value: title } });
+async function saveAs(idea: string) {
+	await fireEvent.input(screen.getByLabelText('Idea'), { target: { value: idea } });
 	await fireEvent.click(screen.getByRole('button', { name: 'Save for later' }));
 	await settle();
 }
@@ -50,7 +50,12 @@ async function saveAs(title: string) {
 describe('NewTaskForm attachments', () => {
 	it('uploads each picked file, lists it, and sends the stored ones by id', async () => {
 		const { api, created } = mount();
-		expect(screen.getByText('Markdown, saved as written: no token is read here. Paste screenshots to attach them and show them in the description, or drop files to attach them.')).toBeTruthy();
+		expect(
+			screen.getByText(
+				'One idea, no separate title: its provisional title is "…", the first non-blank line. ' +
+					'Markdown, saved as written: no token is read here. Paste screenshots to attach them and show them in the description, or drop files to attach them.'
+			)
+		).toBeTruthy();
 		await pick(png('a.png'), png('b.png', 2048));
 		expect(api.upload.mock.calls.map(([f]) => f.name)).toEqual(['a.png', 'b.png']);
 		expect(listed()).toEqual(['a.png 3 B ×', 'b.png 2 KiB ×']);
@@ -63,7 +68,7 @@ describe('NewTaskForm attachments', () => {
 
 	it('attaches a pasted file instead of pasting it, and a dropped one', async () => {
 		const { api, created } = mount();
-		const pasted = await fireEvent.paste(screen.getByLabelText('Description'), { clipboardData: { files: [png('image.png')] } });
+		const pasted = await fireEvent.paste(screen.getByLabelText('Idea'), { clipboardData: { files: [png('image.png')] } });
 		expect(pasted).toBe(false);
 		const dropped = await fireEvent.drop(screen.getByRole('form', { name: 'New task' }), {
 			dataTransfer: { files: [png('drop.png')], types: ['Files'] }
@@ -91,7 +96,7 @@ describe('NewTaskForm attachments', () => {
 
 	it('leaves a text paste alone', async () => {
 		const { api } = mount();
-		const pasted = await fireEvent.paste(screen.getByLabelText('Description'), { clipboardData: { files: [] } });
+		const pasted = await fireEvent.paste(screen.getByLabelText('Idea'), { clipboardData: { files: [] } });
 		expect(pasted).toBe(true);
 		expect(api.upload).not.toHaveBeenCalled();
 	});
@@ -129,8 +134,8 @@ describe('NewTaskForm attachments', () => {
 		await pick(png('slow.png'));
 		expect(listed()).toEqual(['slow.png uploading…']);
 		expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Save for later' }).disabled).toBe(true);
-		await fireEvent.input(screen.getByLabelText('Title'), { target: { value: 'Wait' } });
-		await fireEvent.keyDown(screen.getByLabelText('Title'), { key: 'Enter', ctrlKey: true });
+		await fireEvent.input(screen.getByLabelText('Idea'), { target: { value: 'Wait' } });
+		await fireEvent.keyDown(screen.getByLabelText('Idea'), { key: 'Enter', ctrlKey: true });
 		await settle();
 		expect(created).toEqual([]);
 		expect(screen.getByRole('alert').textContent).toBe('Wait for the attachments to finish uploading.');

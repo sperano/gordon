@@ -252,11 +252,13 @@ describe('drafts', () => {
 
 	it('says why a draft cannot be sent', () => {
 		expect(draftProblem(DRAFT, OPTIONS)).toBe('');
-		expect(draftProblem({ ...DRAFT, title: '  ' }, OPTIONS)).toBe('Give the task a title.');
+		expect(draftProblem({ ...DRAFT, title: '  ', description: '  ' }, OPTIONS)).toBe('Write the idea.');
 		expect(draftProblem({ ...DRAFT, project: 'gone' }, OPTIONS)).toBe('Pick a project.');
 		const orphan = [{ ...OPTIONS[0], defaultAgent: null }];
-		expect(draftProblem(DRAFT, orphan)).toBe('gordon has no default agent: pick one.');
-		expect(draftProblem({ ...DRAFT, agent: 'gpt-sol' }, orphan)).toBe('');
+		// Save for later (no send) takes a project with no default agent; starting it does not.
+		expect(draftProblem(DRAFT, orphan)).toBe('');
+		expect(draftProblem(DRAFT, orphan, true)).toBe('gordon has no default agent: pick one.');
+		expect(draftProblem({ ...DRAFT, agent: 'gpt-sol' }, orphan, true)).toBe('');
 	});
 });
 

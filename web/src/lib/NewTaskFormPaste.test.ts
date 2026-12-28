@@ -25,7 +25,7 @@ function mount() {
 }
 
 function description(): HTMLTextAreaElement {
-	return screen.getByLabelText<HTMLTextAreaElement>('Description');
+	return screen.getByLabelText<HTMLTextAreaElement>('Idea');
 }
 
 function file(name: string, type = 'image/png'): File {
@@ -50,7 +50,6 @@ describe('NewTaskForm pasted screenshots', () => {
 		expect(description().value).toBe('See\n\n![image.png](/api/uploads/41)\n\n this');
 		await vi.waitFor(() => expect(previews()).toEqual(['image.png']));
 		expect(document.querySelector<HTMLImageElement>('.attachments img')?.src).toMatch(/^data:image\/png;base64,/);
-		await fireEvent.input(screen.getByLabelText('Title'), { target: { value: 'Shot' } });
 		await fireEvent.click(screen.getByRole('button', { name: 'Save for later' }));
 		await settle();
 		expect(created[0].draft.description).toBe('See\n\n![image.png](/api/uploads/41)\n\n this');

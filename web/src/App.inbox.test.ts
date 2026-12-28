@@ -61,7 +61,7 @@ describe("App inbox shortcut", () => {
 
   it("leaves i typed in a text field as text", async () => {
     const go = mount("/new");
-    const title = await screen.findByRole("textbox", { name: "Title" });
+    const title = await screen.findByRole("textbox", { name: "Idea" });
     await fireEvent.keyDown(title, { key: "i" });
     expect(go).not.toHaveBeenCalled();
   });

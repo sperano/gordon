@@ -57,6 +57,7 @@ describe('NewTaskDialog', () => {
 
 	it('keeps Tab inside: from the last control back to the first', async () => {
 		await open();
+		await fireEvent.input(line(), { target: { value: 'Fix it' } });
 		await fireEvent.keyDown(line(), { key: 'Tab' });
 		await settle();
 		const buttons = screen.getAllByRole('button');
@@ -120,9 +121,9 @@ describe('NewTaskDialog', () => {
 		await fireEvent.keyDown(line(), { key: 'Tab' });
 		await settle();
 		expect(screen.queryByRole('textbox', { name: 'Quick add' })).toBeNull();
-		const title = screen.getByLabelText<HTMLInputElement>('Title');
-		expect(title.value).toBe('Fix it');
-		expect(document.activeElement).toBe(title);
+		const idea = screen.getByLabelText<HTMLTextAreaElement>('Idea');
+		expect(idea.value).toBe('Fix it');
+		expect(document.activeElement).toBe(idea);
 		expect(screen.getByRole('dialog', { name: 'New task' }).className).toContain('form');
 	});
 

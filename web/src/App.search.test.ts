@@ -61,7 +61,7 @@ describe('App search', () => {
 	it('leaves / with a modifier, or typed in a text field, alone', async () => {
 		const { go } = mount('/new');
 		await fireEvent.keyDown(document.body, { key: '/', ctrlKey: true });
-		const title = await screen.findByRole('textbox', { name: 'Title' });
+		const title = await screen.findByRole('textbox', { name: 'Idea' });
 		await fireEvent.keyDown(title, { key: '/' });
 		expect(go).not.toHaveBeenCalled();
 	});

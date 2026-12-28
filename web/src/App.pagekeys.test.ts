@@ -68,7 +68,7 @@ describe('App board shortcut', () => {
 
 	it('leaves b typed in a text field as text', async () => {
 		const go = await mount('/new');
-		const title = await screen.findByRole('textbox', { name: 'Title' });
+		const title = await screen.findByRole('textbox', { name: 'Idea' });
 		await fireEvent.keyDown(title, { key: 'b' });
 		await fireEvent.keyDown(title, { key: 'B', shiftKey: true });
 		expect(go).not.toHaveBeenCalled();

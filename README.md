@@ -1148,13 +1148,21 @@ labels, ntfy and auto-merge.
   saved, Enter saving for later, Ctrl+Enter asking now, Shift+Enter asking
   first (a non-do *mode token refused) and Tab opening the
   full form prefilled; the form (`src/lib/NewTaskForm.svelte`, also the page
-  `/new`): project, title, agent, mode, effort, description (Markdown, never
-  parsed), relations picked by title or id (`src/lib/RelationPicker.svelte`)
-  and flags, *Save for later*, the send button, named after the mode
-  (*Ask now*, *Do now* for the others), and *Ask first* in a project
-  with an ask lane, one idempotency key per task
-  kept across a retry in the project it was sent for (another project after
-  a failure that may have stored it asks first), then `createTaskOutcome`
+  `/new`): project and one idea field, no separate title (its provisional
+  title the first non-blank line, `newtask.ts`'s `noticeTitle`, folded from a
+  quick-add line's own title, `foldTitle`), relations picked by title or id
+  (`src/lib/RelationPicker.svelte`), attachments, and a collapsible
+  *Execution settings* (agent, mode, effort, cores, memory, account and the
+  flags, `src/lib/NewTaskExecutionSettings.svelte`) summarized by its
+  resolved defaults. Three actions, each disabled with its reason beside it
+  when it cannot run: *Save for later* (no agent required), *Plan Now*
+  (primary, Ctrl+Enter, the `planNow` field, a project with an ask lane
+  required) and the send button, named after the mode (*Ask now*, *Do now*
+  for the others; a project's ask lane or ops targets stay reachable through
+  the mode selector, under Execution settings). One idempotency key per task
+  kept across a retry in the project and action it was sent for (another
+  project or action after a failure that may have stored it asks first),
+  then `createTaskOutcome`
   read until the task is created, refused or failed. Files dropped, pasted
   or picked into the form (screenshots) are uploaded as they are added
   (`POST /api/uploads`, `src/lib/uploads.ts`), listed with a remove each,

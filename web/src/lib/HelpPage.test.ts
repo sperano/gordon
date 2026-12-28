@@ -79,9 +79,10 @@ describe('HelpPage', () => {
 			.slice(0, 2)
 			.map((p) => p.textContent?.replace(/\s+/g, ' ').trim());
 		expect(what).toBe(
-			'Not sure what a task takes yet? Write it as free text ("let\'s translate gordon to italian") and choose Ask first in the new-task form, or Shift+Enter on the quick-add line (only in a project with an ask lane). ' +
+			'Not sure what a task takes yet? Write it as free text ("let\'s translate gordon to italian") and press Shift+Enter on the quick-add line (only in a project with an ask lane) to ask first. ' +
 				'Gordon saves a do task in the backlog, the text as its description (its first line the title when you gave none), and sends the text as the task\'s first ask. ' +
-				'The project\'s ask session either answers it, or proposes a plan: subtasks of the task, each with its agent, effort, cores and memory, in blocked-by order, with its reasoning in the answer.'
+				'The project\'s ask session either answers it, or proposes a plan: subtasks of the task, each with its agent, effort, cores and memory, in blocked-by order, with its reasoning in the answer. ' +
+				'The new-task form\'s Plan Now (Ctrl+Enter) saves the idea the same way, but only ever proposes a plan for it: it never answers it outright.'
 		);
 		expect(then).toBe(
 			'Then approve and start the plan (Approve all and start), reject it, or reply with an ask to revise it: the task keeps one conversation, so the session remembers the plan. The session never closes the task; an answered task waits on you.'
