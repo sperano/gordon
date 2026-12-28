@@ -146,6 +146,13 @@ type State struct {
 	// the configured defaults: empty for a task without a row or a choice, nil when
 	// unread.
 	TaskResources *Resources `json:"task_resources,omitempty"`
+	// OffAccounts are the accounts the global settings do not offer
+	// (AccountSettings.OffAt at the read's time, sorted), read with
+	// TaskResources and PRTask: a set-account naming one is rejected
+	// (ReasonAccountDisabled), and a run whose row chooses one takes its
+	// runner's default account. Empty when every account is offered or
+	// unread.
+	OffAccounts []string `json:"off_accounts,omitempty"`
 	// Subtasks and Comments are a chain task's fresh subtasks (in its
 	// relation order) and comments, read only for a task carrying the
 	// chain label (Reads.Chain); a merge reads Comments too (Reads.Thread).

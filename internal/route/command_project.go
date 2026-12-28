@@ -48,6 +48,10 @@ type ProjectDefaults struct {
 	// takes the trusted auto-merge label when it is on and the label is
 	// configured.
 	AutoMerge bool `json:"auto_merge,omitempty"`
+	// OffAccounts are the accounts the global settings do not offer
+	// (AccountSettings.OffAt): a create-task naming one is refused
+	// (ReasonAccountDisabled).
+	OffAccounts []string `json:"off_accounts,omitempty"`
 }
 
 // NewTaskRelation is a relation of a created task: the legacy relation
@@ -136,6 +140,8 @@ func (r Router) NewTask(proj profile.Project, d ProjectDefaults, n event.Command
 		return spec, ReasonUnknownNewTaskMemory
 	case spec.Account != "" && !r.accountListed(spec.Agent, spec.Account):
 		return spec, ReasonUnknownAccount
+	case spec.Account != "" && slices.Contains(d.OffAccounts, spec.Account):
+		return spec, ReasonAccountDisabled
 	case (spec.Mode == event.NewTaskAsk || n.AskFirst) && proj.AskSession == nil:
 		return spec, ReasonAskOff
 	case spec.Mode == event.NewTaskOps && !slices.Contains(r.Config.OpsTargetsOf(proj.Name), profile.OpsTarget(n.OpsTarget)):

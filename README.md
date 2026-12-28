@@ -390,7 +390,8 @@ labels, ntfy and auto-merge.
   Gordon's own start commands, keyed `gordon-<digest of the deciding
   delivery>`), project settings (`project_settings`: the defaults a new task
   inherits), the global settings (`global_settings`: the auto-merge
-  and the cores and memory defaults of a project that sets none), the
+  and the cores and memory defaults of a project that sets none, and the
+  subscription accounts' settings, `AccountSettings`), the
   cores and memory defaults a task's run takes (`ResourceDefaults`, read
   with the task row's choices by `TaskResources` and `LinkedTask`), the API tokens (`api_tokens`: digests only, the web role's
   alone; a lookup that records the last use at most once per interval), the
@@ -771,6 +772,9 @@ labels, ntfy and auto-merge.
   reviewers, the agent's variant limit as slots, fix suggestions on) and the
   checks an edit must pass; `Apply` is the one checked write, called by the
   `/v2/` route and by the web API's `updateProjectSettings`.
+  `ValidateAccounts` checks an edit of the subscription accounts'
+  settings (each account a runner lists, no `default_account` turned
+  off), for `PUT /v2/settings` and `updateGlobalSettings`.
 - `internal/onboard`: The new-project form's answers (repository name, new
   or existing, visibility, license, description, title, parent,
   AgentConfigs, CI checks), their checks against the routing configuration,

@@ -2,18 +2,25 @@ package graphtest
 
 import (
 	"context"
+	"maps"
 
+	"github.com/sperano/gordon/internal/route"
 	"github.com/sperano/gordon/internal/store"
 )
 
 // globalSettings is the global settings' row, the seeded one for nil.
 func (s *Store) globalSettings() store.GlobalSettings {
 	if s.GlobalSettingsRow == nil {
-		return store.GlobalSettings{AutoMerge: store.DefaultAutoMerge, Resources: &store.ResourceDefaults{}}
+		return store.GlobalSettings{AutoMerge: store.DefaultAutoMerge, Resources: &store.ResourceDefaults{},
+			Accounts: route.AccountSettings{}}
 	}
 	g := *s.GlobalSettingsRow
 	if g.Resources == nil {
 		g.Resources = &store.ResourceDefaults{}
+	}
+	g.Accounts = maps.Clone(g.Accounts)
+	if g.Accounts == nil {
+		g.Accounts = route.AccountSettings{}
 	}
 	return g
 }
@@ -43,6 +50,11 @@ func (s *Store) UpdateGlobalSettings(_ context.Context, g store.GlobalSettings) 
 		// A write without them keeps the stored cores and memory defaults.
 		g.Resources = s.globalSettings().Resources
 	}
+	if g.Accounts == nil {
+		// Nor without them the stored accounts' settings.
+		g.Accounts = s.globalSettings().Accounts
+	}
+	g.Accounts = maps.Clone(g.Accounts)
 	g.UpdatedAt = s.SettingsNow
 	s.GlobalSettingsRow = &g
 	return g, nil

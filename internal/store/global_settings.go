@@ -2,10 +2,14 @@ package store
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"fmt"
 	"time"
 
 	"github.com/jackc/pgx/v5"
+
+	"github.com/sperano/gordon/internal/route"
 )
 
 // DefaultAutoMerge is a new task's auto-merge default when neither its
@@ -27,6 +31,10 @@ type GlobalSettings struct {
 	// as they are when nil (the /v2/ route, which does not know the
 	// configured choices).
 	Resources *ResourceDefaults
+	// Accounts are the subscription accounts' settings (the accounts
+	// column), by name: always set by a read, empty when every account
+	// is on; a write leaves the stored ones as they are when nil.
+	Accounts route.AccountSettings
 	// UpdatedAt is set by the store; writes ignore it.
 	UpdatedAt time.Time
 	// UpdatedBy is who made the last edit, empty for a row never edited;
@@ -34,16 +42,39 @@ type GlobalSettings struct {
 	UpdatedBy string
 }
 
-const globalSettingsColumns = `auto_merge, coalesce(default_cores, ''), coalesce(default_memory, ''), updated_at,
-	coalesce(updated_by, '')`
+const globalSettingsColumns = `auto_merge, coalesce(default_cores, ''), coalesce(default_memory, ''), accounts,
+	updated_at, coalesce(updated_by, '')`
 
 func scanGlobalSettings(row pgx.Row) (GlobalSettings, error) {
 	g := GlobalSettings{Resources: &ResourceDefaults{}}
-	err := row.Scan(&g.AutoMerge, &g.Resources.Cores, &g.Resources.Memory, &g.UpdatedAt, &g.UpdatedBy)
+	var accounts []byte
+	err := row.Scan(&g.AutoMerge, &g.Resources.Cores, &g.Resources.Memory, &accounts, &g.UpdatedAt, &g.UpdatedBy)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return GlobalSettings{}, ErrNoGlobalSettings
 	}
+	if err != nil {
+		return GlobalSettings{}, err
+	}
+	g.Accounts, err = decodeAccountSettings(accounts)
 	return g, err
+}
+
+// decodeAccountSettings is a stored accounts column; never nil.
+func decodeAccountSettings(raw []byte) (route.AccountSettings, error) {
+	out := route.AccountSettings{}
+	if err := json.Unmarshal(raw, &out); err != nil {
+		return nil, fmt.Errorf("global_settings.accounts: %w", err)
+	}
+	return out, nil
+}
+
+// encodeAccountSettings is a's accounts column; nil (SQL NULL, the
+// stored column kept) for nil.
+func encodeAccountSettings(a route.AccountSettings) ([]byte, error) {
+	if a == nil {
+		return nil, nil
+	}
+	return json.Marshal(a)
 }
 
 // GlobalSettings reads the global settings' row.
@@ -54,20 +85,40 @@ func (s *Store) GlobalSettings(ctx context.Context) (GlobalSettings, error) {
 // UpdateGlobalSettings replaces the global settings with g and returns
 // the stored row, recording g.UpdatedBy as its editor; ErrNoEditor
 // without one. A nil g.Resources keeps the stored cores and memory
-// defaults.
+// defaults, and a nil g.Accounts the stored accounts' settings.
 func (s *Store) UpdateGlobalSettings(ctx context.Context, g GlobalSettings) (GlobalSettings, error) {
 	if g.UpdatedBy == "" {
 		return GlobalSettings{}, ErrNoEditor
 	}
+	accounts, err := encodeAccountSettings(g.Accounts)
+	if err != nil {
+		return GlobalSettings{}, err
+	}
 	if g.Resources == nil {
 		return scanGlobalSettings(s.pool.QueryRow(ctx, `UPDATE global_settings
-			SET auto_merge = $1, updated_at = now(), updated_by = $2 RETURNING `+globalSettingsColumns,
-			g.AutoMerge, g.UpdatedBy))
+			SET auto_merge = $1, accounts = coalesce($3::jsonb, accounts), updated_at = now(), updated_by = $2
+			RETURNING `+globalSettingsColumns,
+			g.AutoMerge, g.UpdatedBy, accounts))
 	}
 	return scanGlobalSettings(s.pool.QueryRow(ctx, `UPDATE global_settings
-		SET auto_merge = $1, default_cores = nullif($3, ''), default_memory = nullif($4, ''), updated_at = now(),
-			updated_by = $2 RETURNING `+globalSettingsColumns,
-		g.AutoMerge, g.UpdatedBy, g.Resources.Cores, g.Resources.Memory))
+		SET auto_merge = $1, default_cores = nullif($3, ''), default_memory = nullif($4, ''),
+			accounts = coalesce($5::jsonb, accounts), updated_at = now(), updated_by = $2
+		RETURNING `+globalSettingsColumns,
+		g.AutoMerge, g.UpdatedBy, g.Resources.Cores, g.Resources.Memory, accounts))
+}
+
+// AccountSettings reads the subscription accounts' settings (the global
+// settings' accounts); empty when every account is on.
+func (s *Store) AccountSettings(ctx context.Context) (route.AccountSettings, error) {
+	var raw []byte
+	err := s.pool.QueryRow(ctx, `SELECT accounts FROM global_settings`).Scan(&raw)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, ErrNoGlobalSettings
+	}
+	if err != nil {
+		return nil, err
+	}
+	return decodeAccountSettings(raw)
 }
 
 // AutoMergeDefault is whether a new task of project takes the trusted

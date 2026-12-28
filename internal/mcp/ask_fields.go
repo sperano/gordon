@@ -163,7 +163,7 @@ var fieldTools = []askOwnerTool{
 	fieldTool(ToolSetAccount, "Set account", "For the owner: set the task's subscription account, the "+
 		"credential its runs take from the next run on (a live run keeps the account it started with). "+
 		"Gordon refuses it on a done task; an account the runner of the task's agent does not list is "+
-		"rejected."+archivedNote+ownerCommandNote,
+		"rejected, and so is one the owner turned off in the settings."+archivedNote+ownerCommandNote,
 		map[string]any{"account": map[string]any{"type": "string", "maxLength": profile.MaxAccountLength,
 			"description": "Name of an account the task's agent's runner lists; \"\": none, the runs take " +
 				"the runner's default account."}},

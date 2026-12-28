@@ -37,6 +37,27 @@ type AccountLimit struct {
 	Default bool `json:"default"`
 }
 
+// The owner's setting of a subscription account.
+type AccountSetting struct {
+	Name string `json:"name"`
+	// Whether the owner left it on.
+	Enabled bool `json:"enabled"`
+	// The last day it stays on (YYYY-MM-DD, America/Los_Angeles); null for no end.
+	EnabledUntil *string `json:"enabledUntil,omitempty"`
+	// Whether it is a runner's default account, which cannot be turned off.
+	Default bool `json:"default"`
+	// Whether it is offered now: enabled, and before the end of enabledUntil's day.
+	Offered bool `json:"offered"`
+}
+
+// An account's setting, as an edit of the global settings sets it.
+type AccountSettingInput struct {
+	Name    string `json:"name"`
+	Enabled bool   `json:"enabled"`
+	// The last day it stays on (YYYY-MM-DD, America/Los_Angeles); null or omitted for no end.
+	EnabledUntil *string `json:"enabledUntil,omitempty"`
+}
+
 // An account's limit windows as its provider reported them.
 type AccountUsage struct {
 	State UsageState `json:"state"`
@@ -364,6 +385,8 @@ type GlobalSettings struct {
 	UpdatedAt     time.Time      `json:"updatedAt"`
 	// Who last edited them; null for settings nobody edited.
 	UpdatedBy *string `json:"updatedBy,omitempty"`
+	// Every subscription account a runner of the routing configuration lists, by name, with the owner's setting of it: an account turned off, or past the end of its last day, is left out of accountChoices, NewTaskAgent.accounts and accountLimits, refused by setAccount and createTask (account-disabled), and a run of a task still choosing it takes its runner's default account.
+	Accounts []AccountSetting `json:"accounts"`
 }
 
 // The settings that are no project's, as an edit replaces them.
@@ -371,6 +394,8 @@ type GlobalSettingsInput struct {
 	AutoMerge bool `json:"autoMerge"`
 	// The cores and memory defaults, each null leaving the deployment's default to decide; null keeps the stored ones.
 	ResourceDefaults *ResourceDefaultsInput `json:"resourceDefaults,omitempty"`
+	// The accounts' settings, each account once, each one a runner lists; an account left out is on, with no end. A runner's default account cannot be turned off or given an end. Null keeps the stored ones.
+	Accounts []AccountSettingInput `json:"accounts,omitempty"`
 }
 
 type GraphEdge struct {
@@ -475,7 +500,7 @@ type NewTaskAgent struct {
 	Name string `json:"name"`
 	// The efforts the agent takes; empty when it takes none.
 	Efforts []string `json:"efforts"`
-	// The accounts a task of the agent may choose (its runner's), by name; empty when its runner lists none.
+	// The accounts a task of the agent may choose (its runner's that the global settings offer), by name; empty when its runner lists none.
 	Accounts []AccountChoice `json:"accounts"`
 }
 
@@ -493,7 +518,7 @@ type NewTaskFields struct {
 	Cores *string `json:"cores,omitempty"`
 	// The name of a configured memory limit choice; null leaves the default choice to select.
 	Memory *string `json:"memory,omitempty"`
-	// The name of an account the agent's runner lists (NewTaskAgent.accounts); null leaves its default account to select. Refused for an account the runner does not list.
+	// The name of an account the agent's runner lists (NewTaskAgent.accounts); null leaves its default account to select. Refused for an account the runner does not list, or one the global settings do not offer (GlobalSettings.accounts).
 	Account     *string `json:"account,omitempty"`
 	Local       *bool   `json:"local,omitempty"`
 	ManualSteps *bool   `json:"manualSteps,omitempty"`

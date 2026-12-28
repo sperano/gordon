@@ -20,7 +20,8 @@ type Query {
   configured runner uses), ordered by credential, with what the runs'
   results tell of their limits over the last eight days (a limit shows
   once a run stopped on it) and, when the deployment gives Gordon an
-  account's token, what its provider says of the share used.
+  account's token, what its provider says of the share used. An account
+  the global settings do not offer (GlobalSettings.accounts) is left out.
   """
   accountLimits: [AccountLimit!]!
   """
@@ -431,7 +432,7 @@ input NewTaskFields {
   cores: String
   "The name of a configured memory limit choice; null leaves the default choice to select."
   memory: String
-  "The name of an account the agent's runner lists (NewTaskAgent.accounts); null leaves its default account to select. Refused for an account the runner does not list."
+  "The name of an account the agent's runner lists (NewTaskAgent.accounts); null leaves its default account to select. Refused for an account the runner does not list, or one the global settings do not offer (GlobalSettings.accounts)."
   account: String
   local: Boolean = false
   manualSteps: Boolean = false

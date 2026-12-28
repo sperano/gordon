@@ -5,6 +5,8 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/sperano/gordon/internal/route"
+	"github.com/sperano/gordon/internal/settings"
 	"github.com/sperano/gordon/internal/store"
 )
 
@@ -18,13 +20,16 @@ const PathGlobalSettings = Prefix + "settings"
 // DefaultMemory the cores and memory defaults of every project whose own
 // are "", "" leaving the dispatch configuration's to decide, which only
 // the web app's settings page edits (a PUT keeps them); an empty
-// UpdatedBy is a row never edited.
+// UpdatedBy is a row never edited. Accounts are the subscription
+// accounts' settings by name (route.AccountSettings: an account they do
+// not name is on, with no end), never null.
 type GlobalSettings struct {
-	AutoMerge     bool      `json:"auto_merge"`
-	DefaultCores  string    `json:"default_cores"`
-	DefaultMemory string    `json:"default_memory"`
-	UpdatedAt     time.Time `json:"updated_at"`
-	UpdatedBy     string    `json:"updated_by"`
+	AutoMerge     bool                  `json:"auto_merge"`
+	DefaultCores  string                `json:"default_cores"`
+	DefaultMemory string                `json:"default_memory"`
+	Accounts      route.AccountSettings `json:"accounts"`
+	UpdatedAt     time.Time             `json:"updated_at"`
+	UpdatedBy     string                `json:"updated_by"`
 }
 
 // resourceDefaults are d, none for nil.
@@ -35,9 +40,13 @@ func resourceDefaults(d *store.ResourceDefaults) store.ResourceDefaults {
 	return *d
 }
 
-// globalSettingsEdit is a PUT body: every field is required.
+// globalSettingsEdit is a PUT body: auto_merge is required; accounts,
+// when given, replace the stored accounts' settings (an account left out
+// is on, with no end), and are kept when omitted, for clients written
+// before them.
 type globalSettingsEdit struct {
-	AutoMerge *bool `json:"auto_merge"`
+	AutoMerge *bool                 `json:"auto_merge"`
+	Accounts  route.AccountSettings `json:"accounts"`
 }
 
 // globalSettings serves PathGlobalSettings, under the settings routes'
@@ -81,8 +90,12 @@ func (a *API) putGlobalSettings(ctx context.Context, w http.ResponseWriter, r *h
 		writeJSON(w, http.StatusBadRequest, Error{Error: "invalid body: auto_merge is required"})
 		return
 	}
+	if err := settings.ValidateAccounts(a.settings.Routing, edit.Accounts); err != nil {
+		writeJSON(w, http.StatusBadRequest, Error{Error: err.Error()})
+		return
+	}
 	got, err := a.settings.Store.UpdateGlobalSettings(ctx, store.GlobalSettings{AutoMerge: *edit.AutoMerge,
-		UpdatedBy: Caller(r.Context())})
+		Accounts: edit.Accounts, UpdatedBy: Caller(r.Context())})
 	writeGlobalSettings(w, got, err)
 }
 
@@ -94,6 +107,10 @@ func writeGlobalSettings(w http.ResponseWriter, g store.GlobalSettings, err erro
 		return
 	}
 	d := resourceDefaults(g.Resources)
+	accounts := g.Accounts
+	if accounts == nil {
+		accounts = route.AccountSettings{}
+	}
 	writeJSON(w, http.StatusOK, GlobalSettings{AutoMerge: g.AutoMerge, DefaultCores: d.Cores, DefaultMemory: d.Memory,
-		UpdatedAt: g.UpdatedAt, UpdatedBy: g.UpdatedBy})
+		Accounts: accounts, UpdatedAt: g.UpdatedAt, UpdatedBy: g.UpdatedBy})
 }

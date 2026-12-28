@@ -8,6 +8,7 @@ import (
 	"github.com/sperano/gordon/internal/event"
 	"github.com/sperano/gordon/internal/graph"
 	"github.com/sperano/gordon/internal/graph/graphtest"
+	"github.com/sperano/gordon/internal/route"
 	"github.com/sperano/gordon/internal/store"
 )
 
@@ -103,7 +104,7 @@ func TestGlobalSettings(t *testing.T) {
 		`{"globalSettings":{"autoMerge":true,"autoMergeConfigured":true,"updatedAt":"2026-12-07T10:00:00.123456Z","updatedBy":null}}`)
 	wantData(t, asOwner(t, s, `mutation { updateGlobalSettings(settings: {autoMerge: false}) `+fields+` }`),
 		`{"updateGlobalSettings":{"autoMerge":false,"autoMergeConfigured":true,"updatedAt":"2026-12-07T11:00:00Z","updatedBy":"eric"}}`)
-	want := store.GlobalSettings{AutoMerge: false, Resources: &store.ResourceDefaults{}, UpdatedAt: settingsWritten,
+	want := store.GlobalSettings{AutoMerge: false, Resources: &store.ResourceDefaults{}, Accounts: route.AccountSettings{}, UpdatedAt: settingsWritten,
 		UpdatedBy: "eric"}
 	if !reflect.DeepEqual(*s.GlobalSettingsRow, want) {
 		t.Fatalf("stored %+v, want %+v", *s.GlobalSettingsRow, want)

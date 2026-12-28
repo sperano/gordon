@@ -11,12 +11,18 @@ import (
 // account the task's agent's runner does not list.
 const ReasonUnknownAccount = "unknown-account"
 
+// ReasonAccountDisabled rejects a set-account, or a create-task, naming
+// an account the runner lists but the global settings do not offer
+// (route.AccountSettings).
+const ReasonAccountDisabled = "account-disabled"
+
 // cmdSetAccount sets the task row's subscription account choice, which
 // its next runs take before their runner's default account ("" takes the
 // default): a set-account action whose key ends with the command's, so
 // every command is its own write and a redelivered one writes once. An
 // account the task's runs could not take is rejected
-// (accountRunnable); a done task is refused (an archived one before,
+// (accountRunnable), and so is one the global settings do not offer
+// (State.OffAccounts); a done task is refused (an archived one before,
 // runCommand). A live run keeps the account it started with: the change
 // applies from the next run, so it is not refused. A command naming the
 // row's current choice still acts: an earlier set-account may still be
@@ -26,6 +32,8 @@ func (r Router) cmdSetAccount(fd *FamilyDecision, c event.Command, t event.Task,
 	switch {
 	case account != "" && !r.accountRunnable(t, st, account):
 		fd.Outcome, fd.Reason = Reject, ReasonUnknownAccount
+	case account != "" && accountOff(st, account):
+		fd.Outcome, fd.Reason = Reject, ReasonAccountDisabled
 	case t.Done:
 		refuse(fd, ReasonTaskDone)
 	default:
@@ -33,6 +41,12 @@ func (r Router) cmdSetAccount(fd *FamilyDecision, c event.Command, t event.Task,
 		a.Key += ":" + c.Key
 		fd.Outcome, fd.Actions = Act, []action.Action{a}
 	}
+}
+
+// accountOff reports whether the global settings do not offer account,
+// as the state read them.
+func accountOff(st State, account string) bool {
+	return slices.Contains(st.OffAccounts, account)
 }
 
 // accountRunnable reports whether the task's runs can take account: the

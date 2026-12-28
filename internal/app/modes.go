@@ -339,7 +339,7 @@ func processor(cfg config.Worker, s *store.Store, m *metrics.Metrics, log *slog.
 			PRs: github, History: github,
 			Thread:   transcript.Thread{Store: s, Service: cfg.Routing.Policy.ServiceUser},
 			Branches: github, Reviews: github, TaskPRs: s, Defaults: s, Linked: s, Relations: s, Steps: s,
-			PRFiles: s, Log: log, Drafts: s, Subtasks: s, Resources: s, Latest: s},
+			PRFiles: s, Log: log, Drafts: s, Subtasks: s, Resources: s, Latest: s, Accounts: s},
 		Owner: cfg.ID, Concurrency: cfg.Concurrency, LeaseTTL: cfg.LeaseTTL,
 		MaxAttempts: cfg.MaxAttempts, Backoff: cfg.Backoff, Projects: projects,
 		DeferDelay: cfg.DeferDelay, Metrics: m, Log: log,

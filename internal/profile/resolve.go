@@ -66,7 +66,12 @@ type Resolved struct {
 	// Account is the runner's account whose Secret CredentialSecret is,
 	// "" for a run of a runner without accounts or without a choice nor a
 	// default (dispatch sets it from the task's choice).
-	Account        string       `json:"account,omitempty"`
+	Account string `json:"account,omitempty"`
+	// AccountOff is the task's account choice the global settings did
+	// not offer when the run was built, which it replaced with Account,
+	// its runner's default (dispatch sets it); "" for a run that took its
+	// choice.
+	AccountOff     string       `json:"account_off,omitempty"`
 	Mode           Mode         `json:"mode"`
 	Profile        string       `json:"profile"`
 	ServiceAccount string       `json:"service_account"`
