@@ -14,8 +14,8 @@ import (
 )
 
 // subtasksLock serializes the subtask writes of one parent (its
-// proposals, its owner's decisions, its wake requests), so the caps and
-// the transitions are checked against every write before them. Its class
+// proposals, its owner's decisions, its wake requests), so the
+// transitions are checked against every write before them. Its class
 // keeps it apart from every other advisory lock.
 const subtasksLock = `SELECT pg_advisory_xact_lock(hashtext('gordon/subtasks'), hashint8($1))`
 
