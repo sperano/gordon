@@ -3623,7 +3623,7 @@ exists. `list_relations` and `list_subtasks` of a related task list only
 its relations to tasks in that scope, never a task two relations away. Tools (`tools/list`; each takes an optional `task_id`, a Gordon
 task id, defaulting to the token's task, but `github_rate_limits`, which
 names no task; all annotated read-only but `set_post_merge_steps` and the
-write tools, which take no `task_id` but `move_task`; `create_task`
+write tools, which take no `task_id` but `move_task` and `edit_task`; `create_task`
 writes no task of the token's but a new one; `get_request_status` is
 read-only and names a write's `request_id`):
 
