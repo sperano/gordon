@@ -81,6 +81,7 @@ func executors(cfg config.Worker, s *store.Store, k *kelos.Client, app *githubap
 	out[action.SetResources] = taskflag.ResourcesSetter{Store: s}
 	out[action.SetAccount] = taskflag.AccountSetter{Store: s}
 	out[action.SetMode] = taskflag.ModeSetter{Store: s}
+	out[action.EditTask] = taskflag.TaskEditor{Store: s}
 	out[action.ApplyPlan] = taskflag.PlanApplier{Store: s, By: cfg.Routing.Policy.Owner}
 	out[action.WebPush] = webPushExecutor(cfg, s)
 	lifecycleExecutors(out, cfg, s, k, app, prs)

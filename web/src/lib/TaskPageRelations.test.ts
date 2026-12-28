@@ -37,7 +37,7 @@ function setup(t: Thread = thread(), set?: RelationsApi['set']) {
 			return s;
 		},
 		defer: (render: () => void) => render(),
-		commands: { sendMessage: vi.fn(), retract: vi.fn(), command: vi.fn(), setAgent: vi.fn(), setResources: vi.fn(), setAccount: vi.fn(), moveTask: vi.fn(), setMode: vi.fn(), approvePlan: vi.fn(), keepPlan: vi.fn(), planNow: vi.fn(), outcome: vi.fn(async () => ({ state: 'waiting' as const })) },
+		commands: { sendMessage: vi.fn(), retract: vi.fn(), command: vi.fn(), setAgent: vi.fn(), setResources: vi.fn(), setAccount: vi.fn(), moveTask: vi.fn(), setMode: vi.fn(), approvePlan: vi.fn(), keepPlan: vi.fn(), planNow: vi.fn(), cancelPlanning: vi.fn(), outcome: vi.fn(async () => ({ state: 'waiting' as const })) },
 		relations,
 		tasks: api,
 		newKey: () => `k${++n}`,

@@ -199,7 +199,10 @@ labels, ntfy and auto-merge.
   the agent commands only Gordon's MCP server's write tools send (comment,
   create subtasks, wait for subtasks, set flag; set relation and move too, a
   move only on the agent's own task, a subtask it created, or the cluster
-  triage's own filings),
+  triage's own filings;
+  edit, `command_edit.go`, a patch of the task's title, description,
+  mode, agent, effort or priority, its mode, agent and effort refused
+  while a run of the task is live or its pull request open),
   the owner's commands an ask Session sends for the owner
   (`AskOwnerCommands`: start, cancel, restart, close, complete, delete,
   re-review,
@@ -227,7 +230,10 @@ labels, ntfy and auto-merge.
   `internal/taskflag` writes to the task's row, a set-agent's own
   `set-agent` action, which `internal/lifecycle` writes to the task's row, a
   set-mode's own `set-mode` action, which `internal/taskflag` writes to the
-  task's row's mode and ops target, a
+  task's row's mode and ops target, an
+  edit's set-agent, set-mode and own `edit-task` action, which
+  `internal/taskflag` writes to the task's row's title, description,
+  effort and priority, each field unless a later edit sets it too, a
   set-resources' own `set-resources` action, which `internal/taskflag`
   writes to the task's row's cores and memory choices (each a name the
   worker's dispatch file lists, checked by the router),
@@ -669,7 +675,10 @@ labels, ntfy and auto-merge.
   relations, subtasks, the attachments Gordon holds (`task_attachments`) and
   post-merge steps, the token's task's post-merge steps (checked against the
   allowlist), and write tools on the token's own task (comment, subtask,
-  relation, flags), each an agent command stored in the inbox and decided
+  relation, flags, `edit_task`'s patch of its typed fields and
+  priority, which `get_task`, `list_subtasks`, `list_relations` and
+  `search_tasks` read and the create
+  tools take), each an agent command stored in the inbox and decided
   and written like the model-free commands; none writes to GitHub.
   `get_request_status` reads what became of one (queued, applying, done,
   refused or unchanged with the reason, failed) from its inbox row and
@@ -684,8 +693,9 @@ labels, ntfy and auto-merge.
   named task is the call's own
   (`create_task` alone takes it as optional: without it, `project` is
   required and the task is related to no task),
-  and its replies are attributed to
-  `workstation-<agent>`; it also gets the ask's lifecycle tools
+  and its replies and edits are attributed to
+  `workstation-<agent>` (`edit_task`, like `move_task`, on any task it
+  names); it also gets the ask's lifecycle tools
   (`start_task`, `cancel_task`, `restart_task`, `close_task`,
   `complete_task`, `delete_task`), each sending the owner's command as an ask's,
   attributed to `workstation-<agent>`. The `global-chat` identity

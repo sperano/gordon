@@ -13,6 +13,9 @@ type Store interface {
 	// there is none.
 	TaskByID(ctx context.Context, id int64) (store.TaskRow, error)
 	TaskRelationsOf(ctx context.Context, id int64) ([]store.RelatedTask, error)
+	// TaskPriorities are the priorities of the Gordon task ids that
+	// have one.
+	TaskPriorities(ctx context.Context, ids []int64) (map[int64]store.TaskPriority, error)
 	// RelationReaches reports whether the stored relations of kind lead
 	// from Gordon task from to Gordon task to (set_relation refuses
 	// a parent or a blocker closing a cycle).

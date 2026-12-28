@@ -67,9 +67,9 @@ func TestAgentCommandValidate(t *testing.T) {
 			c.Text, c.Author = "hi", "eric (owner)"
 		}), "author must be 1 to 64 characters"},
 		{"flag with an author", with(cmd(event.CommandSetFlag), func(c *event.Command) { c.Flag, c.Author = flag, "codex" }),
-			"only comment takes an author"},
+			"only comment and edit take an author"},
 		{"create-task with an author", event.Command{Key: "k", Name: event.CommandCreateTask, Project: "gordon",
-			NewTask: &event.CommandNewTask{Title: "T"}, Author: "codex"}, "only comment takes an author"},
+			NewTask: &event.CommandNewTask{Title: "T"}, Author: "codex"}, "only comment and edit take an author"},
 		{"subtask", with(cmd(event.CommandCreateSubtask), func(c *event.Command) { c.Subtask = sub("T", "") }), ""},
 		{"subtask without one", cmd(event.CommandCreateSubtask), "create-subtask needs a subtask"},
 		{"untitled subtask", with(cmd(event.CommandCreateSubtask), func(c *event.Command) { c.Subtask = sub(" ", "d") }), "title is required"},

@@ -58,6 +58,10 @@ export const PLAN_NOW_MUTATION = `mutation PlanNow($id: ID!, $key: String!, $tex
   planNow(id: $id, key: $key, text: $text) { task command duplicate }
 }`;
 
+export const CANCEL_PLANNING_MUTATION = `mutation CancelPlanning($id: ID!, $key: String!) {
+  cancelPlanning(id: $id, key: $key) { task command duplicate }
+}`;
+
 /** The one-click commands, by the mutation that sends each. */
 export type RowCommand =
 	| 'rereview'
@@ -130,6 +134,8 @@ export interface CommandsApi {
 	keepPlan: (id: string, key: string, revision: number) => Promise<Receipt>;
 	/** Asks the project's Session for the task's plan, with text when given (an answer, or what to change). */
 	planNow: (id: string, key: string, text: string | null) => Promise<Receipt>;
+	/** Cancels the task's open planning request: a late reply is archived as superseded. */
+	cancelPlanning: (id: string, key: string) => Promise<Receipt>;
 	/** What became of the command sent under key on task id: the transcript's word, else its stored row's. */
 	outcome: (id: string, key: string) => Promise<Outcome>;
 }
@@ -159,6 +165,8 @@ export function commandsApi(fetchFn: Fetch): CommandsApi {
 			(await graphql<{ keepPlan: Receipt }>(fetchFn, KEEP_PLAN_MUTATION, { id, key, revision })).keepPlan,
 		planNow: async (id, key, text) =>
 			(await graphql<{ planNow: Receipt }>(fetchFn, PLAN_NOW_MUTATION, { id, key, text })).planNow,
+		cancelPlanning: async (id, key) =>
+			(await graphql<{ cancelPlanning: Receipt }>(fetchFn, CANCEL_PLANNING_MUTATION, { id, key })).cancelPlanning,
 		outcome: async (id, key) =>
 			outcomeFrom((await graphql<{ commandOutcome: ApiOutcome }>(fetchFn, OUTCOME_QUERY, { id, key })).commandOutcome)
 	};
@@ -352,6 +360,9 @@ export function hasLiveRun(runs: Pick<RunSummary, 'family' | 'state'>[]): boolea
  * when it would cancel a live run of the task; otherwise it sends at once.
  * The merge when green shows whether the task's auto merge is on (autoMerge):
  * while it is, the button is pressed and sends a cancel merge when green.
+ * A cancel's confirmation explains that its subtasks are not cancelled with
+ * it when the task has any (hasSubtasks): cancelTask stops only the task's
+ * own run, parent or not.
  */
 export function rowCommands(
 	status: TaskStatus,
@@ -359,7 +370,8 @@ export function rowCommands(
 	runs: RestartRun[],
 	archived = false,
 	deleted = false,
-	autoMerge = false
+	autoMerge = false,
+	hasSubtasks = false
 ): RowCommandSpec[] {
 	const open = OPEN.includes(status);
 	const live = hasLiveRun(runs);
@@ -386,9 +398,16 @@ export function rowCommands(
 		if (c.command === MERGE_WHEN_GREEN) {
 			return autoMerge ? { ...c, ...AUTO_MERGE_ON, on: true } : { ...c, on: false };
 		}
+		if (c.command === 'cancelTask' && hasSubtasks) {
+			return { ...c, confirm: CANCEL_WITH_SUBTASKS_CONFIRM };
+		}
 		return CLOSES.includes(c.command) && !live ? { ...c, confirm: undefined } : c;
 	});
 }
+
+/** A cancel's confirmation on a task with subtasks (a parent, or a step of a chain): cancelTask stops only this task's own run, so its subtasks keep running, queued or waiting, each its own to cancel. */
+export const CANCEL_WITH_SUBTASKS_CONFIRM =
+	"Cancel this task's run? Its work so far stays on the branch. Its subtasks are not cancelled with it: cancel a running or queued one from its own page.";
 
 /** The outbox slot of a start: its command's name. */
 export const START_SLOT: RowCommand = 'startTask';

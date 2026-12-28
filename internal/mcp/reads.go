@@ -53,11 +53,13 @@ type TaskSummary struct {
 	Status  string `json:"status"`
 	Mode    string `json:"mode"`
 	Agent   string `json:"agent"`
+	// Priority is one of event.TaskPriorities, or event.PriorityNone.
+	Priority string `json:"priority"`
 }
 
 func summary(id int64, r store.TaskRow) TaskSummary {
 	return TaskSummary{ID: id, Project: r.Project, Title: r.Title,
-		Status: string(r.Status), Mode: string(r.Mode), Agent: r.Agent}
+		Status: string(r.Status), Mode: string(r.Mode), Agent: r.Agent, Priority: priorityName(r.Priority)}
 }
 
 // scopedArgs are a tool's arguments: they embed taskArgs and check
@@ -93,6 +95,11 @@ func (s *Server) readTask(ctx context.Context, own int64, raw json.RawMessage, m
 	if derr != nil {
 		return nil, s.unavailable("task description", derr)
 	}
+	p, err := s.priorities(ctx, []int64{t.ID})
+	if err != nil {
+		return nil, err
+	}
+	t.Row.Priority = p[t.ID]
 	// own is the caller's Gordon id: target found its row by it.
 	return structured(Task{TaskSummary: summary(t.ID, t.Row), Effort: t.Row.Effort, Local: t.Row.Local,
 		ManualSteps: t.Row.ManualSteps, FixSuggestions: t.Row.FixSuggestions, Own: markOwn && t.Row.ID == own,
@@ -209,10 +216,18 @@ func (s *Server) relatedOf(ctx context.Context, own int64, raw json.RawMessage) 
 		return 0, nil, s.unavailable("task relations", rerr)
 	}
 	visible := make([]store.RelatedTask, 0, len(related))
+	ids := make([]int64, 0, len(related))
 	for _, r := range related {
 		if t.within(r.ID) {
-			visible = append(visible, r)
+			visible, ids = append(visible, r), append(ids, r.ID)
 		}
+	}
+	p, err := s.priorities(ctx, ids)
+	if err != nil {
+		return 0, nil, err
+	}
+	for i := range visible {
+		visible[i].Row.Priority = p[visible[i].ID]
 	}
 	return t.ID, visible, nil
 }

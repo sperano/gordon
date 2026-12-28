@@ -101,6 +101,10 @@ func commandEntries(cfg profile.Config, ev event.Event, st route.State, dec rout
 			e.Ref = MessageRef(ev.InboxID)
 		}
 	}
+	if ev.Command.Name == event.CommandEdit {
+		// An agent's edit: its author is who changed the task.
+		e.Author = ev.Command.Author
+	}
 	if ev.Ask != "" {
 		// Sent by an ask for the owner, not the owner's own: its agent and
 		// the ask's ref say so, a do's still naming its message.
@@ -229,7 +233,7 @@ var flagValues = map[bool]string{true: "on", false: "off"}
 // "set-relation remove related 12", "set-flag local on",
 // "set-fix-suggestions off", "move dummy", "set-resources cores 4-cores
 // memory default", "set-account primary", "set-account default",
-// "approve-plan revision 3", a chain step's
+// "approve-plan revision 3", "edit title priority high", a chain step's
 // "start claude-opus chain 12", "retract message 12", "ask", "do". A
 // comment's, an ask's or a do's text and a subtask's title stay out: the
 // reply is its own entry, the subtask its subtask event.
@@ -268,7 +272,37 @@ func CommandDetail(c event.Command) string {
 	if c.Revision != 0 {
 		parts = append(parts, "revision", strconv.Itoa(c.Revision))
 	}
+	if c.Edit != nil {
+		parts = append(parts, editDetail(*c.Edit)...)
+	}
 	return strings.Join(parts, " ")
+}
+
+// editDetail names an edit's fields in its detail, in the tool's order:
+// its title and description by name only (the description's edit is its
+// own entry), its mode, agent, effort and priority with their values,
+// "title priority high", "effort default".
+func editDetail(e event.CommandEditFields) []string {
+	var parts []string
+	if e.Title != nil {
+		parts = append(parts, "title")
+	}
+	if e.Description != nil {
+		parts = append(parts, "description")
+	}
+	if e.Mode != nil {
+		parts = append(parts, "mode", *e.Mode)
+	}
+	if e.Agent != nil {
+		parts = append(parts, "agent", *e.Agent)
+	}
+	if e.Effort != nil {
+		parts = append(parts, "effort", choiceDetail(*e.Effort))
+	}
+	if e.Priority != nil {
+		parts = append(parts, "priority", *e.Priority)
+	}
+	return parts
 }
 
 // choiceDetail names a set-resources' or a set-account's choice in its

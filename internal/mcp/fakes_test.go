@@ -51,6 +51,11 @@ type fakeStore struct {
 	contentErr  error
 	// contentReads counts the content reads.
 	contentReads int
+	// priorities are the tasks' priorities by Gordon id (none absent);
+	// prioReads records each read's ids and prioErr fails it.
+	priorities map[int64]store.TaskPriority
+	prioReads  [][]int64
+	prioErr    error
 	// ownerErr fails AttachmentOwner.
 	ownerErr error
 	// search contains the global task search's result; searched records
@@ -72,6 +77,20 @@ type fakeStore struct {
 func (f *fakeStore) RelationReaches(_ context.Context, kind store.RelationKind, from, to int64) (bool, error) {
 	f.reached = append(f.reached, fmt.Sprintf("%s %d %d", kind, from, to))
 	return f.reaches[kind][[2]int64{from, to}], f.reachErr
+}
+
+func (f *fakeStore) TaskPriorities(_ context.Context, ids []int64) (map[int64]store.TaskPriority, error) {
+	f.prioReads = append(f.prioReads, slices.Clone(ids))
+	if f.prioErr != nil {
+		return nil, f.prioErr
+	}
+	out := map[int64]store.TaskPriority{}
+	for _, id := range ids {
+		if p, ok := f.priorities[id]; ok {
+			out[id] = p
+		}
+	}
+	return out, nil
 }
 
 func (f *fakeStore) TaskArchivedByID(_ context.Context, id int64) (bool, error) {

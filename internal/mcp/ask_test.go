@@ -183,13 +183,13 @@ func TestAskTokenReadsAnyTask(t *testing.T) {
 		{Kind: store.RelatedSubtask, ID: 10, Row: store.TaskRow{ID: 10, Title: "other"}}}
 	r = f.call(ToolListRelations, `{"task_id":11}`)
 	want := `{"task_id":11,"relations":[` +
-		`{"kind":"parent","task":{"id":8,"project":"gordon","title":"M1","status":"backlog","mode":"do","agent":""}},` +
-		`{"kind":"subtask","task":{"id":10,"project":"","title":"other","status":"","mode":"","agent":""}}]}`
+		`{"kind":"parent","task":{"id":8,"project":"gordon","title":"M1","status":"backlog","mode":"do","agent":"","priority":"none"}},` +
+		`{"kind":"subtask","task":{"id":10,"project":"","title":"other","status":"","mode":"","agent":"","priority":"none"}}]}`
 	if r.IsError || string(r.StructuredContent) != want {
 		t.Fatalf("list_relations 11: %s\nwant %s", r.StructuredContent, want)
 	}
 	r = f.call(ToolListSubtasks, `{"task_id":11}`)
-	if want := `{"task_id":11,"subtasks":[{"id":10,"project":"","title":"other","status":"","mode":"","agent":""}]}`; r.IsError ||
+	if want := `{"task_id":11,"subtasks":[{"id":10,"project":"","title":"other","status":"","mode":"","agent":"","priority":"none"}]}`; r.IsError ||
 		string(r.StructuredContent) != want {
 		t.Fatalf("list_subtasks 11: %s\nwant %s", r.StructuredContent, want)
 	}
@@ -212,13 +212,14 @@ func TestAskTokenReadsAnyTask(t *testing.T) {
 // project for an ask, as for the global chat.
 func TestAskTokenSearchesTasks(t *testing.T) {
 	f := newAskFixture(t)
-	f.store.search = []store.TaskView{{ID: 30, Row: store.TaskRow{Project: "hollingsworth", Title: "Triage"}}}
+	f.store.search = []store.TaskView{{ID: 30, Row: store.TaskRow{Project: "hollingsworth", Title: "Triage"},
+		Priority: store.PriorityHigh}}
 	var got searchTasksResult
 	r := f.call(ToolSearchTasks, `{"query":"triage","limit":5}`)
 	if err := json.Unmarshal(r.StructuredContent, &got); r.IsError || err != nil {
 		t.Fatalf("search: %+v, %v", r, err)
 	}
-	if want := []TaskSummary{{ID: 30, Project: "hollingsworth", Title: "Triage"}}; !reflect.DeepEqual(got.Tasks, want) {
+	if want := []TaskSummary{{ID: 30, Project: "hollingsworth", Title: "Triage", Priority: "high"}}; !reflect.DeepEqual(got.Tasks, want) {
 		t.Errorf("tasks %+v, want %+v", got.Tasks, want)
 	}
 	if want := (store.TaskSearch{Words: []string{"triage"}, Limit: 5}); !reflect.DeepEqual(f.store.searched, want) {
