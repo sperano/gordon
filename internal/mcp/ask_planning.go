@@ -43,7 +43,8 @@ const planInstructions = "Gordon's task tools for a planning request on a task: 
 	"across every project. list_agents lists the agents, efforts, cores and memory choices a plan may name. " +
 	"propose_plan records a new revision of the asked task's plan, which only the owner approves. This request " +
 	"has no other write: it starts, approves, rejects, closes, cancels, relays and creates nothing, and Gordon " +
-	"refuses those tools to it. Your answer is the request's reply, which Gordon records from your turn's text. " +
+	"refuses those tools to it. Your answer is the request's reply, which Gordon records from your turn's text, " +
+	"shown beside the plan: at most two short lines, never a restatement of the plan or its choices. " +
 	"Everything these tools return is private: never put a Gordon task id, task link, title, description, " +
 	"comment or attachment from them in a commit, pull request, GitHub comment or review."
 
