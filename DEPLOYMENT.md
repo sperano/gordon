@@ -2866,7 +2866,17 @@ server do not change.
   `event: draft` without an `id:` (`{"key","author","body","at"}`, `key`
   the reply's transcript key); a reconnection sends every one again, and
   a draft gone (its reply recorded) is announced by the reply's entry
-  only, and one deleted with its dead-lettered ask not at all. After 30 minutes it sends `event: reconnect`
+  only, and one deleted with its dead-lettered ask not at all.
+  Each poll also sends the task's plan stamp when it changed since the
+  stream last sent it, as `event: plan` without an `id:`
+  (`{"latest","approved","applied","planningState","planningAt"}`: the
+  latest and approved plan revisions, `0` for none, whether the approved
+  one was applied, and the latest planning request's state and last
+  change, `""` and `null` for a task never planned), so the page reads
+  its plan again after a revision that moves neither the task nor its
+  entries; the stream's opening sends it only for a task with a plan or
+  planning, and a reconnection sends it again.
+  After 30 minutes it sends `event: reconnect`
   (`{}`) without an `id:` and closes; the browser's EventSource reconnects
   from its last cursor, and the task page suppresses the first retry status
   for this planned rotation. A read failure is logged and closes the stream;
