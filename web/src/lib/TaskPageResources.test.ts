@@ -112,6 +112,8 @@ describe('TaskPage cores and memory', () => {
 		await settle();
 		expect(options('Change cores')).toEqual(['8 cores', '1 core', '2 cores']);
 		expect(options('Change memory')).toEqual(['8Gi', '16Gi']);
+		expect(select('Change cores').value).toBe('');
+		expect(select('Change memory').value).toBe('');
 	});
 
 	it('shows no choice as default cores and plain default, and offers it plain default, without a configured default', async () => {
