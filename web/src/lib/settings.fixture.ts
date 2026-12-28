@@ -2,6 +2,7 @@
 // an API whose calls are recorded.
 import { vi } from 'vitest';
 import type {
+	AccountSetting,
 	AskLane,
 	GlobalSettings,
 	GlobalSettingsEdit,
@@ -51,8 +52,20 @@ export function globalSettings(over: Partial<GlobalSettings> = {}): GlobalSettin
 			{ name: 'memory:4', memory: '4Gi', default: false },
 			{ name: 'memory:16', memory: '16Gi', default: false }
 		],
+		accounts: [],
 		updatedAt: READ_AT,
 		updatedBy: null,
+		...over
+	};
+}
+
+export function accountSetting(over: Partial<AccountSetting> = {}): AccountSetting {
+	return {
+		name: 'primary',
+		enabled: true,
+		enabledUntil: null,
+		default: true,
+		offered: true,
 		...over
 	};
 }
@@ -115,10 +128,17 @@ export function fakeApi(first: SettingsPage | null = page()) {
 		}),
 		updateGlobal: vi.fn(async (edit: GlobalSettingsEdit) => {
 			globalSaves.push(edit);
-			const kept = current?.global.resourceDefaults ?? globalSettings().resourceDefaults;
+			const keptResources = current?.global.resourceDefaults ?? globalSettings().resourceDefaults;
+			const keptAccounts = current?.global.accounts ?? globalSettings().accounts;
 			const saved = globalSettings({
 				autoMerge: edit.autoMerge,
-				resourceDefaults: edit.resourceDefaults ?? kept,
+				resourceDefaults: edit.resourceDefaults ?? keptResources,
+				accounts: edit.accounts
+					? edit.accounts.map((a) => {
+							const k = keptAccounts.find((k) => k.name === a.name);
+							return { name: a.name, enabled: a.enabled, enabledUntil: a.enabledUntil, default: k?.default ?? false, offered: k?.offered ?? a.enabled };
+						})
+					: keptAccounts,
 				updatedAt: SAVED_AT,
 				updatedBy: 'eric'
 			});

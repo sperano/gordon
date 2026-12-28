@@ -51,7 +51,8 @@ describe('settings data', () => {
 		expect(global.autoMerge).toBe(true);
 		expect(bodies[0].query).toContain(
 			'globalSettings { autoMerge autoMergeConfigured resourceDefaults { cores memory } ' +
-				'coreChoices { name cores default } memoryChoices { name memory default } updatedAt updatedBy }'
+				'coreChoices { name cores default } memoryChoices { name memory default } ' +
+				'accounts { name enabled enabledUntil default offered } updatedAt updatedBy }'
 		);
 	});
 

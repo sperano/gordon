@@ -17,7 +17,8 @@ const SETTINGS_FIELDS =
 /** The global settings' fields, in the read and the edit's answer. */
 const GLOBAL_FIELDS =
 	'autoMerge autoMergeConfigured resourceDefaults { cores memory } ' +
-	'coreChoices { name cores default } memoryChoices { name memory default } updatedAt updatedBy';
+	'coreChoices { name cores default } memoryChoices { name memory default } ' +
+	'accounts { name enabled enabledUntil default offered } updatedAt updatedBy';
 
 /** The named theme colors a project may keep: the palette before RGB
  * colors. New picks are RGB (isRgbColor). */
@@ -81,8 +82,31 @@ export interface GlobalSettings {
 	 * default marked; empty when the deployment gives the web app none. */
 	coreChoices: CoreChoice[];
 	memoryChoices: MemoryChoice[];
+	/** Every subscription account a runner of the routing configuration
+	 * lists, by name, with the owner's setting of it. */
+	accounts: AccountSetting[];
 	updatedAt: string;
 	updatedBy: string | null;
+}
+
+/** The owner's setting of a subscription account (GlobalSettings.accounts). */
+export interface AccountSetting {
+	name: string;
+	/** Whether the owner left it on. */
+	enabled: boolean;
+	/** The last day it stays on (YYYY-MM-DD, America/Los_Angeles); null for no end. */
+	enabledUntil: string | null;
+	/** Whether it is a runner's default account, which cannot be turned off or given an end. */
+	default: boolean;
+	/** Whether it is offered now: enabled, and before the end of enabledUntil's day. */
+	offered: boolean;
+}
+
+/** An account's setting, as an edit of the global settings sends it. */
+export interface AccountSettingInput {
+	name: string;
+	enabled: boolean;
+	enabledUntil: string | null;
 }
 
 export interface Settings {
@@ -243,6 +267,9 @@ export async function updateSettings(fetchFn: Fetch, project: string, draft: Set
 export interface GlobalSettingsEdit {
 	autoMerge: boolean;
 	resourceDefaults?: ResourceDefaults;
+	/** The accounts' settings, each a runner lists, every one included:
+	 * an account left out of a sent list is on, with no end. */
+	accounts?: AccountSettingInput[];
 }
 
 /** Replaces the global settings with edit; the last write wins. */
@@ -270,6 +297,33 @@ export function coreOptions(g: GlobalSettings): ResourceChoice[] {
 /** The global settings' memory choices, as the settings list them. */
 export function memoryOptions(g: GlobalSettings): ResourceChoice[] {
 	return g.memoryChoices.map((c) => ({ name: c.name, size: c.memory, default: c.default }));
+}
+
+/** How an account's setting reads on its row: on, off, or on until / ended
+ * on its last day. */
+export function accountStateLabel(a: AccountSetting): string {
+	if (!a.enabled) {
+		return 'off';
+	}
+	if (a.enabledUntil) {
+		return a.offered ? `on until ${a.enabledUntil}` : `ended on ${a.enabledUntil}`;
+	}
+	return 'on';
+}
+
+/** Why the default account's toggle and end date are disabled. */
+export const DEFAULT_ACCOUNT_REASON = "The runner's default account: it cannot be turned off or given an end date.";
+
+/** accounts with name's setting replaced by enabled and enabledUntil, as
+ * the mutation takes every account once (one left out would turn it back
+ * on, with no end). */
+export function withAccountSetting(
+	accounts: AccountSetting[],
+	name: string,
+	enabled: boolean,
+	enabledUntil: string | null
+): AccountSettingInput[] {
+	return accounts.map((a) => (a.name === name ? { name, enabled, enabledUntil } : { name: a.name, enabled: a.enabled, enabledUntil: a.enabledUntil }));
 }
 
 /** A choice's label: its name and what it means; a name the
