@@ -179,8 +179,8 @@ describe('planApprovedLine', () => {
 		expect(planApprovedLine('CHILDREN', 'BACKLOG', 0)).toBe('Approved: its subtasks are queued, and start as their dependencies allow.');
 	});
 
-	it('shows Starting… until the one-task plan’s task reaches queued or running', () => {
-		expect(planApprovedLine('TASK', 'WAITING_ON_YOU', 0)).toBe('Starting…');
+	it('shows Starting… while the one-task plan’s task is still BACKLOG', () => {
+		expect(planApprovedLine('TASK', 'BACKLOG', 0)).toBe('Starting…');
 	});
 
 	it('shows Running once the task’s status says so', () => {
@@ -191,5 +191,13 @@ describe('planApprovedLine', () => {
 		expect(planApprovedLine('TASK', 'QUEUED', 0)).toBe('Queued.');
 		expect(planApprovedLine('TASK', 'QUEUED', 1)).toBe('Queued · blocked by 1 open task.');
 		expect(planApprovedLine('TASK', 'QUEUED', 2)).toBe('Queued · blocked by 2 open tasks.');
+	});
+
+	it('shows the task’s own status once it has moved past running', () => {
+		expect(planApprovedLine('TASK', 'WAITING_ON_YOU', 0)).toBe('Waiting on you.');
+		expect(planApprovedLine('TASK', 'REVIEW', 0)).toBe('Review.');
+		expect(planApprovedLine('TASK', 'READY_TO_MERGE', 0)).toBe('Ready to merge.');
+		expect(planApprovedLine('TASK', 'DONE', 0)).toBe('Done.');
+		expect(planApprovedLine('TASK', 'WONT_DO', 0)).toBe("Won't do.");
 	});
 });

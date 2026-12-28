@@ -254,7 +254,10 @@
 		const project = page?.task.project;
 		if (project && page?.side.plan && tasks && planOptionsProject !== project) {
 			planOptionsProject = project;
-			void tasks.options().then((o) => (planOptions = o));
+			void tasks
+				.options()
+				.then((o) => (planOptions = o))
+				.catch(() => (planOptionsProject = undefined));
 		}
 	});
 	const planProject = $derived(page ? projectOptions(planOptions ?? [], page.task.project) : undefined);
@@ -740,7 +743,7 @@
 				status={page.task.status}
 				openBlockers={page.task.openBlockers ?? 0}
 				archived={page.task.archived}
-				originalIdea={page.side.description}
+				originalIdea={page.side.planApproval?.applied ? page.side.planApproval.originalDescription : page.side.description}
 				plan={page.side.plan}
 				approval={page.side.planApproval}
 				coreChoices={page.side.coreChoices}

@@ -40,11 +40,13 @@ describe('PlanCommandTracker', () => {
 		expect(onrecorded).toHaveBeenCalledOnce();
 	});
 
-	it('shows a plan-changed refusal once read', async () => {
+	it('shows a plan-changed refusal once read, without calling onrecorded', async () => {
 		const t = new PlanCommandTracker();
-		t.track(sent(), async () => REFUSED, POLL_MS, LIMIT_MS, vi.fn());
+		const onrecorded = vi.fn();
+		t.track(sent(), async () => REFUSED, POLL_MS, LIMIT_MS, onrecorded);
 		await vi.advanceTimersByTimeAsync(POLL_MS);
 		expect(t.outcome).toEqual(REFUSED);
+		expect(onrecorded).not.toHaveBeenCalled();
 	});
 
 	it('drops the answer of a command it no longer tracks', async () => {

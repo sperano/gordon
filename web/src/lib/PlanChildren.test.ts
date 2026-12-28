@@ -4,8 +4,14 @@ import PlanChildren from './PlanChildren.svelte';
 import type { PlanChild } from './plan';
 import type { CoreChoice, MemoryChoice } from './thread';
 
-const CORES: CoreChoice[] = [{ name: 'cores-2', cores: 2, default: true }];
-const MEMORY: MemoryChoice[] = [{ name: 'mem-8', memory: '8Gi', default: true }];
+const CORES: CoreChoice[] = [
+	{ name: 'cores-2', cores: 2, default: true },
+	{ name: 'cores-4', cores: 4, default: false }
+];
+const MEMORY: MemoryChoice[] = [
+	{ name: 'mem-8', memory: '8Gi', default: true },
+	{ name: '16Gi', memory: '16Gi', default: false }
+];
 
 function child(position: number, blockedBy: number[], over: Partial<PlanChild> = {}): PlanChild {
 	return {
@@ -40,5 +46,16 @@ describe('PlanChildren', () => {
 	it('shows the row’s first non-blank brief line', () => {
 		render(PlanChildren, { children: [child(0, [], { brief: '\nCatalog and choice.\nMore.' })], coreChoices: CORES, memoryChoices: MEMORY });
 		expect(screen.getByText(/Catalog and choice\./)).toBeTruthy();
+	});
+
+	it('reads an explicit child choice over the configured default', () => {
+		render(PlanChildren, {
+			children: [child(0, [], { choices: { agent: 'claude-opus', effort: 'high', cores: 'cores-4', memory: '16Gi' } })],
+			coreChoices: CORES,
+			memoryChoices: MEMORY
+		});
+		expect(screen.getByText('claude-opus · high')).toBeTruthy();
+		expect(screen.getByText('4 cores')).toBeTruthy();
+		expect(screen.getByText('16Gi')).toBeTruthy();
 	});
 });

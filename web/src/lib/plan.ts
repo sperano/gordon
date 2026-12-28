@@ -12,7 +12,7 @@ import { coresLabel, memoryLabel } from './resources';
 import type { DescriptionFormat } from './description';
 import type { CoreChoice, MemoryChoice } from './thread';
 import { notDoneText, type Outcome } from './commands';
-import type { TaskStatus } from './thread';
+import { statusLabel, type TaskStatus } from './thread';
 
 export type PlanShape = 'TASK' | 'CHILDREN';
 
@@ -213,9 +213,10 @@ export function planRefusalText(o: Outcome): string {
  * own (its approved subtasks are queued or held by their dependencies, the
  * scheduler's to start), so it reads the same whatever the task's own
  * status; a one-task plan starts the task itself, read from its status:
- * "Starting…" until it reaches QUEUED or RUNNING (the task sync has not
- * caught up with the approval yet), "Queued" (with its open blockers, if
- * any) or "Running".
+ * "Starting…" while it is still BACKLOG (the task sync has not caught up
+ * with the approval yet), "Queued" (with its open blockers, if any) or
+ * "Running", or, once the task has moved past running, its own status
+ * label (REVIEW, READY_TO_MERGE, DONE, WONT_DO, WAITING_ON_YOU).
  */
 export function planApprovedLine(shape: PlanShape, status: TaskStatus, openBlockers: number): string {
 	if (shape === 'CHILDREN') {
@@ -227,5 +228,9 @@ export function planApprovedLine(shape: PlanShape, status: TaskStatus, openBlock
 	if (status === 'QUEUED') {
 		return openBlockers > 0 ? `Queued · blocked by ${openBlockers} open ${openBlockers === 1 ? 'task' : 'tasks'}.` : 'Queued.';
 	}
-	return 'Starting…';
+	if (status === 'BACKLOG') {
+		return 'Starting…';
+	}
+	const label = statusLabel(status);
+	return label.charAt(0).toUpperCase() + label.slice(1) + '.';
 }

@@ -84,6 +84,9 @@ describe('TaskPage plan', () => {
 		await settle();
 		expect(screen.getByText('Add retry with backoff')).toBeTruthy();
 		expect(screen.getByText('A failed call is retried up to 3 times.')).toBeTruthy();
+		const plan = screen.getByText('Add retry with backoff');
+		const entries = screen.getByRole('list', { name: 'Thread' });
+		expect(plan.compareDocumentPosition(entries) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
 	});
 
 	it('approves the plan with the task’s id and a fresh key', async () => {

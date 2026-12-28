@@ -13,7 +13,8 @@
 	// the exact revision shown; a later revision makes it stale
 	// (plan-changed), read from the command's own outcome, never retried
 	// blindly. Once approved, the panel keeps the revision's content for
-	// context and shows only the outcome line from then on.
+	// context and hides only its actions, below which the outcome line
+	// takes their place.
 	import { onDestroy } from 'svelte';
 	import Markdown from '../run/conversation/Markdown.svelte';
 	import { parseMarkdown } from '../run/lib/markdown';
@@ -93,7 +94,7 @@
 
 	onDestroy(() => tracker.close());
 
-	/** Once approval names this revision, there is nothing left to decide: the panel shows only the outcome line. */
+	/** Once approval names this revision, there is nothing left to decide: the panel hides its actions and shows the outcome line under the kept revision content. */
 	const decided = $derived(plan !== null && approval !== null && approval.revision === plan.revision);
 	const brief = $derived(plan ? parseMarkdown(plan.brief) : []);
 	const resolved = $derived(plan && plan.shape === 'TASK' ? resolveChoices(plan.task, project, coreChoices, memoryChoices) : undefined);
