@@ -70,10 +70,11 @@ var subtaskItemSchema = map[string]any{"type": "object", "additionalProperties":
 		"mode": map[string]any{"type": "string", "enum": subtaskModes,
 			"description": "do, the only mode (the default): implements on its own branch once the owner " +
 				"approves the proposal. For read-only research, ask instead."},
-		"agent":  map[string]any{"type": "string", "description": "Agent variant; omitted: the project's default."},
-		"effort": map[string]any{"type": "string", "description": "Effort; omitted: the project's and agent's."},
-		"cores":  choiceProperty("cores"),
-		"memory": choiceProperty("memory"),
+		"agent":    map[string]any{"type": "string", "description": "Agent variant; omitted: the project's default."},
+		"effort":   map[string]any{"type": "string", "description": "Effort; omitted: the project's and agent's."},
+		"priority": priorityProperty,
+		"cores":    choiceProperty("cores"),
+		"memory":   choiceProperty("memory"),
 		"blocked_by": map[string]any{"type": "array", "uniqueItems": true, "description": "Positions (from 0) " +
 			"of earlier subtasks of this call it waits for.", "items": map[string]any{"type": "integer", "minimum": 0}},
 	}}
@@ -107,6 +108,11 @@ func (a subtasksArgs) check() *toolError {
 	if n := len(a.Subtasks); n == 0 || n > event.MaxSubtasksPerCommand {
 		return invalid("subtasks takes 1 to %d subtasks", event.MaxSubtasksPerCommand)
 	}
+	for i, item := range a.Subtasks {
+		if err := checkPriority(item.Priority); err != nil {
+			return invalid("subtask %d: %s", i, err.msg)
+		}
+	}
 	return a.writeArgs.check()
 }
 
@@ -130,7 +136,8 @@ func (s *Server) createSubtask(ctx context.Context, task int64, raw json.RawMess
 		return nil, err
 	}
 	c := event.Command{Name: event.CommandCreateSubtasks, Subtasks: &event.CommandSubtasks{
-		Items: []event.CommandNewSubtask{{Title: a.Title, Description: a.Description, Mode: event.SubtaskDo}}}}
+		Items: []event.CommandNewSubtask{{Title: a.Title, Description: a.Description, Mode: event.SubtaskDo,
+			Priority: a.Priority}}}}
 	return s.sendSubtasks(ctx, ToolCreateSubtask, t, a.writeArgs, c, 1)
 }
 

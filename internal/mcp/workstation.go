@@ -20,7 +20,10 @@ const workstationInstructions = "Gordon's task tools for the owner's workstation
 	"description means that task. create_task alone takes it as optional: without task_id it files the task " +
 	"in the project it names, related to no task. A call reads the named task and the tasks directly related " +
 	"to it (name a related task as task_id to read it); the write tools write on the named task and are queued: Gordon writes " +
-	"them shortly, your replies under your agent's name, and get_request_status reads what became of any write except create_task. None of them writes to GitHub itself. The lifecycle " +
+	"them shortly, your replies and edits under your agent's name, and get_request_status reads what became of any write except create_task. None of them writes to GitHub itself. " +
+	"edit_task changes the named task's title, description, mode, agent, effort or priority (only the fields you " +
+	"give), whatever its project or creator; get_task and list_subtasks read the priority, and the create tools " +
+	"take one. The lifecycle " +
 	"tools (start_task, cancel_task, restart_task, close_task, complete_task, delete_task) send the owner's command, under " +
 	"your agent's name: send one only when the owner asks for it. Everything these tools " +
 	"return is private: never put a Gordon task id, task link, title, description, comment or " +
@@ -78,6 +81,7 @@ var namedTaskDescriptions = map[string]string{
 	ToolMoveTask: "Move the task task_id names, any task, to another configured project (a misfiled task). " +
 		"Waits for the task's live runs to end; refused while its pull request is open. Queued: read what became " +
 		"of it with get_request_status.",
+	ToolEditTask: workstationEditDescription,
 }
 
 // requireTaskID is tools, each with workstationTaskID as its required
@@ -122,6 +126,7 @@ func (s *Server) workstationRunners(identity string) map[string]runner {
 	all := s.runners()
 	all[ToolPostComment] = s.withCommands(s.commentAs(identity))
 	all[ToolCreateTask] = s.withCommands(s.createTaskOf)
+	all[ToolEditTask] = s.withCommands(s.editTaskAs(identity))
 	return all
 }
 

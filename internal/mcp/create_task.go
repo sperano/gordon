@@ -41,8 +41,9 @@ var createTaskTool = writeTool(ToolCreateTask, "Create task", "File a standalone
 		"description": "Markdown (GitHub flavour); raw HTML is dropped."},
 	"mode": map[string]any{"type": "string", "enum": subtaskModes,
 		"description": "do, the only mode (the default): implements on its own branch once the owner starts it."},
-	"agent":  map[string]any{"type": "string", "description": "Agent variant; omitted: the project's default."},
-	"effort": map[string]any{"type": "string", "description": "Effort; omitted: the project's and agent's."},
+	"agent":    map[string]any{"type": "string", "description": "Agent variant; omitted: the project's default."},
+	"effort":   map[string]any{"type": "string", "description": "Effort; omitted: the project's and agent's."},
+	"priority": priorityProperty,
 }, "title")
 
 // CreatedTask is create_task's answer: Gordon queued the task, or a
@@ -67,11 +68,15 @@ type createTaskArgs struct {
 	Mode        string `json:"mode"`
 	Agent       string `json:"agent"`
 	Effort      string `json:"effort"`
+	Priority    string `json:"priority"`
 }
 
 func (a createTaskArgs) check() *toolError {
 	if a.Mode != "" && !slices.Contains(subtaskModes, a.Mode) {
 		return invalid("mode must be one of %v", subtaskModes)
+	}
+	if err := checkPriority(a.Priority); err != nil {
+		return err
 	}
 	return a.writeArgs.check()
 }
@@ -130,7 +135,7 @@ func (a createTaskArgs) command(project string, relations ...event.CommandRelati
 	}
 	return event.Command{Name: event.CommandCreateTask, Project: project, NewTask: &event.CommandNewTask{
 		Title: a.Title, Description: a.Description, Mode: mode, Agent: a.Agent, Effort: a.Effort,
-		Relations: relations}}
+		Priority: a.Priority, Relations: relations}}
 }
 
 // sendCreateTask stores the create-task c the agents of task filer file

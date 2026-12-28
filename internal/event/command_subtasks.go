@@ -69,6 +69,8 @@ type CommandNewSubtask struct {
 	Mode        string `json:"mode"`
 	Agent       string `json:"agent,omitempty"`
 	Effort      string `json:"effort,omitempty"`
+	// Priority is one of TaskPriorities, "" for none.
+	Priority string `json:"priority,omitempty"`
 	// Cores and Memory name choices of the trusted dispatch
 	// configuration (as set-resources' do), "" for none.
 	Cores     string `json:"cores,omitempty"`
@@ -174,7 +176,7 @@ func (s CommandNewSubtask) valid(position int, standalone bool) error {
 	if !slices.Contains(SubtaskModes, s.Mode) {
 		return fmt.Errorf("%w: mode %q: a subtask takes one of %v", ErrMalformed, s.Mode, SubtaskModes)
 	}
-	if err := (CommandNewTask{Agent: s.Agent, Effort: s.Effort}).validFields(); err != nil {
+	if err := (CommandNewTask{Agent: s.Agent, Effort: s.Effort, Priority: s.Priority}).validFields(); err != nil {
 		return err
 	}
 	switch {

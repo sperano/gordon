@@ -289,7 +289,7 @@ worker task_status_changes SELECT all
 worker task_tags SELECT tag, task_id; not created_at
 worker tasks SELECT all
 worker tasks INSERT all
-worker tasks UPDATE account, agent, archived_at, cores, deleted_at, description, description_edited_at, description_edited_by, description_format, effort, flag_auto_merge, flag_fix_suggestions, flag_local, flag_manual_steps, memory, mode, ops_target, origin, project, status, title, updated_at; not create_key, created_at, created_by, id, priority, search_text, snoozed_for_blockers, snoozed_until
+worker tasks UPDATE account, agent, archived_at, cores, deleted_at, description, description_edited_at, description_edited_by, description_format, effort, flag_auto_merge, flag_fix_suggestions, flag_local, flag_manual_steps, memory, mode, ops_target, origin, priority, project, status, title, updated_at; not create_key, created_at, created_by, id, search_text, snoozed_for_blockers, snoozed_until
 worker transcript_entries SELECT all
 worker transcript_entries INSERT all
 worker unfinished_check_runs SELECT all

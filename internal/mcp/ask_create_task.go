@@ -52,7 +52,7 @@ func (s *Server) askCreateTask(ctx context.Context, task int64, raw json.RawMess
 	}
 	c := event.Command{Name: event.CommandCreateSubtasks, Subtasks: &event.CommandSubtasks{Standalone: true,
 		Items: []event.CommandNewSubtask{{Title: a.Title, Description: a.Description, Mode: mode, Agent: a.Agent,
-			Effort: a.Effort, Project: project}}}}
+			Effort: a.Effort, Priority: a.Priority, Project: project}}}}
 	if err := s.checkProposalRoom(ctx, t, 1); err != nil {
 		return nil, err
 	}

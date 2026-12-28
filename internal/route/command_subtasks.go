@@ -185,7 +185,7 @@ func (r Router) proposalTask(proj profile.Project, standalone bool, item event.C
 		return proj, NewTaskSpec{}, refusal{Reject, reason}
 	}
 	n := event.CommandNewTask{Title: item.Title, Description: item.Description, Agent: item.Agent,
-		Mode: item.Mode, Effort: item.Effort, Cores: item.Cores, Memory: item.Memory,
+		Mode: item.Mode, Effort: item.Effort, Priority: item.Priority, Cores: item.Cores, Memory: item.Memory,
 		Relations: []event.CommandRelation{{Kind: event.RelationParent, Other: t.ID}}}
 	target, d := proj, *st.Defaults
 	if standalone {

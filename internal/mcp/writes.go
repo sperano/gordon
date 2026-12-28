@@ -83,6 +83,7 @@ var writeTools = []tool{
 		"title": map[string]any{"type": "string", "maxLength": event.MaxSubtaskTitle},
 		"description": map[string]any{"type": "string", "maxLength": event.MaxSubtaskDescText,
 			"description": "Markdown (GitHub flavour); raw HTML is dropped."},
+		"priority": priorityProperty,
 	}, "title"),
 	writeTool(ToolSetRelation, "Set relation", "Relate your task to another task, or remove that relation: "+
 		"the other task must be in your task's project or already related to it.", map[string]any{
@@ -195,6 +196,14 @@ type subtaskArgs struct {
 	writeArgs
 	Title       string `json:"title"`
 	Description string `json:"description"`
+	Priority    string `json:"priority"`
+}
+
+func (a subtaskArgs) check() *toolError {
+	if err := checkPriority(a.Priority); err != nil {
+		return err
+	}
+	return a.writeArgs.check()
 }
 
 type flagArgs struct {

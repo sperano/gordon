@@ -61,11 +61,14 @@ const instructions = "Gordon's task tools. Without task_id a tool reads your own
 	"return is private: never put a Gordon task id, task link, title, description, comment or " +
 	"attachment from them in a commit, pull request, GitHub comment or review. Declare the steps to run once your " +
 	"pull request merged with set_post_merge_steps instead of an after-merge comment. The write tools " +
-	"(post_comment, create_subtasks, create_subtask, wait_for_subtasks, set_relation, set_flag, move_task) act on " +
-	"your own task only (move_task also on a subtask you created) and are queued: Gordon writes them shortly, " +
+	"(post_comment, create_subtasks, create_subtask, wait_for_subtasks, set_relation, set_flag, move_task, " +
+	"edit_task) act on your own task only (move_task and edit_task also on a subtask you created) and are queued: " +
+	"Gordon writes them shortly, " +
 	"and get_request_status reads what became of one. None of them writes to GitHub. When your task was filed " +
 	"in the wrong project, move it yourself with move_task instead of asking the owner to: the move applies " +
-	"once your run ends. " +
+	"once your run ends. edit_task changes a task's title, description, mode, agent, effort or priority (only the " +
+	"fields you give); get_task and list_subtasks read the priority, and create_task, create_subtask and " +
+	"create_subtasks take one. " +
 	"create_task files a standalone task, in any configured project, related to yours and left in its " +
 	"backlog for the owner. A do subtask you " +
 	"create waits for the owner's go; to continue once your subtasks are settled, ask for a wake " +

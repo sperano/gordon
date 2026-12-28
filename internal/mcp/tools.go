@@ -27,7 +27,7 @@ var Tools = []string{ToolGetTask, ToolReadTranscript, ToolListRelations, ToolLis
 	ToolListAttachments, ToolGetAttachment, ToolSetPostMergeSteps, ToolListPostMergeSteps,
 	ToolPostComment, ToolCreateSubtask, ToolSetRelation, ToolSetFlag, ToolCreateSubtasks, ToolWaitSubtasks,
 	ToolFileTriageTask, ToolFindTriageTasks, ToolGitHubRateLimits, ToolSearchTasks, ToolMoveTask, ToolCreateTask,
-	ToolGetRequestStatus, ToolSubmitImageBuild, ToolUsageReport, ToolListAgents}
+	ToolGetRequestStatus, ToolSubmitImageBuild, ToolUsageReport, ToolListAgents, ToolEditTask}
 
 // Tool call results, the fixed set of the result label.
 const (
@@ -86,7 +86,7 @@ func readTool(name, title, description string, props map[string]any, required ..
 
 // toolList is the answer of tools/list.
 var toolList = append([]tool{
-	readTool(ToolGetTask, "Get task", "A task's typed fields (status, mode, agent, effort, flags) and its "+
+	readTool(ToolGetTask, "Get task", "A task's typed fields (status, mode, agent, effort, priority, flags) and its "+
 		"description (description_format: html, an imported description, or markdown, edited in Gordon).", nil),
 	readTool(ToolReadTranscript, "Read transcript", "A page of a task's transcript, oldest first: owner "+
 		"messages, agent replies, notices, PR events, review verdicts, run and subtask events. A GitHub "+
@@ -97,9 +97,9 @@ var toolList = append([]tool{
 			"description": fmt.Sprintf("Entries per page; 0 or omitted: %d.", DefaultTranscriptLimit)},
 	}),
 	readTool(ToolListRelations, "List relations", "Every task related to a task: parent, subtask, "+
-		"blocked_by, blocking, related, each with its status. For a task related to yours, only its "+
+		"blocked_by, blocking, related, each with its status and priority. For a task related to yours, only its "+
 		"relations to your task and to tasks related to yours.", nil),
-	readTool(ToolListSubtasks, "List subtasks", "A task's subtasks with their status, mode and agent. For a "+
+	readTool(ToolListSubtasks, "List subtasks", "A task's subtasks with their status, mode, agent and priority. For a "+
 		"task related to yours, only your task and tasks related to yours.", nil),
 	readTool(ToolListAttachments, "List attachments", "A task's attachments as Gordon holds them: id (get_attachment's "+
 		"attachment_id), name, mime, size, created, "+
@@ -108,7 +108,7 @@ var toolList = append([]tool{
 		"an image, text, or a base64 blob.", MaxAttachmentBytes), map[string]any{
 		"attachment_id": map[string]any{"type": "integer", "minimum": 1, "description": "From list_attachments."},
 	}, "attachment_id"),
-}, slices.Concat(stepTools, writeTools, subtaskTools, []tool{moveTool, createTaskTool, rateLimitsTool, requestStatusTool, listAgentsTool})...)
+}, slices.Concat(stepTools, writeTools, subtaskTools, []tool{moveTool, editTaskTool, createTaskTool, rateLimitsTool, requestStatusTool, listAgentsTool})...)
 
 // toolError is a failed call, answered as a tool result with isError so
 // the agent reads why.
@@ -182,6 +182,7 @@ func (s *Server) runners() map[string]runner {
 		ToolCreateSubtasks: s.withCommands(s.createSubtasks),
 		ToolWaitSubtasks:   s.withCommands(s.waitForSubtasks),
 		ToolMoveTask:       s.withCommands(s.moveTask),
+		ToolEditTask:       s.withCommands(s.editTaskAs("")),
 		ToolCreateTask:     s.withCommands(s.createTask),
 		// Every token reads the rate limits: they name no task.
 		ToolGitHubRateLimits: s.githubRateLimits,
