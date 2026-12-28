@@ -5,6 +5,7 @@ import type { BoardCommand, BoardPage as Page, CommandReceipt } from './board';
 import { board, boardPage, projectEntry, pullRequest, summary } from './board.fixture';
 import type { CommandsApi } from './commands';
 import type { NewTaskProject } from './newtask';
+import { OPTIONS } from './newtask.fixture';
 import { PROJECT_COLORS } from './settings';
 
 const NOW = Date.parse('2026-12-06T12:00:00Z');
@@ -439,7 +440,10 @@ describe('BoardPage', () => {
 	});
 
 	it('sends Plan Now from its own Plan Now button', async () => {
-		const { send } = renderPage({ send: sender({ task: '1', command: 'plan-now', duplicate: false }) });
+		const { send } = renderPage({
+			send: sender({ task: '1', command: 'plan-now', duplicate: false }),
+			loadOptions: vi.fn(async () => OPTIONS)
+		});
 		await settle();
 		await fireEvent.click(within(card('Plan it')).getByRole('button', { name: 'Plan Now' }));
 		await settle();
@@ -492,7 +496,10 @@ describe('BoardPage', () => {
 	});
 
 	it('sends a fresh key for each direct action', async () => {
-		const { send } = renderPage({ send: sender({ task: '1', command: 'start', duplicate: false }) });
+		const { send } = renderPage({
+			send: sender({ task: '1', command: 'start', duplicate: false }),
+			loadOptions: vi.fn(async () => OPTIONS)
+		});
 		await settle();
 		await clickStartNow('Plan it');
 		await fireEvent.click(within(card('Plan it')).getByRole('button', { name: 'Plan Now' }));

@@ -5,6 +5,7 @@
 // a stale outcome from an earlier one.
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/svelte';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { fakeApi } from './newtask.fixture';
 import { CREATED_NOTICE_MS } from './newtaskoutcome';
 import type { CommandsApi, Outcome, Receipt } from './commands';
 import type { PlanningActivity } from './planning';
@@ -26,7 +27,8 @@ function idea(over: Partial<Thread> = {}, task: Partial<Thread['task']> = {}): T
 	return thread({ ...over, task: { ...thread().task, status: 'BACKLOG', ...task } });
 }
 
-function setup(t: Thread, outcomes: Record<string, Outcome> = {}) {
+/** Renders t's page; tasks' options name gordon (thread's project) with an ask lane, wiki without. */
+function setup(t: Thread, outcomes: Record<string, Outcome> = {}, tasks = fakeApi().api) {
 	const { entries, truncated, ...side } = t;
 	void entries;
 	void truncated;
@@ -55,11 +57,12 @@ function setup(t: Thread, outcomes: Record<string, Outcome> = {}) {
 		openSource: (url: string) => new FakeSource(url),
 		defer: (render: () => void) => render(),
 		commands,
+		tasks,
 		newKey: () => `k${++n}`,
 		outcomePollMs: POLL_MS,
 		relationPollMs: POLL_MS
 	});
-	return { commands, now };
+	return { commands, now, tasks };
 }
 
 const tick = (ms = 0) => act(() => vi.advanceTimersByTimeAsync(ms));
@@ -107,6 +110,7 @@ describe('TaskPage Plan Now', () => {
 
 	it.each<[string, Thread]>([
 		['an ops task', idea({}, { mode: 'OPS' })],
+		['a task of a project with no ask lane', idea({}, { project: 'wiki' })],
 		['a task with a recorded run', idea({ runs: [runOf('failed')] })],
 		[
 			'a task whose plan is approved',
@@ -129,6 +133,25 @@ describe('TaskPage Plan Now', () => {
 		setup(t);
 		await tick();
 		expect(planNowButton()).toBeNull();
+	});
+
+	it('offers no Plan Now while the project options cannot be read, Start still', async () => {
+		vi.useFakeTimers();
+		const tasks = fakeApi().api;
+		tasks.options.mockRejectedValue(new Error('boom'));
+		setup(idea(), {}, tasks);
+		await tick();
+		expect(tasks.options).toHaveBeenCalledTimes(1);
+		expect(planNowButton()).toBeNull();
+		expect(startButton()).not.toBeNull();
+	});
+
+	it('reads no project options for a task Plan Now cannot apply to anyway', async () => {
+		vi.useFakeTimers();
+		const tasks = fakeApi().api;
+		setup(thread(), {}, tasks);
+		await tick();
+		expect(tasks.options).not.toHaveBeenCalled();
 	});
 
 	it('offers neither Plan Now nor Start while a request is under way', async () => {

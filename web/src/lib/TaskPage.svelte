@@ -68,7 +68,7 @@
 	import { APP_TITLE, CLOCK_MS } from './inbox';
 	import { planNowOffered, planningPending } from './planning';
 	import { MODE_SLOT, modeTargets, type ModeChoice } from './taskmode';
-	import { projectOptions, type NewTaskApi, type NewTaskProject, type RelationTask } from './newtask';
+	import { askFirstOffered, projectOptions, type NewTaskApi, type NewTaskProject, type RelationTask } from './newtask';
 	import { CREATED_NOTICE_MS } from './newtaskoutcome';
 	import type { AttachApi } from './attachments';
 	import { attachmentSources } from './descriptionimages';
@@ -248,13 +248,23 @@
 	let clock = $state(now());
 	let missing = $state(false);
 	let error = $state<string | undefined>();
-	/** The project's new-task options, for a plan's resolved agent and effort; undefined while not loaded. */
+	/** The new-task options, for a plan's resolved agent and effort and the project's ask lane (Plan Now); undefined while not loaded. */
 	let planOptions = $state<NewTaskProject[] | undefined>();
 	/** The project planOptions was last loaded or attempted for, so a later move retries; a failure keeps it set so it is not retried in a loop. */
 	let planOptionsProject = $state<string | undefined>();
+	/** Whether Plan Now applies if the project has an ask lane, which only planOptions tells. */
+	const planNowIfAskLane = $derived(
+		page
+			? planNowOffered(page.task, page.side.planning, {
+					askLane: true,
+					planApproved: page.side.planApproval !== null,
+					hasRuns: page.side.runs.length > 0
+				})
+			: false
+	);
 	$effect(() => {
 		const project = page?.task.project;
-		if (project && page?.side.plan && tasks && planOptionsProject !== project) {
+		if (project && (page?.side.plan || planNowIfAskLane) && tasks && planOptionsProject !== project) {
 			planOptionsProject = project;
 			void tasks
 				.options()
@@ -343,10 +353,7 @@
 						autoMerge,
 						page.side.relations.subtasks.length > 0
 					),
-					planNowOffered(page.task, page.side.planning, {
-						planApproved: page.side.planApproval !== null,
-						hasRuns: page.side.runs.length > 0
-					}),
+					planNowIfAskLane && askFirstOffered(planProject),
 					planningPending(page.side.planning),
 					sentCommands
 				)

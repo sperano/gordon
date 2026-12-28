@@ -8,7 +8,7 @@
 // invented detail.
 import type { BoardParentTask } from './board';
 import { taskHref } from './inbox';
-import type { NewTaskProject } from './newtask';
+import { askFirstOffered, type NewTaskProject } from './newtask';
 import { planNowOffered, planningPending, savedIdea, type PlanningActivity, type PlanningState } from './planning';
 import type { CoreChoice, MemoryChoice, PullRequest, TaskSummary } from './thread';
 
@@ -85,12 +85,17 @@ export interface ProjectDefaults {
 	effort: string | null;
 	cores: CoreChoice[];
 	memory: MemoryChoice[];
+	/** Whether the project has an ask lane, which Plan Now needs (askFirstOffered). */
+	askLane: boolean;
 }
 
 /** Every configured project's defaults, by name. */
 export function projectDefaults(options: readonly NewTaskProject[]): Map<string, ProjectDefaults> {
 	return new Map(
-		options.map((o) => [o.project, { agent: o.defaultAgent, effort: o.defaultEffort, cores: o.cores, memory: o.memory }])
+		options.map((o) => [
+			o.project,
+			{ agent: o.defaultAgent, effort: o.defaultEffort, cores: o.cores, memory: o.memory, askLane: askFirstOffered(o) }
+		])
 	);
 }
 
@@ -139,14 +144,16 @@ export function resolvedSummary(r: ResolvedChoices): string {
 
 /** task's card's one contextual primary action (two for a saved idea:
  * Plan Now and Start Now, Plan Now only where planNowOffered, as on the
- * task page), given its planning activity, its Queued blocker and its
- * agent pull requests. */
+ * task page), given its planning activity, its Queued blocker, its
+ * agent pull requests, its parent and whether its project has an ask
+ * lane (ProjectDefaults.askLane; false while unknown). */
 export function cardActions(
 	task: Pick<TaskSummary, 'id' | 'title' | 'status' | 'mode' | 'archived' | 'deleted' | 'awaitingApproval'>,
 	planning: PlanningActivity | undefined,
 	blocker: BoardParentTask | undefined,
 	pullRequests: readonly Pick<PullRequest, 'url'>[],
-	parent?: BoardParentTask
+	parent?: BoardParentTask,
+	askLane = false
 ): CardAction[] {
 	const open = (label: string): CardAction[] => [{ kind: 'link', label, href: taskHref(task) }];
 	if (task.awaitingApproval) {
@@ -164,7 +171,7 @@ export function cardActions(
 			}
 			if (savedIdea(planning)) {
 				const start: CardAction = { kind: 'startNow', label: 'Start Now' };
-				return planNowOffered(task, planning) ? [{ kind: 'planNow', label: 'Plan Now' }, start] : [start];
+				return planNowOffered(task, planning, { askLane }) ? [{ kind: 'planNow', label: 'Plan Now' }, start] : [start];
 			}
 			return open('Open task');
 		case 'QUEUED':

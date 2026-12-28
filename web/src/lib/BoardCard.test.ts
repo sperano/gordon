@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import BoardCard from "./BoardCard.svelte";
 import { pullRequest, summary } from "./board.fixture";
 import { projectDefaults } from "./boardaction";
+import { OPTIONS } from "./newtask.fixture";
 import type { PlanningActivity } from "./planning";
 import type { TaskPriority } from "./priority";
 
@@ -181,6 +182,7 @@ describe("BoardCard planning and actions", () => {
       showProject: false,
       now: Date.parse("2026-12-06T12:00:00Z"),
       sending: false,
+      defaults: projectDefaults(OPTIONS),
       onplan,
       onstart,
       ondragstart: () => {},
@@ -190,6 +192,25 @@ describe("BoardCard planning and actions", () => {
     await fireEvent.click(screen.getByRole("button", { name: "Start Now" }));
     expect(onplan).toHaveBeenCalledTimes(1);
     expect(onstart).toHaveBeenCalledTimes(1);
+  });
+
+  it("offers only Start Now for a saved idea whose project has no ask lane", () => {
+    render(BoardCard, {
+      task: summary({ status: "BACKLOG", project: "wiki", title: "Improve search" }),
+      parent: undefined,
+      pullRequests: [],
+      projectColor: "",
+      showProject: false,
+      now: Date.parse("2026-12-06T12:00:00Z"),
+      sending: false,
+      defaults: projectDefaults(OPTIONS),
+      onplan: vi.fn(),
+      onstart: vi.fn(),
+      ondragstart: () => {},
+      ondragend: () => {},
+    });
+    expect(screen.queryByRole("button", { name: "Plan Now" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Start Now" })).toBeTruthy();
   });
 
   it("links its one contextual action for a status with no planning request", () => {

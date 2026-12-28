@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { cardActions, cardBadge, projectDefaults, resolvedChoices, resolvedSummary } from './boardaction';
+import { OPTIONS } from './newtask.fixture';
 import type { PlanningActivity } from './planning';
 
 const PLAN_AT = { requestedAt: '2026-12-06T10:00:00Z', updatedAt: '2026-12-06T10:00:00Z' };
@@ -62,17 +63,22 @@ describe('cardActions', () => {
 	const task = { id: '1', title: 'Fix it', status: 'BACKLOG' as const, mode: 'DO' as const, archived: false };
 
 	it('offers Plan Now and Start Now for a saved idea with no planning request', () => {
-		expect(cardActions(task, undefined, undefined, [])).toEqual([
+		expect(cardActions(task, undefined, undefined, [], undefined, true)).toEqual([
 			{ kind: 'planNow', label: 'Plan Now' },
 			{ kind: 'startNow', label: 'Start Now' }
 		]);
 	});
 
 	it('offers the same pair once a planning request is superseded: a fresh idea again', () => {
-		expect(cardActions(task, planning('SUPERSEDED'), undefined, [])).toEqual([
+		expect(cardActions(task, planning('SUPERSEDED'), undefined, [], undefined, true)).toEqual([
 			{ kind: 'planNow', label: 'Plan Now' },
 			{ kind: 'startNow', label: 'Start Now' }
 		]);
+	});
+
+	it('offers only Start Now for a saved idea whose project has no ask lane, or while that is unknown', () => {
+		expect(cardActions(task, undefined, undefined, [], undefined, false)).toEqual([{ kind: 'startNow', label: 'Start Now' }]);
+		expect(cardActions(task, undefined, undefined, [])).toEqual([{ kind: 'startNow', label: 'Start Now' }]);
 	});
 
 	it.each([
@@ -80,7 +86,9 @@ describe('cardActions', () => {
 		['an archived task', { archived: true }],
 		['a deleted task', { deleted: true }]
 	])('offers only Start Now for %s, which Gordon refuses to plan', (_name, change) => {
-		expect(cardActions({ ...task, ...change }, undefined, undefined, [])).toEqual([{ kind: 'startNow', label: 'Start Now' }]);
+		expect(cardActions({ ...task, ...change }, undefined, undefined, [], undefined, true)).toEqual([
+			{ kind: 'startNow', label: 'Start Now' }
+		]);
 	});
 
 	it('offers View planning while a request is queued or under way', () => {
@@ -147,6 +155,14 @@ describe('cardActions', () => {
 	it('offers Review proposal for a standalone proposal with no parent', () => {
 		const proposed = { ...task, status: 'BACKLOG' as const, awaitingApproval: true };
 		expect(cardActions(proposed, undefined, undefined, [])).toEqual([{ kind: 'link', label: 'Review proposal', href: '/tasks/1' }]);
+	});
+});
+
+describe('projectDefaults', () => {
+	it('records whether each project has an ask lane', () => {
+		const defaults = projectDefaults(OPTIONS);
+		expect(defaults.get('gordon')?.askLane).toBe(true);
+		expect(defaults.get('wiki')?.askLane).toBe(false);
 	});
 });
 

@@ -78,9 +78,11 @@
 			form's own mode-named send button (<strong>Ask now</strong> or <strong>Do now</strong>), with no shortcut.
 		</li>
 		<li>
-			<strong>Plan Now</strong>: a saved idea (a do task in the backlog, never planned or started) offers it beside
-			Start, on its board card and in its task page's command row; it asks the project's session for a plan without
-			starting anything. Neither is offered while its planning request is under way.
+			<strong>Plan Now</strong>: a saved idea (a do task in the backlog, not archived, deleted or awaiting approval,
+			never planned or with its last planning request cancelled, no plan approved and no run recorded) offers it
+			beside Start, on its board card and in its task page's command row, when its project has an ask session; it
+			asks that session for a plan without starting anything. Neither is offered while its planning request is under
+			way.
 		</li>
 		<li><strong>Cancel</strong> stops a running or queued agent; its work so far stays on the branch.</li>
 		<li>

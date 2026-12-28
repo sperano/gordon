@@ -35,9 +35,16 @@ describe('planningPending', () => {
 describe('planNowOffered', () => {
 	const idea = { status: 'BACKLOG' as const, mode: 'DO' as const, archived: false };
 
+	const lane = { askLane: true };
+
 	it('offers Plan Now on a backlog do task never planned, or whose request was superseded', () => {
-		expect(planNowOffered(idea, null)).toBe(true);
-		expect(planNowOffered(idea, planning('SUPERSEDED'))).toBe(true);
+		expect(planNowOffered(idea, null, lane)).toBe(true);
+		expect(planNowOffered(idea, planning('SUPERSEDED'), lane)).toBe(true);
+	});
+
+	it('withholds Plan Now in a project with no ask lane, or while that is unknown', () => {
+		expect(planNowOffered(idea, null, { askLane: false })).toBe(false);
+		expect(planNowOffered(idea, null)).toBe(false);
 	});
 
 	it.each([
@@ -49,19 +56,19 @@ describe('planNowOffered', () => {
 		['deleted', { deleted: true }],
 		['awaiting the owner’s go', { awaitingApproval: true }]
 	])('withholds Plan Now from a task %s', (_name, change) => {
-		expect(planNowOffered({ ...idea, ...change }, null)).toBe(false);
+		expect(planNowOffered({ ...idea, ...change }, null, lane)).toBe(false);
 	});
 
 	it.each<PlanningState>(['WAITING_FOR_SESSION', 'PLANNING', 'NEEDS_YOUR_ANSWER', 'PLAN_READY', 'FAILED'])(
 		'withholds Plan Now while planning is %s',
 		(state) => {
-			expect(planNowOffered(idea, planning(state))).toBe(false);
+			expect(planNowOffered(idea, planning(state), lane)).toBe(false);
 		}
 	);
 
 	it('withholds Plan Now once a plan is approved or a run was recorded', () => {
-		expect(planNowOffered(idea, null, { planApproved: true })).toBe(false);
-		expect(planNowOffered(idea, null, { hasRuns: true })).toBe(false);
-		expect(planNowOffered(idea, null, { planApproved: false, hasRuns: false })).toBe(true);
+		expect(planNowOffered(idea, null, { ...lane, planApproved: true })).toBe(false);
+		expect(planNowOffered(idea, null, { ...lane, hasRuns: true })).toBe(false);
+		expect(planNowOffered(idea, null, { ...lane, planApproved: false, hasRuns: false })).toBe(true);
 	});
 });

@@ -66,8 +66,10 @@ export function planningPending(planning: PlanningActivity | null | undefined): 
 	return planning?.state === 'WAITING_FOR_SESSION' || planning?.state === 'PLANNING';
 }
 
-/** What else the task page knows of a task that Plan Now depends on; the board knows neither, and Gordon still decides. */
+/** What else is known of a task that Plan Now depends on; the board knows only askLane, and Gordon still decides. */
 export interface PlanNowFacts {
+	/** Whether its project has an ask lane (NewTaskProject.modes has ASK): its Session drafts the plan. Unknown (not loaded) withholds Plan Now. */
+	askLane?: boolean;
 	/** Whether a revision of its plan is approved. */
 	planApproved?: boolean;
 	/** Whether a run of it was ever recorded. */
@@ -77,8 +79,8 @@ export interface PlanNowFacts {
 /**
  * Whether Plan Now applies to task: a saved idea (savedIdea) in the
  * backlog, a do task, neither archived, deleted nor an agent's subtask
- * awaiting the owner's go, with no approved plan and no run recorded.
- * The router (cmdPlanNow) refuses it in every other case; the board and
+ * awaiting the owner's go, in a project with an ask lane, with no
+ * approved plan and no run recorded. The router (cmdPlanNow) refuses it in every other case; the board and
  * the task page both offer it from this one test.
  */
 export function planNowOffered(
@@ -93,6 +95,7 @@ export function planNowOffered(
 		!task.deleted &&
 		!task.awaitingApproval &&
 		savedIdea(planning) &&
+		facts.askLane === true &&
 		!facts.planApproved &&
 		!facts.hasRuns
 	);
