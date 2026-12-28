@@ -68,24 +68,32 @@
 </script>
 
 <section class="surface" aria-labelledby="proposals-heading">
-	<h3 id="proposals-heading">Agent subtasks</h3>
+	<div class="heading">
+		<h3 id="proposals-heading">Agent subtasks</h3>
+		<span class="chip count">{open.length} awaiting approval</span>
+	</div>
 	{#if wake}
 		<p class="wake" role="status">{wake}</p>
 	{/if}
 	<ul class="proposals">
 		{#each subtasks.proposals as p (p.id)}
 			<li class="proposal" data-state={p.state}>
-				<span class="title">
-					{#if p.task}
-						<a href={threadHref(p.task)}>{p.title}</a>
-					{:else}
-						{p.title}
+				<div class="description">
+					<span class="title">
+						{#if p.task}
+							<a href={threadHref(p.task)}>{p.title}</a>
+						{:else}
+							{p.title}
+						{/if}
+					</span>
+					<div class="meta">{p.standalone ? 'task · ' : ''}{p.mode.toLowerCase()} · <span class="chip" class:warning={awaitsGo(p)}>{proposalStatus(p)}</span></div>
+					{#if p.blockedBy.length > 0}
+						<div class="meta dependency">after {p.blockedBy.map((b) => `“${titles.get(b) ?? b}”`).join(', ')}</div>
 					{/if}
-				</span>
-				<span class="meta">{p.standalone ? 'task · ' : ''}{p.mode.toLowerCase()} · {proposalStatus(p)}</span>
+				</div>
 				{#if onresources && p.task && resourcesEditable(p) && (coreChoices.length > 0 || memoryChoices.length > 0)}
 					{@const task = p.task}
-					<span class="selects">
+					<div class="resource-fields">
 						<ResourceSelects
 							cores={coreChoices}
 							memory={memoryChoices}
@@ -94,32 +102,28 @@
 							disabled={resourcesBusy}
 							onchoose={(choice) => onresources(task, choice)}
 						/>
-					</span>
+					</div>
 				{:else}
-					<span class="meta resources">
-						{coresLabel(coreChoices, p.cores)} · memory {memoryLabel(memoryChoices, p.memory)}
-					</span>
+					<div class="resource-fields resources">
+						<span><span class="meta">Cores</span><span>{coresLabel(coreChoices, p.cores)}</span></span>
+						<span><span class="meta">Memory</span><span>{memoryLabel(memoryChoices, p.memory)}</span></span>
+					</div>
 				{/if}
-				{#if p.blockedBy.length > 0}
-					<span class="meta">after {p.blockedBy.map((b) => `“${titles.get(b) ?? b}”`).join(', ')}</span>
-				{/if}
-				{#if awaitsGo(p) && !decided.has(p.id)}
-					<span class="actions">
+				<div class="actions">
+					{#if awaitsGo(p) && !decided.has(p.id)}
 						<button type="button" disabled={busy} onclick={() => ondecide('approve', [p.id])}>Approve</button>
 						<button type="button" disabled={busy} onclick={() => ondecide('reject', [p.id])}>Reject</button>
-					</span>
-				{:else if rejectable(p)}
-					<span class="actions">
+					{:else if rejectable(p)}
 						<button type="button" disabled={busy} onclick={() => ondecide('reject', [p.id])}>Reject</button>
-					</span>
-				{/if}
+					{/if}
+				</div>
 			</li>
 		{/each}
 	</ul>
 	{#if (startable && open.length > 0) || open.length > 1}
 		<p class="actions all">
 			{#if startable}
-				<button type="button" disabled={busy} onclick={() => ondecide('start', shown)}>Approve all and start</button>
+				<button class="primary" type="button" disabled={busy} onclick={() => ondecide('start', shown)}>Approve all and start</button>
 			{/if}
 			{#if open.length > 1}
 				<button type="button" disabled={busy} onclick={() => ondecide('approve', shown)}>Approve all {open.length}</button>
@@ -139,55 +143,82 @@
 
 <style>
 	.surface {
+		container-type: inline-size;
 		padding: var(--space-4);
 	}
-	h3 {
-		margin: 0 0 var(--space-2);
+	.heading {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: var(--space-3);
+		margin-bottom: var(--space-4);
 	}
+	h3 { margin: 0; }
+	.count { font-size: var(--font-size-xs); }
 	.proposals {
 		list-style: none;
 		margin: 0;
 		padding: 0;
-		display: flex;
-		flex-direction: column;
-		gap: var(--space-2);
 	}
 	.proposal {
-		display: flex;
-		flex-wrap: wrap;
-		align-items: baseline;
-		gap: var(--space-2);
-		padding: var(--space-2) var(--space-3);
-		background: var(--color-bg);
-		border: 1px solid var(--color-border);
-		border-radius: var(--radius-sm);
+		display: grid;
+		grid-template-columns: minmax(0, 1fr) calc(2 * var(--proposal-resource-column) + var(--space-3)) var(--proposal-actions-column);
+		align-items: center;
+		gap: var(--space-4);
+		padding: var(--space-4) 0;
+		border-top: 1px solid var(--color-border);
 	}
-	.title {
-		font-weight: 600;
-		overflow-wrap: anywhere;
-	}
-	.meta,
-	.hint {
+	.description, .resource-fields { min-width: 0; }
+	.description { overflow-wrap: anywhere; }
+	.title { font-weight: 600; }
+	.title a { text-decoration: none; }
+	.title a:hover { text-decoration: underline; }
+	.meta, .hint {
 		color: var(--color-muted);
 		font-size: var(--font-size-xs);
 	}
-	.selects {
-		display: flex;
-		gap: var(--space-2);
+	.description .meta { margin-top: var(--space-2); }
+	.meta .chip { font-size: inherit; }
+	.dependency { line-height: var(--line-height); }
+	.resource-fields {
+		display: grid;
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+		gap: var(--space-3);
 	}
+	.resource-fields :global(.field), .resources > span {
+		min-width: 0;
+		display: flex;
+		flex-direction: column;
+		gap: var(--space-1);
+	}
+	.resource-fields :global(select) {
+		width: 100%;
+		min-width: 0;
+		box-sizing: border-box;
+	}
+	.resources { font-size: var(--font-size-sm); overflow-wrap: anywhere; }
 	.actions {
 		display: flex;
+		flex-wrap: wrap;
+		justify-content: flex-end;
 		gap: var(--space-2);
-		margin-left: auto;
 	}
+	.actions button { font-size: var(--font-size-sm); }
 	.actions.all {
-		margin: var(--space-2) 0 0;
+		justify-content: flex-start;
+		border-top: 1px solid var(--color-border);
+		padding-top: var(--space-4);
+		margin: 0;
 	}
 	.wake {
 		margin: 0 0 var(--space-2);
 		color: var(--color-info);
+		overflow-wrap: anywhere;
 	}
-	.hint {
-		margin: var(--space-2) 0 0;
+	.hint { margin: var(--space-3) 0 0; }
+	@container (max-width: 48rem) {
+		.proposal { grid-template-columns: minmax(0, 1fr); gap: var(--space-3); }
+		.actions { justify-content: flex-start; }
+		.actions.all button { flex: 1 1 auto; }
 	}
 </style>
