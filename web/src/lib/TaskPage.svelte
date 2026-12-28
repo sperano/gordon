@@ -248,7 +248,7 @@
 	let error = $state<string | undefined>();
 	/** The project's new-task options, for a plan's resolved agent and effort; undefined while not loaded. */
 	let planOptions = $state<NewTaskProject[] | undefined>();
-	/** The project planOptions was loaded for, so a later move reloads it. */
+	/** The project planOptions was last loaded or attempted for, so a later move retries; a failure keeps it set so it is not retried in a loop. */
 	let planOptionsProject = $state<string | undefined>();
 	$effect(() => {
 		const project = page?.task.project;
@@ -257,7 +257,7 @@
 			void tasks
 				.options()
 				.then((o) => (planOptions = o))
-				.catch(() => (planOptionsProject = undefined));
+				.catch(() => undefined);
 		}
 	});
 	const planProject = $derived(page ? projectOptions(planOptions ?? [], page.task.project) : undefined);

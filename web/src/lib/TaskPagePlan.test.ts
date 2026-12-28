@@ -5,11 +5,13 @@
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/svelte';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { CommandsApi, Receipt } from './commands';
+import { fakeApi } from './newtask.fixture';
+import type { NewTaskApi } from './newtask';
 import TaskPage from './TaskPage.svelte';
 import { FakeSource } from './taskstream.fake';
 import type { PlanRevision, PlanApproval } from './plan';
 import type { Thread } from './thread';
-import { thread } from './thread.fixture';
+import { entry, thread } from './thread.fixture';
 
 const receipt = (command: string): Receipt => ({ task: '1', command, duplicate: false });
 
@@ -35,7 +37,7 @@ function withPlan(over: Partial<Thread> = {}): Thread {
 	return thread({ plan: PLAN, ...over });
 }
 
-function setup(t: Thread) {
+function setup(t: Thread, tasks?: NewTaskApi) {
 	const sources: FakeSource[] = [];
 	const commands: CommandsApi = {
 		sendMessage: vi.fn(async () => receipt('do')),
@@ -67,9 +69,11 @@ function setup(t: Thread) {
 		},
 		defer: (render: () => void) => render(),
 		commands,
+		tasks,
 		newKey: () => `k${++n}`
 	});
-	return { commands };
+	const emit = (type: string, value: unknown) => act(() => sources[sources.length - 1].emit(type, value));
+	return { commands, emit };
 }
 
 async function settle() {
@@ -122,5 +126,20 @@ describe('TaskPage plan', () => {
 		setup(withPlan({ planApproval: approval }));
 		await settle();
 		expect(screen.queryByRole('button', { name: 'Approve and start' })).toBeNull();
+	});
+
+	it('loads the plan’s project options once, not again on every later refresh once the load fails', async () => {
+		const { api } = fakeApi();
+		api.options.mockRejectedValueOnce(new Error('boom'));
+		const { emit } = setup(withPlan(), api);
+		await settle();
+		expect(api.options).toHaveBeenCalledTimes(1);
+		// Each new entry makes the page re-read its surroundings, replacing page.side (and its
+		// plan) with a fresh object of the same content; none of these should retry options().
+		await emit('entry', entry(10));
+		await settle();
+		await emit('entry', entry(11));
+		await settle();
+		expect(api.options).toHaveBeenCalledTimes(1);
 	});
 });
