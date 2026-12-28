@@ -45,6 +45,8 @@
 		closed?: boolean;
 		/** The task is archived (read-only). */
 		archived?: boolean;
+		/** The task's own plan revision waits for the owner's decision: the proposals offer no start. */
+		planPending?: boolean;
 		agentSubtasks: AgentSubtasks;
 		/** Sends the owner's decision (sendDecision bound to fetch); without it the page only reads. */
 		decide?: (decision: Decision, id: string, key: string, proposals: string[]) => Promise<DecisionReceipt>;
@@ -73,6 +75,7 @@
 		ownProposal,
 		closed = false,
 		archived = false,
+		planPending = false,
 		agentSubtasks,
 		decide,
 		outcome,
@@ -268,7 +271,7 @@
 			{#if !decided.has(proposed.id)}
 				<p class="actions">
 					<button type="button" disabled={deciding || !decide} onclick={() => send('approve', parent.id, [proposed.id])}>
-						Approve
+						{proposed.standalone ? 'Approve task' : 'Approve subtask'}
 					</button>
 					<button type="button" disabled={deciding || !decide} onclick={() => send('reject', parent.id, [proposed.id])}>
 						Reject
@@ -286,6 +289,7 @@
 		ondecide={(d, proposals) => send(d, id, proposals)}
 		busy={deciding || !decide}
 		startable={!closed && !archived}
+		{planPending}
 		{decided}
 		{coreChoices}
 		{memoryChoices}

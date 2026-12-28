@@ -171,8 +171,8 @@
 	</p>
 
 	<p>
-		Then approve and start the plan (<strong>Approve all and start</strong>), reject it, or reply with an ask to
-		revise it: the task keeps one conversation, so the session remembers the plan. The session never closes the task;
+		Then approve and start the plan (<strong>Approve plan and start</strong>, on the task's plan), keep it for
+		later, or reply with an ask to revise it: the task keeps one conversation, so the session remembers the plan. The session never closes the task;
 		an answered task waits on you.
 	</p>
 
@@ -212,12 +212,15 @@
 	<ul>
 		<li>
 			An agent may split its task into subtasks. Every subtask is a proposal the owner approves: it waits on the
-			parent's Subtasks page for Approve or Reject. <strong>Approve all and start</strong> approves the ones waiting and
-			starts the parent's chain in one go, so they run in their blocked-by order.
+			parent's Subtasks page for <strong>Approve subtask</strong> or Reject. <strong>Approve all and start</strong>
+			approves the ones waiting and starts the parent's chain in one go, so they run in their blocked-by order. It is
+			not offered while the task's own plan waits for its decision: <strong>Approve plan and start</strong> approves
+			the plan, and no subtask button does.
 		</li>
 		<li>
-			A task an ask files, in any project, is a proposal of the asked task too, decided with its subtasks; approved,
-			it waits in its project's backlog until you start it.
+			A task an ask files, in any project, goes straight to its project's backlog, related to the asked task, with no
+			go to wait for; nothing starts it but you. One an ask filed earlier as a proposal of the asked task still waits
+			for your go (<strong>Approve task</strong>); approved, it waits in its backlog until you start it.
 		</li>
 		<li>A task waits for every task blocking it: its start stays queued until they are done.</li>
 		<li>

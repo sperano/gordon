@@ -109,6 +109,7 @@
 	import { ThreadState, type Defer } from './threadstate.svelte';
 	import { loadHidePRNotices, saveHidePRNotices, shownItems } from './threadprefs';
 	import { localStore } from './theme';
+	import { planAwaitsDecision } from './plan';
 
 	interface Props {
 		id: string;
@@ -818,6 +819,7 @@
 				ownProposal={page.side.ownProposal}
 				closed={page.task.status === 'DONE' || page.task.status === 'WONT_DO'}
 				archived={page.task.archived}
+				planPending={planAwaitsDecision(page.side.plan, page.side.planApproval)}
 				agentSubtasks={page.side.agentSubtasks}
 				{decide}
 				outcome={commands?.outcome}

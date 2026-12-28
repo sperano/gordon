@@ -67,9 +67,14 @@ describe('HelpPage', () => {
 		expect([...modeRow.cells[0].querySelectorAll('code')].map((c) => c.textContent)).toEqual(['*do', '*ask']);
 		const subtasks = document.querySelector('#subtasks ~ ul')!.querySelector('li')!.textContent?.replace(/\s+/g, ' ').trim();
 		expect(subtasks).toBe(
-			"An agent may split its task into subtasks. Every subtask is a proposal the owner approves: it waits on the parent's Subtasks page for Approve or Reject. " +
+			"An agent may split its task into subtasks. Every subtask is a proposal the owner approves: it waits on the parent's Subtasks page for Approve subtask or Reject. " +
 				"Approve all and start approves the ones waiting and starts the parent's chain in one go, so they run in " +
-				'their blocked-by order.'
+				"their blocked-by order. It is not offered while the task's own plan waits for its decision: Approve plan and start approves the plan, and no subtask button does."
+		);
+		const asked = document.querySelectorAll('#subtasks ~ ul > li')[1].textContent?.replace(/\s+/g, ' ').trim();
+		expect(asked).toBe(
+			"A task an ask files, in any project, goes straight to its project's backlog, related to the asked task, with no go to wait for; nothing starts it but you. " +
+				'One an ask filed earlier as a proposal of the asked task still waits for your go (Approve task); approved, it waits in its backlog until you start it.'
 		);
 	});
 
@@ -85,7 +90,7 @@ describe('HelpPage', () => {
 				'The new-task form\'s Plan Now (Ctrl+Enter) saves the idea the same way, but only ever proposes a plan for it: it never answers it outright.'
 		);
 		expect(then).toBe(
-			'Then approve and start the plan (Approve all and start), reject it, or reply with an ask to revise it: the task keeps one conversation, so the session remembers the plan. The session never closes the task; an answered task waits on you.'
+			"Then approve and start the plan (Approve plan and start, on the task's plan), keep it for later, or reply with an ask to revise it: the task keeps one conversation, so the session remembers the plan. The session never closes the task; an answered task waits on you."
 		);
 	});
 

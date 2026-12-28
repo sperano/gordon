@@ -2,12 +2,14 @@ import { describe, expect, it } from 'vitest';
 import {
 	childLabel,
 	planApprovedLine,
+	planAwaitsDecision,
 	planLayers,
 	planOrdering,
 	planRefusalText,
 	planSummaryLine,
 	resolveChoices,
 	startsFirstLabel,
+	type PlanApproval,
 	type PlanChild,
 	type PlanChoices
 } from './plan';
@@ -199,5 +201,28 @@ describe('planApprovedLine', () => {
 		expect(planApprovedLine('TASK', 'READY_TO_MERGE', 0)).toBe('Ready to merge.');
 		expect(planApprovedLine('TASK', 'DONE', 0)).toBe('Done.');
 		expect(planApprovedLine('TASK', 'WONT_DO', 0)).toBe("Won't do.");
+	});
+});
+
+describe('planAwaitsDecision', () => {
+	const revision = { revision: 2 } as Parameters<typeof planAwaitsDecision>[0];
+	const approved = (r: number): PlanApproval => ({
+		revision: r,
+		approvedAt: '2026-12-28T00:00:00Z',
+		resolved: [],
+		applied: true,
+		originalTitle: null,
+		originalDescription: null,
+		originalDescriptionFormat: null
+	});
+
+	it('waits on a revision no approval names', () => {
+		expect(planAwaitsDecision(revision, null)).toBe(true);
+		expect(planAwaitsDecision(revision, approved(1))).toBe(true);
+	});
+
+	it('does not wait without a plan or once its revision is approved', () => {
+		expect(planAwaitsDecision(null, null)).toBe(false);
+		expect(planAwaitsDecision(revision, approved(2))).toBe(false);
 	});
 });

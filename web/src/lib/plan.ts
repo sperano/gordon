@@ -66,6 +66,11 @@ export interface PlanApproval {
 	originalDescriptionFormat: DescriptionFormat | null;
 }
 
+/** Whether plan's revision still waits for the owner's decision: no approval names it (kept for later included). */
+export function planAwaitsDecision(plan: PlanRevision | null, approval: PlanApproval | null): plan is PlanRevision {
+	return plan !== null && (approval === null || approval.revision !== plan.revision);
+}
+
 /** The plan fields read on the task and its side query. */
 export const PLAN_FIELDS = `plan {
       revision title brief outcome scope exclusions acceptanceCriteria assumptions openQuestions shape

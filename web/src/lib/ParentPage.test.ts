@@ -259,7 +259,7 @@ describe('ParentPage', () => {
 			'do · done'
 		]);
 		expect(childCard('Grafana panel').querySelector('.state')?.textContent).toBe('Proposed: waits for your go');
-		await fireEvent.click(within(panel).getAllByRole('button', { name: 'Approve' })[1]);
+		await fireEvent.click(within(panel).getAllByRole('button', { name: 'Approve subtask' })[1]);
 		await settle();
 		expect(decide).toHaveBeenCalledWith('approve', '10', 'k1', ['2']);
 		expect(screen.getByText('Go for 1 proposal sent: waiting for Gordon to apply it.')).toBeTruthy();
@@ -294,7 +294,7 @@ describe('ParentPage', () => {
 		await fireEvent.click(within(panel).getAllByRole('button', { name: 'Reject' })[0]);
 		await settle();
 		expect(decide).toHaveBeenCalledExactlyOnceWith('reject', '10', 'k1', ['1']);
-		await fireEvent.click(within(panel).getAllByRole('button', { name: 'Approve' })[1]);
+		await fireEvent.click(within(panel).getAllByRole('button', { name: 'Approve subtask' })[1]);
 		await settle();
 		expect(decide).toHaveBeenLastCalledWith('approve', '10', 'k1', ['2']);
 	});
@@ -329,7 +329,7 @@ describe('ParentPage', () => {
 			render(ParentPage, { id: '10', load: loader(withProposal(task)), now: () => NOW, refreshMs: REFRESH, decide, newKey: () => 'k1' });
 			await settle();
 			expect(startButton()).toBeNull();
-			expect(within(screen.getByRole('region', { name: 'Agent subtasks' })).getByRole('button', { name: 'Approve' })).toBeTruthy();
+			expect(within(screen.getByRole('region', { name: 'Agent subtasks' })).getByRole('button', { name: 'Approve subtask' })).toBeTruthy();
 		});
 	});
 
@@ -371,7 +371,7 @@ describe('ParentPage', () => {
 		it('asks its command and says why it was refused', async () => {
 			const { outcome } = decideWith(loader(proposed), { state: 'refused', unchanged: false, reason: 'task-done' });
 			await settle();
-			await fireEvent.click(screen.getByRole('button', { name: 'Approve' }));
+			await fireEvent.click(screen.getByRole('button', { name: 'Approve subtask' }));
 			await act(() => vi.advanceTimersByTimeAsync(OUTCOME_POLL));
 			expect(outcome).toHaveBeenCalledWith('10', 'k1');
 			expect(screen.getByRole('alert').textContent).toBe('Go for 1 proposal refused: task-done.');
@@ -381,7 +381,7 @@ describe('ParentPage', () => {
 			const load = loader(proposed, proposed, approved);
 			decideWith(load, { state: 'recorded' });
 			await settle();
-			await fireEvent.click(screen.getByRole('button', { name: 'Approve' }));
+			await fireEvent.click(screen.getByRole('button', { name: 'Approve subtask' }));
 			await settle();
 			expect(load).toHaveBeenCalledTimes(2);
 			await act(() => vi.advanceTimersByTimeAsync(OUTCOME_POLL));
@@ -392,7 +392,7 @@ describe('ParentPage', () => {
 		it('says approved once the graph shows the proposal decided, before its command answers', async () => {
 			decideWith(loader(proposed, approved), { state: 'waiting' });
 			await settle();
-			await fireEvent.click(screen.getByRole('button', { name: 'Approve' }));
+			await fireEvent.click(screen.getByRole('button', { name: 'Approve subtask' }));
 			await settle();
 			expect(screen.getByText('1 proposal approved.')).toBeTruthy();
 		});
@@ -402,7 +402,7 @@ describe('ParentPage', () => {
 			const decide = vi.fn((_d: string, _id: string) => new Promise<Receipt>((r) => (answer = r)));
 			const { outcome, unmount } = decideWith(loader(proposed), { state: 'recorded' }, decide);
 			await settle();
-			await fireEvent.click(screen.getByRole('button', { name: 'Approve' }));
+			await fireEvent.click(screen.getByRole('button', { name: 'Approve subtask' }));
 			expect(decide).toHaveBeenCalledOnce();
 			unmount();
 			answer(receipt('10'));

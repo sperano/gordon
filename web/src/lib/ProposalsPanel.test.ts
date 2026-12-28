@@ -72,8 +72,45 @@ describe('ProposalsPanel', () => {
 		expect(rows[0].querySelector('.meta')?.textContent).toBe('do · Waits for your go');
 		expect(rows[1].querySelector('.meta')?.textContent).toBe('task · do · Waits for your go');
 		expect(screen.getByText(/stays in its project's backlog until you start it/)).toBeTruthy();
-		await fireEvent.click(within(rows[1]).getByRole('button', { name: 'Approve' }));
+		expect(within(rows[0]).getAllByRole('button').map((b) => b.textContent?.trim())).toEqual(['Approve subtask', 'Reject']);
+		expect(within(rows[1]).getAllByRole('button').map((b) => b.textContent?.trim())).toEqual(['Approve task', 'Reject']);
+		await fireEvent.click(within(rows[1]).getByRole('button', { name: 'Approve task' }));
 		expect(ondecide).toHaveBeenLastCalledWith('approve', ['7']);
+	});
+
+	it('offers no approve all and start when only tasks an ask filed wait, whose go starts nothing', () => {
+		const subtasks = { proposals: [proposal('7', { standalone: true }), proposal('8', { standalone: true })], wake: null };
+		render(ProposalsPanel, { subtasks, ondecide: vi.fn() });
+		expect(screen.getAllByRole('button', { name: /all/ }).map((b) => b.textContent)).toEqual(['Approve all 2', 'Reject all 2']);
+		expect(screen.getByText(/so its go starts nothing/)).toBeTruthy();
+	});
+
+	it('offers no bulk button for a single task an ask filed', () => {
+		const subtasks = { proposals: [proposal('7', { standalone: true })], wake: null };
+		render(ProposalsPanel, { subtasks, ondecide: vi.fn() });
+		expect(screen.queryAllByRole('button', { name: /all/ })).toEqual([]);
+	});
+
+	it('offers approve all and start once a subtask waits beside a task an ask filed', async () => {
+		const ondecide = vi.fn();
+		const subtasks = { proposals: [proposal('1'), proposal('7', { standalone: true })], wake: null };
+		render(ProposalsPanel, { subtasks, ondecide });
+		await fireEvent.click(screen.getByRole('button', { name: 'Approve all and start' }));
+		expect(ondecide).toHaveBeenCalledExactlyOnceWith('start', ['1', '7']);
+	});
+
+	it('offers no start while the task plan waits for its decision, and says only the plan button approves it', () => {
+		render(ProposalsPanel, { subtasks: SUBTASKS, ondecide: vi.fn(), planPending: true });
+		expect(screen.queryByRole('button', { name: 'Approve all and start' })).toBeNull();
+		expect(screen.getAllByRole('button', { name: /all/ }).map((b) => b.textContent)).toEqual(['Approve all 2', 'Reject all 2']);
+		expect(document.querySelector('p.hint:not(.batched)')?.textContent?.replace(/\s+/g, ' ').trim()).toMatch(
+			/^This task's plan waits for your decision above: only Approve plan and start approves it\. The buttons here decide these proposals, never the plan\. /
+		);
+	});
+
+	it('says nothing of the plan when none waits', () => {
+		render(ProposalsPanel, { subtasks: SUBTASKS, ondecide: vi.fn() });
+		expect(screen.queryByText(/plan waits for your decision/)).toBeNull();
 	});
 
 	it('says nothing of standalone tasks when there are none', () => {
@@ -87,7 +124,7 @@ describe('ProposalsPanel', () => {
 		const rows = screen.getAllByRole('listitem');
 		expect(within(rows[0]).queryAllByRole('button')).toEqual([]);
 		expect(rows[0].textContent).toContain('do · done');
-		expect(within(rows[1]).getAllByRole('button').map((b) => b.textContent)).toEqual(['Approve', 'Reject']);
+		expect(within(rows[1]).getAllByRole('button').map((b) => b.textContent)).toEqual(['Approve subtask', 'Reject']);
 		expect(screen.getAllByRole('button', { name: /all/ }).map((b) => b.textContent)).toEqual(['Approve all and start']);
 	});
 
@@ -127,7 +164,7 @@ describe('ProposalsPanel', () => {
 		};
 		render(ProposalsPanel, { subtasks, ondecide, decided: new Set(['2', '5']) });
 		const rows = screen.getAllByRole('listitem');
-		expect(within(rows[0]).getAllByRole('button').map((b) => b.textContent)).toEqual(['Approve', 'Reject']);
+		expect(within(rows[0]).getAllByRole('button').map((b) => b.textContent)).toEqual(['Approve subtask', 'Reject']);
 		expect(within(rows[1]).getAllByRole('button').map((b) => b.textContent)).toEqual(['Reject']);
 		expect(within(rows[2]).queryAllByRole('button')).toEqual([]);
 		await fireEvent.click(screen.getByRole('button', { name: 'Approve all 2' }));
