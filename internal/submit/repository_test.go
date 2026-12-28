@@ -9,6 +9,8 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/prometheus/client_golang/prometheus/testutil"
+
 	"github.com/sperano/gordon/internal/dispatch"
 	"github.com/sperano/gordon/internal/githubapp"
 	"github.com/sperano/gordon/internal/profile/profiletest"
@@ -84,6 +86,9 @@ func TestRunOfAnInvisibleRepositoryIsHeldAndToldOnce(t *testing.T) {
 	}
 	if got := e.submissions(ResultRepository); got != 2 {
 		t.Fatalf("%v repository deferrals, want 2", got)
+	}
+	if got := testutil.ToFloat64(e.metrics.Deferred.WithLabelValues(store.QueueActions, LimitRepository)); got != 2 {
+		t.Fatalf("%v deferrals on the %s limit, want 2", got, LimitRepository)
 	}
 	if len(r.asked) != 2 || r.asked[0] != gordonRepository {
 		t.Fatalf("asked %v, want %s twice", r.asked, gordonRepository)

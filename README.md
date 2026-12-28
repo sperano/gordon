@@ -510,7 +510,7 @@ labels, ntfy and auto-merge.
   submissions queued with why as their deferral reason, a model-free run counting
   against no variant; a run cancelled meanwhile is never created;
   a run whose Workspace's repository the GitHub App's installation cannot
-  see (declared before it was created) is held the same way, its task told
+  see (not created yet, or not added to the App) is held the same way, its task told
   once, and a failed check submits it),
   the run
   cancellation (a cancel, a close or a done task's), the retraction of queued messages (with the
