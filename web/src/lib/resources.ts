@@ -75,7 +75,17 @@ export function noAccountLabel(choices: readonly AccountChoice[], word = 'defaul
 	return d ? `${word} (${d.name})` : word;
 }
 
-/** How a task's account choice reads: its name; without one, as noAccountLabel. */
+/** How a task's account choice reads: its name; without one, as
+ * noAccountLabel. A name the global settings turned off (so choices,
+ * already filtered, no longer lists it) says so and names the default
+ * its runs take instead. */
 export function accountChoiceLabel(choices: readonly AccountChoice[], name: string | null | undefined): string {
-	return name ? name : noAccountLabel(choices);
+	if (!name) {
+		return noAccountLabel(choices);
+	}
+	if (choices.some((c) => c.name === name)) {
+		return name;
+	}
+	const d = defaultChoice(choices);
+	return d ? `${name} (off: runs on ${d.name})` : `${name} (off)`;
 }

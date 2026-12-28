@@ -1,5 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import { coresLabel, coresTitle, memoryLabel, memoryTitle, noCoresLabel, noMemoryLabel } from './resources';
+import {
+	accountChoiceLabel,
+	coresLabel,
+	coresTitle,
+	memoryLabel,
+	memoryTitle,
+	noAccountLabel,
+	noCoresLabel,
+	noMemoryLabel
+} from './resources';
 
 const cores = [
 	{ name: 'cores:1', cores: 1, default: false },
@@ -8,6 +17,10 @@ const cores = [
 const memory = [
 	{ name: 'memory:8', memory: '8Gi', default: true },
 	{ name: 'memory:16', memory: '16Gi', default: false }
+];
+const accounts = [
+	{ name: 'primary', default: true },
+	{ name: 'secondary', default: false }
 ];
 
 describe('resources', () => {
@@ -44,5 +57,25 @@ describe('resources', () => {
 		expect(coresTitle(cores, null)).toBe('The cores its runs request: without a choice, the default');
 		expect(memoryTitle(memory, 'memory:8')).toBe('The memory limit of its runs');
 		expect(memoryTitle(memory, null)).toBe('The memory limit of its runs: without a choice, the default');
+	});
+
+	it('reads an account choice by its name', () => {
+		expect(accountChoiceLabel(accounts, 'secondary')).toBe('secondary');
+		expect(accountChoiceLabel(accounts, 'primary')).toBe('primary');
+	});
+
+	it('reads no account choice as the default, named', () => {
+		expect(accountChoiceLabel(accounts, null)).toBe('default (primary)');
+		expect(accountChoiceLabel(accounts, '')).toBe('default (primary)');
+		expect(noAccountLabel(accounts, 'Default')).toBe('Default (primary)');
+	});
+
+	it('says a stored account the global settings turned off, and the default its runs take instead', () => {
+		const offered = accounts.filter((a) => a.name !== 'secondary');
+		expect(accountChoiceLabel(offered, 'secondary')).toBe('secondary (off: runs on primary)');
+	});
+
+	it('says a stored account turned off without a default to fall back on', () => {
+		expect(accountChoiceLabel([], 'secondary')).toBe('secondary (off)');
 	});
 });

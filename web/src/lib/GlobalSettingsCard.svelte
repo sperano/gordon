@@ -3,11 +3,14 @@
 	// a change is saved at once.
 	import { failure } from './newtask';
 	import {
+		accountStateLabel,
 		choiceLabel,
 		choiceNames,
 		coreOptions,
+		DEFAULT_ACCOUNT_REASON,
 		deploymentDefaultLabel,
 		memoryOptions,
+		withAccountSetting,
 		type GlobalSettings,
 		type GlobalSettingsEdit,
 		type ResourceDefaults
@@ -58,6 +61,22 @@
 		const stored = settings.resourceDefaults[key];
 		const resourceDefaults = { ...settings.resourceDefaults, [key]: select.value === '' ? null : select.value };
 		void send({ autoMerge: settings.autoMerge, resourceDefaults }, () => (select.value = stored ?? ''));
+	}
+
+	/** Saves name's account turned on or off; Gordon refuses this for the default account. */
+	function toggleAccount(name: string, e: Event & { currentTarget: HTMLInputElement }) {
+		const box = e.currentTarget;
+		const stored = settings.accounts.find((a) => a.name === name);
+		const accounts = withAccountSetting(settings.accounts, name, box.checked, stored?.enabledUntil ?? null);
+		void send({ autoMerge: settings.autoMerge, accounts }, () => (box.checked = stored?.enabled ?? box.checked));
+	}
+
+	/** Saves name's account end date ('' for none). */
+	function pickAccountEnd(name: string, e: Event & { currentTarget: HTMLInputElement }) {
+		const input = e.currentTarget;
+		const stored = settings.accounts.find((a) => a.name === name);
+		const accounts = withAccountSetting(settings.accounts, name, stored?.enabled ?? true, input.value === '' ? null : input.value);
+		void send({ autoMerge: settings.autoMerge, accounts }, () => (input.value = stored?.enabledUntil ?? ''));
 	}
 </script>
 
@@ -116,6 +135,36 @@
 			live run keeps what it started with.
 		</p>
 	{/if}
+	{#if settings.accounts.length > 0}
+		<h3 id={`${uid}-accounts-title`}>Subscription accounts</h3>
+		<ul class="accounts" aria-labelledby={`${uid}-accounts-title`}>
+			{#each settings.accounts as account (account.name)}
+				<li class="account-row">
+					<label>
+						<input
+							type="checkbox"
+							checked={account.enabled}
+							disabled={busy || account.default}
+							aria-describedby={account.default ? `${uid}-${account.name}-default-hint` : undefined}
+							onchange={(e) => toggleAccount(account.name, e)}
+						/>
+						{account.name}
+					</label>
+					<input
+						type="date"
+						value={account.enabledUntil ?? ''}
+						disabled={busy || account.default}
+						aria-label={`${account.name} enabled until`}
+						onchange={(e) => pickAccountEnd(account.name, e)}
+					/>
+					<span class="state">{accountStateLabel(account)}</span>
+					{#if account.default}
+						<p class="muted" id={`${uid}-${account.name}-default-hint`}>{DEFAULT_ACCOUNT_REASON}</p>
+					{/if}
+				</li>
+			{/each}
+		</ul>
+	{/if}
 	{#if error}
 		<p class="error" role="alert">{error}</p>
 	{:else if notice}
@@ -146,5 +195,29 @@
 		display: inline-flex;
 		align-items: center;
 		gap: var(--space-2);
+	}
+	h3 {
+		font-size: var(--font-size-md);
+	}
+	.accounts {
+		display: flex;
+		flex-direction: column;
+		gap: var(--space-2);
+		margin: 0;
+		padding: 0;
+		list-style: none;
+	}
+	.account-row {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: var(--space-2) var(--space-3);
+	}
+	.account-row .muted {
+		flex-basis: 100%;
+	}
+	.account-row .state {
+		color: var(--color-muted);
+		font-size: var(--font-size-sm);
 	}
 </style>
