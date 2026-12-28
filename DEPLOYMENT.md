@@ -4519,11 +4519,17 @@ Session.
   `{{.plan}}` (the planning rules and the owner's text); its data also
   carry `mcp_token_key` (`plan-token`): the run reads its planning
   token from the task's MCP token Secret under that key, the task's own
-  token staying under `token`. The run continues the task's
-  conversation (`session_id`) through the session store's ask routes
+  token staying under `token`. The submitter applies the planning token
+  as its own field manager, `gordon-plan` (the task token staying
+  `gordon`'s), so the task's other runs, which apply the task token
+  alone, never drop it before the plan run's pod reads it. The run
+  continues the task's conversation (`session_id`) through the session store's ask routes
   ("Ask conversations"), which take its planning token (the run routes
   refuse it). A plan run is no work on the task: its status stays,
-  it refuses neither Plan Now nor Start, and it is never limit-restarted.
+  it never counts as a run of the task for `in-progress`, and it is
+  never limit-restarted. While it is live its request is `planning`, so
+  a `plan-now` is refused `planning-pending` as for any pending
+  request, and a start supersedes the request and cancels the run.
   A run refused by the router or the dispatch builder fails the request
   `run-refused`; a stale `plan-run` (its request superseded or replaced)
   is ignored `plan-run-stale`.
