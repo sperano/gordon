@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Fetch } from './api';
 import { parseMarkdown } from '../run/lib/markdown';
-import { descriptionsApi, EDIT_DESCRIPTION_MUTATION, editableText, htmlToMarkdown } from './description';
+import { descriptionAddable, descriptionsApi, EDIT_DESCRIPTION_MUTATION, editableText, htmlToMarkdown } from './description';
 
 describe('htmlToMarkdown', () => {
 	it.each([
@@ -77,4 +77,21 @@ describe('descriptionsApi', () => {
 		expect(await descriptionsApi(fetchFn).edit('7', 'new')).toEqual({ description: 'new', descriptionFormat: 'MARKDOWN' });
 		expect(bodies).toEqual([{ query: EDIT_DESCRIPTION_MUTATION, variables: { id: '7', description: 'new' } }]);
 	});
+});
+
+describe('descriptionAddable', () => {
+	it('allows an idle task never planned', () => {
+		expect(descriptionAddable('BACKLOG', false)).toBe(true);
+	});
+
+	it('refuses a planned task', () => {
+		expect(descriptionAddable('BACKLOG', true)).toBe(false);
+	});
+
+	it.each(['QUEUED', 'RUNNING', 'WAITING_ON_YOU', 'REVIEW', 'READY_TO_MERGE', 'DONE', 'WONT_DO'] as const)(
+		'refuses a task out of the backlog (%s)',
+		(status) => {
+			expect(descriptionAddable(status, false)).toBe(false);
+		}
+	);
 });
