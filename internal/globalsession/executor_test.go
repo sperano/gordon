@@ -14,6 +14,7 @@ import (
 	"github.com/sperano/gordon/internal/action"
 	"github.com/sperano/gordon/internal/kelos"
 	"github.com/sperano/gordon/internal/outcome"
+	"github.com/sperano/gordon/internal/profile"
 )
 
 const busyDelay = 7 * time.Second
@@ -256,6 +257,32 @@ func TestReplaceKeepsTheSessionTheGuardWouldNotReplace(t *testing.T) {
 				t.Fatalf("after the admitted swap: %+v", s.Metadata)
 			}
 		})
+	}
+}
+
+// TestReplaceKeepsTheSessionItCannotRender: a chosen template whose
+// Session cannot be rendered is refused for good before the running
+// Session is touched: no dry run, no delete, no create, nothing
+// recorded, the old Session still there.
+func TestReplaceKeepsTheSessionItCannotRender(t *testing.T) {
+	st := &fakeStore{state: storeState("codex", 1)}
+	ex, srv := executor(t, st)
+	broken := codex()
+	broken.Spec = json.RawMessage(`[]`)
+	ex.Global.Templates = []profile.SessionTemplate{claude(), broken}
+	old, _ := Render(global(), claude(), 0)
+	srv.PutSession(old)
+	a := Action(ns, ex.Global, Desired(ex.Global, st.state), "")
+	err := ex.Execute(ctx, a)
+	want := "permanent: template codex spec: json: cannot unmarshal array into Go value of type map[string]interface {}"
+	if !outcome.IsPermanent(err) || err.Error() != want {
+		t.Fatalf("err = %v, want permanent %q", err, want)
+	}
+	s, _, ok := srv.Session("global-chat")
+	if !ok || s.Metadata.Annotations[TemplateAnnotation] != "claude" || len(srv.SessionDryRuns()) != 0 ||
+		len(srv.SessionDeletes()) != 0 || len(srv.SessionCreates()) != 0 || st.records != 0 {
+		t.Fatalf("unrenderable replace wrote: stored %v %+v, dry runs %d, deletes %v, creates %d, records %d",
+			ok, s.Metadata, len(srv.SessionDryRuns()), srv.SessionDeletes(), len(srv.SessionCreates()), st.records)
 	}
 }
 
