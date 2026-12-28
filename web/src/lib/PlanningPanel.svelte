@@ -44,12 +44,25 @@
 	/** Set from the first call() to the receipt, so a second click in that window is ignored (tracker.sent is only set once the receipt arrives). */
 	let sending = $state(false);
 
+	const DONE_TEXT: Record<PlanningCommandKind, string> = {
+		cancel: 'Planning cancelled.',
+		retry: 'Sent: the project Session will try again.',
+		'start-now': 'Starting…'
+	};
+
+	/** The last sent command's recorded outcome line, kept across the stale-tracker clear below for retry and Start Now: recording either is itself what moves planning to a new requestedAt (via ondecided's reload), so without this the confirmation is cleared by the very reload it caused before it is ever seen. A cancel's own "Planning cancelled." does not carry over: a later, unrelated request replacing it should show as new, not trailed by the stale cancel line (below). Forgotten on the next command sent. */
+	let completedLine = $state<{ text: string; tone: 'success' } | undefined>();
+
 	/** The request a sent command belongs to; a later request (a retry's fresh planNow, or a new Plan Now after a cancel) carries a new requestedAt, so the stale tracker and Keep for later are forgotten instead of hiding the new request's own actions. */
 	let trackedRequestedAt: string | undefined;
 	$effect(() => {
 		const requestedAt = planning?.requestedAt;
 		if (requestedAt !== trackedRequestedAt) {
 			trackedRequestedAt = requestedAt;
+			completedLine =
+				tracker.sent && tracker.sent.kind !== 'cancel' && tracker.outcome.state === 'recorded'
+					? { text: DONE_TEXT[tracker.sent.kind], tone: 'success' }
+					: undefined;
 			tracker.clear();
 			keptForLater = false;
 		}
@@ -63,6 +76,7 @@
 		}
 		sending = true;
 		tracker.clear();
+		completedLine = undefined;
 		error = undefined;
 		const key = newKey();
 		call(key)
@@ -104,12 +118,7 @@
 			return { text, tone: 'danger' } as const;
 		}
 		if (tracker.outcome.state === 'recorded') {
-			const done: Record<PlanningCommandKind, string> = {
-				cancel: 'Planning cancelled.',
-				retry: 'Sent: the project Session will try again.',
-				'start-now': 'Starting…'
-			};
-			return { text: done[tracker.sent.kind], tone: 'success' } as const;
+			return { text: DONE_TEXT[tracker.sent.kind], tone: 'success' } as const;
 		}
 		if (tracker.outcome.state === 'unknown') {
 			return { text: 'Sent, but Gordon has not said what became of it: look at the task.', tone: 'neutral' } as const;
@@ -156,6 +165,8 @@
 		{/if}
 		{#if outcomeLine}
 			<p class="line {outcomeLine.tone}" role={outcomeLine.tone === 'danger' ? 'alert' : 'status'}>{outcomeLine.text}</p>
+		{:else if completedLine}
+			<p class="line {completedLine.tone}" role="status">{completedLine.text}</p>
 		{:else if error}
 			<p class="line danger" role="alert">{error}</p>
 		{/if}

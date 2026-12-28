@@ -169,6 +169,41 @@ describe('PlanningPanel', () => {
 		expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Start Now' }).disabled).toBe(false);
 	});
 
+	it('keeps showing the retry confirmation when its own reload immediately moves planning to the fresh request', async () => {
+		vi.useFakeTimers();
+		const retry = vi.fn(async () => receipt('plan-now'));
+		const cancelPlanning = vi.fn();
+		const outcome = vi.fn(async () => ({ state: 'recorded' as const }));
+		const { rerender } = render(
+			PlanningPanel,
+			base({
+				planning: activity({ state: 'FAILED', reason: 'turn-ended', requestedAt: '2026-01-01T00:00:00Z' }),
+				retry,
+				cancelPlanning,
+				outcome,
+				pollMs: 1000,
+				pollLimitMs: 3000,
+				// Stands in for the real page: ondecided's reload lands before anything else renders,
+				// handing the panel the retried request's own fresh requestedAt right away.
+				ondecided: () =>
+					rerender(
+						base({
+							planning: activity({ state: 'WAITING_FOR_SESSION', requestedAt: '2026-01-02T00:00:00Z' }),
+							retry,
+							cancelPlanning,
+							outcome,
+							pollMs: 1000,
+							pollLimitMs: 3000
+						})
+					)
+			})
+		);
+		await fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+		await vi.advanceTimersByTimeAsync(1000);
+		expect(screen.getByText('Sent: the project Session will try again.')).toBeTruthy();
+		expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Cancel planning' }).disabled).toBe(false);
+	});
+
 	it('shows a new request of its own, not the stale cancelled line, after Plan Now follows a cancel', async () => {
 		vi.useFakeTimers();
 		const cancelPlanning = vi.fn(async () => receipt('cancel-planning'));
