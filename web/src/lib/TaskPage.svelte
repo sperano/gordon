@@ -781,6 +781,18 @@
 						}
 					: undefined}
 			/>
+			<TaskDescription
+				description={page.side.description}
+				format={page.side.descriptionFormat}
+				attachments={page.side.attachments}
+				onsave={descriptions &&
+				!page.task.archived &&
+				descriptionEditable(page.task.status, page.side.planning !== null || page.side.plan !== null)
+					? (text) => saveDescription(descriptions, text)
+					: undefined}
+				archived={page.task.archived}
+				paste={pasteTarget}
+			/>
 			<PlanningPanel
 				{id}
 				archived={page.task.archived}
@@ -798,11 +810,6 @@
 				status={page.task.status}
 				openBlockers={page.task.openBlockers ?? 0}
 				archived={page.task.archived}
-				originalIdea={page.side.planApproval?.applied ? page.side.planApproval.originalDescription : page.side.description}
-				originalIdeaFormat={(page.side.planApproval?.applied
-					? page.side.planApproval.originalDescriptionFormat
-					: page.side.descriptionFormat) ?? 'MARKDOWN'}
-				attachments={page.side.attachments}
 				plan={page.side.plan}
 				approval={page.side.planApproval}
 				coreChoices={page.side.coreChoices}
@@ -839,18 +846,6 @@
 				setResources={commands?.setResources}
 				agents={page.side.agents}
 				setAgent={commands?.setAgent}
-			/>
-			<TaskDescription
-				description={page.side.description}
-				format={page.side.descriptionFormat}
-				attachments={page.side.attachments}
-				onsave={descriptions &&
-				!page.task.archived &&
-				descriptionEditable(page.task.status, page.side.planning !== null || page.side.plan !== null)
-					? (text) => saveDescription(descriptions, text)
-					: undefined}
-				archived={page.task.archived}
-				paste={pasteTarget}
 			/>
 			{/if}
 			{#if error}

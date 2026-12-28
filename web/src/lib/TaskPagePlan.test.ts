@@ -141,7 +141,27 @@ describe('TaskPage plan', () => {
 		expect(screen.queryByRole('button', { name: 'Approve and start' })).toBeNull();
 	});
 
-	it('renders the applied plan’s original idea by its recorded format, not the task’s current one', async () => {
+	it('shows the description above the planning and plan sections, which do not repeat it', async () => {
+		setup(
+			withPlan({
+				description: 'Let’s use **bold** text.',
+				descriptionFormat: 'MARKDOWN',
+				planning: { state: 'PLAN_READY', reason: null, requestedAt: '2026-12-28T00:00:00Z', updatedAt: '2026-12-28T00:00:00Z' }
+			})
+		);
+		await settle();
+		const description = screen.getByRole('region', { name: 'Description' });
+		const planning = screen.getByRole('region', { name: 'Planning' });
+		const plan = screen.getByRole('region', { name: 'Plan' });
+		expect(description.compareDocumentPosition(planning) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+		expect(planning.compareDocumentPosition(plan) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+		expect(within(description).getByText('bold').tagName).toBe('STRONG');
+		expect(within(plan).queryByText('bold')).toBeNull();
+		expect(screen.getAllByText('bold')).toHaveLength(1);
+		expect(screen.queryByText('Original idea')).toBeNull();
+	});
+
+	it('shows no original idea once the plan is applied, only the task’s current description', async () => {
 		const approval: PlanApproval = {
 			revision: 1,
 			approvedAt: '2026-12-28T00:00:00Z',
@@ -151,61 +171,11 @@ describe('TaskPage plan', () => {
 			originalDescription: '<p>too much text</p>',
 			originalDescriptionFormat: 'HTML'
 		};
-		setup(withPlan({ planApproval: approval, descriptionFormat: 'MARKDOWN' }));
+		setup(withPlan({ planApproval: approval, description: 'The applied brief.', descriptionFormat: 'MARKDOWN' }));
 		await settle();
-		const plan = within(screen.getByRole('region', { name: 'Plan' }));
-		expect(plan.getByText('too much text').tagName).toBe('P');
-		expect(plan.queryByText(/<p>/)).toBeNull();
-	});
-
-	it('renders the pending plan’s original idea by the task’s current format', async () => {
-		setup(
-			withPlan({
-				description: 'Let’s use **bold** text.',
-				descriptionFormat: 'MARKDOWN'
-			})
-		);
-		await settle();
-		const plan = within(screen.getByRole('region', { name: 'Plan' }));
-		expect(plan.getByText('bold').tagName).toBe('STRONG');
-	});
-
-	it('renders the pending plan’s original idea as HTML when the task’s current format is HTML', async () => {
-		setup(
-			withPlan({
-				description: '<p>too much text</p>',
-				descriptionFormat: 'HTML'
-			})
-		);
-		await settle();
-		const plan = within(screen.getByRole('region', { name: 'Plan' }));
-		expect(plan.getByText('too much text').tagName).toBe('P');
-		expect(plan.queryByText(/<p>/)).toBeNull();
-	});
-
-	it('shows the original idea’s attached image by its reference', async () => {
-		setup(
-			withPlan({
-				description: 'See the screenshot.\n\n![shot](/api/uploads/9)',
-				descriptionFormat: 'MARKDOWN',
-				attachments: [
-					{
-						id: '3',
-						fileName: 'shot.png',
-						contentType: 'image/png',
-						size: 2048,
-						createdAt: '2026-12-01T10:00:00Z',
-						author: 'eric',
-						url: '/api/attachments/3',
-						missing: null,
-						uploadId: '9'
-					}
-				]
-			})
-		);
-		await settle();
-		const plan = within(screen.getByRole('region', { name: 'Plan' }));
-		expect(plan.getByRole('img', { name: 'shot' }).getAttribute('src')).toBe('/api/attachments/3');
+		expect(screen.queryByText('too much text')).toBeNull();
+		expect(screen.queryByText('Original idea')).toBeNull();
+		expect(within(screen.getByRole('region', { name: 'Description' })).getByText('The applied brief.')).toBeTruthy();
 	});
 
 	it('loads the plan’s project options once, not again on every later refresh once the load fails', async () => {

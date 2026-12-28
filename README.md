@@ -1153,8 +1153,8 @@ labels, ntfy and auto-merge.
   shows), parsed by the API as it is typed, never in the browser, each
   token a chip whose × makes it text again and a token that names nothing
   flagged on its chip and never
-  saved, Enter saving for later, Ctrl+Enter asking now, Shift+Enter asking
-  first (a non-do *mode token refused) and Tab opening the
+  saved, Enter saving for later, Ctrl+Enter planning now (a non-do *mode
+  token refused), Shift+Enter starting now and Tab opening the
   full form prefilled; the form (`src/lib/NewTaskForm.svelte`, also the page
   `/new`): project and one idea field, no separate title (its provisional
   title the first non-blank line, `newtask.ts`'s `noticeTitle`, folded from a
