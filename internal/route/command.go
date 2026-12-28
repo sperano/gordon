@@ -116,6 +116,8 @@ type commanded struct {
 	notice *FamilyDecision
 	// plan is an approve-plan's approval.
 	plan *PlanApproval
+	// kept is a keep-plan's keep.
+	kept *PlanKeep
 	// planning is the task's planning write: a plan-now's new request,
 	// or the supersede of its open one.
 	planning *PlanningChange
@@ -171,6 +173,10 @@ func (r Router) commandDecision(ev event.Event, res commanded) Decision {
 	if res.plan != nil {
 		res.plan.By = ev.DeliveryKey
 		dec.Plan = res.plan
+	}
+	if res.kept != nil {
+		res.kept.By = ev.DeliveryKey
+		dec.PlanKept = res.kept
 	}
 	if res.requeue {
 		dec.Requeue = []Requeue{{TaskID: res.task, ProjectID: res.project, Depth: 1}}

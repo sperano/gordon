@@ -139,11 +139,11 @@ var workerUpdates = map[string]string{
 	// A wake gains members and requests while pending (the backstop
 	// marks its tries), then fires or is cancelled; its parent is fixed.
 	"subtask_wakes": "state, members, requests, results, updated_at, fired_at, tried_at",
-	// A plan's head takes each revision's number, then its approval
-	// once, and once applied the task's original idea; its task is
-	// fixed. A plan revision has none: it is fixed once proposed.
+	// A plan's head takes each revision's number, each keep for later,
+	// then its approval once, and once applied the task's original idea;
+	// its task is fixed. A plan revision has none: it is fixed once proposed.
 	"task_plans": "latest, approved_revision, approved_by, approved_at, resolved, original_title, " +
-		"original_description, original_format, applied_at, updated_at",
+		"original_description, original_format, applied_at, kept_revision, kept_by, kept_at, updated_at",
 	// A task's planning takes each new request (plan-now) and where it
 	// stands; its task is fixed.
 	"task_planning": "request, state, base_revision, reason, requested_at, updated_at",

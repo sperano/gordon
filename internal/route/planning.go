@@ -51,6 +51,9 @@ const (
 	PlanningReasonStarted   = "started"
 	PlanningReasonClosed    = "closed"
 	PlanningReasonApproved  = "approved"
+	// PlanningReasonKept is an answered request whose plan the owner
+	// kept for later (keep-plan): its task back in the backlog.
+	PlanningReasonKept = "kept"
 	// PlanningReasonUnavailable is a request whose ask was dead-lettered:
 	// its Session missing, failed, suspended by its spec, or its tries
 	// spent.
@@ -87,10 +90,12 @@ func (p *PlanningState) In(states []string) bool {
 // in its transaction, once the decision acts: Request, when set, starts
 // a new request of that key, waiting (its base the plan's latest
 // revision then); otherwise the open request, if any (PlanningOpen;
-// From when set), is superseded for Reason.
+// From when set, and only one superseded for FromReason when that is
+// set), is superseded for Reason.
 type PlanningChange struct {
-	Task    int64    `json:"task"`
-	Request string   `json:"request,omitempty"`
-	From    []string `json:"from,omitempty"`
-	Reason  string   `json:"reason,omitempty"`
+	Task       int64    `json:"task"`
+	Request    string   `json:"request,omitempty"`
+	From       []string `json:"from,omitempty"`
+	FromReason string   `json:"from_reason,omitempty"`
+	Reason     string   `json:"reason,omitempty"`
 }

@@ -15,8 +15,9 @@ const (
 	// stored, then the task started (one task) or its children created
 	// as approved subtasks (children).
 	CommandApprovePlan CommandName = "approve-plan"
-	// CommandKeepPlan keeps revision Revision as an unapproved draft:
-	// nothing else changes.
+	// CommandKeepPlan keeps revision Revision as an unapproved draft for
+	// later: the task back in the backlog from waiting on the owner, the
+	// revision still approvable.
 	CommandKeepPlan CommandName = "keep-plan"
 )
 

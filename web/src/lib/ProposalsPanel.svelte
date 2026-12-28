@@ -1,8 +1,13 @@
 <script lang="ts">
 	// The subtasks an agent created on its task: a row per proposal with
-	// its state or outcome, Approve and Reject on each one still waiting
-	// for the owner's go and on them all, Approve all and start (one go that
-	// also starts the parent's chain), and the wake the agent waits for.
+	// its state or outcome, Approve subtask (Approve task, for a task an
+	// ask filed) and Reject on each one still waiting for the owner's go
+	// and on them all, Approve all and start (one go that also starts the
+	// parent's chain), and the wake the agent waits for. Approve all and
+	// start is offered only when it starts something, a subtask waiting
+	// (an approved task an ask filed stays in its backlog), and not while
+	// the task's own plan waits for its decision: Approve plan and start
+	// is then the page's one start.
 	// A waiting proposal the owner just decided (decided) offers no button,
 	// and "all" decides only the proposals still offering one. Past the
 	// most one decision names, Approve and Reject decide the first ones
@@ -41,6 +46,8 @@
 		/** The parent's chain can start: Approve all and start is offered (not on a closed or archived task,
 		 * whose start Gordon refuses). */
 		startable?: boolean;
+		/** The task's own plan revision waits for the owner's decision: no start is offered here. */
+		planPending?: boolean;
 		/** Proposals the owner just decided: their buttons are gone. */
 		decided?: ReadonlySet<string>;
 		/** The configured choices the rows' resources read by and are changed to. */
@@ -61,6 +68,7 @@
 		ondecide,
 		busy = false,
 		startable = true,
+		planPending = false,
 		decided = new Set<string>(),
 		coreChoices = [],
 		memoryChoices = [],
@@ -93,6 +101,10 @@
 	const titles = $derived(new Map(subtasks.proposals.map((p) => [p.id, p.title])));
 	/** Whether an ask filed a standalone task from the task. */
 	const anyStandalone = $derived(subtasks.proposals.some((p) => p.standalone));
+	/** Whether a subtask (no task an ask filed) waits: only its approval starts anything. */
+	const subtaskWaits = $derived(open.some((p) => !p.standalone));
+	/** Approve all and start is offered: it starts a waiting subtask, and no plan of the task waits. */
+	const startOffered = $derived(startable && !planPending && subtaskWaits && !batched);
 	/** What the agent select shows for a task without an agent of its own. */
 	const DEFAULT_AGENT_LABEL = 'default agent';
 </script>
@@ -159,7 +171,9 @@
 				{/if}
 				<div class="actions">
 					{#if awaitsGo(p) && !decided.has(p.id)}
-						<button type="button" disabled={busy} onclick={() => ondecide('approve', [p.id])}>Approve</button>
+						<button type="button" disabled={busy} onclick={() => ondecide('approve', [p.id])}>
+							{p.standalone ? 'Approve task' : 'Approve subtask'}
+						</button>
 						<button type="button" disabled={busy} onclick={() => ondecide('reject', [p.id])}>Reject</button>
 					{:else if rejectable(p)}
 						<button type="button" disabled={busy} onclick={() => ondecide('reject', [p.id])}>Reject</button>
@@ -168,9 +182,9 @@
 			</li>
 		{/each}
 	</ul>
-	{#if (startable && open.length > 0) || open.length > 1}
+	{#if startOffered || open.length > 1}
 		<p class="actions all">
-			{#if startable && !batched}
+			{#if startOffered}
 				<button class="primary" type="button" disabled={busy} onclick={() => ondecide('start', shown)}>Approve all and start</button>
 			{/if}
 			{#if open.length > 1}
@@ -178,7 +192,7 @@
 				<button type="button" disabled={busy} onclick={() => ondecide('reject', batch)}>Reject {batchLabel}</button>
 			{/if}
 		</p>
-		{#if batched}
+		{#if batched && startable && !planPending && subtaskWaits}
 			<p class="hint batched">
 				One decision names at most {MAX_PROPOSALS_PER_DECISION} proposals, so they are decided in batches; Approve all
 				and start comes back once {MAX_PROPOSALS_PER_DECISION} or fewer wait.
@@ -186,11 +200,15 @@
 		{/if}
 	{/if}
 	<p class="hint">
+		{#if planPending}
+			This task's plan waits for your decision above: only Approve plan and start approves it. The buttons here
+			decide these proposals, never the plan.
+		{/if}
 		A do subtask the agent creates waits for your go; approved, the scheduler starts it in its turn. Approve all and
 		start also starts the parent's chain, so they run in their blocked-by order. A rejected one never starts.
 		{#if anyStandalone}
 			A task a chat message filed from this task waits for your go too; approved, it stays in its project's backlog until
-			you start it. A rejected one is closed as won't do.
+			you start it, so its go starts nothing. A rejected one is closed as won't do.
 		{/if}
 	</p>
 </section>

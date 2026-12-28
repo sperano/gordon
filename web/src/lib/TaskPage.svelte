@@ -25,7 +25,7 @@
 	import { ChatReadMarker, type MarkChatRead } from './chatreads';
 	import ReplyBox from './ReplyBox.svelte';
 	import TaskDescription from './TaskDescription.svelte';
-	import { descriptionAddable, type DescriptionsApi } from './description';
+	import { descriptionEditable, type DescriptionsApi } from './description';
 	import RunBlock from './RunBlock.svelte';
 	import WaitingRun from './WaitingRun.svelte';
 	import TaskHeader from './TaskHeader.svelte';
@@ -110,6 +110,7 @@
 	import { ThreadState, type Defer } from './threadstate.svelte';
 	import { loadHidePRNotices, saveHidePRNotices, shownItems } from './threadprefs';
 	import { localStore } from './theme';
+	import { planAwaitsDecision } from './plan';
 
 	interface Props {
 		id: string;
@@ -740,7 +741,7 @@
 				<GlobalChatHeader api={globalChat} pollMs={switchPollMs} />
 			{:else if chat}
 				<ProjectChatHeader project={page.task.project} api={projectChats} />
-				<!-- The tasks its asks filed (create_task) wait for the owner's go here. -->
+				<!-- Tasks its asks filed as proposals before create_task filed backlog tasks wait for the owner's go here. -->
 				<TaskProposals
 					{id}
 					ownProposal={null}
@@ -785,9 +786,13 @@
 				description={page.side.description}
 				format={page.side.descriptionFormat}
 				attachments={page.side.attachments}
-				onsave={descriptions && !page.task.archived ? (text) => saveDescription(descriptions, text) : undefined}
+				onsave={descriptions &&
+				!page.task.archived &&
+				descriptionEditable(page.task.status, page.side.planning !== null || page.side.plan !== null)
+					? (text) => saveDescription(descriptions, text)
+					: undefined}
+				archived={page.task.archived}
 				paste={pasteTarget}
-				addable={descriptionAddable(page.task.status, page.side.planning !== null || page.side.plan !== null)}
 			/>
 			<PlanningPanel
 				{id}
@@ -831,6 +836,7 @@
 				ownProposal={page.side.ownProposal}
 				closed={page.task.status === 'DONE' || page.task.status === 'WONT_DO'}
 				archived={page.task.archived}
+				planPending={planAwaitsDecision(page.side.plan, page.side.planApproval)}
 				agentSubtasks={page.side.agentSubtasks}
 				{decide}
 				outcome={commands?.outcome}

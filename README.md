@@ -409,7 +409,8 @@ labels, ntfy and auto-merge.
   Gordon's own start commands, keyed `gordon-<digest of the deciding
   delivery>`), a task's plan (`plan_revisions`, immutable, and its head
   `task_plans`: the latest revision, the approval recorded in the
-  approve-plan's decision and the original idea its `apply-plan` keeps;
+  approve-plan's decision, the keep recorded in the keep-plan's
+  decision (`plan_keep.go`) and the original idea its `apply-plan` keeps;
   `plans.go`, `plans_read.go`),
   a task's planning activity (`task_planning`: its latest Plan Now
   request and where it stands, written in the deciding command's
@@ -719,9 +720,9 @@ labels, ntfy and auto-merge.
   from it
   (subtasks, relations, flags, moves) but posts no comment and asks for
   no wake.
-  Its `create_task` (`ask_create_task.go`) files a proposal of the
-  asked task, in any configured project: a standalone `create-subtasks`
-  the owner approves or rejects with the asked task's subtasks.
+  Its `create_task` is a task token's: a backlog task in any
+  configured project, related to the asked task, with no go to wait
+  for.
   An ask token naming the Session's agent
   (`gmcp1_ask-<task>_<agent in base64url>_<MAC>`, `MintAskAs`) also
   reaches the ask-only tools that send the owner's commands
@@ -749,6 +750,8 @@ labels, ntfy and auto-merge.
   app's `editDescription` (`store.EditTaskDescription`, its editor and
   transcript author the ask's agent), through the worker's
   `Reads.Descriptions`.
+  Both refuse a task planned (a plan revision or a planning request)
+  or out of the backlog (`store.ErrDescriptionLocked`).
   `add_note` and `retract` (`ask_messages.go`) send the owner's `note`
   and `retract` the same way: a note joins the transcript as the
   agent's for the owner and starts nothing, apart from the ask's reply,
@@ -1094,7 +1097,8 @@ labels, ntfy and auto-merge.
   the runs, subtasks and siblings on the side; the description
   under the header, an imported HTML one or Gordon's Markdown, edited in place as
   Markdown (`TaskDescription.svelte`, `description.ts`: an HTML one
-  converted for the editor, saved with `editDescription`)); the title
+  converted for the editor, saved with `editDescription`; read-only once
+  the task is planned or out of the backlog, `descriptionEditable`)); the title
   edited in place by clicking it (`TaskTitle.svelte`, `title.ts`: one line,
   saved with `editTitle` on Enter or when the field loses focus, Escape
   puts it back); `/board` for
@@ -1167,7 +1171,7 @@ labels, ntfy and auto-merge.
   *Execution settings* (agent, mode, effort, cores, memory, account and the
   flags, `src/lib/NewTaskExecutionSettings.svelte`) summarized by its
   resolved defaults. Three actions, each disabled with its reason beside it
-  when it cannot run: *Save for later* (no agent required), *Plan Now*
+  when it cannot run (a blank idea disables them without one): *Save for later* (no agent required), *Plan Now*
   (primary, Ctrl+Enter, the `planNow` field, a project with an ask lane
   required) and the send button, named after the mode (*Chat now*, *Do now*
   for the others; a project's ask lane or ops targets stay reachable through

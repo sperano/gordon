@@ -609,16 +609,21 @@ func TestGrantWorkerSyncsTasks(t *testing.T) {
 	if account, err := ws.TaskAccount(ctx, 2); err != nil || account != "primary" {
 		t.Fatalf("worker TaskAccount = %q, %v; want primary", account, err)
 	}
-	gid := int64(count(t, dbURL, `SELECT id FROM tasks WHERE id = 2`))
+	// Task 2 left the backlog above, which locks its description: the
+	// edit goes to task 8, still in the backlog.
+	if _, err := owner.SeedTasks(ctx, []store.TaskRow{taskRow(8, store.StatusBacklog)}, nil); err != nil {
+		t.Fatal(err)
+	}
+	gid := int64(count(t, dbURL, `SELECT id FROM tasks WHERE id = 8`))
 	if changed, err := ws.EditTaskDescription(ctx, gid, "Ask *edit*", "claude-opus"); err != nil || !changed {
 		t.Fatalf("worker EditTaskDescription = %v, %v; want changed", changed, err)
 	}
-	if n := count(t, dbURL, `SELECT count(*) FROM tasks WHERE id = 2 AND description = 'Ask *edit*'
+	if n := count(t, dbURL, `SELECT count(*) FROM tasks WHERE id = 8 AND description = 'Ask *edit*'
 		AND description_format = 'markdown' AND description_edited_by = 'claude-opus'
 		AND description_edited_at IS NOT NULL`); n != 1 {
 		t.Fatalf("%d rows with the worker's description edit, want 1", n)
 	}
-	if n := count(t, dbURL, `SELECT count(*) FROM transcript_entries WHERE task_key = 2 AND kind = 'command'
+	if n := count(t, dbURL, `SELECT count(*) FROM transcript_entries WHERE task_key = 8 AND kind = 'command'
 		AND detail = $1 AND author = 'claude-opus' AND body = 'Ask *edit*'`, store.DescriptionEditDetail); n != 1 {
 		t.Fatalf("%d transcript entries of the worker's description edit, want 1", n)
 	}

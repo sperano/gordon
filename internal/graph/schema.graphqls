@@ -241,7 +241,8 @@ type Mutation {
   KiB) and answers the task. Not a command: it is written at once, and
   the task's transcript records it (a command entry, detail
   edit-description, body the new text) unless it changed nothing. Refused
-  on an archived task.
+  on an archived task, and on one planned (a plan revision proposed or a
+  plan asked for) or out of the backlog: its plan or its run read it.
   """
   editDescription(id: ID!, description: String!): Task!
   """
@@ -782,7 +783,8 @@ type OwnProposal {
 
 """
 The subtasks an agent created on its task, and the standalone tasks an
-ask filed from it (its create_task): each is PROPOSED until the owner's
+ask filed from it before an ask's create_task filed a backlog task
+instead (nothing files them now): each is PROPOSED until the owner's
 approveSubtasks or rejectSubtasks.
 """
 type AgentSubtasks {
