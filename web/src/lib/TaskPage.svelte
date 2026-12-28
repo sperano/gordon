@@ -849,6 +849,7 @@
 				descriptionEditable(page.task.status, page.side.planning !== null || page.side.plan !== null)
 					? (text) => saveDescription(descriptions, text)
 					: undefined}
+				archived={page.task.archived}
 				paste={pasteTarget}
 			/>
 			{/if}

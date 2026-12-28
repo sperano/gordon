@@ -19,14 +19,17 @@
 		attachments?: Attachment[];
 		/** Writes the edited Markdown; without it the description is only read (an archived, planned or started task, no API). */
 		onsave?: (text: string) => Promise<void>;
+		/** Whether the task is archived: why a save is refused once onsave is gone. */
+		archived?: boolean;
 		/** Attaches the files pasted into the editor to task; without it a pasted file is ignored. */
 		paste?: PasteTarget;
 	}
 
-	let { description, format, attachments = [], onsave, paste }: Props = $props();
+	let { description, format, attachments = [], onsave, archived = false, paste }: Props = $props();
 
-	/** Why a save is refused once the editor was left without onsave (the task planned or started meanwhile). */
+	/** Why a save is refused once the editor was left without onsave: the task planned or started meanwhile, or archived. */
 	const LOCKED = 'Not saved: the task is planned or started, so its description is locked.';
+	const ARCHIVED = 'Not saved: the task is archived, so its description is read-only.';
 
 	let editing = $state(false);
 	let saving = $state(false);
@@ -53,8 +56,8 @@
 			return;
 		}
 		if (!onsave) {
-			// The task was planned or started while the editor was open.
-			problem = LOCKED;
+			// The task was archived, planned or started while the editor was open.
+			problem = archived ? ARCHIVED : LOCKED;
 			return;
 		}
 		if (files.pasting > 0) {

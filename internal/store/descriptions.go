@@ -104,32 +104,57 @@ func (s *Store) TaskBriefByID(ctx context.Context, id int64) (TaskBrief, error) 
 // (migration v2 0036's trigger). It reports whether the description
 // changed; ErrNoTask when there is no such task, ErrTaskArchived for an
 // archived one, ErrDescriptionLocked for one planned or out of the
-// backlog. The update re-checks archived_at and the status on the row it
-// locks, so a task archived or started while the statement waits for the
-// lock is left as it is (reported unchanged), never edited.
+// backlog. It locks the task row first (FOR UPDATE, which also holds off
+// the foreign-key check of a first plan or planning row), then reads the
+// row and its plans in later statements, so a task archived, started or
+// planned while the edit waits for the lock is refused, never edited.
 func (s *Store) EditTaskDescription(ctx context.Context, id int64, text, by string) (bool, error) {
-	var archived, locked, changed bool
-	err := s.pool.QueryRow(ctx, `WITH t AS (SELECT id, archived_at IS NOT NULL AS archived,
-				status <> $5 OR EXISTS (SELECT 1 FROM task_plans p WHERE p.task_id = tasks.id)
-					OR EXISTS (SELECT 1 FROM task_planning g WHERE g.task_id = tasks.id) AS locked
-			FROM tasks WHERE id = $1),
-		u AS (UPDATE tasks SET description = $2, description_format = $3, description_edited_at = now(),
-				description_edited_by = $4, updated_at = now()
-			FROM t WHERE tasks.id = t.id AND NOT t.archived AND NOT t.locked AND tasks.archived_at IS NULL
-				AND tasks.status = $5
-				AND (tasks.description, tasks.description_format) IS DISTINCT FROM ($2, $3)
-			RETURNING tasks.id)
-		SELECT t.archived, t.locked, EXISTS (SELECT 1 FROM u) FROM t`,
-		id, text, string(FormatMarkdown), by, string(StatusBacklog)).Scan(&archived, &locked, &changed)
+	var changed bool
+	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		if err := descriptionEditable(ctx, tx, id); err != nil {
+			return err
+		}
+		tag, err := tx.Exec(ctx, `UPDATE tasks SET description = $2, description_format = $3,
+				description_edited_at = now(), description_edited_by = $4, updated_at = now()
+			WHERE id = $1 AND (description, description_format) IS DISTINCT FROM ($2, $3)`,
+			id, text, string(FormatMarkdown), by)
+		changed = tag.RowsAffected() == 1
+		return err
+	})
 	switch {
-	case errors.Is(err, pgx.ErrNoRows):
-		return false, ErrNoTask
+	case errors.Is(err, ErrNoTask), errors.Is(err, ErrTaskArchived), errors.Is(err, ErrDescriptionLocked):
+		return false, err
 	case err != nil:
 		return false, fmt.Errorf("editing task %d's description: %w", id, err)
-	case archived:
-		return false, ErrTaskArchived
-	case locked:
-		return false, ErrDescriptionLocked
 	}
 	return changed, nil
+}
+
+// descriptionEditable locks task id's row until tx ends and refuses an
+// edit of its description: ErrNoTask, ErrTaskArchived or
+// ErrDescriptionLocked. The plan check runs after the lock, in its own
+// statement, so it sees a plan or planning row committed while it waited.
+func descriptionEditable(ctx context.Context, tx pgx.Tx, id int64) error {
+	var archived, started bool
+	err := tx.QueryRow(ctx, `SELECT archived_at IS NOT NULL, status <> $2 FROM tasks WHERE id = $1 FOR UPDATE`,
+		id, string(StatusBacklog)).Scan(&archived, &started)
+	switch {
+	case errors.Is(err, pgx.ErrNoRows):
+		return ErrNoTask
+	case err != nil:
+		return err
+	case archived:
+		return ErrTaskArchived
+	case started:
+		return ErrDescriptionLocked
+	}
+	var planned bool
+	if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM task_plans WHERE task_id = $1)
+		OR EXISTS (SELECT 1 FROM task_planning WHERE task_id = $1)`, id).Scan(&planned); err != nil {
+		return err
+	}
+	if planned {
+		return ErrDescriptionLocked
+	}
+	return nil
 }

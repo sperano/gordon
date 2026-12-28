@@ -64,6 +64,18 @@ describe('TaskDescription', () => {
 		expect(editor().value).toBe('late');
 	});
 
+	it('says the task is archived when it was archived while the editor was open', async () => {
+		const onsave = vi.fn(async () => {});
+		const { rerender } = render(TaskDescription, { description: 'x', format: 'MARKDOWN', onsave });
+		await fireEvent.click(screen.getByRole('button', { name: 'Edit description' }));
+		await fireEvent.input(editor(), { target: { value: 'late' } });
+		await rerender({ description: 'x', format: 'MARKDOWN', onsave: undefined, archived: true });
+		await fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+		expect(onsave).not.toHaveBeenCalled();
+		expect(screen.getByRole('alert').textContent).toBe('Not saved: the task is archived, so its description is read-only.');
+		expect(editor().value).toBe('late');
+	});
+
 	it('keeps the editor open with why a save failed', async () => {
 		const onsave = vi.fn(async () => {
 			throw new Error('the task is archived: it is read-only');

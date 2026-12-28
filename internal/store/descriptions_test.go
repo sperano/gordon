@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/sperano/gordon/internal/route"
 	"github.com/sperano/gordon/internal/store"
 	"github.com/sperano/gordon/internal/store/storetest"
 )
@@ -180,17 +181,27 @@ func TestEditTaskDescriptionRefusals(t *testing.T) {
 }
 
 // TestEditTaskDescriptionLocked: a task out of the backlog, one with a
-// plan revision and one a plan was asked for refuse the edit
-// (ErrDescriptionLocked) and keep their description, the web role's
-// edit and an ask agent's alike.
+// plan revision and ones a plan was asked for, whatever the request's
+// state, refuse the edit (ErrDescriptionLocked) and keep their
+// description, the web role's edit and an ask agent's alike.
 func TestEditTaskDescriptionLocked(t *testing.T) {
 	owner, web, dbURL := webStore(t)
-	queued, planned, asked := gordonID(t, owner, 101), gordonID(t, owner, 102), gordonID(t, owner, 103)
+	queued, planned := gordonID(t, owner, 101), gordonID(t, owner, 102)
 	storetest.Exec(t, dbURL, `UPDATE tasks SET status = 'queued' WHERE id = $1`, queued)
 	storetest.Exec(t, dbURL, `INSERT INTO task_plans (task_id, latest) VALUES ($1, 1)`, planned)
-	storetest.Exec(t, dbURL, `INSERT INTO task_planning (task_id, request, state) VALUES ($1, 'r1', 'failed')`, asked)
+	ids, vikunja := []int64{queued, planned}, []int64{101, 102}
+	for i, state := range []string{route.PlanningWaiting, route.PlanningActive, route.PlanningReady,
+		route.PlanningSuperseded, route.PlanningFailed} {
+		v := int64(firstAskedTask + i)
+		if _, err := owner.SeedTasks(ctx, []store.TaskRow{taskRow(v, store.StatusBacklog)}, nil); err != nil {
+			t.Fatal(err)
+		}
+		asked := gordonID(t, owner, v)
+		storetest.Exec(t, dbURL, `INSERT INTO task_planning (task_id, request, state) VALUES ($1, 'r1', $2)`, asked, state)
+		ids, vikunja = append(ids, asked), append(vikunja, v)
+	}
 	for _, s := range []*store.Store{web, owner} {
-		for _, id := range []int64{queued, planned, asked} {
+		for _, id := range ids {
 			if changed, err := s.EditTaskDescription(ctx, id, "x", "eric"); changed || !errors.Is(err, store.ErrDescriptionLocked) {
 				t.Fatalf("edit of %d = %v, %v; want ErrDescriptionLocked", id, changed, err)
 			}
@@ -199,19 +210,61 @@ func TestEditTaskDescriptionLocked(t *testing.T) {
 			}
 		}
 	}
-	for _, v := range []int64{101, 102, 103} {
+	for _, v := range vikunja {
 		if edits := descriptionEdits(t, dbURL, v); edits != nil {
 			t.Fatalf("task %d's edit entries %v, want none", v, edits)
 		}
 	}
 }
 
-// TestEditTaskDescriptionStartedWhileWaiting: an edit waiting on the
-// row lock of a task that leaves the backlog meanwhile leaves it as it
-// is.
-func TestEditTaskDescriptionStartedWhileWaiting(t *testing.T) {
-	owner, web, dbURL := webStore(t)
-	id := gordonID(t, owner, 105)
+// firstAskedTask is the first of TestEditTaskDescriptionLocked's tasks a
+// plan was asked for, past webRole's seeded ones.
+const firstAskedTask = 110
+
+// TestEditTaskDescriptionLockedWhileWaiting: an edit waiting on the row
+// lock of a task that, meanwhile, leaves the backlog, gets a planning
+// request (written under the task row's lock, as recordPlanning does) or
+// a first plan revision (whose only hold on the task row is its foreign
+// key's) is refused once the other transaction commits, and leaves the
+// description as it is.
+func TestEditTaskDescriptionLockedWhileWaiting(t *testing.T) {
+	cases := []struct {
+		name string
+		sql  []string
+	}{
+		{"started", []string{`UPDATE tasks SET status = 'running' WHERE id = $1`}},
+		{"planning requested", []string{`SELECT 1 FROM tasks WHERE id = $1 FOR NO KEY UPDATE`,
+			`INSERT INTO task_planning (task_id, request, state) VALUES ($1, 'r1', 'waiting')`}},
+		{"plan proposed", []string{`INSERT INTO task_plans (task_id, latest) VALUES ($1, 1)`}},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			owner, web, dbURL := webStore(t)
+			id := gordonID(t, owner, 105)
+			r := editWhileHeld(t, dbURL, id, c.sql, func() (bool, error) {
+				return web.EditTaskDescription(ctx, id, "late", "eric")
+			})
+			if r.changed || !errors.Is(r.err, store.ErrDescriptionLocked) {
+				t.Fatalf("edit = %v, %v; want ErrDescriptionLocked", r.changed, r.err)
+			}
+			if d := description(t, owner, id); d.Set {
+				t.Fatalf("locked task's description %+v, want none", d)
+			}
+		})
+	}
+}
+
+// editResult is what an edit run by editWhileHeld returned.
+type editResult struct {
+	changed bool
+	err     error
+}
+
+// editWhileHeld runs stmts (each taking task id as $1) in a transaction,
+// starts edit, waits until it waits on a lock, commits, and returns what
+// edit returned.
+func editWhileHeld(t *testing.T, dbURL string, id int64, stmts []string, edit func() (bool, error)) editResult {
+	t.Helper()
 	conn, err := pgx.Connect(ctx, dbURL)
 	if err != nil {
 		t.Fatal(err)
@@ -222,28 +275,21 @@ func TestEditTaskDescriptionStartedWhileWaiting(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer tx.Rollback(ctx) //nolint:errcheck // committed below
-	if _, err := tx.Exec(ctx, `UPDATE tasks SET status = 'running' WHERE id = $1`, id); err != nil {
-		t.Fatal(err)
+	for _, q := range stmts {
+		if _, err := tx.Exec(ctx, q, id); err != nil {
+			t.Fatal(err)
+		}
 	}
-	type result struct {
-		changed bool
-		err     error
-	}
-	done := make(chan result, 1)
+	done := make(chan editResult, 1)
 	go func() {
-		changed, err := web.EditTaskDescription(ctx, id, "late", "eric")
-		done <- result{changed, err}
+		changed, err := edit()
+		done <- editResult{changed, err}
 	}()
 	waitForLockWait(t, dbURL)
 	if err := tx.Commit(ctx); err != nil {
 		t.Fatal(err)
 	}
-	if r := <-done; r.err != nil || r.changed {
-		t.Fatalf("edit = %v, %v; want unchanged", r.changed, r.err)
-	}
-	if d := description(t, owner, id); d.Set {
-		t.Fatalf("started task's description %+v, want none", d)
-	}
+	return <-done
 }
 
 // TestEditDescriptionOfAGordonOnlyTask: a Gordon-only task takes
@@ -303,44 +349,21 @@ func TestWebRoleWritesOnlyTheDescription(t *testing.T) {
 	}
 }
 
-// lockWaitTries is how many times the archive race test looks for the
+// lockWaitTries is how many times a lock-wait race test looks for the
 // edit waiting on the row lock before it gives up (each look is a new
 // connection).
 const lockWaitTries = 1000
 
 // TestEditTaskDescriptionArchivedWhileWaiting: an edit waiting on the
-// row lock of a task that gets archived meanwhile leaves it as it is.
+// row lock of a task that gets archived meanwhile is refused
+// (ErrTaskArchived) and leaves it as it is.
 func TestEditTaskDescriptionArchivedWhileWaiting(t *testing.T) {
 	owner, web, dbURL := webStore(t)
 	id := gordonID(t, owner, 104)
-	conn, err := pgx.Connect(ctx, dbURL)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer conn.Close(ctx)
-	tx, err := conn.Begin(ctx)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer tx.Rollback(ctx) //nolint:errcheck // committed below
-	if _, err := tx.Exec(ctx, `UPDATE tasks SET archived_at = now() WHERE id = $1`, id); err != nil {
-		t.Fatal(err)
-	}
-	type result struct {
-		changed bool
-		err     error
-	}
-	done := make(chan result, 1)
-	go func() {
-		changed, err := web.EditTaskDescription(ctx, id, "late", "eric")
-		done <- result{changed, err}
-	}()
-	waitForLockWait(t, dbURL)
-	if err := tx.Commit(ctx); err != nil {
-		t.Fatal(err)
-	}
-	if r := <-done; r.err != nil || r.changed {
-		t.Fatalf("edit = %v, %v; want unchanged", r.changed, r.err)
+	r := editWhileHeld(t, dbURL, id, []string{`UPDATE tasks SET archived_at = now() WHERE id = $1`},
+		func() (bool, error) { return web.EditTaskDescription(ctx, id, "late", "eric") })
+	if r.changed || !errors.Is(r.err, store.ErrTaskArchived) {
+		t.Fatalf("edit = %v, %v; want ErrTaskArchived", r.changed, r.err)
 	}
 	if d := description(t, owner, id); d.Set {
 		t.Fatalf("archived task's description %+v, want none", d)
