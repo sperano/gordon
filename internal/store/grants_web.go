@@ -61,6 +61,11 @@ var tagTables = []string{
 // the trigger's, which runs as its owner.
 const webDescriptionColumns = "description, description_format, description_edited_at, description_edited_by, updated_at"
 
+// webTitleColumns are the task columns the title editor writes
+// (store.EditTaskTitle); the transcript entry of the edit is the
+// trigger's, which runs as its owner.
+const webTitleColumns = "title, title_edited_at, title_edited_by, updated_at"
+
 // API token rights of the web role (store.MintAPIToken and the others):
 // it inserts a token's owner, name, digest and expiry (never its id or
 // creation time), reads every column (no column holds a token: only its
@@ -203,7 +208,8 @@ func sqlList(values []string) string {
 // project's settings (receiverSettingsColumns: never its name, never a
 // new row), the insert of a web command and its row's progress
 // (webInboxColumns), never a stored body, a task's snooze
-// (webSnoozeColumns) and priority (webPriorityColumns), the global chat's
+// (webSnoozeColumns), title (webTitleColumns) and priority
+// (webPriorityColumns), the global chat's
 // Session template (webGlobalSessionColumns), the cores and memory
 // defaults of the settings (webResourceDefaultColumns), the API tokens
 // (webTokenInsert, webTokenUpdate), the tags (webTagInsert,
@@ -231,6 +237,7 @@ func webGrants(name, revoke, usage string) []string {
 		"GRANT UPDATE (" + webResourceDefaultColumns + ") ON project_settings TO " + role,
 		"GRANT UPDATE (" + webResourceDefaultColumns + ") ON global_settings TO " + role,
 		"GRANT UPDATE (" + webDescriptionColumns + ") ON tasks TO " + role,
+		"GRANT UPDATE (" + webTitleColumns + ") ON tasks TO " + role,
 		"GRANT UPDATE (" + webPriorityColumns + ") ON tasks TO " + role,
 		"GRANT UPDATE (" + webGlobalSessionColumns + ") ON global_session TO " + role,
 		"GRANT INSERT (" + workerInboxInsert + ") ON inbox TO " + role,

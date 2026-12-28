@@ -14,6 +14,8 @@
 	import SnoozeControl from './SnoozeControl.svelte';
 	import TagChip from './TagChip.svelte';
 	import TagEditor from './TagEditor.svelte';
+	import TaskTitle from './TaskTitle.svelte';
+	import type { TitleApi, TitleState } from './title';
 	import type { TagsApi, TagsState } from './tags';
 	import { snoozable, snoozeLabel, type SnoozeApi, type SnoozeState } from './snooze';
 	import StatusBadge from './StatusBadge.svelte';
@@ -43,6 +45,8 @@
 		onpriority = () => {},
 		tags,
 		ontags = () => {},
+		title,
+		ontitle = () => {},
 		now = Date.now()
 	}: {
 		task: TaskSummary;
@@ -66,6 +70,10 @@
 		tags?: TagsApi;
 		/** The task's tags as a write answered them. */
 		ontags?: (state: TagsState) => void;
+		/** Edits the task's title (click it); without it the title is only shown. */
+		title?: TitleApi;
+		/** The task's title as a write answered it. */
+		ontitle?: (state: TitleState) => void;
 		/** The page's clock (ms since the epoch) the created and updated ages count from. */
 		now?: number;
 	} = $props();
@@ -77,7 +85,7 @@
 <header class="task-header">
 	<div class="title">
 		<StatusBadge status={task.status} large />
-		<h2>{task.title}</h2>
+		<TaskTitle {task} api={title} onchange={ontitle} />
 	</div>
 	{#if task.archived}
 		<p class="archived" role="note">Archived: read-only. No command can be sent to this task but a go or no-go on its agent's subtasks.</p>
@@ -135,9 +143,6 @@
 		display: flex;
 		align-items: center;
 		gap: var(--space-3);
-	}
-	h2 {
-		margin: 0;
 	}
 	.archived {
 		margin: var(--space-3) 0 0;
