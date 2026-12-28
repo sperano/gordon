@@ -329,6 +329,16 @@ describe('NewTaskForm', () => {
 		expect(created).toEqual([]);
 	});
 
+	// Enter in a field submits the form whatever the disabled button says:
+	// that path reaches submit and must still send nothing and say nothing.
+	it('sends nothing and sets no alert when the form is submitted with a blank idea', async () => {
+		const { created } = mount();
+		await fireEvent.submit(document.querySelector('form')!);
+		await settle();
+		expect(created).toEqual([]);
+		expect(screen.queryByRole('alert')).toBeNull();
+	});
+
 	it('keeps the draft and its key when the save fails', async () => {
 		const { api } = mount();
 		api.create.mockRejectedValueOnce(new Error('bad command: no agent "x"'));
