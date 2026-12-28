@@ -55,10 +55,10 @@
 		autoMergeSent,
 		CANCEL_MERGE_WHEN_GREEN,
 		MERGE_WHEN_GREEN,
+		pageCommands,
+		PLAN_NOW_SLOT,
 		rowCommands,
 		sentThroughGordon,
-		START_SLOT,
-		startRecorded,
 		type AutoMergeSend,
 		type CommandsApi,
 		type MessageMode,
@@ -66,6 +66,7 @@
 		type RowCommandSpec
 	} from './commands';
 	import { APP_TITLE, CLOCK_MS } from './inbox';
+	import { planNowOffered, planningPending } from './planning';
 	import { MODE_SLOT, modeTargets, type ModeChoice } from './taskmode';
 	import { projectOptions, type NewTaskApi, type NewTaskProject, type RelationTask } from './newtask';
 	import { CREATED_NOTICE_MS } from './newtaskoutcome';
@@ -332,15 +333,23 @@
 	});
 	const applicable = $derived(
 		page
-			? rowCommands(
-					page.task.status,
-					page.side.pullRequests,
-					page.side.runs,
-					page.task.archived,
-					page.task.deleted,
-					autoMerge,
-					page.side.relations.subtasks.length > 0
-				).filter((c) => c.command !== START_SLOT || !startRecorded(sentCommands))
+			? pageCommands(
+					rowCommands(
+						page.task.status,
+						page.side.pullRequests,
+						page.side.runs,
+						page.task.archived,
+						page.task.deleted,
+						autoMerge,
+						page.side.relations.subtasks.length > 0
+					),
+					planNowOffered(page.task, page.side.planning, {
+						planApproved: page.side.planApproval !== null,
+						hasRuns: page.side.runs.length > 0
+					}),
+					planningPending(page.side.planning),
+					sentCommands
+				)
 			: []
 	);
 	const agentChoices = $derived(
@@ -396,7 +405,7 @@
 			if (toggle && !autoMergeSends.some((s) => s.key === key)) {
 				autoMergeSends = [...autoMergeSends, { key, on: spec.command === MERGE_WHEN_GREEN }];
 			}
-			return api.command(spec.command, id, key);
+			return spec.command === PLAN_NOW_SLOT ? api.planNow(id, key, null) : api.command(spec.command, id, key);
 		});
 	}
 

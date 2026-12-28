@@ -9,7 +9,7 @@
 import type { BoardParentTask } from './board';
 import { taskHref } from './inbox';
 import type { NewTaskProject } from './newtask';
-import type { PlanningActivity, PlanningState } from './planning';
+import { planNowOffered, planningPending, savedIdea, type PlanningActivity, type PlanningState } from './planning';
 import type { CoreChoice, MemoryChoice, PullRequest, TaskSummary } from './thread';
 
 /** A card's badge: never "running" for a planning request, whatever its
@@ -137,17 +137,12 @@ export function resolvedSummary(r: ResolvedChoices): string {
 	return parts.join(' · ');
 }
 
-/** The statuses whose card offers both Plan Now and Start Now: a saved
- * idea with no planning request under way or failed (cardActions). */
-function isSavedIdea(planning: PlanningActivity | undefined): boolean {
-	return !planning || planning.state === 'SUPERSEDED';
-}
-
 /** task's card's one contextual primary action (two for a saved idea:
- * Plan Now and Start Now), given its planning activity, its Queued
- * blocker and its agent pull requests. */
+ * Plan Now and Start Now, Plan Now only where planNowOffered, as on the
+ * task page), given its planning activity, its Queued blocker and its
+ * agent pull requests. */
 export function cardActions(
-	task: Pick<TaskSummary, 'id' | 'title' | 'status' | 'awaitingApproval'>,
+	task: Pick<TaskSummary, 'id' | 'title' | 'status' | 'mode' | 'archived' | 'deleted' | 'awaitingApproval'>,
 	planning: PlanningActivity | undefined,
 	blocker: BoardParentTask | undefined,
 	pullRequests: readonly Pick<PullRequest, 'url'>[],
@@ -161,17 +156,15 @@ export function cardActions(
 	}
 	switch (task.status) {
 		case 'BACKLOG':
-			if (planning?.state === 'WAITING_FOR_SESSION' || planning?.state === 'PLANNING') {
+			if (planningPending(planning)) {
 				return open('View planning');
 			}
 			if (planning?.state === 'FAILED') {
 				return open('Open task');
 			}
-			if (isSavedIdea(planning)) {
-				return [
-					{ kind: 'planNow', label: 'Plan Now' },
-					{ kind: 'startNow', label: 'Start Now' }
-				];
+			if (savedIdea(planning)) {
+				const start: CardAction = { kind: 'startNow', label: 'Start Now' };
+				return planNowOffered(task, planning) ? [{ kind: 'planNow', label: 'Plan Now' }, start] : [start];
 			}
 			return open('Open task');
 		case 'QUEUED':

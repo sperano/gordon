@@ -59,7 +59,7 @@ describe('cardBadge', () => {
 });
 
 describe('cardActions', () => {
-	const task = { id: '1', title: 'Fix it', status: 'BACKLOG' as const };
+	const task = { id: '1', title: 'Fix it', status: 'BACKLOG' as const, mode: 'DO' as const, archived: false };
 
 	it('offers Plan Now and Start Now for a saved idea with no planning request', () => {
 		expect(cardActions(task, undefined, undefined, [])).toEqual([
@@ -73,6 +73,14 @@ describe('cardActions', () => {
 			{ kind: 'planNow', label: 'Plan Now' },
 			{ kind: 'startNow', label: 'Start Now' }
 		]);
+	});
+
+	it.each([
+		['an ops task', { mode: 'OPS' as const }],
+		['an archived task', { archived: true }],
+		['a deleted task', { deleted: true }]
+	])('offers only Start Now for %s, which Gordon refuses to plan', (_name, change) => {
+		expect(cardActions({ ...task, ...change }, undefined, undefined, [])).toEqual([{ kind: 'startNow', label: 'Start Now' }]);
 	});
 
 	it('offers View planning while a request is queued or under way', () => {

@@ -77,6 +77,11 @@
 			adds a line to the idea field, and starting at once (an ask task is asked) takes an explicit click on the
 			form's own mode-named send button (<strong>Ask now</strong> or <strong>Do now</strong>), with no shortcut.
 		</li>
+		<li>
+			<strong>Plan Now</strong>: a saved idea (a do task in the backlog, never planned or started) offers it beside
+			Start, on its board card and in its task page's command row; it asks the project's session for a plan without
+			starting anything. Neither is offered while its planning request is under way.
+		</li>
 		<li><strong>Cancel</strong> stops a running or queued agent; its work so far stays on the branch.</li>
 		<li>
 			<strong>Approve</strong>: a subtask an agent proposes waits in the board's <em>needs approval</em> view
@@ -162,6 +167,7 @@
 		The new-task form's <strong>Plan Now</strong> (<kbd>Ctrl</kbd>+<kbd>Enter</kbd>) saves the idea the same way, but
 		only ever proposes a plan for it: it never answers it outright.
 	</p>
+
 	<p>
 		Then approve and start the plan (<strong>Approve all and start</strong>), reject it, or reply with an ask to
 		revise it: the task keeps one conversation, so the session remembers the plan. The session never closes the task;

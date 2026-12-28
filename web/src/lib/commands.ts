@@ -72,6 +72,7 @@ export type RowCommand =
 	| 'closeTask'
 	| 'cancelTask'
 	| 'startTask'
+	| 'planNow'
 	| 'restartTask'
 	| 'deleteTask';
 
@@ -419,6 +420,46 @@ export const START_SLOT: RowCommand = 'startTask';
  */
 export function startRecorded(sent: { slot: string; outcome: Outcome }[]): boolean {
 	return sent.some((i) => i.slot === START_SLOT && i.outcome.state === 'recorded');
+}
+
+/** The outbox slot of a Plan Now sent from the task page's row: its command's name. */
+export const PLAN_NOW_SLOT: RowCommand = 'planNow';
+
+/** The task page's Plan Now: the board card's, placed before Start (pageCommands). */
+export const PLAN_NOW_COMMAND: RowCommandSpec = {
+	command: PLAN_NOW_SLOT,
+	label: 'Plan Now',
+	hint: "Ask the project's Session for the task's plan, starting nothing (the board card's Plan Now)"
+};
+
+/** Whether a Plan Now sent from the page is recorded: the request is under way even while the page has yet to read the task's new planning. */
+export function planNowRecorded(sent: { slot: string; outcome: Outcome }[]): boolean {
+	return sent.some((i) => i.slot === PLAN_NOW_SLOT && i.outcome.state === 'recorded');
+}
+
+/**
+ * The task page's row commands: specs (rowCommands) with Plan Now placed
+ * before Start when planNow (planNowOffered) says it applies. Once a
+ * start or a Plan Now sent from the page is recorded, neither is
+ * offered again: the page has yet to read the task's new status or
+ * planning, and offering either then would send a second command. Start
+ * is not offered while a planning request is pending (planningPending):
+ * the planning panel's Cancel planning ends it first, as the board shows
+ * View planning instead.
+ */
+export function pageCommands(
+	specs: RowCommandSpec[],
+	planNow: boolean,
+	pending: boolean,
+	sent: { slot: string; outcome: Outcome }[]
+): RowCommandSpec[] {
+	const sentOne = startRecorded(sent) || planNowRecorded(sent);
+	const kept = specs.filter((c) => c.command !== START_SLOT || (!sentOne && !pending));
+	if (!planNow || sentOne) {
+		return kept;
+	}
+	const at = kept.findIndex((c) => c.command === START_SLOT);
+	return at < 0 ? [PLAN_NOW_COMMAND, ...kept] : [...kept.slice(0, at), PLAN_NOW_COMMAND, ...kept.slice(at)];
 }
 
 /** Whether what became of a sent command is decided: the task may have changed. */
