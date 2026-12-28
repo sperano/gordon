@@ -4,7 +4,6 @@ import {
 	planningFailedText,
 	planningInProgress,
 	planningOutcomeText,
-	PLANNING_STEPS,
 	type PlanningState
 } from './planning';
 
@@ -22,12 +21,15 @@ describe('planningInProgress', () => {
 });
 
 describe('planningCancellable', () => {
-	it('is cancellable in every state planningInProgress allows', () => {
-		for (const { state } of PLANNING_STEPS) {
-			expect(planningCancellable(state)).toBe(true);
-		}
-		expect(planningCancellable('SUPERSEDED')).toBe(false);
-		expect(planningCancellable('FAILED')).toBe(false);
+	it.each<[PlanningState, boolean]>([
+		['WAITING_FOR_SESSION', true],
+		['PLANNING', true],
+		['NEEDS_YOUR_ANSWER', true],
+		['PLAN_READY', false],
+		['SUPERSEDED', false],
+		['FAILED', false]
+	])('%s is cancellable: %s', (state, expected) => {
+		expect(planningCancellable(state)).toBe(expected);
 	});
 });
 

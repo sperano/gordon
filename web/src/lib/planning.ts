@@ -34,9 +34,9 @@ export function planningInProgress(state: PlanningState): boolean {
 	return state !== 'SUPERSEDED' && state !== 'FAILED';
 }
 
-/** Whether the panel offers Cancel planning: while the request is open (planningInProgress), no later decision has moved past it. */
+/** Whether the panel offers Cancel planning: while the request is open (planningInProgress) and its plan is not done yet; a ready plan is approved, changed or kept as a draft in PlanPanel instead. */
 export function planningCancellable(state: PlanningState): boolean {
-	return planningInProgress(state);
+	return planningInProgress(state) && state !== 'PLAN_READY';
 }
 
 /** session-unavailable (route.PlanningReasonUnavailable) and turn-ended (route.PlanningReasonTurnEnded), the two reasons a planning request fails. */
