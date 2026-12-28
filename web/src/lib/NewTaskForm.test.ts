@@ -318,9 +318,26 @@ describe('NewTaskForm', () => {
 		// Manual steps after merge is the agent's flag, set on its pull request: the form offers no checkbox for it.
 		const flags = screen.getByRole('group', { name: 'Flags' });
 		expect(within(flags).getAllByRole('checkbox').map((c) => c.parentElement?.textContent?.trim())).toEqual(['Local', 'Auto merge']);
+		// The flag the line set is shown, so it is never sent unseen.
+		expect(within(flags).getByRole('note').textContent?.replace(/\s+/g, ' ').trim()).toBe('Manual steps after merge, from *manual-steps. Clear');
 		expect(screen.getByRole<HTMLInputElement>('checkbox', { name: 'Auto merge' }).checked).toBe(true);
 		expect(within(screen.getByRole('list', { name: 'Blocked by: picked' })).getByText('#12 Add retry')).toBeTruthy();
 		expect(screen.getByRole('alert').textContent).toContain('*dooo: no mode or flag "dooo"');
+	});
+
+	it('sends the manual steps a quick-add line set until it is cleared', async () => {
+		const { created } = mount({ ...emptyDraft(OPTIONS, 'gordon'), description: 'Fix it', manualSteps: true });
+		const flags = screen.getByRole('group', { name: 'Flags' });
+		await fireEvent.click(within(flags).getByRole('button', { name: 'Clear' }));
+		expect(within(flags).queryByRole('note')).toBeNull();
+		await fireEvent.click(screen.getByRole('button', { name: 'Save for later' }));
+		await settle();
+		expect(created.map((c) => c.draft.manualSteps)).toEqual([false]);
+	});
+
+	it('shows no manual steps note when the draft has none', () => {
+		mount();
+		expect(within(screen.getByRole('group', { name: 'Flags' })).queryByRole('note')).toBeNull();
 	});
 
 	it('picks relations by title or id, each task once, and removes them', async () => {
