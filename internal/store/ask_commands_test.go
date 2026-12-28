@@ -74,11 +74,11 @@ func TestWorkerAcceptsAskOwnerCommands(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer ws.Close()
-	key, dup, err := ws.AcceptAskOwnerCommand(ctx, askClose, "claude-opus", store.AskBudget)
+	key, dup, err := ws.AcceptAskOwnerCommand(ctx, askClose, "claude-opus")
 	if err != nil || dup || key != "command/task/2080/mcp-ask-close_task-r1" {
 		t.Fatalf("first = %q, %t, %v", key, dup, err)
 	}
-	if _, dup, err := ws.AcceptAskOwnerCommand(ctx, askClose, "claude-opus", store.AskBudget); err != nil || !dup {
+	if _, dup, err := ws.AcceptAskOwnerCommand(ctx, askClose, "claude-opus"); err != nil || !dup {
 		t.Fatalf("again = %t, %v; want a duplicate", dup, err)
 	}
 	if got := count(t, dbURL, `SELECT count(*) FROM inbox WHERE delivery_key = $1 AND headers ->> $2 = 'claude-opus'`,
@@ -151,7 +151,7 @@ func TestGrantWorkerInsertPolicyAdmitsAskRowsOnly(t *testing.T) {
 func TestAskOwnerCommandOfAnAgentKey(t *testing.T) {
 	owner, _ := storetest.Open(t)
 	if _, _, err := owner.AcceptAskOwnerCommand(ctx, event.Command{Key: "mcp-close-r1", Task: 2080,
-		Name: event.CommandClose}, "claude-opus", store.AskBudget); !errors.Is(err, event.ErrMalformed) {
+		Name: event.CommandClose}, "claude-opus"); !errors.Is(err, event.ErrMalformed) {
 		t.Fatalf("an agent's key = %v, want ErrMalformed", err)
 	}
 }

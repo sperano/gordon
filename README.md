@@ -448,15 +448,10 @@ labels, ntfy and auto-merge.
   The owner's commands an ask Session sends for the owner
   (`AcceptAskOwnerCommand`): agent rows marked as the ask's
   (`X-Gordon-Ask-Command`, its agent) under an `mcp-ask-` key, which the
-  worker role's row policy admits for `event.AskOwnerCommands` alone, and
-  which count toward the task's agent command limit.
-  The agent command limits (`agent_limits.go`): per task, per filing
-  task and per MCP tool on projects, within `AgentCommandWindow`, each
-  with a run budget (`MaxAgentCommandsPerTask`, `MaxAgentProjectCommands`,
-  `MaxAgentFiledTasksPerTask`) and a higher ask budget
-  (`MaxAskCommandsPerTask`, `MaxAskProjectCommands`,
-  `MaxAskFiledTasksPerTask`) counted apart by `AskTokenHeader`; a refusal
-  is an `AgentLimitError` naming the limit and when room frees up.
+  worker role's row policy admits for `event.AskOwnerCommands` alone.
+  No agent write is refused for how many came before it: an agent
+  command is refused only for its payload, and a repeated key answers
+  dup.
 - `internal/podlog`: Reading a run's output from its pods, folded in from
   Lucarne: `contract` (the `lucarne.transcript/v1` schema, Go types,
   identities and limits; `README.md` is the specification), `kube` (a run's
@@ -731,11 +726,9 @@ labels, ntfy and auto-merge.
   and `propose_plan` alone, on its own task while its request is
   pending; every other ask tool is refused at the call.
   `edit_description` writes the task's description at once, as the web
-  app's `editDescription` (`store.EditAskDescription`, its editor and
+  app's `editDescription` (`store.EditTaskDescription`, its editor and
   transcript author the ask's agent), through the worker's
-  `Reads.Descriptions`, refusing an agent's change past
-  `store.MaxAskDescriptionEditsPerTask` per task within
-  `store.AgentCommandWindow`.
+  `Reads.Descriptions`.
   `add_note` and `retract` (`ask_messages.go`) send the owner's `note`
   and `retract` the same way: a note joins the transcript as the
   agent's for the owner and starts nothing, apart from the ask's reply,

@@ -3,7 +3,6 @@ package mcp
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"slices"
 	"strings"
 
@@ -25,8 +24,8 @@ const (
 )
 
 // tasklessFiler is the filer of the tasks a workstation agent files
-// without task_id: no Gordon id is 0, so they share one count of
-// store.MaxAgentFiledTasksPerTask, apart from every task's.
+// without task_id: no Gordon id is 0, so their keys are apart from every
+// task's.
 const tasklessFiler int64 = 0
 
 // createTaskTool is create_task for an agent with a task of its own.
@@ -145,13 +144,10 @@ func (s *Server) sendCreateTask(ctx context.Context, w writeArgs, c event.Comman
 	if err := c.Validate(); err != nil {
 		return nil, invalid("%s", strings.TrimPrefix(err.Error(), event.ErrMalformed.Error()+": "))
 	}
-	_, dup, err := s.reads.Commands.AcceptAgentFiledTask(ctx, c, filer, budgetOf(ctx))
+	_, dup, err := s.reads.Commands.AcceptAgentFiledTask(ctx, c, filer)
 	note := createTaskNote
 	if filer == tasklessFiler {
 		note = unrelatedTaskNote
-	}
-	if errors.Is(err, store.ErrAgentCommandLimit) {
-		return nil, limitRefusal(err)
 	}
 	if err != nil {
 		return nil, s.unavailable("inbox", err)

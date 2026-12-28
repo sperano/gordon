@@ -7,7 +7,6 @@ import (
 	"strings"
 
 	"github.com/sperano/gordon/internal/event"
-	"github.com/sperano/gordon/internal/store"
 )
 
 // askOwnerTool is an ask-only tool that sends one of the owner's
@@ -132,10 +131,8 @@ func (s *Server) sendForOwnerTo(ctx context.Context, tool string, t scoped, w wr
 	if err := c.Validate(); err != nil {
 		return nil, invalid("%s", strings.TrimPrefix(err.Error(), event.ErrMalformed.Error()+": "))
 	}
-	_, dup, err := s.reads.Commands.AcceptAskOwnerCommand(ctx, c, agent, budgetOf(ctx))
+	_, dup, err := s.reads.Commands.AcceptAskOwnerCommand(ctx, c, agent)
 	switch {
-	case errors.Is(err, store.ErrAgentCommandLimit):
-		return nil, limitRefusal(err)
 	case errors.Is(err, event.ErrMalformed):
 		return nil, invalid("%s", strings.TrimPrefix(err.Error(), event.ErrMalformed.Error()+": "))
 	case err != nil:
