@@ -21,6 +21,10 @@ export const REJECT_MUTATION = `mutation Reject($id: ID!, $key: String!, $propos
   rejectSubtasks(id: $id, key: $key, proposals: $proposals) { task command duplicate }
 }`;
 
+/** The most proposals one approveSubtasks or rejectSubtasks names
+ * (event.MaxProposalsPerCommand): the API refuses a longer list. */
+export const MAX_PROPOSALS_PER_DECISION = 64;
+
 /** A proposal's state: PROPOSED waits for the owner's go; FAILED could
  * not be created. */
 export type ProposalState = 'PROPOSED' | 'APPROVED' | 'REJECTED' | 'FAILED';

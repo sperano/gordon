@@ -120,11 +120,26 @@ func TestProposalsRecordedOnce(t *testing.T) {
 	if n != want {
 		t.Errorf("%d proposals stored, want %d", n, want)
 	}
-	// The k2 batch again, under another request: recorded already.
-	complete(t, s, "k2-again", proposals("k2", subtaskParent, false, proposed, proposed))
+	// The k2 batch again, under another request, with two proposals more
+	// and every one approved: recorded already, so none of it is written,
+	// not even the positions the first record lacks.
+	again := make([]string, manyProposals+2)
+	for i := range again {
+		again[i] = approved
+	}
+	got = complete(t, s, "k2-again", proposals("k2", subtaskParent, false, again...))
+	if fd := got.Families[0]; fd.Outcome != route.Act || fd.Reason != "" {
+		t.Errorf("batch again %+v, want it accepted as recorded", got)
+	}
 	storetest.QueryRow(t, dbURL, `SELECT count(*) FROM agent_subtasks`, nil, &n)
 	if n != want {
 		t.Errorf("%d proposals stored after the batch again, want %d", n, want)
+	}
+	var approvedK2 int
+	storetest.QueryRow(t, dbURL, `SELECT count(*) FROM agent_subtasks WHERE batch = $1 AND state = $2`,
+		[]any{route.BatchKey(subtaskParent, "k2"), approved}, &approvedK2)
+	if approvedK2 != 0 {
+		t.Errorf("%d proposals of the batch approved after it again, want none", approvedK2)
 	}
 }
 

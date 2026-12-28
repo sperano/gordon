@@ -1,7 +1,7 @@
 import { fireEvent, render, screen, within } from '@testing-library/svelte';
 import { describe, expect, it, vi } from 'vitest';
 import ProposalsPanel from './ProposalsPanel.svelte';
-import type { AgentSubtasks, SubtaskProposal } from './subtasks';
+import { MAX_PROPOSALS_PER_DECISION, type AgentSubtasks, type SubtaskProposal } from './subtasks';
 
 function proposal(id: string, over: Partial<SubtaskProposal> = {}): SubtaskProposal {
 	return { id, title: `P${id}`, mode: 'DO', state: 'PROPOSED', task: null, blockedBy: [], outcome: null, ...over };
@@ -26,6 +26,30 @@ describe('ProposalsPanel', () => {
 		expect(ondecide).toHaveBeenLastCalledWith('approve', ['1', '5']);
 		await fireEvent.click(screen.getByRole('button', { name: 'Reject all 2' }));
 		expect(ondecide).toHaveBeenLastCalledWith('reject', ['1', '5']);
+	});
+
+	it('decides "all" in one decision of exactly the most one names', async () => {
+		const ondecide = vi.fn();
+		const ids = Array.from({ length: MAX_PROPOSALS_PER_DECISION }, (_, i) => String(i + 1));
+		render(ProposalsPanel, { subtasks: { proposals: ids.map((id) => proposal(id)), wake: null }, ondecide });
+		await fireEvent.click(screen.getByRole('button', { name: 'Approve all 64' }));
+		expect(ondecide).toHaveBeenLastCalledWith('approve', ids);
+		await fireEvent.click(screen.getByRole('button', { name: 'Approve all and start' }));
+		expect(ondecide).toHaveBeenLastCalledWith('start', ids);
+		expect(screen.queryByText(/decided in batches/)).toBeNull();
+	});
+
+	it('decides past the most one decision names in batches, and offers no start until they fit', async () => {
+		const ondecide = vi.fn();
+		const ids = Array.from({ length: MAX_PROPOSALS_PER_DECISION + 2 }, (_, i) => String(i + 1));
+		const proposals = [proposal('0', { state: 'APPROVED', task: '20' }), ...ids.map((id) => proposal(id))];
+		render(ProposalsPanel, { subtasks: { proposals, wake: null }, ondecide, decided: new Set(['66']) });
+		expect(screen.queryByRole('button', { name: 'Approve all and start' })).toBeNull();
+		await fireEvent.click(screen.getByRole('button', { name: 'Approve next 64 of 65' }));
+		expect(ondecide).toHaveBeenLastCalledWith('approve', ids.slice(0, 64));
+		await fireEvent.click(screen.getByRole('button', { name: 'Reject next 64 of 65' }));
+		expect(ondecide).toHaveBeenLastCalledWith('reject', ids.slice(0, 64));
+		expect(screen.getByText(/One decision names at most 64 proposals, so they are decided in batches/)).toBeTruthy();
 	});
 
 	it('offers the no-go on an approved subtask not created yet, and says why one failed', async () => {

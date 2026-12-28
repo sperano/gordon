@@ -22,9 +22,8 @@ const (
 )
 
 // AgentSubtaskReader reads an agent's subtasks (store.Store), to refuse early what
-// the worker would refuse (a nested task, a batch past the per-task cap;
-// the worker checks both again when it records the batch), and the
-// task's latest run, which scopes a derived request id.
+// the worker would refuse (a nested task), and the task's latest run,
+// which scopes a derived request id.
 type AgentSubtaskReader interface {
 	AgentSubtasksOf(ctx context.Context, task int64) (route.AgentSubtasks, error)
 	LatestTaskRun(ctx context.Context, task int64) (string, error)

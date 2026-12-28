@@ -22,9 +22,9 @@ const subtasksLock = `SELECT pg_advisory_xact_lock(hashtext('gordon/subtasks'), 
 // recordSubtasks writes a decision's subtask writes (route.SubtaskWrites)
 // in its transaction, under the parent's lock, checking again what the
 // router checked from a state another decision may have changed since: a
-// wait with nothing left to wait for, or a go or no-go on proposals another command decided is turned, in
-// place, into the refusal the router would now decide, with none of its
-// writes.
+// wait with nothing left to wait for, or a go or no-go on proposals
+// another command decided is turned, in place, into the refusal the
+// router would now decide, with none of its writes.
 func recordSubtasks(ctx context.Context, tx pgx.Tx, dec *route.Decision) error {
 	w := dec.Subtasks
 	if w == nil {
