@@ -6,6 +6,7 @@
 // plan ready for review in PlanPanel), ends superseded by the owner, or
 // fails without reaching a plan.
 import { notDoneText, type Outcome } from './commands';
+import type { TaskSummary } from './thread';
 
 export type PlanningState = 'WAITING_FOR_SESSION' | 'PLANNING' | 'NEEDS_YOUR_ANSWER' | 'PLAN_READY' | 'SUPERSEDED' | 'FAILED';
 
@@ -53,4 +54,49 @@ export function planningFailedText(reason: string | null): string {
 /** What a planning command's outcome reads as under the panel's line: refused or failed text (notDoneText); "" while waiting or once recorded. */
 export function planningOutcomeText(o: Outcome): string {
 	return o.state === 'refused' || o.state === 'failed' ? notDoneText(o) : '';
+}
+
+/** Whether a task is a saved idea as planning goes: never planned, or its last request superseded by the owner. A failed request is the planning panel's to retry. */
+export function savedIdea(planning: PlanningActivity | null | undefined): boolean {
+	return !planning || planning.state === 'SUPERSEDED';
+}
+
+/** Whether a planning request is under way, before the Session answered: neither Plan Now nor Start is offered then (the board shows View planning, the planning panel Cancel planning). */
+export function planningPending(planning: PlanningActivity | null | undefined): boolean {
+	return planning?.state === 'WAITING_FOR_SESSION' || planning?.state === 'PLANNING';
+}
+
+/** What else is known of a task that Plan Now depends on; the board knows only askLane, and Gordon still decides. */
+export interface PlanNowFacts {
+	/** Whether its project has an ask lane (NewTaskProject.modes has ASK): its Session drafts the plan. Unknown (not loaded) withholds Plan Now. */
+	askLane?: boolean;
+	/** Whether a revision of its plan is approved. */
+	planApproved?: boolean;
+	/** Whether a run of it was ever recorded. */
+	hasRuns?: boolean;
+}
+
+/**
+ * Whether Plan Now applies to task: a saved idea (savedIdea) in the
+ * backlog, a do task, neither archived, deleted nor an agent's subtask
+ * awaiting the owner's go, in a project with an ask lane, with no
+ * approved plan and no run recorded. The router (cmdPlanNow) refuses it in every other case; the board and
+ * the task page both offer it from this one test.
+ */
+export function planNowOffered(
+	task: Pick<TaskSummary, 'status' | 'mode' | 'archived' | 'deleted' | 'awaitingApproval'>,
+	planning: PlanningActivity | null | undefined,
+	facts: PlanNowFacts = {}
+): boolean {
+	return (
+		task.status === 'BACKLOG' &&
+		task.mode === 'DO' &&
+		!task.archived &&
+		!task.deleted &&
+		!task.awaitingApproval &&
+		savedIdea(planning) &&
+		facts.askLane === true &&
+		!facts.planApproved &&
+		!facts.hasRuns
+	);
 }

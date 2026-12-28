@@ -70,7 +70,7 @@
 	const canDrag = $derived(draggable(task) && !sending);
 	const badge = $derived(cardBadge(task, planning, blocker));
 	const resolved = $derived(resolvedSummary(resolvedChoices(task, defaults)));
-	const actions = $derived(cardActions(task, planning, blocker, pullRequests, parent));
+	const actions = $derived(cardActions(task, planning, blocker, pullRequests, parent, defaults.get(task.project)?.askLane ?? false));
 
 	function start(e: DragEvent) {
 		e.dataTransfer?.setData('text/plain', task.id);
