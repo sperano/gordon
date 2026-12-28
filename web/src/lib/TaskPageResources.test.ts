@@ -107,9 +107,11 @@ describe('TaskPage cores and memory', () => {
 	});
 
 	it('shows the default named explicitly as no choice, offering only the others', async () => {
-		setup(thread({ ...CHOICES, task: { ...thread().task, status: 'BACKLOG', cores: 'cores-8', memory: null } }));
+		const memoryChoices = CHOICES.memoryChoices.map((c, i) => ({ ...c, default: i === 0 }));
+		setup(thread({ ...CHOICES, memoryChoices, task: { ...thread().task, status: 'BACKLOG', cores: 'cores-8', memory: 'memory-8' } }));
 		await settle();
 		expect(options('Change cores')).toEqual(['8 cores', '1 core', '2 cores']);
+		expect(options('Change memory')).toEqual(['8Gi', '16Gi']);
 	});
 
 	it('shows no choice as default cores and plain default, and offers it plain default, without a configured default', async () => {
