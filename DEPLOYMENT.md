@@ -3774,20 +3774,16 @@ call, so none is derived from the task's runs). `post_comment`'s
 `comment` command names its author, `workstation-<agent>`: the reply is
 recorded under that name rather than the task's agent's. Only an agent
 row (`X-Gordon-Agent-Command`) may carry a command's `author`, and only
-on a `comment`. The writes count toward the named task's limit of agent
-commands like a task token's, but `create_task`, which counts toward the
-named task's limit of filed tasks (without `task_id`, the shared one
-below) and every agent's per-tool limit (see its row in "Agent MCP
-server").
+on a `comment`. No write counts toward any limit ("No agent command
+limits").
 
 `create_task` takes `task_id` as optional, and `project`, required
 without it, defaults with it to the named task's project. With
 `task_id` it acts as above: the new task is related to the named task,
 in its project by default. Without it, no task row is read and the new
 task, in the project named, is related to no task; the workstation
-agents' and the global chat's tasks filed so share one limit of filed
-tasks (filer `0` in the key, `mcp-create_task-0-<request id>`), besides
-every agent's per-tool limit.
+agents' and the global chat's tasks filed so share filer `0` in the key
+(`mcp-create_task-0-<request id>`).
 
 After the task token's tools, the identity lists the ask's lifecycle
 tools (`start_task`, `cancel_task`, `restart_task`, `close_task`,
@@ -3796,8 +3792,8 @@ owner's command on the named task as an ask's does: an archived task
 refused at once but by `cancel_task`, stored as
 `command/task/<task id>/mcp-ask-<tool>-<request id>` (a random request
 id without one; the same one stored once) with
-`X-Gordon-Ask-Command: workstation-<agent>`, counted toward the task's
-agent commands, and decided by the worker from the task's fresh state.
+`X-Gordon-Ask-Command: workstation-<agent>`, and decided by the worker
+from the task's fresh state.
 Its transcript entry is `workstation-<agent>`'s, ref `ask-for-owner`.
 The global chat does not list them.
 

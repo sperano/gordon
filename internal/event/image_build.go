@@ -21,7 +21,7 @@ func BodyDeliveryKey(source Source, body []byte) string {
 // AskImageBuildHeader marks the inbox row of an image-build request an
 // ask Session sent through Gordon's MCP server (submit_image_build) for
 // the asked project's own image; its value is the asked task's Gordon
-// id, which the ask's build limit counts by. It is the only image-build
-// row the worker role inserts: a signed request is the receiver's, and
-// the receiver stores no header of this name.
+// id. It is the only image-build row the worker role inserts: a signed
+// request is the receiver's, and the receiver stores no header of this
+// name.
 const AskImageBuildHeader = "X-Gordon-Ask-Image-Build"
