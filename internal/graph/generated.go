@@ -137,8 +137,10 @@ type ComplexityRoot struct {
 		Columns       func(childComplexity int) int
 		NeedsApproval func(childComplexity int) int
 		Parents       func(childComplexity int) int
+		Planning      func(childComplexity int) int
 		Project       func(childComplexity int) int
 		PullRequests  func(childComplexity int) int
+		QueueBlockers func(childComplexity int) int
 	}
 
 	BoardColumn struct {
@@ -791,6 +793,11 @@ type ComplexityRoot struct {
 		UpdatedAt             func(childComplexity int) int
 	}
 
+	TaskBlocker struct {
+		Blocker func(childComplexity int) int
+		Task    func(childComplexity int) int
+	}
+
 	TaskCost struct {
 		CostUsd     func(childComplexity int) int
 		OmittedRuns func(childComplexity int) int
@@ -812,6 +819,11 @@ type ComplexityRoot struct {
 		Task  func(childComplexity int) int
 	}
 
+	TaskPlanning struct {
+		Planning func(childComplexity int) int
+		Task     func(childComplexity int) int
+	}
+
 	TaskPullRequests struct {
 		PullRequests func(childComplexity int) int
 		Task         func(childComplexity int) int
@@ -822,6 +834,7 @@ type ComplexityRoot struct {
 		Archived              func(childComplexity int) int
 		AutoMerge             func(childComplexity int) int
 		AwaitingApproval      func(childComplexity int) int
+		Cores                 func(childComplexity int) int
 		CreatedAt             func(childComplexity int) int
 		Deleted               func(childComplexity int) int
 		Effort                func(childComplexity int) int
@@ -830,6 +843,7 @@ type ComplexityRoot struct {
 		Kind                  func(childComplexity int) int
 		Local                 func(childComplexity int) int
 		ManualSteps           func(childComplexity int) int
+		Memory                func(childComplexity int) int
 		Mode                  func(childComplexity int) int
 		OpenBlockers          func(childComplexity int) int
 		OpsTarget             func(childComplexity int) int
@@ -900,6 +914,8 @@ type AccountLimitResolver interface {
 }
 type BoardResolver interface {
 	PullRequests(ctx context.Context, obj *Board) ([]TaskPullRequests, error)
+	QueueBlockers(ctx context.Context, obj *Board) ([]TaskBlocker, error)
+	Planning(ctx context.Context, obj *Board) ([]TaskPlanning, error)
 }
 type InboxResolver interface {
 	ReadyToMergePullRequests(ctx context.Context, obj *Inbox) ([]TaskPullRequests, error)
@@ -1399,6 +1415,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Board.Parents(childComplexity), true
+	case "Board.planning":
+		if e.ComplexityRoot.Board.Planning == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Board.Planning(childComplexity), true
 	case "Board.project":
 		if e.ComplexityRoot.Board.Project == nil {
 			break
@@ -1411,6 +1433,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Board.PullRequests(childComplexity), true
+	case "Board.queueBlockers":
+		if e.ComplexityRoot.Board.QueueBlockers == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Board.QueueBlockers(childComplexity), true
 
 	case "BoardColumn.status":
 		if e.ComplexityRoot.BoardColumn.Status == nil {
@@ -4557,6 +4585,19 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 
 		return e.ComplexityRoot.Task.UpdatedAt(childComplexity), true
 
+	case "TaskBlocker.blocker":
+		if e.ComplexityRoot.TaskBlocker.Blocker == nil {
+			break
+		}
+
+		return e.ComplexityRoot.TaskBlocker.Blocker(childComplexity), true
+	case "TaskBlocker.task":
+		if e.ComplexityRoot.TaskBlocker.Task == nil {
+			break
+		}
+
+		return e.ComplexityRoot.TaskBlocker.Task(childComplexity), true
+
 	case "TaskCost.costUSD":
 		if e.ComplexityRoot.TaskCost.CostUsd == nil {
 			break
@@ -4632,6 +4673,19 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 
 		return e.ComplexityRoot.TaskMessage.Task(childComplexity), true
 
+	case "TaskPlanning.planning":
+		if e.ComplexityRoot.TaskPlanning.Planning == nil {
+			break
+		}
+
+		return e.ComplexityRoot.TaskPlanning.Planning(childComplexity), true
+	case "TaskPlanning.task":
+		if e.ComplexityRoot.TaskPlanning.Task == nil {
+			break
+		}
+
+		return e.ComplexityRoot.TaskPlanning.Task(childComplexity), true
+
 	case "TaskPullRequests.pullRequests":
 		if e.ComplexityRoot.TaskPullRequests.PullRequests == nil {
 			break
@@ -4669,6 +4723,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.TaskSummary.AwaitingApproval(childComplexity), true
+	case "TaskSummary.cores":
+		if e.ComplexityRoot.TaskSummary.Cores == nil {
+			break
+		}
+
+		return e.ComplexityRoot.TaskSummary.Cores(childComplexity), true
 	case "TaskSummary.createdAt":
 		if e.ComplexityRoot.TaskSummary.CreatedAt == nil {
 			break
@@ -4717,6 +4777,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.TaskSummary.ManualSteps(childComplexity), true
+	case "TaskSummary.memory":
+		if e.ComplexityRoot.TaskSummary.Memory == nil {
+			break
+		}
+
+		return e.ComplexityRoot.TaskSummary.Memory(childComplexity), true
 	case "TaskSummary.mode":
 		if e.ComplexityRoot.TaskSummary.Mode == nil {
 			break
@@ -5301,6 +5367,10 @@ func (ec *executionContext) childFields_Board(ctx context.Context, field graphql
 		return ec.fieldContext_Board_parents(ctx, field)
 	case "pullRequests":
 		return ec.fieldContext_Board_pullRequests(ctx, field)
+	case "queueBlockers":
+		return ec.fieldContext_Board_queueBlockers(ctx, field)
+	case "planning":
+		return ec.fieldContext_Board_planning(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type Board", field.Name)
 }
@@ -6429,6 +6499,16 @@ func (ec *executionContext) childFields_Task(ctx context.Context, field graphql.
 	return nil, fmt.Errorf("no field named %q was found under type Task", field.Name)
 }
 
+func (ec *executionContext) childFields_TaskBlocker(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "task":
+		return ec.fieldContext_TaskBlocker_task(ctx, field)
+	case "blocker":
+		return ec.fieldContext_TaskBlocker_blocker(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type TaskBlocker", field.Name)
+}
+
 func (ec *executionContext) childFields_TaskCost(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 	switch field.Name {
 	case "status":
@@ -6469,6 +6549,16 @@ func (ec *executionContext) childFields_TaskMessage(ctx context.Context, field g
 		return ec.fieldContext_TaskMessage_entry(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type TaskMessage", field.Name)
+}
+
+func (ec *executionContext) childFields_TaskPlanning(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "task":
+		return ec.fieldContext_TaskPlanning_task(ctx, field)
+	case "planning":
+		return ec.fieldContext_TaskPlanning_planning(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type TaskPlanning", field.Name)
 }
 
 func (ec *executionContext) childFields_TaskPullRequests(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
@@ -6529,6 +6619,10 @@ func (ec *executionContext) childFields_TaskSummary(ctx context.Context, field g
 		return ec.fieldContext_TaskSummary_tags(ctx, field)
 	case "awaitingApproval":
 		return ec.fieldContext_TaskSummary_awaitingApproval(ctx, field)
+	case "cores":
+		return ec.fieldContext_TaskSummary_cores(ctx, field)
+	case "memory":
+		return ec.fieldContext_TaskSummary_memory(ctx, field)
 	case "opsTarget":
 		return ec.fieldContext_TaskSummary_opsTarget(ctx, field)
 	}
@@ -9891,6 +9985,70 @@ func (ec *executionContext) fieldContext_Board_pullRequests(_ context.Context, f
 		IsResolver: true,
 		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 			return ec.childFields_TaskPullRequests(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _Board_queueBlockers(ctx context.Context, field graphql.CollectedField, obj *Board) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Board_queueBlockers(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return ec.Resolvers.Board().QueueBlockers(ctx, obj)
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v []TaskBlocker) graphql.Marshaler {
+			return ec.marshalNTaskBlocker2ᚕgithubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐTaskBlockerᚄ(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Board_queueBlockers(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Board",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_TaskBlocker(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _Board_planning(ctx context.Context, field graphql.CollectedField, obj *Board) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Board_planning(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return ec.Resolvers.Board().Planning(ctx, obj)
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v []TaskPlanning) graphql.Marshaler {
+			return ec.marshalNTaskPlanning2ᚕgithubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐTaskPlanningᚄ(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Board_planning(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Board",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_TaskPlanning(ctx, field)
 		},
 	}
 	return fc, nil
@@ -22759,6 +22917,61 @@ func (ec *executionContext) fieldContext_Task_planning(_ context.Context, field 
 	return fc, nil
 }
 
+func (ec *executionContext) _TaskBlocker_task(ctx context.Context, field graphql.CollectedField, obj *TaskBlocker) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_TaskBlocker_task(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Task, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v ID) graphql.Marshaler {
+			return ec.marshalNID2githubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐID(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_TaskBlocker_task(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("TaskBlocker", field, false, false, "ID")
+}
+
+func (ec *executionContext) _TaskBlocker_blocker(ctx context.Context, field graphql.CollectedField, obj *TaskBlocker) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_TaskBlocker_blocker(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Blocker, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *TaskSummary) graphql.Marshaler {
+			return ec.marshalNTaskSummary2ᚖgithubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐTaskSummary(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_TaskBlocker_blocker(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "TaskBlocker",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_TaskSummary(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
 func (ec *executionContext) _TaskCost_status(ctx context.Context, field graphql.CollectedField, obj *TaskCost) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -23102,6 +23315,61 @@ func (ec *executionContext) fieldContext_TaskMessage_entry(_ context.Context, fi
 		IsResolver: false,
 		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 			return ec.childFields_TranscriptEntry(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _TaskPlanning_task(ctx context.Context, field graphql.CollectedField, obj *TaskPlanning) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_TaskPlanning_task(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Task, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v ID) graphql.Marshaler {
+			return ec.marshalNID2githubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐID(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_TaskPlanning_task(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("TaskPlanning", field, false, false, "ID")
+}
+
+func (ec *executionContext) _TaskPlanning_planning(ctx context.Context, field graphql.CollectedField, obj *TaskPlanning) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_TaskPlanning_planning(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Planning, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *PlanningActivity) graphql.Marshaler {
+			return ec.marshalNPlanningActivity2ᚖgithubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐPlanningActivity(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_TaskPlanning_planning(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "TaskPlanning",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_PlanningActivity(ctx, field)
 		},
 	}
 	return fc, nil
@@ -23698,6 +23966,52 @@ func (ec *executionContext) _TaskSummary_awaitingApproval(ctx context.Context, f
 }
 func (ec *executionContext) fieldContext_TaskSummary_awaitingApproval(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("TaskSummary", field, false, false, "Boolean")
+}
+
+func (ec *executionContext) _TaskSummary_cores(ctx context.Context, field graphql.CollectedField, obj *TaskSummary) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_TaskSummary_cores(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Cores, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *string) graphql.Marshaler {
+			return ec.marshalOString2ᚖstring(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_TaskSummary_cores(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("TaskSummary", field, false, false, "String")
+}
+
+func (ec *executionContext) _TaskSummary_memory(ctx context.Context, field graphql.CollectedField, obj *TaskSummary) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_TaskSummary_memory(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Memory, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *string) graphql.Marshaler {
+			return ec.marshalOString2ᚖstring(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_TaskSummary_memory(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("TaskSummary", field, false, false, "String")
 }
 
 func (ec *executionContext) _TaskSummary_opsTarget(ctx context.Context, field graphql.CollectedField, obj *TaskSummary) (ret graphql.Marshaler) {
@@ -26666,6 +26980,18 @@ func (ec *executionContext) _Board(ctx context.Context, sel ast.SelectionSet, ob
 				true, true,
 				func(ctx context.Context) graphql.Marshaler {
 					return ec._Board_pullRequests(ctx, field, obj)
+				})
+		case "queueBlockers":
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, true,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._Board_queueBlockers(ctx, field, obj)
+				})
+		case "planning":
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, true,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._Board_planning(ctx, field, obj)
 				})
 		default:
 			panic("unknown field " + strconv.Quote(field.Name))
@@ -30916,6 +31242,44 @@ func (ec *executionContext) _Task(ctx context.Context, sel ast.SelectionSet, obj
 	return out
 }
 
+var taskBlockerImplementors = []string{"TaskBlocker"}
+
+func (ec *executionContext) _TaskBlocker(ctx context.Context, sel ast.SelectionSet, obj *TaskBlocker) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, taskBlockerImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := graphql.NewDeferredGroup(ctx)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("TaskBlocker")
+		case "task":
+			out.Values[i] = ec._TaskBlocker_task(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "blocker":
+			out.Values[i] = ec._TaskBlocker_blocker(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	if n := len(deferred.Defers); n > 0 {
+		atomic.AddInt32(&ec.Deferred, int32(min(n, math.MaxInt32)))
+		ec.ProcessDeferredGroup(deferred)
+	}
+
+	return out
+}
+
 var taskCostImplementors = []string{"TaskCost"}
 
 func (ec *executionContext) _TaskCost(ctx context.Context, sel ast.SelectionSet, obj *TaskCost) graphql.Marshaler {
@@ -31040,6 +31404,44 @@ func (ec *executionContext) _TaskMessage(ctx context.Context, sel ast.SelectionS
 			}
 		case "entry":
 			out.Values[i] = ec._TaskMessage_entry(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	if n := len(deferred.Defers); n > 0 {
+		atomic.AddInt32(&ec.Deferred, int32(min(n, math.MaxInt32)))
+		ec.ProcessDeferredGroup(deferred)
+	}
+
+	return out
+}
+
+var taskPlanningImplementors = []string{"TaskPlanning"}
+
+func (ec *executionContext) _TaskPlanning(ctx context.Context, sel ast.SelectionSet, obj *TaskPlanning) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, taskPlanningImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := graphql.NewDeferredGroup(ctx)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("TaskPlanning")
+		case "task":
+			out.Values[i] = ec._TaskPlanning_task(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "planning":
+			out.Values[i] = ec._TaskPlanning_planning(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}
@@ -31222,6 +31624,16 @@ func (ec *executionContext) _TaskSummary(ctx context.Context, sel ast.SelectionS
 		case "awaitingApproval":
 			out.Values[i] = ec._TaskSummary_awaitingApproval(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "cores":
+			out.Values[i] = ec._TaskSummary_cores(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
+		case "memory":
+			out.Values[i] = ec._TaskSummary_memory(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
 				out.Invalids++
 			}
 		case "opsTarget":
@@ -32820,6 +33232,14 @@ func (ec *executionContext) marshalNPlanShape2githubᚗcomᚋsperanoᚋgordonᚋ
 	return v
 }
 
+func (ec *executionContext) marshalNPlanningActivity2ᚖgithubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐPlanningActivity(ctx context.Context, sel ast.SelectionSet, v *PlanningActivity) graphql.Marshaler {
+	if v == nil {
+		graphql.AddInvalidNullError(ctx, "PlanningActivity!")
+		return graphql.Null
+	}
+	return ec._PlanningActivity(ctx, sel, v)
+}
+
 func (ec *executionContext) unmarshalNPlanningState2githubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐPlanningState(ctx context.Context, v any) (PlanningState, error) {
 	var res PlanningState
 	err := res.UnmarshalGQL(v)
@@ -33274,6 +33694,26 @@ func (ec *executionContext) marshalNTask2ᚖgithubᚗcomᚋsperanoᚋgordonᚋin
 	return ec._Task(ctx, sel, v)
 }
 
+func (ec *executionContext) marshalNTaskBlocker2githubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐTaskBlocker(ctx context.Context, sel ast.SelectionSet, v TaskBlocker) graphql.Marshaler {
+	return ec._TaskBlocker(ctx, sel, &v)
+}
+
+func (ec *executionContext) marshalNTaskBlocker2ᚕgithubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐTaskBlockerᚄ(ctx context.Context, sel ast.SelectionSet, v []TaskBlocker) graphql.Marshaler {
+	ret := graphql.MarshalSliceConcurrently(ctx, len(v), 0, false, func(ctx context.Context, i int) graphql.Marshaler {
+		fc := graphql.GetFieldContext(ctx)
+		fc.Result = &v[i]
+		return ec.marshalNTaskBlocker2githubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐTaskBlocker(ctx, sel, v[i])
+	})
+
+	for _, e := range ret {
+		if e == graphql.Null {
+			return graphql.Null
+		}
+	}
+
+	return ret
+}
+
 func (ec *executionContext) marshalNTaskCost2ᚖgithubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐTaskCost(ctx context.Context, sel ast.SelectionSet, v *TaskCost) graphql.Marshaler {
 	if v == nil {
 		graphql.AddInvalidNullError(ctx, "TaskCost!")
@@ -33341,6 +33781,26 @@ func (ec *executionContext) marshalNTaskMode2ᚕgithubᚗcomᚋsperanoᚋgordon�
 		fc := graphql.GetFieldContext(ctx)
 		fc.Result = &v[i]
 		return ec.marshalNTaskMode2githubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐTaskMode(ctx, sel, v[i])
+	})
+
+	for _, e := range ret {
+		if e == graphql.Null {
+			return graphql.Null
+		}
+	}
+
+	return ret
+}
+
+func (ec *executionContext) marshalNTaskPlanning2githubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐTaskPlanning(ctx context.Context, sel ast.SelectionSet, v TaskPlanning) graphql.Marshaler {
+	return ec._TaskPlanning(ctx, sel, &v)
+}
+
+func (ec *executionContext) marshalNTaskPlanning2ᚕgithubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐTaskPlanningᚄ(ctx context.Context, sel ast.SelectionSet, v []TaskPlanning) graphql.Marshaler {
+	ret := graphql.MarshalSliceConcurrently(ctx, len(v), 0, false, func(ctx context.Context, i int) graphql.Marshaler {
+		fc := graphql.GetFieldContext(ctx)
+		fc.Result = &v[i]
+		return ec.marshalNTaskPlanning2githubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐTaskPlanning(ctx, sel, v[i])
 	})
 
 	for _, e := range ret {

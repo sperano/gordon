@@ -1,12 +1,17 @@
 <script lang="ts">
 	import { taskNumber } from './tasknumber';
 	// One task of the board: its parent's color stripe, its number
-	// (taskNumber: the task key), its title (a link
-	// to its thread), its project on the every-project board, its typed fields and its agent pull requests (links
-	// to GitHub).
+	// (taskNumber: the task key), its title (a link to its thread), its
+	// planning badge or status badge, its resolved agent/effort/resources,
+	// its project on the every-project board, its typed fields and its
+	// agent pull requests (links to GitHub), and its one contextual
+	// primary action. Task controls opens the task drawer (BoardDrawer),
+	// a quicker view of the same controls the task page offers.
 	import { formatTime } from '../run/lib/format';
 	import { draggable, parentTone, type BoardParentTask } from './board';
+	import { cardActions, cardBadge, resolvedChoices, resolvedSummary, type ProjectDefaults } from './boardaction';
 	import { age, modeLabel, taskHref } from './inbox';
+	import type { PlanningActivity } from './planning';
 	import { priorityChip, priorityLabel } from './priority';
 	import TagChip from './TagChip.svelte';
 	import { isRgbColor } from './settings';
@@ -28,13 +33,44 @@
 		now: number;
 		/** A command for this task is on its way. */
 		sending: boolean;
+		/** The task's planning activity; undefined for a task never planned (or whose column the board does not ask planning for). */
+		planning?: PlanningActivity;
+		/** A Queued task's open blocker; undefined otherwise, or while it waits for an execution slot instead. */
+		blocker?: BoardParentTask;
+		/** Every configured project's execution defaults, by name (boardcard.ts's projectDefaults). */
+		defaults?: Map<string, ProjectDefaults>;
 		ondragstart: (task: TaskSummary) => void;
 		ondragend: () => void;
+		/** Opens the task drawer. */
+		onopen?: (task: TaskSummary) => void;
+		/** Sends Plan Now at once (a saved idea's card action). */
+		onplan?: (task: TaskSummary) => void;
+		/** Sends Start Now at once (a saved idea's card action). */
+		onstart?: (task: TaskSummary) => void;
 	}
 
-	let { task, parent, pullRequests, projectColor, showProject, now, sending, ondragstart, ondragend }: Props = $props();
+	let {
+		task,
+		parent,
+		pullRequests,
+		projectColor,
+		showProject,
+		now,
+		sending,
+		planning,
+		blocker,
+		defaults = new Map(),
+		ondragstart,
+		ondragend,
+		onopen = () => {},
+		onplan = () => {},
+		onstart = () => {}
+	}: Props = $props();
 
 	const canDrag = $derived(draggable(task) && !sending);
+	const badge = $derived(cardBadge(task, planning, blocker));
+	const resolved = $derived(resolvedSummary(resolvedChoices(task, defaults)));
+	const actions = $derived(cardActions(task, planning, blocker, pullRequests, parent));
 
 	function start(e: DragEvent) {
 		e.dataTransfer?.setData('text/plain', task.id);
@@ -42,6 +78,14 @@
 			e.dataTransfer.effectAllowed = 'move';
 		}
 		ondragstart(task);
+	}
+
+	function act(action: (typeof actions)[number]) {
+		if (action.kind === 'planNow') {
+			onplan(task);
+		} else if (action.kind === 'startNow') {
+			onstart(task);
+		}
 	}
 </script>
 
@@ -66,15 +110,19 @@
 	{#if parent}
 		<span class="stripe parent-{parentTone(parent.id)}" title="Subtask of {taskNumber(parent)} {parent.title}"></span>
 	{/if}
-	<span class="id">{taskNumber(task)}</span>
+	<div class="head">
+		<span class="id">{taskNumber(task)}</span>
+		{#if badge}<span class="chip" class:info={badge.tone === 'info'} class:success={badge.tone === 'success'} class:warning={badge.tone === 'warning'}>{badge.text}</span>{/if}
+		<button type="button" class="open" aria-label="Task controls for {task.title}" onclick={() => onopen(task)}>Task controls</button>
+	</div>
 	<a class="title" href={taskHref(task)} draggable="false">{task.title}</a>
 	{#if parent}
 		<span class="parent">subtask of {parent.title}</span>
 	{/if}
+	<span class="resolved">{resolved}</span>
 	<span class="meta">
 		{#if showProject}<span class="chip project" title="Project">{task.project}</span>{/if}
 		<span>{modeLabel(task.mode)}</span>
-		{#if task.agent}<span>{task.agent}</span>{/if}
 		{#if task.priority}<span class={priorityChip(task.priority)} title="Priority">{priorityLabel(task.priority)}</span>{/if}
 		{#each task.tags ?? [] as tag (tag.name)}<TagChip {tag} />{/each}
 		{#if task.archived}<span class="chip" title="Archived: read-only">archived</span>{/if}
@@ -84,6 +132,17 @@
 		<PullRequestLinks {pullRequests} />
 		<time datetime={task.updatedAt} title={formatTime(task.updatedAt)}>{age(task.updatedAt, now)}</time>
 	</span>
+	<div class="actions">
+		{#each actions as action (action.label)}
+			{#if action.kind === 'link'}
+				<a class="action" href={action.href}>{action.label}</a>
+			{:else}
+				<button type="button" class="action" class:primary={action.kind === 'planNow'} disabled={sending} onclick={() => act(action)}>
+					{action.label}
+				</button>
+			{/if}
+		{/each}
+	</div>
 </li>
 
 <style>
@@ -154,9 +213,24 @@
 	}
 	.id,
 	.parent,
-	.meta {
+	.meta,
+	.resolved {
 		color: var(--color-muted);
 		font-size: var(--font-size-xs);
+	}
+	.head {
+		display: flex;
+		align-items: center;
+		gap: var(--space-2);
+	}
+	.open {
+		margin-left: auto;
+		color: var(--color-muted);
+		font-size: var(--font-size-xs);
+		background: none;
+		border: none;
+		padding: 0;
+		text-decoration: underline;
 	}
 	.title {
 		font-weight: 600;
@@ -167,5 +241,18 @@
 		flex-wrap: wrap;
 		align-items: baseline;
 		gap: var(--space-1) var(--space-2);
+	}
+	.actions {
+		display: flex;
+		flex-wrap: wrap;
+		gap: var(--space-2);
+	}
+	.action {
+		font-size: var(--font-size-sm);
+	}
+	.action.primary {
+		color: var(--color-on-accent);
+		background: var(--color-accent);
+		border-color: var(--color-accent);
 	}
 </style>

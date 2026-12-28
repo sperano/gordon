@@ -1,7 +1,9 @@
 package graphtest
 
 import (
+	"cmp"
 	"context"
+	"slices"
 
 	"github.com/sperano/gordon/internal/route"
 	"github.com/sperano/gordon/internal/store"
@@ -45,4 +47,22 @@ func (s *Store) PlanOf(_ context.Context, task int64) (store.TaskPlan, error) {
 		return store.TaskPlan{}, err
 	}
 	return s.Plans[task], nil
+}
+
+// PlanningOf implements graph.Store: the planning activity of each of ids
+// that has one, ordered by task id.
+func (s *Store) PlanningOf(_ context.Context, ids []int64) ([]store.TaskPlanning, error) {
+	s.Lock()
+	defer s.Unlock()
+	if err := s.read("PlanningOf"); err != nil {
+		return nil, err
+	}
+	var out []store.TaskPlanning
+	for _, id := range ids {
+		if p := s.Plans[id].Planning; p != nil {
+			out = append(out, store.TaskPlanning{Task: id, PlanningRecord: *p})
+		}
+	}
+	slices.SortFunc(out, func(a, b store.TaskPlanning) int { return cmp.Compare(a.Task, b.Task) })
+	return out, nil
 }

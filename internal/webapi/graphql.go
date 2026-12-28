@@ -32,9 +32,12 @@ const (
 	// MaxComplexity bounds a query's fields plus the rows its fields can
 	// read (graph.NewConfig's weights), aliases included, so one request
 	// cannot fan out into an unbounded number of reads: room for a board
-	// with its pull requests (graph.BoardRows, graph.BoardPullRequestRows)
-	// or a few full transcript pages, not for dozens.
-	MaxComplexity = 6000
+	// with its pull requests, queue blockers and planning badges
+	// (graph.BoardRows, graph.BoardPullRequestRows, graph.BoardQueueBlockerRows,
+	// graph.BoardPlanningRows) or a few full transcript pages, not for
+	// dozens. Raised from 6000 (itself raised from 5000 for pull request
+	// links) for the kanban board's queueBlockers and planning fields.
+	MaxComplexity = 6600
 )
 
 // newGraphQL serves the schema over POST with a JSON body only (no GET,

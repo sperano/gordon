@@ -15,6 +15,13 @@ extend type Task {
   memoryChoices: [MemoryChoice!]!
 }
 
+extend type TaskSummary {
+  "The name of the task's cores choice (one of newTaskOptions' cores); null without one, when its runs take the default choice. The board's cards resolve the default from newTaskOptions, not repeated here."
+  cores: String
+  "The name of the task's memory limit choice (one of newTaskOptions' memory); null without one, when its runs take the default choice."
+  memory: String
+}
+
 extend type Mutation {
   """
   Queues the change of the task's cores and memory choices, which its

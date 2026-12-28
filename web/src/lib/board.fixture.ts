@@ -37,14 +37,24 @@ export function board(
 	tasks: TaskSummary[],
 	parents: Board['parents'] = [],
 	project: string | null = 'gordon',
-	pullRequests: Board['pullRequests'] = []
+	pullRequests: Board['pullRequests'] = [],
+	planning: Board['planning'] = [],
+	queueBlockers: Board['queueBlockers'] = []
 ): Board {
 	const awaiting = tasks.filter((t) => t.awaitingApproval);
 	const columns: BoardColumn[] = STATUSES.map((status) => {
 		const of = tasks.filter((t) => t.status === status && !t.awaitingApproval);
 		return { status, total: of.length, tasks: of };
 	});
-	return { project, columns, needsApproval: { total: awaiting.length, tasks: awaiting }, parents, pullRequests };
+	return {
+		project,
+		columns,
+		needsApproval: { total: awaiting.length, tasks: awaiting },
+		parents,
+		pullRequests,
+		planning,
+		queueBlockers
+	};
 }
 
 /** A pull request of repository, its URL GitHub's. */

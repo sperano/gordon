@@ -260,6 +260,38 @@ func (s *Store) FirstParents(_ context.Context, ids []int64) ([]store.ParentView
 	return out, nil
 }
 
+// FirstOpenBlockers implements graph.Store: the lowest-id open blocker
+// (neither done nor won't do) of each of ids that has one, ordered by
+// task id.
+func (s *Store) FirstOpenBlockers(_ context.Context, ids []int64) ([]store.BlockerView, error) {
+	s.Lock()
+	defer s.Unlock()
+	if err := s.read("FirstOpenBlockers"); err != nil {
+		return nil, err
+	}
+	first := map[int64]int64{}
+	for _, r := range s.Relations {
+		if r.Kind != store.RelationBlockedBy || !slices.Contains(ids, r.Task) {
+			continue
+		}
+		v, ok := s.view(r.Other)
+		if !ok || v.Row.Status == store.StatusDone || v.Row.Status == store.StatusWontDo {
+			continue
+		}
+		if p, ok := first[r.Task]; !ok || r.Other < p {
+			first[r.Task] = r.Other
+		}
+	}
+	var out []store.BlockerView
+	for task, blocker := range first {
+		if v, ok := s.view(blocker); ok {
+			out = append(out, store.BlockerView{Task: task, Blocker: v})
+		}
+	}
+	slices.SortFunc(out, func(a, b store.BlockerView) int { return cmp.Compare(a.Task, b.Task) })
+	return out, nil
+}
+
 // LastMessages implements graph.Store: the last entry of a
 // store.MessageKinds kind in Entries of each of ids that has one, ordered
 // by task id.

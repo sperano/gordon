@@ -1,0 +1,198 @@
+// A board card's presentation: its planning badge (never a running pod),
+// its resolved agent, effort and resources (the task's own choice, else
+// its project's default from newTaskOptions), and its one contextual
+// primary action, by status (gordon/plans/task-workflow.md "Kanban
+// proposal"). A Queued card's exact wait reason is its blocker
+// (board.ts's queueBlockers) when it has one; Gordon records no other
+// reason (a capacity hold is never written to the task row), so a Queued
+// card without one waits for an execution slot, read as such rather than
+// invented detail.
+import type { BoardParentTask } from './board';
+import { taskHref } from './inbox';
+import type { NewTaskProject } from './newtask';
+import type { PlanningActivity, PlanningState } from './planning';
+import type { CoreChoice, MemoryChoice, PullRequest, TaskSummary } from './thread';
+
+/** A card's badge: never "running" for a planning request, whatever its
+ * task's status. */
+export interface CardBadge {
+	text: string;
+	tone: 'neutral' | 'info' | 'warning' | 'success';
+}
+
+/** A card's one contextual primary action; 'startNow' and 'planNow' send
+ * at once (board.ts's BoardCommand), a link only navigates. */
+export type CardAction =
+	| { kind: 'link'; label: string; href: string }
+	| { kind: 'planNow'; label: string }
+	| { kind: 'startNow'; label: string };
+
+const PLANNING_BADGE_TEXT: Partial<Record<PlanningState, string>> = {
+	WAITING_FOR_SESSION: 'Waiting for project Session',
+	PLANNING: 'Planning · Session',
+	NEEDS_YOUR_ANSWER: 'Needs your answer',
+	PLAN_READY: 'Plan ready',
+	FAILED: 'Planning failed'
+};
+
+/** The badge a planning request shows, undefined once it is superseded:
+ * a superseded request leaves no mark on the board, the task read as
+ * whatever its status (and any earlier plan) otherwise shows. */
+function planningBadge(planning: PlanningActivity | undefined): CardBadge | undefined {
+	if (!planning) {
+		return undefined;
+	}
+	const text = PLANNING_BADGE_TEXT[planning.state];
+	if (!text) {
+		return undefined;
+	}
+	const tone = planning.state === 'FAILED' ? 'warning' : planning.state === 'NEEDS_YOUR_ANSWER' || planning.state === 'PLAN_READY' ? 'info' : 'neutral';
+	return { text, tone };
+}
+
+/** The badge of task's card, given its planning activity (board.ts's
+ * planningByTask) and, for a Queued task, its open blocker
+ * (blockerByTask); undefined for a status with nothing to flag. */
+export function cardBadge(
+	task: Pick<TaskSummary, 'status'>,
+	planning: PlanningActivity | undefined,
+	blocker: BoardParentTask | undefined
+): CardBadge | undefined {
+	const planned = planningBadge(planning);
+	if (planned) {
+		return planned;
+	}
+	switch (task.status) {
+		case 'QUEUED':
+			return blocker ? { text: `Blocked by ${blocker.title}`, tone: 'warning' } : { text: 'Waiting for an execution slot', tone: 'neutral' };
+		case 'RUNNING':
+			return { text: 'Implementation', tone: 'info' };
+		case 'REVIEW':
+			return { text: 'Pull request open', tone: 'info' };
+		case 'READY_TO_MERGE':
+			return { text: 'Ready to merge', tone: 'success' };
+		default:
+			return undefined;
+	}
+}
+
+/** The task's own cores and memory choices, and its project's agent,
+ * effort, cores and memory defaults (one entry per configured project,
+ * newTaskOptions): existing task, then project, then global and dispatch
+ * (already resolved into newTaskOptions' defaults), the schema's own
+ * precedence. */
+export interface ProjectDefaults {
+	agent: string | null;
+	effort: string | null;
+	cores: CoreChoice[];
+	memory: MemoryChoice[];
+}
+
+/** Every configured project's defaults, by name. */
+export function projectDefaults(options: readonly NewTaskProject[]): Map<string, ProjectDefaults> {
+	return new Map(
+		options.map((o) => [o.project, { agent: o.defaultAgent, effort: o.defaultEffort, cores: o.cores, memory: o.memory }])
+	);
+}
+
+/** A task's resolved execution choices: its own override, else its
+ * project's default; null when neither names one (an unconfigured
+ * project, or a deployment with no cores/memory choices at all). */
+export interface ResolvedChoices {
+	agent: string | null;
+	effort: string | null;
+	cores: CoreChoice | null;
+	memory: MemoryChoice | null;
+}
+
+export function resolvedChoices(
+	task: Pick<TaskSummary, 'project' | 'agent' | 'effort' | 'cores' | 'memory'>,
+	defaults: Map<string, ProjectDefaults>
+): ResolvedChoices {
+	const d = defaults.get(task.project);
+	const cores = task.cores ? (d?.cores.find((c) => c.name === task.cores) ?? null) : (d?.cores.find((c) => c.default) ?? null);
+	const memory = task.memory
+		? (d?.memory.find((c) => c.name === task.memory) ?? null)
+		: (d?.memory.find((c) => c.default) ?? null);
+	return { agent: task.agent ?? d?.agent ?? null, effort: task.effort ?? d?.effort ?? null, cores, memory };
+}
+
+/** How many cores reads as a card's resolved detail: "1 core", "4 cores". */
+function coresLabel(c: CoreChoice): string {
+	return `${c.cores} core${c.cores === 1 ? '' : 's'}`;
+}
+
+/** The resolved agent, effort and resources, one line: "codex · high ·
+ * 2 cores · 8Gi", "default agent" without one at all. */
+export function resolvedSummary(r: ResolvedChoices): string {
+	const parts = [r.agent ?? 'default agent'];
+	if (r.effort) {
+		parts.push(r.effort);
+	}
+	if (r.cores) {
+		parts.push(coresLabel(r.cores));
+	}
+	if (r.memory) {
+		parts.push(r.memory.memory);
+	}
+	return parts.join(' · ');
+}
+
+/** The statuses whose card offers both Plan Now and Start Now: a saved
+ * idea with no planning request under way or failed (cardActions). */
+function isSavedIdea(planning: PlanningActivity | undefined): boolean {
+	return !planning || planning.state === 'SUPERSEDED';
+}
+
+/** task's card's one contextual primary action (two for a saved idea:
+ * Plan Now and Start Now), given its planning activity, its Queued
+ * blocker and its agent pull requests. */
+export function cardActions(
+	task: Pick<TaskSummary, 'id' | 'title' | 'status' | 'awaitingApproval'>,
+	planning: PlanningActivity | undefined,
+	blocker: BoardParentTask | undefined,
+	pullRequests: readonly Pick<PullRequest, 'url'>[],
+	parent?: BoardParentTask
+): CardAction[] {
+	const open = (label: string): CardAction[] => [{ kind: 'link', label, href: taskHref(task) }];
+	if (task.awaitingApproval) {
+		// Never Start Now or Plan Now: the scheduler never starts an agent's
+		// subtask before the owner's go, whatever its own status reads.
+		return [{ kind: 'link', label: parent ? 'Review parent plan' : 'Review proposal', href: taskHref(parent ?? task) }];
+	}
+	switch (task.status) {
+		case 'BACKLOG':
+			if (planning?.state === 'WAITING_FOR_SESSION' || planning?.state === 'PLANNING') {
+				return open('View planning');
+			}
+			if (planning?.state === 'FAILED') {
+				return open('Open task');
+			}
+			if (isSavedIdea(planning)) {
+				return [
+					{ kind: 'planNow', label: 'Plan Now' },
+					{ kind: 'startNow', label: 'Start Now' }
+				];
+			}
+			return open('Open task');
+		case 'QUEUED':
+			return blocker ? [{ kind: 'link', label: 'View dependency', href: taskHref(blocker) }] : open('Open task');
+		case 'RUNNING':
+			return open('View run');
+		case 'WAITING_ON_YOU':
+			if (planning?.state === 'PLAN_READY') {
+				return open('Review plan');
+			}
+			if (planning?.state === 'NEEDS_YOUR_ANSWER') {
+				return open('Answer');
+			}
+			return open('Open task');
+		case 'REVIEW':
+		case 'READY_TO_MERGE': {
+			const pr = pullRequests[0];
+			return pr ? [{ kind: 'link', label: 'View PR', href: pr.url }] : open('Open task');
+		}
+		default:
+			return open('Open task');
+	}
+}

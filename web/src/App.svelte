@@ -516,6 +516,8 @@
 					load={(project) => loadBoard(fetchFn, project)}
 					send={(command, id, key) => sendCommand(fetchFn, command, id, key)}
 					mark={(m, project, on) => markProject(fetchFn, m, project, on)}
+					loadOptions={tasks.options}
+					{commands}
 					{newKey}
 					{now}
 				/>

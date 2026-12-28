@@ -2552,9 +2552,9 @@ server do not change.
 - **`POST /api/graphql`**: GraphQL over a JSON body
   (`Content-Type: application/json`; no GET, so a cross-site form or link
   cannot run a query or a mutation), at most 64 KiB (413 above with a length; the
-  transport's error without one), complexity at most 6000 (each field
+  transport's error without one), complexity at most 6600 (each field
   counts one, aliases included, and `transcript` and `runEvents` their
-  limit, `inbox` 800, its `readyToMergePullRequests` 200 and its `unreadChats` 50, `board` 3600 and its `pullRequests` 1800, `runStreams` 100 and `cost` 200 more: the rows
+  limit, `inbox` 800, its `readyToMergePullRequests` 200 and its `unreadChats` 50, `board` 3600 and its `pullRequests` 1800, its `queueBlockers` 200 and its `planning` 400, `runStreams` 100 and `cost` 200 more: the rows
   they can read; each mutation 1000, so a request holds at most four), 10 s, at most eight requests in flight (503
   `busy`). Introspection is on. The schema is
   `internal/graph/schema.graphqls`, one query per screen: `task(id)` (the

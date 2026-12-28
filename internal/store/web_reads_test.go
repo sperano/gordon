@@ -208,6 +208,69 @@ func TestWebFirstParents(t *testing.T) {
 	}
 }
 
+// TestWebFirstOpenBlockers: 102's lowest-id open blocker is 101 (104
+// blocks it too, but done); 103 blocks on nothing open (its only blocker,
+// 105, is won't do); 106's open blocker (101) is not asked for.
+func TestWebFirstOpenBlockers(t *testing.T) {
+	owner, web, dbURL := webStore(t)
+	rels := []store.TaskRelation{{Task: 102, Kind: store.RelationBlockedBy, Other: 104},
+		{Task: 102, Kind: store.RelationBlockedBy, Other: 101}, {Task: 103, Kind: store.RelationBlockedBy, Other: 105},
+		{Task: 106, Kind: store.RelationBlockedBy, Other: 101}}
+	var rows []store.TaskRow
+	for i := int64(101); i <= 106; i++ {
+		rows = append(rows, taskRow(i, store.StatusBacklog))
+	}
+	if _, err := owner.SeedTasks(ctx, rows, rels); err != nil {
+		t.Fatal(err)
+	}
+	setTask(t, dbURL, 104, store.StatusDone, "gordon", 0)
+	setTask(t, dbURL, 105, store.StatusWontDo, "gordon", 0)
+	g := func(v int64) int64 { return gordonID(t, owner, v) }
+	blockers, err := web.FirstOpenBlockers(ctx, []int64{g(101), g(102), g(103)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	type pair struct{ Task, Blocker int64 }
+	var got []pair
+	for _, b := range blockers {
+		got = append(got, pair{b.Task, b.Blocker.Row.ID})
+	}
+	if want := []pair{{g(102), 101}}; !reflect.DeepEqual(got, want) {
+		t.Errorf("FirstOpenBlockers = %v, want %v", got, want)
+	}
+}
+
+// TestWebPlanningOf: each of 101 and 102's planning rows reads back by
+// Gordon id; 103 was never planned, so it has no entry, and asking for
+// an id not among 101 to 103 (104) is simply not answered either.
+func TestWebPlanningOf(t *testing.T) {
+	owner, web, dbURL := webStore(t)
+	storetest.Exec(t, dbURL, `INSERT INTO task_planning (task_id, request, state, reason, requested_at, updated_at)
+		VALUES (101, 'web-r1', 'planning', '', '2026-12-06T10:00:00Z', '2026-12-06T10:01:00Z'),
+			(102, 'web-r2', 'superseded', 'started', '2026-12-06T09:00:00Z', '2026-12-06T09:05:00Z')`)
+	g := func(v int64) int64 { return gordonID(t, owner, v) }
+	planning, err := web.PlanningOf(ctx, []int64{g(101), g(102), g(103)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	type row struct {
+		Task                                           int64
+		Request, State, Reason, RequestedAt, UpdatedAt string
+	}
+	var got []row
+	for _, p := range planning {
+		got = append(got, row{p.Task, p.Request, p.State, p.Reason,
+			p.RequestedAt.UTC().Format(time.RFC3339), p.UpdatedAt.UTC().Format(time.RFC3339)})
+	}
+	want := []row{
+		{g(101), "web-r1", "planning", "", "2026-12-06T10:00:00Z", "2026-12-06T10:01:00Z"},
+		{g(102), "web-r2", "superseded", "started", "2026-12-06T09:00:00Z", "2026-12-06T09:05:00Z"},
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("PlanningOf = %+v, want %+v", got, want)
+	}
+}
+
 func TestWebTaskRuns(t *testing.T) {
 	owner, web, dbURL := webStore(t)
 	inbox := accept(t, owner, "k")

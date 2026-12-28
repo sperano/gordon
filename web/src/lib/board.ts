@@ -1,9 +1,12 @@
 // The board page's data: one project's tasks (every project's but the
 // archived ones' without one) in a column per Gordon status, the agents'
-// subtasks awaiting the owner's go in a column of their own, each task's
-// parent for its color stripe, its agent pull requests for its links,
-// and the two commands a drag sends.
+// subtasks awaiting the owner's go in a lane of their own, each task's
+// parent for its color stripe, its agent pull requests for its links, its
+// planning badge and its Queued column's exact wait reason, and the
+// commands a card's direct action or a drag sends.
 import { graphql, type Fetch } from './api';
+import { PLAN_NOW_MUTATION, type Receipt } from './commands';
+import type { PlanningActivity } from './planning';
 import type { PullRequest, TaskStatus, TaskSummary } from './thread';
 
 export const BOARD_QUERY = `query Board($project: String) {
@@ -13,19 +16,17 @@ export const BOARD_QUERY = `query Board($project: String) {
     needsApproval { total tasks { ...BoardTask } }
     parents { task parent { id title } }
     pullRequests { task pullRequests { repository number url } }
+    planning { task planning { state reason requestedAt updatedAt } }
+    queueBlockers { task blocker { id title } }
   }
   projectList { name favorite archived color }
 }
 fragment BoardTask on TaskSummary {
-  id project title status mode agent effort local manualSteps origin archived createdAt updatedAt priority awaitingApproval tags { name color }
+  id project title status mode agent effort cores memory local manualSteps origin archived createdAt updatedAt priority awaitingApproval autoMerge tags { name color }
 }`;
 
 export const START_MUTATION = `mutation Start($id: ID!, $key: String!) {
   startTask(id: $id, key: $key) { task command duplicate }
-}`;
-
-export const CLOSE_MUTATION = `mutation Close($id: ID!, $key: String!) {
-  closeTask(id: $id, key: $key) { task command duplicate }
 }`;
 
 /** How often the page reads the board again while it is visible. */
@@ -62,6 +63,13 @@ export interface Board {
 	/** The tasks' agent pull requests: an entry per task with any, each
 	 * task's highest number first. */
 	pullRequests: { task: string; pullRequests: PullRequest[] }[];
+	/** The planning activity of the Backlog and Waiting on you tasks that
+	 * have one: the planning badge, never a claim that a pod is running. */
+	planning: { task: string; planning: PlanningActivity }[];
+	/** The open blocker of each Queued task that has one: its exact wait
+	 * reason. A Queued task with no entry here waits for an execution
+	 * slot, not a prerequisite (Gordon records no capacity-hold reason). */
+	queueBlockers: { task: string; blocker: BoardParentTask }[];
 }
 
 /** A project with tasks and the owner's marks on it. */
@@ -116,12 +124,17 @@ export function markLabel(mark: ProjectMark, entry: ProjectEntry): string {
 	return entry.archived ? 'Unarchive project' : 'Archive project';
 }
 
-/** A command a drag sends. */
-export type BoardCommand = 'start' | 'close';
+/** A command a card's own direct action sends: Start Now (startTask) and
+ * Plan Now (planNow) send at once, with no confirmation of their own (a
+ * saved idea with no plan under way has none to lose). Every other
+ * command (closing, cancelling, or starting a task that might have an
+ * unapproved plan) goes through the task drawer instead, which shows what
+ * it would do first. */
+export type BoardCommand = 'start' | 'planNow';
 
 export interface CommandReceipt {
 	task: string;
-	command: BoardCommand;
+	command: string;
 	duplicate: boolean;
 }
 
@@ -131,27 +144,20 @@ export async function sendCommand(fetchFn: Fetch, command: BoardCommand, id: str
 	if (command === 'start') {
 		return (await graphql<{ startTask: CommandReceipt }>(fetchFn, START_MUTATION, { id, key })).startTask;
 	}
-	return (await graphql<{ closeTask: CommandReceipt }>(fetchFn, CLOSE_MUTATION, { id, key })).closeTask;
+	return (await graphql<{ planNow: Receipt }>(fetchFn, PLAN_NOW_MUTATION, { id, key, text: null })).planNow;
 }
 
-/** The statuses whose tasks are closed: nothing starts or closes them
- * from the board. */
+/** The statuses whose tasks are closed: nothing starts them from the
+ * board, and a closed task is never dragged. */
 const CLOSED: TaskStatus[] = ['DONE', 'WONT_DO'];
 
-/** The command dropping a task of status from on column to sends: a
- * start on running, a close on done, for an open task not already
- * there; null anywhere else (no other column takes a drop). */
-export function dropCommand(from: TaskStatus, to: TaskStatus): BoardCommand | null {
-	if (CLOSED.includes(from) || from === to) {
-		return null;
-	}
-	if (to === 'RUNNING') {
-		return 'start';
-	}
-	if (to === 'DONE') {
-		return 'close';
-	}
-	return null;
+/** The command dropping a task of status from on the Running column
+ * sends: a start, for an open task not already started; null to any
+ * other column (no other column takes a drop) or for a task already
+ * closed. Running never sends this at once: it opens the task drawer on
+ * the resolved settings first (board's dragTo). */
+export function dropCommand(from: TaskStatus, to: TaskStatus): 'start' | null {
+	return !CLOSED.includes(from) && from !== to && to === 'RUNNING' ? 'start' : null;
 }
 
 /** Whether task can be dragged: an open one that is neither archived
@@ -181,14 +187,26 @@ export function pullRequestsByTask(board: Board): Map<string, PullRequest[]> {
 	return new Map(board.pullRequests.map((p) => [p.task, p.pullRequests]));
 }
 
+/** Each task's planning activity, by task id: none for a task never
+ * planned, or whose column the board does not ask planning for. */
+export function planningByTask(board: Board): Map<string, PlanningActivity> {
+	return new Map(board.planning.map((p) => [p.task, p.planning]));
+}
+
+/** Each Queued task's open blocker, by task id: none for a task waiting
+ * for an execution slot instead of a prerequisite. */
+export function blockerByTask(board: Board): Map<string, BoardParentTask> {
+	return new Map(board.queueBlockers.map((b) => [b.task, b.blocker]));
+}
+
 /** The board page of project (every project's for null). */
 export function boardHref(project: string | null): string {
 	return project === null ? '/board' : `/board/${encodeURIComponent(project)}`;
 }
 
-/** What the page says once a command is stored. */
+/** What the page says once a card's direct action is stored. */
 export function commandMessage(command: BoardCommand, task: Pick<TaskSummary, 'title'>, duplicate: boolean): string {
-	const verb = command === 'start' ? 'Start' : 'Close';
+	const verb = command === 'start' ? 'Start' : 'Plan Now';
 	return duplicate ? `${verb} of “${task.title}” was already sent.` : `${verb} of “${task.title}” sent.`;
 }
 

@@ -1,15 +1,20 @@
 <script lang="ts">
 	import { onDestroy, onMount } from 'svelte';
+	import BoardClosed from './BoardClosed.svelte';
 	import BoardColumn from './BoardColumn.svelte';
+	import BoardDrawer from './BoardDrawer.svelte';
+	import BoardNeedsApproval from './BoardNeedsApproval.svelte';
 	import ProjectNav from './ProjectNav.svelte';
 	import ViewSwitch from './ViewSwitch.svelte';
 	import {
+		blockerByTask,
 		commandMessage,
 		dropCommand,
 		FOLLOW_MS,
 		markFailure,
 		FOLLOW_READS,
 		parentsByTask,
+		planningByTask,
 		pullRequestsByTask,
 		REFRESH_MS,
 		statusOf,
@@ -19,20 +24,32 @@
 		type ProjectEntry,
 		type ProjectMark
 	} from './board';
+	import { projectDefaults, type ProjectDefaults } from './boardaction';
 	import { BoardReader, errorMessage } from './boardreader.svelte';
+	import type { CommandsApi } from './commands';
+	import type { NewTaskProject } from './newtask';
 	import { poll } from './poll';
 	import type { TaskStatus, TaskSummary } from './thread';
+
+	/** The default desktop board's lanes, in order: the owner's active
+	 * work. Needs approval, Done and Won't do are counted views
+	 * (BoardNeedsApproval, BoardClosed), not lanes here. */
+	const ACTIVE_STATUSES: TaskStatus[] = ['BACKLOG', 'QUEUED', 'RUNNING', 'WAITING_ON_YOU', 'REVIEW', 'READY_TO_MERGE'];
 
 	interface Props {
 		/** The board's project; null for every project's. */
 		project: string | null;
 		/** Reads the board (loadBoard bound to fetch). */
 		load: (project: string | null) => Promise<BoardPage>;
-		/** Sends a drag's command (sendCommand bound to fetch). */
+		/** Sends a card's own direct action (Start Now, Plan Now). */
 		send: (command: BoardCommand, id: string, key: string) => Promise<CommandReceipt>;
 		/** Sets a mark of a project (markProject bound to fetch). */
 		mark: (mark: ProjectMark, project: string, on: boolean) => Promise<ProjectEntry>;
-		/** A fresh idempotency key for each drop. */
+		/** Reads every configured project's execution defaults (newtask.ts's loadOptions). */
+		loadOptions: () => Promise<NewTaskProject[]>;
+		/** The task drawer's commands, as the task page sends them. */
+		commands: CommandsApi;
+		/** A fresh idempotency key for each command. */
 		newKey?: () => string;
 		/** The clock the ages are measured against, read at each refresh. */
 		now: () => number;
@@ -48,6 +65,8 @@
 		load,
 		send,
 		mark,
+		loadOptions,
+		commands,
 		newKey = () => crypto.randomUUID(),
 		now,
 		refreshMs = REFRESH_MS,
@@ -62,10 +81,28 @@
 	let dragging = $state<TaskSummary | undefined>();
 	let sending = $state<string | undefined>();
 	let marking = $state(false);
+	let showApproval = $state(false);
+	let showClosed = $state(false);
+	let drawerTask = $state<TaskSummary | undefined>();
+	let closedOver = $state(false);
+	let defaults = $state(new Map<string, ProjectDefaults>());
 
 	const parents = $derived(reader.page ? parentsByTask(reader.page.board) : new Map());
 	const pullRequests = $derived(reader.page ? pullRequestsByTask(reader.page.board) : new Map());
+	const planning = $derived(reader.page ? planningByTask(reader.page.board) : new Map());
+	const blockers = $derived(reader.page ? blockerByTask(reader.page.board) : new Map());
 	const projectColors = $derived(new Map(reader.page?.projects.map((p) => [p.name, p.color]) ?? []));
+	const activeColumns = $derived(reader.page ? reader.page.board.columns.filter((c) => ACTIVE_STATUSES.includes(c.status)) : []);
+	const doneColumn = $derived(reader.page?.board.columns.find((c) => c.status === 'DONE'));
+	const wontDoColumn = $derived(reader.page?.board.columns.find((c) => c.status === 'WONT_DO'));
+	const closedTotal = $derived((doneColumn?.total ?? 0) + (wontDoColumn?.total ?? 0));
+	const drawerInfo = $derived.by(() => {
+		const task = drawerTask;
+		if (!task) {
+			return undefined;
+		}
+		return { task, parent: parents.get(task.id), planning: planning.get(task.id), blocker: blockers.get(task.id) };
+	});
 
 	/** A task was stored for creation in taskProject: when this board
 	 * shows that project, it reads until one more task is on it. */
@@ -73,15 +110,13 @@
 		reader.created(project, taskProject);
 	}
 
-	/** Sends the command a drop of task on status's column means, then, once it is
-	 * stored, reads the board until the task leaves its column: the
-	 * worker decides the command from the fresh task, so the card moves
-	 * once the board shows its new status. A refused command leaves the
-	 * board as it was. */
-	async function drop(task: TaskSummary, status: TaskStatus) {
-		dragging = undefined;
-		const command = dropCommand(task.status, status);
-		if (command === null || sending !== undefined) {
+	/** Sends command on task directly (a card's own Plan Now or Start
+	 * Now), then, once it is stored, reads the board until the task's
+	 * column changes: the worker decides the command from the fresh
+	 * task, so the card moves once the board shows its new status. A
+	 * refused command leaves the board as it was. */
+	async function direct(command: BoardCommand, task: TaskSummary) {
+		if (sending !== undefined) {
 			return;
 		}
 		sending = task.id;
@@ -98,6 +133,44 @@
 		}
 		const from = task.status;
 		await reader.follow((b) => statusOf(b, task.id) !== from);
+	}
+
+	/** Opens the task drawer on task: a drag to Running or to the Closed
+	 * view shows it here first, resolved settings and all, rather than
+	 * sending a command sight unseen. */
+	function openDrawer(task: TaskSummary) {
+		dragging = undefined;
+		drawerTask = task;
+	}
+
+	function closeDrawer() {
+		drawerTask = undefined;
+	}
+
+	/** A card was dropped on a column that takes it (Running): opens its
+	 * drawer instead of starting it at once. */
+	function dropOnColumn(task: TaskSummary, _status: TaskStatus) {
+		openDrawer(task);
+	}
+
+	function closedDragOver(e: DragEvent) {
+		if (dragging === undefined || dragging.status === 'DONE' || dragging.status === 'WONT_DO') {
+			return;
+		}
+		e.preventDefault();
+		if (e.dataTransfer) {
+			e.dataTransfer.dropEffect = 'move';
+		}
+		closedOver = true;
+	}
+
+	function closedDrop(e: DragEvent) {
+		closedOver = false;
+		if (dragging === undefined || dragging.status === 'DONE' || dragging.status === 'WONT_DO') {
+			return;
+		}
+		e.preventDefault();
+		openDrawer(dragging);
 	}
 
 	/** Sets mark of p to on, then reads the board again: the project
@@ -125,13 +198,39 @@
 	onDestroy(() => reader.stop());
 
 	// A hidden tab skips its reads and catches up when shown again.
-	onMount(() => poll(() => void reader.refresh(), refreshMs));
+	onMount(() => {
+		// Resolved execution defaults are a card's extra detail, not core
+		// data: a failed read leaves every card showing its own choice alone
+		// (resolvedSummary's "default agent" fallback), not an error banner.
+		void loadOptions().then(
+			(options) => (defaults = projectDefaults(options ?? [])),
+			() => {}
+		);
+		return poll(() => void reader.refresh(), refreshMs);
+	});
 </script>
 
 <div class="board-page">
 	<ProjectNav projects={reader.page?.projects ?? []} current={project} busy={marking} onmark={setMark} />
 	<ViewSwitch {project} current="board" />
-	<p class="hint">Drag a task to running to start it, to done to close it; nothing else moves a task.</p>
+	<div class="toolbar">
+		<button type="button" aria-pressed={showApproval} onclick={() => (showApproval = !showApproval)}>
+			Needs approval · {reader.page?.board.needsApproval.total ?? 0}
+		</button>
+		<button
+			type="button"
+			class="closed-toggle"
+			class:over={closedOver}
+			aria-pressed={showClosed}
+			ondragover={closedDragOver}
+			ondragleave={() => (closedOver = false)}
+			ondrop={closedDrop}
+			onclick={() => (showClosed = !showClosed)}
+		>
+			Closed: Done / Won't do · {closedTotal}
+		</button>
+	</div>
+	<p class="hint">Drag a task to running to open its drawer on resolved settings; nothing else moves a task.</p>
 	{#if reader.error}
 		<p class="error" role="alert">{reader.error}</p>
 	{/if}
@@ -139,26 +238,41 @@
 		<p class="notice" role="status">{notice}</p>
 	{/if}
 	{#if reader.page}
+		{#if showApproval}
+			<BoardNeedsApproval
+				lane={reader.page.board.needsApproval}
+				{parents}
+				{pullRequests}
+				{defaults}
+				{projectColors}
+				showProject={project === null}
+				now={reader.readAt}
+				onopen={openDrawer}
+			/>
+		{/if}
+		{#if showClosed && doneColumn && wontDoColumn}
+			<BoardClosed
+				done={doneColumn}
+				wontDo={wontDoColumn}
+				{parents}
+				{pullRequests}
+				{defaults}
+				{projectColors}
+				showProject={project === null}
+				now={reader.readAt}
+				onopen={openDrawer}
+			/>
+		{/if}
 		<div class="columns">
 			<div class="lanes">
-				<BoardColumn
-					column={reader.page.board.needsApproval}
-					{parents}
-					{pullRequests}
-					{projectColors}
-					showProject={project === null}
-					now={reader.readAt}
-					{dragging}
-					{sending}
-					ondragstart={(task) => (dragging = task)}
-					ondragend={() => (dragging = undefined)}
-					ondrop={drop}
-				/>
-				{#each reader.page.board.columns as column (column.status)}
+				{#each activeColumns as column (column.status)}
 					<BoardColumn
 						{column}
 						{parents}
 						{pullRequests}
+						{planning}
+						{blockers}
+						{defaults}
 						{projectColors}
 						showProject={project === null}
 						now={reader.readAt}
@@ -166,13 +280,36 @@
 						{sending}
 						ondragstart={(task) => (dragging = task)}
 						ondragend={() => (dragging = undefined)}
-						ondrop={drop}
+						ondrop={dropOnColumn}
+						onopen={openDrawer}
+						onplan={(task) => void direct('planNow', task)}
+						onstart={(task) => void direct('start', task)}
 					/>
 				{/each}
 			</div>
 		</div>
 	{:else if !reader.error}
 		<p class="loading">Reading the board…</p>
+	{/if}
+	{#if drawerInfo}
+		<div class="drawer-overlay" role="presentation" onclick={closeDrawer} onkeydown={(e) => e.key === 'Escape' && closeDrawer()}>
+			<div class="drawer-wrap" onclick={(e) => e.stopPropagation()} role="presentation">
+				{#key drawerInfo.task.id}
+					<BoardDrawer
+						task={drawerInfo.task}
+						parent={drawerInfo.parent}
+						pullRequests={pullRequests.get(drawerInfo.task.id) ?? []}
+						planning={drawerInfo.planning}
+						blocker={drawerInfo.blocker}
+						{defaults}
+						api={commands}
+						{newKey}
+						onrecorded={() => void reader.refresh(true)}
+						onclose={closeDrawer}
+					/>
+				{/key}
+			</div>
+		</div>
 	{/if}
 </div>
 
@@ -183,6 +320,21 @@
 		gap: var(--space-3);
 		flex: 1;
 		min-height: 0;
+	}
+	.toolbar {
+		display: flex;
+		gap: var(--space-2);
+	}
+	.toolbar button {
+		border-radius: var(--radius-pill);
+	}
+	.toolbar button[aria-pressed='true'] {
+		color: var(--color-on-accent);
+		background: var(--color-accent);
+		border-color: var(--color-accent);
+	}
+	.closed-toggle.over {
+		outline: 2px dashed var(--color-accent);
 	}
 	.hint,
 	.loading {
@@ -219,5 +371,25 @@
 		gap: var(--space-3);
 		width: max-content;
 		min-height: 100%;
+	}
+	.drawer-overlay {
+		position: fixed;
+		inset: 0;
+		display: flex;
+		justify-content: flex-end;
+		z-index: 10;
+	}
+	.drawer-overlay::before {
+		content: '';
+		position: fixed;
+		inset: 0;
+		background: var(--color-shadow);
+		opacity: 0.6;
+	}
+	.drawer-wrap {
+		position: relative;
+		width: min(28rem, 100%);
+		height: 100%;
+		overflow: auto;
 	}
 </style>

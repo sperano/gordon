@@ -7,6 +7,7 @@ import (
 
 	"github.com/sperano/gordon/internal/graph"
 	"github.com/sperano/gordon/internal/graph/graphtest"
+	"github.com/sperano/gordon/internal/route"
 	"github.com/sperano/gordon/internal/store"
 )
 
@@ -110,4 +111,101 @@ func TestBoardReadsNoPullRequestUnlessSelected(t *testing.T) {
 	if n := s.Reads["PullRequestsOf"]; n != 0 {
 		t.Errorf("PullRequestsOf read %d times, want none", n)
 	}
+}
+
+const boardQueueBlockersQuery = `{ board { queueBlockers { task blocker { id } } } }`
+
+// TestBoardQueueBlockersNamesTheLowestIDOpenBlockerOfEachQueuedTask: task
+// 2 (Queued) is blocked by 1 (open: its lowest id) and 4 (done, so not
+// its blocker); task 3 (Queued) blocks on nothing open, so it has no
+// entry; task 5 has an open blocker but is not Queued, so it is left out
+// too (its column, not its relations, decides whether it is asked for).
+func TestBoardQueueBlockersNamesTheLowestIDOpenBlockerOfEachQueuedTask(t *testing.T) {
+	s := &graphtest.Store{Views: []store.TaskView{view(1, store.StatusBacklog, 1), view(2, store.StatusQueued, 2),
+		view(3, store.StatusQueued, 3), view(4, store.StatusDone, 4), view(5, store.StatusBacklog, 5)},
+		Relations: []store.TaskRelation{{Task: 2, Kind: store.RelationBlockedBy, Other: 4},
+			{Task: 2, Kind: store.RelationBlockedBy, Other: 1}, {Task: 5, Kind: store.RelationBlockedBy, Other: 1}}}
+	wantData(t, run(t, s, boardQueueBlockersQuery), `{"board":{"queueBlockers":[{"task":"2","blocker":{"id":"1"}}]}}`)
+	if n := s.Reads["FirstOpenBlockers"]; n != 1 {
+		t.Errorf("FirstOpenBlockers read %d times, want once for every Queued task", n)
+	}
+}
+
+func TestEmptyBoardReadsNoQueueBlocker(t *testing.T) {
+	s := &graphtest.Store{}
+	wantData(t, run(t, s, boardQueueBlockersQuery), `{"board":{"queueBlockers":[]}}`)
+	if n := s.Reads["FirstOpenBlockers"]; n != 0 {
+		t.Errorf("FirstOpenBlockers read %d times, want none", n)
+	}
+}
+
+func TestBoardReadsNoQueueBlockerUnlessSelected(t *testing.T) {
+	s := &graphtest.Store{Views: []store.TaskView{view(1, store.StatusQueued, 1)},
+		Relations: []store.TaskRelation{{Task: 1, Kind: store.RelationBlockedBy, Other: 2}}}
+	wantData(t, run(t, s, `{ board { project } }`), `{"board":{"project":null}}`)
+	if n := s.Reads["FirstOpenBlockers"]; n != 0 {
+		t.Errorf("FirstOpenBlockers read %d times, want none", n)
+	}
+}
+
+func TestBoardQueueBlockersFailureIsAnError(t *testing.T) {
+	s := &graphtest.Store{Views: []store.TaskView{view(1, store.StatusQueued, 1)},
+		Fail: map[string]error{"FirstOpenBlockers": errors.New("connection refused")}}
+	wantError(t, run(t, s, boardQueueBlockersQuery), "connection refused", `null`)
+}
+
+const boardPlanningQuery = `{ board { planning { task planning { state } } } }`
+
+// TestBoardPlanningNamesEveryBacklogAndWaitingOnYouTaskPlanned: task 3 is
+// Running and planned too (a request made before it started), but its
+// column is not asked: the badge is never shown as a running pod.
+func TestBoardPlanningNamesEveryBacklogAndWaitingOnYouTaskPlanned(t *testing.T) {
+	s := &graphtest.Store{Views: []store.TaskView{view(1, store.StatusBacklog, 1), view(2, store.StatusWaitingOnYou, 2),
+		view(3, store.StatusRunning, 3), view(4, store.StatusBacklog, 4)}}
+	s.Plans = map[int64]store.TaskPlan{
+		1: {Planning: &store.PlanningRecord{State: route.PlanningActive, RequestedAt: planAt, UpdatedAt: planAt}},
+		2: {Planning: &store.PlanningRecord{State: route.PlanningReady, RequestedAt: planAt, UpdatedAt: planAt}},
+		3: {Planning: &store.PlanningRecord{State: route.PlanningActive, RequestedAt: planAt, UpdatedAt: planAt}},
+	}
+	wantData(t, run(t, s, boardPlanningQuery), `{"board":{"planning":[
+		{"task":"1","planning":{"state":"PLANNING"}},{"task":"2","planning":{"state":"PLAN_READY"}}]}}`)
+	if n := s.Reads["PlanningOf"]; n != 1 {
+		t.Errorf("PlanningOf read %d times, want once for every Backlog and Waiting on you task", n)
+	}
+}
+
+func TestEmptyBoardReadsNoPlanning(t *testing.T) {
+	s := &graphtest.Store{}
+	wantData(t, run(t, s, boardPlanningQuery), `{"board":{"planning":[]}}`)
+	if n := s.Reads["PlanningOf"]; n != 0 {
+		t.Errorf("PlanningOf read %d times, want none", n)
+	}
+}
+
+func TestBoardReadsNoPlanningUnlessSelected(t *testing.T) {
+	s := &graphtest.Store{Views: []store.TaskView{view(1, store.StatusBacklog, 1)}}
+	s.Plans = map[int64]store.TaskPlan{1: {Planning: &store.PlanningRecord{State: route.PlanningActive, RequestedAt: planAt, UpdatedAt: planAt}}}
+	wantData(t, run(t, s, `{ board { project } }`), `{"board":{"project":null}}`)
+	if n := s.Reads["PlanningOf"]; n != 0 {
+		t.Errorf("PlanningOf read %d times, want none", n)
+	}
+}
+
+func TestBoardPlanningFailureIsAnError(t *testing.T) {
+	s := &graphtest.Store{Views: []store.TaskView{view(1, store.StatusBacklog, 1)},
+		Fail: map[string]error{"PlanningOf": errors.New("connection refused")}}
+	wantError(t, run(t, s, boardPlanningQuery), "connection refused", `null`)
+}
+
+// TestBoardTaskCoresAndMemoryAreOverridesNullWithoutOne: the board's
+// cards read a task's own cores and memory choice, like the task page's,
+// to resolve against the project's defaults (newTaskOptions) themselves.
+func TestBoardTaskCoresAndMemoryAreOverridesNullWithoutOne(t *testing.T) {
+	withChoice := view(1, store.StatusBacklog, 1)
+	withChoice.Row.Cores, withChoice.Row.Memory = "big", "8gi"
+	s := &graphtest.Store{Views: []store.TaskView{withChoice, view(2, store.StatusBacklog, 2)}}
+	// Most recently changed first: task 2 (minute 2) before task 1 (minute 1).
+	wantData(t, run(t, s, `{ board { columns { tasks { id cores memory } } } }`), `{"board":{"columns":[
+		{"tasks":[{"id":"2","cores":null,"memory":null},{"id":"1","cores":"big","memory":"8gi"}]},
+		{"tasks":[]},{"tasks":[]},{"tasks":[]},{"tasks":[]},{"tasks":[]},{"tasks":[]},{"tasks":[]}]}}`)
 }

@@ -1,17 +1,27 @@
 <script lang="ts">
-	// One status of the board, or its lane of the tasks awaiting the
-	// owner's go. Only running and done take a drop (start, close), and
-	// only of a task the drop would change (dropCommand).
+	// One of the board's six active-work lanes (Backlog, Queued, Running,
+	// Waiting on you, Review, Ready to merge): Needs approval, Done and
+	// Won't do are counted views, not lanes (BoardNeedsApproval,
+	// BoardClosed). Only Running takes a drop, and only of a task it would
+	// change (dropCommand): it opens the task drawer on the resolved
+	// settings rather than starting at once.
 	import BoardCard from './BoardCard.svelte';
-	import { dropCommand, type BoardColumn, type BoardLane, type BoardParentTask } from './board';
+	import { dropCommand, type BoardColumn, type BoardParentTask } from './board';
+	import type { ProjectDefaults } from './boardaction';
+	import type { PlanningActivity } from './planning';
 	import { statusLabel, statusTone, type PullRequest, type TaskStatus, type TaskSummary } from './thread';
 
 	interface Props {
-		/** A status's column, or the lane of the tasks awaiting approval (a BoardLane). */
-		column: BoardColumn | BoardLane;
+		column: BoardColumn;
 		parents: Map<string, BoardParentTask>;
 		/** Each task's agent pull requests, by task id. */
 		pullRequests: Map<string, PullRequest[]>;
+		/** Each Backlog or Waiting on you task's planning activity, by task id. */
+		planning: Map<string, PlanningActivity>;
+		/** Each Queued task's open blocker, by task id. */
+		blockers: Map<string, BoardParentTask>;
+		/** Every configured project's execution defaults, by name. */
+		defaults: Map<string, ProjectDefaults>;
 		/** Each project's color (a named theme color or a #rrggbb); empty means the ordinary card border. */
 		projectColors: Map<string, string>;
 		/** Whether each card names its project (the every-project board). */
@@ -25,15 +35,36 @@
 		ondragend: () => void;
 		/** A task was dropped on the column of status, which takes it. */
 		ondrop: (task: TaskSummary, status: TaskStatus) => void;
+		/** Opens the task drawer. */
+		onopen: (task: TaskSummary) => void;
+		onplan: (task: TaskSummary) => void;
+		onstart: (task: TaskSummary) => void;
 	}
 
-	let { column, parents, pullRequests, projectColors, showProject, now, dragging, sending, ondragstart, ondragend, ondrop }: Props = $props();
+	let {
+		column,
+		parents,
+		pullRequests,
+		planning,
+		blockers,
+		defaults,
+		projectColors,
+		showProject,
+		now,
+		dragging,
+		sending,
+		ondragstart,
+		ondragend,
+		ondrop,
+		onopen,
+		onplan,
+		onstart
+	}: Props = $props();
 
-	/** The column's status; null for the lane awaiting approval, which takes no drop. */
-	const status = $derived('status' in column ? column.status : null);
-	const label = $derived(status === null ? 'needs approval' : statusLabel(status));
-	const tone = $derived(status === null ? 'needs-approval' : statusTone(status));
-	const takes = $derived(dragging !== undefined && status !== null && dropCommand(dragging.status, status) !== null);
+	const status = $derived(column.status);
+	const label = $derived(statusLabel(status));
+	const tone = $derived(statusTone(status));
+	const takes = $derived(dragging !== undefined && dropCommand(dragging.status, status) !== null);
 	let over = $state(false);
 
 	function dragover(e: DragEvent) {
@@ -49,7 +80,7 @@
 
 	function drop(e: DragEvent) {
 		over = false;
-		if (!takes || dragging === undefined || status === null) {
+		if (!takes || dragging === undefined) {
 			return;
 		}
 		e.preventDefault();
@@ -70,9 +101,6 @@
 		{label}
 		<span class="count">{column.total}</span>
 	</h2>
-	{#if status === null && column.total > 0}
-		<p class="more">Agents' subtasks: open one to approve or reject it.</p>
-	{/if}
 	{#if column.total > column.tasks.length}
 		<p class="more">The {column.tasks.length} most recent of {column.total}.</p>
 	{/if}
@@ -82,12 +110,18 @@
 				{task}
 				parent={parents.get(task.id)}
 				pullRequests={pullRequests.get(task.id) ?? []}
+				planning={planning.get(task.id)}
+				blocker={blockers.get(task.id)}
+				{defaults}
 				projectColor={projectColors.get(task.project) ?? ''}
 				{showProject}
 				{now}
 				sending={sending === task.id}
 				{ondragstart}
 				{ondragend}
+				{onopen}
+				{onplan}
+				{onstart}
 			/>
 		{/each}
 	</ul>
@@ -132,10 +166,6 @@
 		padding: 0 var(--space-2);
 		font-size: var(--font-size-sm);
 		font-weight: 600;
-	}
-	.needs-approval .count {
-		color: var(--color-attention);
-		background: var(--color-attention-bg);
 	}
 	.backlog .count {
 		color: var(--color-status-backlog);
