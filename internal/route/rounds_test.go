@@ -18,6 +18,7 @@ const (
 	blocking   = "**Review verdict: blocking** (review/pr-challenger)"
 	suggestion = "**Review verdict: suggestions** (review/pr-challenger)"
 	capNotice  = "post-notice:github/sperano/vigie/pull/4:review-cap"
+	ciCapNote  = capNotice + ":ci"
 )
 
 // started is a start notice naming a review follow-up of PR 4.
@@ -103,8 +104,12 @@ func TestRoundCapCountsAnnouncedBotRounds(t *testing.T) {
 			fd := family(t, r.Decide(d, withLinked(route.State{PullRequest: openPR(), History: c.h}), c.led))
 			expectFamily(t, fd, run.PRFollowUp, c.outcome, c.reason)
 			if c.outcome == route.Act {
-				if got := keys(fd.Actions); !slices.Equal(got, []string{capNotice}) || len(fd.Runs) != 0 {
-					t.Errorf("capped actions %v runs %v, want only the cap notice", got, fd.Runs)
+				want := capNotice
+				if strings.Contains(c.name, "CI fix") {
+					want = ciCapNote
+				}
+				if got := keys(fd.Actions); !slices.Equal(got, []string{want}) || len(fd.Runs) != 0 {
+					t.Errorf("capped actions %v runs %v, want only the cap notice %s", got, fd.Runs, want)
 				}
 			}
 		})

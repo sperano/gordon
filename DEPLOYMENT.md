@@ -1738,7 +1738,9 @@ omitted, for none; `values-hollingsworth.yaml` sets `50` and `4`).
   its run (`ci-fix-ran`); a new push is the next round. Once the PR's
   review-bot rounds and CI fixes' heads reach `max_rounds_per_pr` no run
   starts, and the CI cap notice (`ci-cap`) is posted once per pull
-  request instead (`ci-round-cap`). The readiness read loads the PR's
+  request instead (`ci-round-cap`). A review bot's request capped with
+  CI fixes among its rounds posts the review-bot cap notice naming the
+  failed CI checks too (`review-cap:ci`). The readiness read loads the PR's
   linked task (agent, labels, cores and memory, account) and the
   accounts off only when such a check failed. The run renders the
   `pr-followup` template, its Event `check_run`, its Request the head's

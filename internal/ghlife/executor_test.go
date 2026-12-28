@@ -281,14 +281,15 @@ func TestCapNotices(t *testing.T) {
 	e, _ := executor(f, nil)
 	e.Policy.MaxRoundsPerPR = 50
 	for _, a := range []action.Action{action.Notice(pr4, notice.ReviewCap, ""), action.Notice(pr4, notice.SuggestionsCap, ""),
-		action.Notice(pr4, notice.CICap, "")} {
+		action.Notice(pr4, notice.CICap, ""), action.Notice(pr4, notice.ReviewCap, notice.ReviewCapWithCI)} {
 		if err := e.Execute(ctx, a); err != nil {
 			t.Fatal(err)
 		}
 	}
 	p := e.Policy
-	want := []string{notice.ReviewCapText([]string{"cubic-dev-ai[bot]", "gordon-cole-ai[bot]"}, 50, "/gordon"),
-		notice.SuggestionsCapText(p.SuggestionsMaxRounds, "/gordon"), notice.CICapText(50, "/gordon")}
+	want := []string{notice.ReviewCapText([]string{"cubic-dev-ai[bot]", "gordon-cole-ai[bot]"}, 50, "/gordon", false),
+		notice.SuggestionsCapText(p.SuggestionsMaxRounds, "/gordon"), notice.CICapText(50, "/gordon"),
+		notice.ReviewCapText([]string{"cubic-dev-ai[bot]", "gordon-cole-ai[bot]"}, 50, "/gordon", true)}
 	if len(f.comments) != len(want) {
 		t.Fatalf("%d comments, want %d", len(f.comments), len(want))
 	}

@@ -101,6 +101,10 @@ func TestCIFixNotDue(t *testing.T) {
 		{"a rerun of the check passed", func(rd *route.Readiness) {
 			rd.CheckRuns = append(rd.CheckRuns, check(9, "check", "completed", "success", readAt.Add(-time.Minute)))
 		}},
+		{"an announcement is active", func(rd *route.Readiness) {
+			rd.Tasks = []route.KelosTask{{Name: "pr-open-x", Labels: map[string]string{roleLabel: "pr-open"},
+				Annotations: map[string]string{repositoryKey: repo, prKey: "4"}}}
+		}},
 	}
 	for _, c := range cases {
 		rd := ciFailedState()
