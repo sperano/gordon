@@ -112,9 +112,9 @@ describe('settings data', () => {
 	});
 
 	it('sorts project names ignoring case, uppercase first on a tie, and leaves its input alone', () => {
-		const projects = ['wiki', 'Gordon', 'briq', 'gordon'];
+		const projects = ['wiki', 'gordon', 'briq', 'Gordon'];
 		expect(projectsByName(projects)).toEqual(['briq', 'Gordon', 'gordon', 'wiki']);
-		expect(projects).toEqual(['wiki', 'Gordon', 'briq', 'gordon']);
+		expect(projects).toEqual(['wiki', 'gordon', 'briq', 'Gordon']);
 	});
 
 	it('keeps the page\'s own project in the switch when it is archived', () => {
