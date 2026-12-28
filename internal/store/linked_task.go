@@ -29,6 +29,9 @@ type LinkedTask struct {
 	// Agent is the task row's agent: "" when there is no task, no row
 	// yet, or a row naming none.
 	Agent string
+	// Effort is the task row's effort: "" when there is no task, no row
+	// yet, or a row naming none.
+	Effort string
 	// DefaultAgent is the project's default agent: "" when the project
 	// has no settings row.
 	DefaultAgent string
@@ -50,6 +53,7 @@ func (s *Store) LinkedTask(ctx context.Context, taskID int64, project string) (L
 	err := s.pool.QueryRow(ctx, `SELECT
 			coalesce((SELECT project FROM tasks WHERE id = $1), ''),
 			coalesce((SELECT agent FROM tasks WHERE id = $1), ''),
+			coalesce((SELECT effort FROM tasks WHERE id = $1), ''),
 			coalesce((SELECT default_agent FROM project_settings WHERE project = $2), ''),
 			coalesce((SELECT flag_fix_suggestions FROM tasks WHERE id = $1),
 				(SELECT fix_suggestions FROM project_settings WHERE project = $2), $3),
@@ -57,7 +61,7 @@ func (s *Store) LinkedTask(ctx context.Context, taskID int64, project string) (L
 			coalesce((SELECT memory FROM tasks WHERE id = $1), ''),
 			coalesce((SELECT account FROM tasks WHERE id = $1), ''),
 			`+resourceDefaultsOf("(SELECT project FROM tasks WHERE id = $1)"),
-		taskID, project, DefaultFixSuggestions).Scan(&t.Project, &t.Agent, &t.DefaultAgent, &t.FixSuggestions,
+		taskID, project, DefaultFixSuggestions).Scan(&t.Project, &t.Agent, &t.Effort, &t.DefaultAgent, &t.FixSuggestions,
 		&t.Resources.Cores, &t.Resources.Memory, &t.Resources.Account, &t.Resources.DefaultCores,
 		&t.Resources.DefaultMemory, &t.Resources.GlobalDefaultCores, &t.Resources.GlobalDefaultMemory)
 	return t, err

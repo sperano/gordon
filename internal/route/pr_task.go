@@ -20,6 +20,10 @@ type PRTask struct {
 	// Agent is the agent of the task's row: "" when the pull request has
 	// no task, the task has no row yet or its row names none.
 	Agent string `json:"agent,omitempty"`
+	// Effort is the effort of the task's row, which the pull request's
+	// follow-up and conflict runs take instead of their variant's: "" as
+	// Agent is.
+	Effort string `json:"effort,omitempty"`
 	// DefaultAgent is the default agent of the pull request's project
 	// (its settings row); "" when the project has none.
 	DefaultAgent string `json:"default_agent,omitempty"`

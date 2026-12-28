@@ -75,10 +75,38 @@ func TestCommandSetAgentAccount(t *testing.T) {
 	}
 }
 
+// withEffort is an open task of agent whose row chose effort.
+func withEffort(agent, effort string) *event.Task {
+	t := openTask(nil, agent)
+	t.Effort = effort
+	return t
+}
+
+// TestCommandSetAgentEffort: a task's row effort keeps the agent it may
+// move to: one whose runner takes it, and any agent without a row
+// effort (the variant's applies).
+func TestCommandSetAgentEffort(t *testing.T) {
+	for _, c := range []struct{ name, agent, effort string }{
+		{"runner takes the effort", "gpt-sol", "xhigh"},
+		{"no row effort", "deepseek", ""},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			_, fd := decideCmd(t, router(), setAgent(c.agent),
+				route.State{Task: withEffort("claude-opus", c.effort)}, replay.Ledger{})
+			expectFamily(t, fd, run.TaskCommand, route.Act, "")
+			want := []action.Action{{Key: "set-agent:task/5:" + c.agent + ":" + cmdKey,
+				Kind: action.SetAgent, Target: "task/5", Value: c.agent}}
+			if !slices.Equal(fd.Actions, want) {
+				t.Errorf("actions %+v, want %+v", fd.Actions, want)
+			}
+		})
+	}
+}
+
 // TestCommandSetAgentRefusals: a set-agent writes nothing on a done
 // task, a no-agent one, or one whose agent run is live; an unknown
 // agent is rejected, and so is one whose runner lists accounts but not
-// the task's choice.
+// the task's choice or does not take the row's effort.
 func TestCommandSetAgentRefusals(t *testing.T) {
 	live := replay.Ledger{Runs: []route.RunRecord{liveRun}}
 	for _, c := range []struct {
@@ -100,6 +128,8 @@ func TestCommandSetAgentRefusals(t *testing.T) {
 			route.ReasonRunActive},
 		{"account the runner does not list", accountsRouter(), "claude-sonnet",
 			withAccount("gpt-sol", "tertiary"), replay.Ledger{}, route.Reject, route.ReasonUnknownAccount},
+		{"effort the runner does not take", router(), "gpt-sol",
+			withEffort("claude-opus", "max"), replay.Ledger{}, route.Reject, route.ReasonUnknownEffort},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			d, fd := decideCmd(t, c.r, setAgent(c.agent), route.State{Task: c.task}, c.led)
