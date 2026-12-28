@@ -22,6 +22,10 @@ type sessionStore struct {
 	// failCreates answers the next Session creates with these statuses
 	// (DropResponse: apply the create, then drop the connection).
 	failCreates []int
+	// dryRuns are the dry-run creates' bodies; failDryRuns answers the
+	// next ones with these statuses, as an admission guard would.
+	dryRuns     []map[string]any
+	failDryRuns []int
 	// holdDeletes leaves a deleted Session terminating (its
 	// deletionTimestamp set) until ReapSession, as finalizers and the
 	// garbage collector would.
@@ -42,6 +46,22 @@ func (s *Server) FailSessionCreates(statuses ...int) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.sessions.failCreates = append(s.sessions.failCreates, statuses...)
+}
+
+// FailSessionDryRuns queues statuses for the next dry-run Session
+// creates (dryRun=All): an admission guard refusing them.
+func (s *Server) FailSessionDryRuns(statuses ...int) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.sessions.failDryRuns = append(s.sessions.failDryRuns, statuses...)
+}
+
+// SessionDryRuns are the well-formed dry-run create bodies that reached
+// the server, admitted or not, in order.
+func (s *Server) SessionDryRuns() []map[string]any {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return slices.Clone(s.sessions.dryRuns)
 }
 
 // PutSession stores a Session as another owner (a chart) would: obj
@@ -196,6 +216,10 @@ func (s *Server) createSession(w http.ResponseWriter, r *http.Request) {
 	name := s.sessionName(obj)
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if r.URL.Query().Get("dryRun") == "All" {
+		s.dryRunSession(w, obj, name)
+		return
+	}
 	s.sessions.creates = append(s.sessions.creates, obj)
 	fail, injected := -1, len(s.sessions.failCreates) > 0
 	if injected {
@@ -220,6 +244,26 @@ func (s *Server) createSession(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(http.StatusCreated)
 	json.NewEncoder(w).Encode(stored) //nolint:errcheck,errchkjson // test server
+}
+
+// dryRunSession answers a dry-run create as the API server does,
+// storing nothing: an injected refusal first (admission runs before
+// storage), then a name taken, else the object back.
+func (s *Server) dryRunSession(w http.ResponseWriter, obj map[string]any, name string) {
+	s.sessions.dryRuns = append(s.sessions.dryRuns, obj)
+	if len(s.sessions.failDryRuns) > 0 {
+		fail := s.sessions.failDryRuns[0]
+		s.sessions.failDryRuns = s.sessions.failDryRuns[1:]
+		writeStatus(w, fail, reasonFor(fail), "injected dry-run refusal")
+		return
+	}
+	if _, taken := s.sessions.objects[name]; taken {
+		writeStatus(w, http.StatusConflict, kelos.ReasonAlreadyExists, "sessions.kelos.dev \""+name+"\" already exists")
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(http.StatusCreated)
+	json.NewEncoder(w).Encode(obj) //nolint:errcheck,errchkjson // test server
 }
 
 // terminatingAt is the deletionTimestamp the fake sets.

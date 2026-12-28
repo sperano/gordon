@@ -13,6 +13,7 @@ import (
 // chat's Session).
 const (
 	opCreateSession = "create-session"
+	opDryRunSession = "dry-run-create-session"
 	opDeleteSession = "delete-session"
 	opGetClaim      = "get-claim"
 )
@@ -29,6 +30,32 @@ func (c *Client) sessionCollection() string {
 // trusted template, in the client's namespace, and returns it as stored.
 // A name taken is refused with AlreadyExists (IsAlreadyExists).
 func (c *Client) CreateSession(ctx context.Context, obj map[string]any) (Session, error) {
+	body, err := c.sessionBody(obj)
+	if err != nil {
+		return Session{}, &Error{Op: opCreateSession, Err: err}
+	}
+	var out Session
+	err = c.do(ctx, opCreateSession, http.MethodPost, c.sessionCollection(), nil, body, maxObjectBytes, &out)
+	return out, err
+}
+
+// DryRunCreateSession asks the API server whether it would admit
+// CreateSession(obj) now, storing nothing: a server-side dry run
+// (dryRun=All) runs validation and every admission policy, so a guard
+// that refuses obj's spec refuses it here (IsRefused). The name is
+// checked last: a name taken (IsAlreadyExists) means obj was admitted.
+func (c *Client) DryRunCreateSession(ctx context.Context, obj map[string]any) error {
+	body, err := c.sessionBody(obj)
+	if err != nil {
+		return &Error{Op: opDryRunSession, Err: err}
+	}
+	q := url.Values{"dryRun": {"All"}}
+	return c.do(ctx, opDryRunSession, http.MethodPost, c.sessionCollection(), q, body, maxObjectBytes,
+		&json.RawMessage{})
+}
+
+// sessionBody is obj as a Session of the client's namespace, encoded.
+func (c *Client) sessionBody(obj map[string]any) ([]byte, error) {
 	s := maps.Clone(obj)
 	meta, _ := s["metadata"].(map[string]any) //nolint:errcheck // no metadata object: one is made
 	meta = maps.Clone(meta)
@@ -37,13 +64,7 @@ func (c *Client) CreateSession(ctx context.Context, obj map[string]any) (Session
 	}
 	meta["namespace"] = c.Namespace
 	s["apiVersion"], s["kind"], s["metadata"] = APIVersion, KindSession, meta
-	body, err := json.Marshal(s)
-	if err != nil {
-		return Session{}, &Error{Op: opCreateSession, Err: err}
-	}
-	var out Session
-	err = c.do(ctx, opCreateSession, http.MethodPost, c.sessionCollection(), nil, body, maxObjectBytes, &out)
-	return out, err
+	return json.Marshal(s)
 }
 
 // DeleteSession deletes the Session of that name if its UID is still

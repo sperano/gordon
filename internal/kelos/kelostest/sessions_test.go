@@ -94,6 +94,34 @@ func TestSessionCreateFailures(t *testing.T) {
 	}
 }
 
+// TestSessionDryRun: a dry-run create stores nothing and is recorded
+// apart from creates; an injected refusal is answered once, then a
+// stored name is AlreadyExists.
+func TestSessionDryRun(t *testing.T) {
+	srv := kelostest.New(ns)
+	defer srv.Close()
+	c, ctx := sessionClient(srv), context.Background()
+	if err := c.DryRunCreateSession(ctx, sessionObj("g")); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, ok := srv.Session("g"); ok || len(srv.SessionCreates()) != 0 || len(srv.SessionDryRuns()) != 1 {
+		t.Fatalf("dry run stored %v, creates %d, dry runs %d", ok, len(srv.SessionCreates()), len(srv.SessionDryRuns()))
+	}
+	srv.FailSessionDryRuns(http.StatusForbidden)
+	if err := c.DryRunCreateSession(ctx, sessionObj("g")); !kelos.IsRefused(err) {
+		t.Fatalf("injected 403 = %v, want refused", err)
+	}
+	if _, err := c.CreateSession(ctx, sessionObj("g")); err != nil {
+		t.Fatalf("a dry-run refusal reached the create: %v", err)
+	}
+	if err := c.DryRunCreateSession(ctx, sessionObj("g")); !kelos.IsAlreadyExists(err) {
+		t.Fatalf("dry run of a stored name = %v, want AlreadyExists", err)
+	}
+	if len(srv.SessionDryRuns()) != 3 {
+		t.Fatalf("dry runs %d, want 3", len(srv.SessionDryRuns()))
+	}
+}
+
 // TestSessionCreateNamespace: the client creates in its own namespace
 // whatever the object names, and the fake refuses a body naming another.
 func TestSessionCreateNamespace(t *testing.T) {

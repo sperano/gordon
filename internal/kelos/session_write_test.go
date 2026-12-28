@@ -49,6 +49,38 @@ func TestCreateSessionAlreadyExists(t *testing.T) {
 	}
 }
 
+// TestDryRunCreateSession: the dry run posts the same object as a
+// create, with dryRun=All, and is observed as its own operation.
+func TestDryRunCreateSession(t *testing.T) {
+	c, got, o := sessionServer(t, http.StatusCreated, `{"metadata":{"name":"global-chat"}}`)
+	obj := map[string]any{"metadata": map[string]any{"name": "global-chat"}, "spec": map[string]any{"suspend": false}}
+	if err := c.DryRunCreateSession(context.Background(), obj); err != nil {
+		t.Fatal(err)
+	}
+	want := map[string]any{"apiVersion": "kelos.dev/v1alpha2", "kind": "Session",
+		"metadata": map[string]any{"name": "global-chat", "namespace": "kelos-agents"},
+		"spec":     map[string]any{"suspend": false}}
+	if len(*got) != 1 || (*got)[0].method != http.MethodPost || (*got)[0].path != sessionsPath ||
+		(*got)[0].query != "dryRun=All" || !reflect.DeepEqual((*got)[0].body, want) {
+		t.Errorf("requests %+v", *got)
+	}
+	if o.list() != "dry-run-create-session=ok" {
+		t.Errorf("observed %s", o.list())
+	}
+}
+
+// TestDryRunCreateSessionRefused: an admission denial is a refusal.
+func TestDryRunCreateSessionRefused(t *testing.T) {
+	c, _, o := sessionServer(t, http.StatusForbidden, `{"reason":"Forbidden","message":"denied request"}`)
+	err := c.DryRunCreateSession(context.Background(), map[string]any{})
+	if !kelos.IsRefused(err) || err.Error() != "kelos dry-run-create-session: HTTP 403 Forbidden: denied request" {
+		t.Fatalf("err %v, want the refusal", err)
+	}
+	if o.list() != "dry-run-create-session=refused" {
+		t.Errorf("observed %s", o.list())
+	}
+}
+
 // TestDeleteSession: a delete carries the UID precondition and
 // background propagation.
 func TestDeleteSession(t *testing.T) {
