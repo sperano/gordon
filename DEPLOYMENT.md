@@ -4754,21 +4754,31 @@ the Session's target lock (an ask posting to it holds the same lock):
    queues the newer one);
 2. records a Session already made from the template (a create whose
    answer was lost);
-3. otherwise deletes the Session, its UID as the precondition, with
+3. otherwise asks the API server whether it would admit the new
+   Session (a server-side dry-run create, `dryRun=All`, which runs
+   Kelos's `kelos-session-spec-guard` policy; a name taken there means
+   admitted); while it would not, the old Session is kept and the
+   attempt fails, retried with the outbox's backoff;
+4. then deletes the Session, its UID as the precondition, with
    background propagation, and waits (deferred, no attempt counted) until
    it is gone;
-4. waits until its workspace claim is gone too: Kelos sets the Session as
+5. waits until its workspace claim is gone too: Kelos sets the Session as
    the claim's controller (`blockOwnerDeletion: false`), so the garbage
    collector deletes the claim after the Session, and a new Session of the
    same name would otherwise find the old claim, controlled by the old
    Session, and fail to reconcile. The new Session gets a fresh claim; the
    old clone and conversation are not reused;
-5. creates the Session from the template, labelled
+6. creates the Session from the template, labelled
    `gordon.spe.quebec/global-session` and annotated with the template,
    its hash and the revision, and records it.
 
-A replace that failed for good (an invalid spec the API refuses) is not
-tried again until the choice or the template changes.
+A refused dry run or create (the guard, synced by its own ArgoCD
+application, not admitting the template's spec yet) is a failed
+attempt, not a permanent failure: it is retried until
+`GORDON_MAX_ATTEMPTS` run out, which at the default backoff
+(`GORDON_RETRY_BASE`, `GORDON_RETRY_MAX`) spans about two hours. A replace that failed for good (its attempts run
+out) is not tried again until the choice or the template changes; when
+it failed at the dry run, the old Session is still running.
 
 While a replace is open, or the choice is not the one seen running, an
 ask on the global chat is held (deferred, no attempt counted) with a hold

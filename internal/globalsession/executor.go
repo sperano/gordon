@@ -20,11 +20,12 @@ import (
 // lane's label: both wait on a Session).
 const LimitSession = "session"
 
-// Kelos reads, creates and deletes the global Session, and reads its
-// workspace claim.
+// Kelos reads, creates (or dry-runs the create of) and deletes the
+// global Session, and reads its workspace claim.
 type Kelos interface {
 	GetSession(ctx context.Context, name string) (kelos.Session, error)
 	CreateSession(ctx context.Context, obj map[string]any) (kelos.Session, error)
+	DryRunCreateSession(ctx context.Context, obj map[string]any) error
 	DeleteSession(ctx context.Context, name, uid string) error
 	ClaimExists(ctx context.Context, name string) (bool, error)
 }
@@ -49,13 +50,20 @@ var (
 // attempt reads the Session afresh, so a retry after an ambiguous write
 // finds where the last one left: a Session created from the action's
 // template is recorded and kept; any other is deleted (its UID as the
-// precondition) and the action deferred until it is gone, then until its
+// precondition), once a server-side dry run of the new Session's create
+// is admitted, and the action deferred until it is gone, then until its
 // workspace claim is (Kelos makes the new Session's claim under the same
 // name, and refuses a claim another Session owns); then the template's
 // Session is created and recorded. An action the owner's choice moved
 // past since is done without a write: the reconcile pass queues the
 // newer one. The writes hold the Session's target lock, which asks to it
 // hold too, so a replace never deletes a Session while an ask posts to it.
+//
+// An admission refusal (Kelos's Session guard not admitting the
+// template's spec yet: its configuration syncs apart from Gordon's) is
+// a failed attempt, retried with the outbox's backoff until its attempts
+// run out: a refused dry run keeps the old Session meanwhile, and a
+// refused create (no Session left) is retried rather than given up.
 type Executor struct {
 	Kelos     Kelos
 	Store     Store
@@ -103,6 +111,13 @@ func (e *Executor) replace(ctx context.Context, spec Spec) error {
 	case Matches(s, want):
 		return e.Store.RecordGlobalSession(ctx, want.Template, state.Revision, s.Metadata.UID)
 	}
+	obj, err := e.render(want, state.Revision)
+	if err != nil {
+		return err
+	}
+	if err := e.Kelos.DryRunCreateSession(ctx, obj); err != nil && !kelos.IsAlreadyExists(err) {
+		return fmt.Errorf("dry-run creating session %s, kept until it is admitted: %w", e.Global.Name, err)
+	}
 	if err := e.Kelos.DeleteSession(ctx, e.Global.Name, s.Metadata.UID); err != nil && !kelos.IsConflict(err) {
 		return fmt.Errorf("deleting session %s: %w", e.Global.Name, err)
 	}
@@ -111,7 +126,8 @@ func (e *Executor) replace(ctx context.Context, spec Spec) error {
 }
 
 // create makes the template's Session once the old one's workspace
-// claim is gone, and records it.
+// claim is gone, and records it. A refused create is a failed attempt,
+// retried (see Executor).
 func (e *Executor) create(ctx context.Context, want Spec, revision int64) error {
 	claim, err := e.Kelos.ClaimExists(ctx, e.Global.WorkspaceClaim())
 	if err != nil {
@@ -120,25 +136,33 @@ func (e *Executor) create(ctx context.Context, want Spec, revision int64) error 
 	if claim {
 		return e.wait(errClaim)
 	}
-	t, ok := e.Global.Template(want.Template)
-	if !ok {
-		return outcome.Permanent(fmt.Errorf("no template %s", want.Template))
-	}
-	obj, err := Render(e.Global, t, revision)
+	obj, err := e.render(want, revision)
 	if err != nil {
-		return outcome.Permanent(err)
+		return err
 	}
 	s, err := e.Kelos.CreateSession(ctx, obj)
 	switch {
 	case kelos.IsAlreadyExists(err):
 		return e.wait(errTaken)
-	case kelos.IsRefused(err):
-		return outcome.Permanent(fmt.Errorf("creating session %s: %w", e.Global.Name, err))
 	case err != nil:
 		return fmt.Errorf("creating session %s: %w", e.Global.Name, err)
 	}
 	e.log().Info("global session created", "template", want.Template, "uid", s.Metadata.UID)
 	return e.Store.RecordGlobalSession(ctx, want.Template, revision, s.Metadata.UID)
+}
+
+// render is want's Session object at revision; a template missing or
+// that cannot render is permanent.
+func (e *Executor) render(want Spec, revision int64) (map[string]any, error) {
+	t, ok := e.Global.Template(want.Template)
+	if !ok {
+		return nil, outcome.Permanent(fmt.Errorf("no template %s", want.Template))
+	}
+	obj, err := Render(e.Global, t, revision)
+	if err != nil {
+		return nil, outcome.Permanent(err)
+	}
+	return obj, nil
 }
 
 // wait defers the replace by BusyDelay, no attempt counted.
