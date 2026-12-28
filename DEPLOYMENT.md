@@ -3575,7 +3575,8 @@ message: the same inbox row, the same id, the same run). `GET /v2/tasks/{id}` is
 revision (null without a plan), `revisions` every one oldest first, each
 `{"revision","title","brief","outcome","scope","exclusions","acceptance",
 "assumptions","questions","shape","task","rationale","children",
-"author","created_at"}`, and `approval` null before one, else
+"author","created_at","kept_at"}` (`kept_at` null unless Keep for
+later kept that revision), and `approval` null before one, else
 `{"revision","approved_at","resolved","applied","original_title",
 "original_description","original_format"}` (the `original_*` null until
 its `apply-plan` ran). Both need the owner's identity ("The
