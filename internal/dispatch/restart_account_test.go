@@ -95,6 +95,28 @@ func TestOffAccountMovedWithoutSecret(t *testing.T) {
 	}
 }
 
+// TestOffAccountMovedWithoutCredentials: a copy whose worker names no
+// credentials takes the profile's credential type with the default
+// account's Secret, and the stopped Task keeps no credentials.
+func TestOffAccountMovedWithoutCredentials(t *testing.T) {
+	const credentialType = "api-key"
+	src := accountTask(secondary, secondarySecret)
+	src.Spec.Worker.Credentials = nil
+	prof := accountProf(secondary, secondarySecret)
+	prof.CredentialType = credentialType
+	got, p := dispatch.OffAccountMoved(src, prof, accountRouting(primary), []string{secondary})
+	want := kelos.Credentials{Type: credentialType, SecretRef: &kelos.Ref{Name: primarySecret}}
+	if c := got.Spec.Worker.Credentials; c == nil || !reflect.DeepEqual(*c, want) {
+		t.Errorf("credentials %+v, want %+v", c, want)
+	}
+	if p.CredentialSecret != primarySecret || p.Account != primary || p.AccountOff != secondary {
+		t.Errorf("profile credential %q account %q off %q", p.CredentialSecret, p.Account, p.AccountOff)
+	}
+	if src.Spec.Worker.Credentials != nil {
+		t.Errorf("the stopped Task's credentials changed: %+v", src.Spec.Worker.Credentials)
+	}
+}
+
 // TestOffAccountMovedWithoutLabel: a copy with no account label (a run of
 // no account) is left as it is, even with its Secret's account off.
 func TestOffAccountMovedWithoutLabel(t *testing.T) {

@@ -22,8 +22,9 @@ const ReasonAccountDisabled = "account-disabled"
 // every command is its own write and a redelivered one writes once. An
 // account the task's runs could not take is rejected
 // (accountRunnable), and so is one the global settings do not offer
-// (State.OffAccounts) but the runner's default (accountOff); a done task is refused (an archived one before,
-// runCommand). A live run keeps the account it started with: the change
+// (State.OffAccounts), except the runner's default account, which is
+// accepted even when off (accountOff); a done task is refused (an
+// archived one before, runCommand). A live run keeps the account it started with: the change
 // applies from the next run, so it is not refused. A command naming the
 // row's current choice still acts: an earlier set-account may still be
 // queued, and the owner's last command wins.
