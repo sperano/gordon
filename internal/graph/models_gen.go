@@ -975,6 +975,8 @@ type SubtaskProposal struct {
 	Cores *string `json:"cores,omitempty"`
 	// Its memory choice (a memoryChoices name), as cores; null for none.
 	Memory *string `json:"memory,omitempty"`
+	// Its task's agent (setAgent changes it); null before the task exists, or for a task without one (its runs take the project's default).
+	Agent *string `json:"agent,omitempty"`
 }
 
 // One of the owner's tags, with how many tasks carry it.

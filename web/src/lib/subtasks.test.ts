@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import {
 	APPROVE_MUTATION,
 	awaitsGo,
+	changeLine,
 	ownGo,
 	proposalStatus,
 	REJECT_MUTATION,
@@ -152,6 +153,32 @@ describe('resourcesLine', () => {
 		expect(resourcesLine('T', { state: 'unknown' })).toEqual({
 			tone: 'neutral',
 			text: 'Gordon has not said what became of the resources change for “T”: look at its task.'
+		});
+	});
+});
+
+describe('changeLine', () => {
+	it('says each outcome of an agent change', () => {
+		expect(changeLine('agent', 'T', { state: 'waiting' })).toEqual({
+			tone: 'info',
+			text: 'Agent change for “T” sent: waiting for Gordon.'
+		});
+		expect(changeLine('agent', 'T', { state: 'recorded' })).toEqual({ tone: 'success', text: 'Agent of “T” changed.' });
+		expect(changeLine('agent', 'T', { state: 'refused', unchanged: true, reason: 'x' })).toEqual({
+			tone: 'neutral',
+			text: 'Agent of “T” was already as asked.'
+		});
+		expect(changeLine('agent', 'T', { state: 'refused', unchanged: false, reason: 'unknown-agent' })).toEqual({
+			tone: 'danger',
+			text: 'Gordon refused the agent change for “T”: unknown-agent.'
+		});
+		expect(changeLine('agent', 'T', { state: 'failed', reason: 'gone' })).toEqual({
+			tone: 'danger',
+			text: 'The agent change for “T” failed: gone.'
+		});
+		expect(changeLine('agent', 'T', { state: 'unknown' })).toEqual({
+			tone: 'neutral',
+			text: 'Gordon has not said what became of the agent change for “T”: look at its task.'
 		});
 	});
 });

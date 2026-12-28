@@ -59,6 +59,9 @@ type AgentSubtask struct {
 	// the agent asked for.
 	Cores  string `json:"cores,omitempty"`
 	Memory string `json:"memory,omitempty"`
+	// Agent is its task row's agent ("" before the row exists, or for a
+	// row without one: its runs take the project's default).
+	Agent string `json:"agent,omitempty"`
 }
 
 // Rejectable reports a proposal the owner's no-go may still decide:

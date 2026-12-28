@@ -40,3 +40,30 @@ func TestProposalResources(t *testing.T) {
 		t.Fatalf("after set-resources %+v, want the row's cores-2 8Gi", got[0])
 	}
 }
+
+// TestProposalAgent: a proposal reads no agent until its task row
+// exists, then the row's, which set-agent changes.
+func TestProposalAgent(t *testing.T) {
+	s, dbURL := storetest.Open(t)
+	complete(t, s, "k1", proposals("k1", subtaskParent, false, proposed, proposed))
+	read := func() []route.AgentSubtask {
+		t.Helper()
+		have, err := s.AgentSubtasksOf(ctx, subtaskParent)
+		if err != nil || len(have.Items) != 2 {
+			t.Fatalf("subtasks %+v, %v", have, err)
+		}
+		return have.Items
+	}
+	if got := read(); got[0].Agent != "" || got[1].Agent != "" {
+		t.Fatalf("before the rows %+v, want no agent", got)
+	}
+	sub := link(t, s, dbURL, "k1", 0, route.StatusBacklog)
+	storetest.Exec(t, dbURL, `UPDATE tasks SET agent = NULL WHERE id = $1`, sub)
+	if got := read(); got[0].Agent != "" {
+		t.Fatalf("linked to a row without an agent %+v, want none", got[0])
+	}
+	storetest.Exec(t, dbURL, `UPDATE tasks SET agent = 'claude-opus' WHERE id = $1`, sub)
+	if got := read(); got[0].Agent != "claude-opus" || got[1].Agent != "" {
+		t.Fatalf("after set-agent %+v, want the row's claude-opus", got)
+	}
+}

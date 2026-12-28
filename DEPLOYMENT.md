@@ -4093,6 +4093,10 @@ created) and `subtask_wakes` (at most one pending wake per task).
   task page's Agent subtasks panel changes a waiting proposal's with
   `setResources` on its task (a `set-resources` command), once the
   task row exists.
+- **Agent.** A proposal lists its task row's agent once the row
+  exists (`SubtaskProposal.agent`, null before or without one); the
+  panel changes a waiting proposal's with `setAgent` on its task (a
+  `set-agent` command), offering the task page's agent choices.
 - **Standalone proposals.** An ask's `create_task` ("Ask token")
   files a standalone task as a proposal of the asked task: a
   `create-subtasks` with `standalone` set, its item in the project it

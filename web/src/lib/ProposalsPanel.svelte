@@ -8,6 +8,8 @@
 	// task's proposals are decided too: their subtasks are live tasks.
 	// Each row names its cores and memory; with onresources, a proposal
 	// waiting for the go whose task exists offers their selects instead.
+	// So does its agent, named once its task has one: with onagent and
+	// agents to choose, that proposal offers the agent select.
 	import ResourceSelects from './ResourceSelects.svelte';
 	import type { ResourceChoice } from './commands';
 	import { coresLabel, memoryLabel } from './resources';
@@ -41,7 +43,11 @@
 		memoryChoices?: MemoryChoice[];
 		/** Sets a proposal's task's cores and memory; without it they are only shown. */
 		onresources?: (task: string, choice: ResourceChoice) => void;
-		/** A resources change is under way: the selects wait. */
+		/** The agents a proposal's task may be set to. */
+		agents?: string[];
+		/** Sets a proposal's task's agent; without it the agent is only shown. */
+		onagent?: (task: string, agent: string) => void;
+		/** A resources or agent change is under way: the selects wait. */
 		resourcesBusy?: boolean;
 	}
 
@@ -54,8 +60,19 @@
 		coreChoices = [],
 		memoryChoices = [],
 		onresources,
+		agents = [],
+		onagent,
 		resourcesBusy = false
 	}: Props = $props();
+
+	/** Sends the agent picked on the task's select; the select keeps showing the task's own until the page reads it changed. */
+	function pickAgent(task: string, e: Event & { currentTarget: HTMLSelectElement }) {
+		const agent = e.currentTarget.value;
+		e.currentTarget.value = '';
+		if (agent) {
+			onagent?.(task, agent);
+		}
+	}
 
 	/** The proposals still waiting for a decision the owner has not given. */
 	const open = $derived(waiting(subtasks).filter((p) => !decided.has(p.id)));
@@ -65,6 +82,8 @@
 	const titles = $derived(new Map(subtasks.proposals.map((p) => [p.id, p.title])));
 	/** Whether an ask filed a standalone task from the task. */
 	const anyStandalone = $derived(subtasks.proposals.some((p) => p.standalone));
+	/** What the agent select shows for a task without an agent of its own. */
+	const DEFAULT_AGENT_LABEL = 'default agent';
 </script>
 
 <section class="surface" aria-labelledby="proposals-heading">
@@ -83,6 +102,24 @@
 					{/if}
 				</span>
 				<span class="meta">{p.standalone ? 'task · ' : ''}{p.mode.toLowerCase()} · {proposalStatus(p)}</span>
+				{#if onagent && p.task && resourcesEditable(p) && agents.some((a) => a !== p.agent)}
+					{@const task = p.task}
+					<label class="field">
+						<span>Agent</span>
+						<select
+							aria-label="Change agent"
+							title="Change the agent (the model) the subtask's runs take"
+							value=""
+							disabled={resourcesBusy}
+							onchange={(e) => pickAgent(task, e)}
+						>
+							<option value="" disabled>{p.agent ?? DEFAULT_AGENT_LABEL}</option>
+							{#each agents.filter((a) => a !== p.agent) as a (a)}<option value={a}>{a}</option>{/each}
+						</select>
+					</label>
+				{:else if p.agent}
+					<span class="meta agent">agent {p.agent}</span>
+				{/if}
 				{#if onresources && p.task && resourcesEditable(p) && (coreChoices.length > 0 || memoryChoices.length > 0)}
 					{@const task = p.task}
 					<span class="selects">
@@ -174,6 +211,16 @@
 	.selects {
 		display: flex;
 		gap: var(--space-2);
+	}
+	.field {
+		display: flex;
+		flex-direction: column;
+		gap: var(--space-1);
+		color: var(--color-muted);
+		font-size: var(--font-size-xs);
+	}
+	.field select {
+		font-size: var(--font-size-sm);
 	}
 	.actions {
 		display: flex;

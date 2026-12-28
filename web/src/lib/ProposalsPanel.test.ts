@@ -169,3 +169,59 @@ describe('ProposalsPanel resources', () => {
 		expect(rows[0].querySelector('.resources')?.textContent?.trim()).toBe('small · memory hi');
 	});
 });
+
+describe('ProposalsPanel agent', () => {
+	const agents = ['claude-opus', 'gpt-astra'];
+	const subtasks: AgentSubtasks = {
+		proposals: [
+			proposal('1', { task: '21', agent: 'claude-opus' }),
+			proposal('2', { task: '22' }),
+			proposal('3', { state: 'APPROVED', task: '23', agent: 'gpt-astra' }),
+			proposal('4')
+		],
+		wake: null
+	};
+
+	it('names a task’s agent without a select when it cannot be changed here', () => {
+		render(ProposalsPanel, { subtasks, ondecide: vi.fn(), agents });
+		const rows = screen.getAllByRole('listitem');
+		expect(screen.queryByRole('combobox')).toBeNull();
+		expect(rows[0].querySelector('.agent')?.textContent).toBe('agent claude-opus');
+		expect(rows[1].querySelector('.agent')).toBeNull();
+		expect(rows[2].querySelector('.agent')?.textContent).toBe('agent gpt-astra');
+		expect(rows[3].querySelector('.agent')).toBeNull();
+	});
+
+	it('offers the agent select only on a waiting proposal whose task exists, and sends the pick to its task', async () => {
+		const onagent = vi.fn();
+		render(ProposalsPanel, { subtasks, ondecide: vi.fn(), agents, onagent });
+		const rows = screen.getAllByRole('listitem');
+		expect(within(rows[2]).queryAllByRole('combobox')).toEqual([]);
+		expect(within(rows[3]).queryAllByRole('combobox')).toEqual([]);
+		const own = within(rows[0]).getByRole('combobox', { name: 'Change agent' });
+		expect(within(own).getAllByRole('option').map((o) => o.textContent)).toEqual(['claude-opus', 'gpt-astra']);
+		const none = within(rows[1]).getByRole('combobox', { name: 'Change agent' });
+		expect(within(none).getAllByRole('option').map((o) => o.textContent)).toEqual([
+			'default agent',
+			'claude-opus',
+			'gpt-astra'
+		]);
+		await fireEvent.change(own, { target: { value: 'gpt-astra' } });
+		expect(onagent).toHaveBeenCalledExactlyOnceWith('21', 'gpt-astra');
+		expect((own as HTMLSelectElement).value).toBe('');
+	});
+
+	it('offers no select when the task’s agent is the only one', () => {
+		const one = { proposals: [proposal('1', { task: '21', agent: 'claude-opus' })], wake: null };
+		render(ProposalsPanel, { subtasks: one, ondecide: vi.fn(), agents: ['claude-opus'], onagent: vi.fn() });
+		expect(screen.queryByRole('combobox')).toBeNull();
+		expect(screen.getByText('agent claude-opus')).toBeTruthy();
+	});
+
+	it('disables the agent select while a change is under way', () => {
+		render(ProposalsPanel, { subtasks, ondecide: vi.fn(), agents, onagent: vi.fn(), resourcesBusy: true });
+		for (const select of screen.getAllByRole('combobox', { name: 'Change agent' })) {
+			expect(select).toHaveProperty('disabled', true);
+		}
+	});
+});

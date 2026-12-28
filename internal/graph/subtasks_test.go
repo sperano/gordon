@@ -72,6 +72,18 @@ func TestSubtaskResourcesOnTheParent(t *testing.T) {
 		{"id":"8","cores":"cores-8","memory":"16Gi"},{"id":"9","cores":null,"memory":null}]}}}`)
 }
 
+// TestSubtaskAgentOnTheParent: a proposal's agent reads as the store has
+// it, null for none.
+func TestSubtaskAgentOnTheParent(t *testing.T) {
+	s := subtaskStore()
+	have := s.Subtasks[1]
+	have.Items = []route.AgentSubtask{{ID: 8, Title: "Do", Mode: "do", State: route.ProposalProposed, Subtask: 3,
+		TaskID: 3, Agent: "claude-opus"}, {ID: 9, Title: "Later", Mode: "do", State: route.ProposalProposed}}
+	s.Subtasks[1] = have
+	wantData(t, run(t, s, `{ task(id: 1) { agentSubtasks { proposals { id agent } } } }`),
+		`{"task":{"agentSubtasks":{"proposals":[{"id":"8","agent":"claude-opus"},{"id":"9","agent":null}]}}}`)
+}
+
 // TestProposedChildCard: a child shows its proposal's state, on its own
 // page and as its node on the parent's graph.
 func TestProposedChildCard(t *testing.T) {
