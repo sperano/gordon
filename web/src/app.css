@@ -165,6 +165,9 @@
 	--board-column-width: 16rem;
 	/* The most a run's output takes in the thread before it scrolls. */
 	--run-output-height: 32rem;
+	/* Subtask rows reserve the same resource and action widths. */
+	--proposal-resource-column: 7rem;
+	--proposal-actions-column: 11rem;
 }
 
 /* The switch's choice wins over the system's. */

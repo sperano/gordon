@@ -90,7 +90,9 @@ describe('ProposalsPanel', () => {
 
 	it('waits with approve all and start while a decision is under way', () => {
 		render(ProposalsPanel, { subtasks: SUBTASKS, ondecide: vi.fn(), busy: true });
-		expect(screen.getByRole('button', { name: 'Approve all and start' })).toHaveProperty('disabled', true);
+		for (const button of screen.getAllByRole('button')) {
+			expect(button).toHaveProperty('disabled', true);
+		}
 	});
 
 	it('offers no decision on a waiting proposal just decided, and "all" leaves it out', async () => {
@@ -130,9 +132,12 @@ describe('ProposalsPanel resources', () => {
 	it('names each proposal’s choices by value, the default where it has none', () => {
 		render(ProposalsPanel, { subtasks, ondecide: vi.fn(), coreChoices: cores, memoryChoices: memory });
 		const rows = screen.getAllByRole('listitem');
-		expect(rows[0].querySelector('.resources')?.textContent?.trim()).toBe('1 core · memory 16Gi');
-		expect(rows[1].querySelector('.resources')?.textContent?.trim()).toBe('1 core · memory 4Gi');
-		expect(rows[2].querySelector('.resources')?.textContent?.trim()).toBe('8 cores · memory 16Gi');
+		expect(within(rows[0]).getByText('1 core').textContent).toBe('1 core');
+		expect(within(rows[0]).getByText('16Gi').textContent).toBe('16Gi');
+		expect(within(rows[1]).getByText('4Gi').textContent).toBe('4Gi');
+		expect(within(rows[1]).getByText('1 core').textContent).toBe('1 core');
+		expect(within(rows[2]).getByText('8 cores').textContent).toBe('8 cores');
+		expect(within(rows[2]).getByText('16Gi').textContent).toBe('16Gi');
 		expect(screen.queryByRole('combobox')).toBeNull();
 	});
 
@@ -166,7 +171,45 @@ describe('ProposalsPanel resources', () => {
 		render(ProposalsPanel, { subtasks, ondecide: vi.fn(), onresources: vi.fn() });
 		const rows = screen.getAllByRole('listitem');
 		expect(screen.queryByRole('combobox')).toBeNull();
-		expect(rows[0].querySelector('.resources')?.textContent?.trim()).toBe('small · memory hi');
+		expect(within(rows[0]).getByText('small').textContent).toBe('small');
+		expect(within(rows[0]).getByText('hi').textContent).toBe('hi');
+		expect(within(rows[0]).getByText('Cores').parentElement).toBe(within(rows[0]).getByText('small').parentElement);
+		expect(within(rows[0]).getByText('Memory').parentElement).toBe(within(rows[0]).getByText('hi').parentElement);
+	});
+});
+
+describe('ProposalsPanel layout content', () => {
+	it('counts only proposals still offering approval and updates after a decision', async () => {
+		const { rerender } = render(ProposalsPanel, { subtasks: SUBTASKS, ondecide: vi.fn() });
+		expect(screen.getByText('2 awaiting approval')).toBeTruthy();
+		await rerender({ decided: new Set(['1']) });
+		expect(screen.getByText('1 awaiting approval')).toBeTruthy();
+		await rerender({ decided: new Set(['1', '5']) });
+		expect(screen.getByText('0 awaiting approval')).toBeTruthy();
+		expect(screen.queryByRole('button', { name: 'Approve all and start' })).toBeNull();
+	});
+
+	it('keeps linked titles, multiple dependency names and missing dependency IDs with their proposal', () => {
+		const subtasks = {
+			proposals: [proposal('1', { task: '21' }), proposal('2', { blockedBy: ['1', 'missing'] })],
+			wake: { id: 'wake', members: ['1'] }
+		};
+		render(ProposalsPanel, { subtasks, ondecide: vi.fn() });
+		expect(screen.getByRole('link', { name: 'P1' }).getAttribute('href')).toBe('/tasks/21');
+		const rows = screen.getAllByRole('listitem');
+		expect(within(rows[1]).getByText('after “P1”, “missing”')).toBeTruthy();
+		expect(screen.getByRole('status').textContent).toBe('The agent waits for “P1”: its next run starts once they are settled.');
+	});
+
+	it('keeps settled wake text and rejected outcomes without approval controls', () => {
+		const subtasks = {
+			proposals: [proposal('1', { state: 'REJECTED', outcome: 'wont_do' })],
+			wake: { id: 'wake', members: ['1'] }
+		};
+		render(ProposalsPanel, { subtasks, ondecide: vi.fn() });
+		expect(screen.getByText('wont do')).toBeTruthy();
+		expect(screen.getByRole('status').textContent).toBe('The agent is woken now: every subtask it waits for is settled.');
+		expect(screen.queryAllByRole('button')).toEqual([]);
 	});
 });
 
