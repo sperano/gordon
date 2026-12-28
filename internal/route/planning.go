@@ -61,6 +61,16 @@ const (
 	// PlanningReasonTurnEnded is a request whose turn ended without
 	// completing (interrupted, failed).
 	PlanningReasonTurnEnded = "turn-ended"
+	// PlanningReasonRunRefused is a request handed to a plan run
+	// (run.TaskPlan) that could not be built or submitted: its profile or
+	// its Task template refused it.
+	PlanningReasonRunRefused = "run-refused"
+	// PlanningReasonRunFailed is a request whose plan run failed (a
+	// subscription limit's stop included: a plan run is not restarted).
+	PlanningReasonRunFailed = "run-failed"
+	// PlanningReasonRunGone is a request whose plan run's Task is gone
+	// before it was seen finish (deleted, or its submission given up).
+	PlanningReasonRunGone = "run-gone"
 )
 
 // Refusals of the planning commands.
@@ -79,6 +89,11 @@ type PlanningState struct {
 	Request      string `json:"request,omitempty"`
 	State        string `json:"state,omitempty"`
 	PlanApproved bool   `json:"plan_approved,omitempty"`
+	// Handed reports the request handed to a plan run (run.TaskPlan):
+	// its Session was busy. Run is that run's name once a decision
+	// dispatched it, "" before.
+	Handed bool   `json:"handed,omitempty"`
+	Run    string `json:"run,omitempty"`
 }
 
 // In reports the planning's state is one of states.
@@ -91,11 +106,41 @@ func (p *PlanningState) In(states []string) bool {
 // a new request of that key, waiting (its base the plan's latest
 // revision then); otherwise the open request, if any (PlanningOpen;
 // From when set, and only one superseded for FromReason when that is
-// set), is superseded for Reason.
+// set), is superseded for Reason. With Run, Request is the pending
+// request a busy Session handed to a plan run: it becomes planning under
+// that run. With Failed, the pending request handed to a plan run fails
+// for Reason whatever the decision's outcome: its plan run was refused.
 type PlanningChange struct {
 	Task       int64    `json:"task"`
 	Request    string   `json:"request,omitempty"`
 	From       []string `json:"from,omitempty"`
 	FromReason string   `json:"from_reason,omitempty"`
 	Reason     string   `json:"reason,omitempty"`
+	Run        string   `json:"run,omitempty"`
+	Failed     bool     `json:"failed,omitempty"`
+}
+
+// PlanNowPrompt is a planning request's instructions: they follow the
+// header of its message to the project Session (asklane.Message), and a
+// plan run's prompt quotes them (PlanText).
+const PlanNowPrompt = "The owner asked you for this task's plan (Plan Now). Read the task, its transcript and its " +
+	"attachments, and the repository and project context the plan needs. Then propose the plan with " +
+	"propose_plan: its title, brief, outcome, scope and exclusions, acceptance criteria and how to verify them, " +
+	"assumptions, and only the open questions whose answer would materially change the work. Prefer one task " +
+	"(task) when one coherent pull request can deliver and verify the outcome: several steps do not make several " +
+	"tasks. Split into children only when independently reviewable outcomes, a necessary order or genuinely " +
+	"independent work justify it, and say why in your answer. Pick each runnable task's agent, effort, cores and " +
+	"memory from list_agents, with a short rationale. Choose a Sonnet agent only when the work is very safe and " +
+	"Opus would add no value (mechanical edits, docs, a pattern copied exactly with no state, concurrency or " +
+	"cross-file invariants); otherwise choose Opus. When a question must be answered before any sensible plan, " +
+	"ask it in your answer instead of proposing one. This request cannot start, approve, close or create " +
+	"anything: the owner reviews the plan and approves it. The owner's text, when there is one, follows."
+
+// PlanText is what a planning request asks of its agent: PlanNowPrompt,
+// then the owner's plan-now text when there is one.
+func PlanText(text string) string {
+	if text == "" {
+		return PlanNowPrompt
+	}
+	return PlanNowPrompt + "\n\n" + text
 }

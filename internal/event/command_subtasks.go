@@ -32,7 +32,7 @@ const (
 
 // GordonCommands are the commands only Gordon sends itself, on a
 // synthetic row: the /v2/ API, the web app and the agents never do.
-var GordonCommands = []CommandName{CommandWake}
+var GordonCommands = []CommandName{CommandWake, CommandPlanRun}
 
 // SubtaskDo is the one mode an agent's subtask may take: the label
 // modes and ask are not an agent's to give, and every subtask is a

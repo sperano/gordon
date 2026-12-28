@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	gevent "github.com/sperano/gordon/internal/event"
 	"github.com/sperano/gordon/internal/kelos"
 	"github.com/sperano/gordon/internal/route"
 	"github.com/sperano/gordon/internal/store"
@@ -273,6 +274,37 @@ type fakePlanning struct {
 	postableErr error
 	marked      []string
 	replies     []fakePlanReply
+	// handOffs are the plan-run commands HandPlanToRun was called with,
+	// in order, and handed the requests it handed off; handErr fails it.
+	// A request is handed while pending and never marked planning (or
+	// handed already), as the store hands it.
+	handOffs []gevent.Command
+	handed   map[string]bool
+	handErr  error
+	// runActive are the tasks whose plan run is pending (PlanRunActive);
+	// activeErr fails its read.
+	runActive map[int64]bool
+	activeErr error
+}
+
+func (f *fakeStore) HandPlanToRun(_ context.Context, c gevent.Command) (bool, error) {
+	if f.plan.handErr != nil {
+		return false, f.plan.handErr
+	}
+	f.plan.handOffs = append(f.plan.handOffs, c)
+	r := c.PlanRequest
+	if !f.plan.pending[r] || slices.Contains(f.plan.marked, r) && !f.plan.handed[r] {
+		return false, nil
+	}
+	if f.plan.handed == nil {
+		f.plan.handed = map[string]bool{}
+	}
+	f.plan.handed[r] = true
+	return true, nil
+}
+
+func (f *fakeStore) PlanRunActive(_ context.Context, task int64) (bool, error) {
+	return f.plan.runActive[task], f.plan.activeErr
 }
 
 // fakePlanReply is one RecordPlanReply call.
@@ -286,7 +318,7 @@ func (f *fakeStore) PlanningPostable(_ context.Context, _ int64, request string)
 	if f.plan.postableErr != nil {
 		return false, f.plan.postableErr
 	}
-	return f.plan.pending[request], nil
+	return f.plan.pending[request] && !f.plan.handed[request], nil
 }
 
 func (f *fakeStore) MarkPlanning(_ context.Context, _ int64, request string) error {

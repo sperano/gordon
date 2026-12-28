@@ -41,7 +41,8 @@ func (r *reader) workerRouting() (profile.Config, []string) {
 	}
 	for _, validate := range []func() error{routing.ValidateRunners, routing.ValidateCapabilities,
 		routing.ValidateOpsModes, routing.ValidatePushTasks, routing.ValidateMajorTasks, routing.ValidatePostMergeSteps,
-		routing.ValidateAskSessions, routing.ValidateAlertTriage, routing.ValidateProjectNames} {
+		routing.ValidateAskSessions, routing.ValidateAlertTriage, routing.ValidatePlanRuns,
+		routing.ValidateProjectNames} {
 		if err := validate(); err != nil {
 			r.fail("%s: %v", routingFileVar, err)
 		}

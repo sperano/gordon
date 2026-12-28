@@ -293,8 +293,8 @@ func TestDefaultsHaveNoDiscussProfiles(t *testing.T) {
 			t.Errorf("project %s maps discuss to %q", p.Name, name)
 		}
 	}
-	if !slices.Equal(readOnlyModes, []Mode{ModeTriage}) {
-		t.Errorf("read-only modes %v, want [triage]", readOnlyModes)
+	if !slices.Equal(readOnlyModes, []Mode{ModeTriage, ModePlan}) {
+		t.Errorf("read-only modes %v, want [triage plan]", readOnlyModes)
 	}
 	if slices.Contains(modes, "discuss") || slices.Contains(modes, "answer") {
 		t.Errorf("modes %v still name discuss or answer", modes)

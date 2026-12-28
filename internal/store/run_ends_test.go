@@ -163,3 +163,22 @@ func TestObservedRunsReadTheReviewRunsHeadAndReviewer(t *testing.T) {
 		t.Fatalf("ObservedRuns = %+v, %v; want the head and the reviewer", got, err)
 	}
 }
+
+// TestRunReadsCarryThePlanRequest: the submitter and the observer read a
+// plan run's planning request (and the observer its agent) from its
+// identity; any other run has none.
+func TestRunReadsCarryThePlanRequest(t *testing.T) {
+	s, dbURL := storetest.Open(t)
+	recorded(t, s, "k1", "vikunja/comment/1", withTask("p"))
+	if r, err := s.RunToSubmit(ctx, runName); err != nil || r.PlanRequest != "" {
+		t.Fatalf("RunToSubmit = %+v, %v; want no planning request", r, err)
+	}
+	storetest.Exec(t, dbURL, `UPDATE runs SET identity = identity || '{"plan_request": "web-r1"}'`)
+	if r, err := s.RunToSubmit(ctx, runName); err != nil || r.PlanRequest != "web-r1" {
+		t.Errorf("RunToSubmit = %+v, %v; want the planning request", r, err)
+	}
+	got, err := s.ObservedRuns(ctx, 10)
+	if err != nil || len(got) != 1 || got[0].PlanRequest != "web-r1" || got[0].Variant != "claude-opus" {
+		t.Fatalf("ObservedRuns = %+v, %v; want the planning request and the agent", got, err)
+	}
+}

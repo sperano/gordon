@@ -1,6 +1,7 @@
 package dispatch_test
 
 import (
+	"errors"
 	"reflect"
 	"strconv"
 	"strings"
@@ -19,6 +20,18 @@ func (m minter) Mint(task int64) string {
 	*m.tasks = append(*m.tasks, task)
 	return "tok-" + strconv.FormatInt(task, 10)
 }
+
+// MintPlan mints "plan-<task>-<agent>-<request>", and fails for the
+// request errPlanRequest names.
+func (m minter) MintPlan(task int64, agent, request string) (string, error) {
+	if request == errPlanRequest {
+		return "", errors.New("no planning token")
+	}
+	return "plan-" + strconv.FormatInt(task, 10) + "-" + agent + "-" + request, nil
+}
+
+// errPlanRequest is the planning request minter refuses a token for.
+const errPlanRequest = "refused-request"
 
 // tokenConfig is the fixture with each named family's prompt ending in
 // its run's MCP token.

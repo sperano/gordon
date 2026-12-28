@@ -97,9 +97,9 @@ func TestGlobalTaskRefusesEveryOtherCommand(t *testing.T) {
 				// Only the web app's row carries it.
 				d = r.DecideAuthenticated(webCmd(t, c), st, replay.Ledger{})
 			}
-			if c.Name == event.CommandWake {
+			if slices.Contains(event.GordonCommands, c.Name) {
 				// Gordon's own: only a synthetic command carries it.
-				c.Key = "gordon-wake-1"
+				c.Key = "gordon-" + string(c.Name) + "-1"
 				d = r.DecideAuthenticated(gordonCmd(t, c), st, replay.Ledger{})
 			}
 			if len(d.Families) != 1 {

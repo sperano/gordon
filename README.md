@@ -280,6 +280,7 @@ labels, ntfy and auto-merge.
   model, effort, ServiceAccount, Workspace) plus per-family, per-Workspace,
   per-profile and per-variant templates (prompt, labels, annotations, agent
   configs, pod pieces);
+  a plan run's planning instructions and planning token (`plan.go`);
   repeated volumes and mounts collapse when equal and refuse the Task when
   not; a run's CPU request and memory limit come from its task row's cores
   and memory choices (`route.State.TaskResources`, or the linked task's
@@ -416,6 +417,8 @@ labels, ntfy and auto-merge.
   request and where it stands, written in the deciding command's
   transaction, by the ask lane and by the request's dead-letter;
   `planning.go`),
+  a planning request's hand-off to a plan run and its run's end
+  (`planrun.go`),
   project settings (`project_settings`: the defaults a new task
   inherits), the global settings (`global_settings`: the auto-merge
   and the cores and memory defaults of a project that sets none, and the
@@ -528,7 +531,9 @@ labels, ntfy and auto-merge.
   `task_exists` from Kelos, its finish hooks: the run completion record, the
   failure notices, a post-merge step's log on its task's transcript with its
   task's requeue, and the task's status: a task's own run that ended leaves
-  its queued or running task waiting on you, a limit stop queues it).
+  its queued or running task waiting on you, a limit stop queues it;
+  and a plan run's answer, which settles its planning request:
+  `planrun.go`).
 - `internal/tasklabel`: The Kelos Task label and annotation keys the
   dispatch configuration and Gordon share, under `task.spe.quebec/`.
 - `internal/upstream`: GET-only GitHub reader (pull requests, their files, reviews and comments, listings),
@@ -623,9 +628,12 @@ labels, ntfy and auto-merge.
   a reply past a threshold, with the reason it waits, and sets the gauge
   of the oldest ask still tried.
   A planning request (`planning.go`: a `plan-now`'s ask) is posted only
-  while it is pending, under a planning token, marked planning once
+  while it is pending, under a planning token, marked planning as it is
   posted, its reply settling the request (answered, failed, or archived
   as superseded); a Session that cannot take it fails it at once.
+  A planning request a busy Session holds back goes to a plan run
+  instead when its project has a plan profile (`planrun.go`), and the
+  task's other asks wait while that run is pending.
   Each change of the reason an ask is held back (its Session not ready,
   resuming, busy, missing, failed) records a notice on the task, and a
   held ask's delivery records one that ends the hold.

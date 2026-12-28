@@ -760,8 +760,9 @@ type PlanRevision struct {
 type PlanningActivity struct {
 	// Where the request stands.
 	State PlanningState `json:"state"`
-	// Why it was superseded (cancelled, started, closed, approved, kept) or failed
-	// (session-unavailable, turn-ended); null otherwise.
+	// Why it was superseded (cancelled, started, closed, approved, kept) or
+	// failed (session-unavailable, turn-ended; a plan run's run-refused,
+	// run-failed, run-gone); null otherwise.
 	Reason *string `json:"reason,omitempty"`
 	// When the owner asked for it.
 	RequestedAt time.Time `json:"requestedAt"`
@@ -1859,7 +1860,7 @@ const (
 	PlanningStatePlanReady PlanningState = "PLAN_READY"
 	// Ended by the owner (cancelled, a start, a close, an approval, or its plan kept for later): a late reply is archived as superseded.
 	PlanningStateSuperseded PlanningState = "SUPERSEDED"
-	// The request never reached its Session, or its turn ended without completing. The task stays in the backlog, and Plan Now may be asked again.
+	// The request never reached its Session, its turn ended without completing, or the plan run a busy Session handed it to was refused, failed or stopped. The task stays in the backlog, and Plan Now may be asked again.
 	PlanningStateFailed PlanningState = "FAILED"
 )
 

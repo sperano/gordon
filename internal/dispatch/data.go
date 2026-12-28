@@ -87,7 +87,8 @@ type Input struct {
 //   - runs of a task (the Gordon id in the identity) when the
 //     Builder mints MCP tokens: mcp_token, the task's token for Gordon's
 //     agent MCP server (internal/mcp), and mcp_token_secret, the name
-//     of the Secret holding it under MCPTokenSecretKey, which the
+//     of the Secret holding it under mcp_token_key (MCPTokenSecretKey;
+//     a plan run's planning token under MCPPlanTokenSecretKey), which the
 //     submitter applies before the run's Task: a template names the
 //     Secret in a secretKeyRef rather than render the token into the
 //     Task, where whoever reads Tasks or pods reads it. Unset otherwise,
@@ -99,6 +100,9 @@ type Input struct {
 //     the previous one stored (internal/session);
 //   - task-wake, the fired wake's fields (route.State.Wake): wake
 //     (route.WakeText, also the Body) and wake_id;
+//   - task-plan, its planning request's fields (its plan-run command):
+//     plan (route.PlanText, also the Body), and mcp_token its planning
+//     token (planData);
 //   - alert-triage, the batch's fields (event.AlertBatch, never an
 //     alert's free text: the receiver kept none): task (the batch task's
 //     Gordon id), batch (its id), alerts (one line per cause key, each
@@ -127,7 +131,7 @@ func (b Builder) data(in Input, proj profile.Project) (Data, error) {
 	}
 	if b.MCPTokens != nil && id.TaskID > 0 && id.Family != run.PostMergeSteps {
 		d["mcp_token"] = b.MCPTokens.Mint(id.TaskID)
-		d["mcp_token_secret"] = MCPTokenSecret(id.TaskID)
+		d["mcp_token_secret"], d["mcp_token_key"] = MCPTokenSecret(id.TaskID), MCPTokenSecretKey
 	}
 	if id.TaskID > 0 && id.Family != run.PostMergeSteps {
 		d["session_id"] = session.ID(id.TaskID)
@@ -142,6 +146,9 @@ func (b Builder) data(in Input, proj profile.Project) (Data, error) {
 		taskData(d, in, b.Routing.Policy.Owner)
 		if slices.Contains(run.WakeFamilies, id.Family) {
 			return d, wakeData(d, in)
+		}
+		if id.Family == run.TaskPlan {
+			return d, b.planData(d, in)
 		}
 	case in.Event.GitHub != nil:
 		githubData(d, in)
@@ -290,7 +297,7 @@ func githubData(d Data, in Input) {
 // quotesTask reports a family whose Task quotes its task.
 func quotesTask(f run.Family) bool {
 	switch f {
-	case run.TaskImplement, run.TaskFollowUp, run.TaskWake:
+	case run.TaskImplement, run.TaskFollowUp, run.TaskWake, run.TaskPlan:
 		return true
 	}
 	return false

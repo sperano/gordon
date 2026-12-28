@@ -154,7 +154,7 @@ func finishHooks(cfg config.Worker, s *store.Store) []submit.FinishHook {
 	return []submit.FinishHook{&submit.Completions{Store: s},
 		&lifecycle.Failures{Store: s, Policy: cfg.Routing.Policy, Projects: cfg.Routing.Projects},
 		&submit.StepLogs{Store: s, Projects: cfg.Routing.Projects,
-			Steps: cfg.Routing.PostMergeSteps}, &submit.RunStatus{Store: s}}
+			Steps: cfg.Routing.PostMergeSteps}, &submit.RunStatus{Store: s}, &submit.PlanRuns{Store: s}}
 }
 
 // endedHooks are the observer's hooks told once a finished run is
