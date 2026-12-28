@@ -2735,10 +2735,11 @@ server do not change.
   `send` (the form's *Chat now* or *Do now* button, after
   the mode: the first message follows the creation; without
   it the task waits in the backlog) and
-  `askFirst` (the quick-add line's Shift+Enter: see "Ask-first tasks";
-  retired from the full form, which offers *Plan Now* instead) and
-  `planNow` (the form's *Plan Now* button, Ctrl+Enter: see "Planning
-  requests"). A field left out takes the
+  `askFirst` (no longer sent by the web app, whose quick-add line and
+  full form offer *Plan Now* instead; kept for other clients: see
+  "Ask-first tasks") and
+  `planNow` (the form's *Plan Now* button and the quick-add line's
+  Ctrl+Enter: see "Planning requests"). A field left out takes the
   project's default when the worker decides the command, not when it is
   stored; the mutation refuses (`bad command: <why>`) what the worker
   would refuse with the settings read now. Its answer is `{project,
@@ -4559,9 +4560,10 @@ different tasks of one project still run one after the other.
 ### Ask-first tasks
 
 The owner may create a task from free text and ask about it before
-anything runs: `createTask` with `fields: {askFirst: true}` (Shift+Enter
-on the quick-add line; retired from the full new task form, which
-offers *Plan Now* instead — see "Planning requests").
+anything runs: `createTask` with `fields: {askFirst: true}`. The web
+app no longer sends it: its quick-add line (Ctrl+Enter) and full new
+task form offer *Plan Now* instead (see "Planning requests"), and
+Shift+Enter on the quick-add line starts the task now.
 
 - The text is the description, else the title. A blank title becomes
   the text's first non-blank line, cut to 250 bytes (an ellipsis

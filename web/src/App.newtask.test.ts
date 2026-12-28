@@ -96,7 +96,7 @@ describe('App task creation', () => {
 		await settle();
 		const line = screen.getByRole<HTMLInputElement>('textbox', { name: 'Quick add' });
 		await fireEvent.input(line, { target: { value: 'Write it' } });
-		await fireEvent.keyDown(line, { key: 'Enter', ctrlKey: true });
+		await fireEvent.keyDown(line, { key: 'Enter', shiftKey: true });
 		await settle();
 		expect(bodies.map((b) => b.variables)).toEqual([
 			{},
