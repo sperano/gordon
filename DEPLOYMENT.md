@@ -2552,9 +2552,9 @@ server do not change.
 - **`POST /api/graphql`**: GraphQL over a JSON body
   (`Content-Type: application/json`; no GET, so a cross-site form or link
   cannot run a query or a mutation), at most 64 KiB (413 above with a length; the
-  transport's error without one), complexity at most 6000 (each field
+  transport's error without one), complexity at most 6600 (each field
   counts one, aliases included, and `transcript` and `runEvents` their
-  limit, `inbox` 800, its `readyToMergePullRequests` 200 and its `unreadChats` 50, `board` 3600 and its `pullRequests` 1800, `runStreams` 100 and `cost` 200 more: the rows
+  limit, `inbox` 800, its `readyToMergePullRequests` 200 and its `unreadChats` 50, `board` 3600 and its `pullRequests` 1800, its `queueBlockers` 200 and its `planning` 400, `runStreams` 100 and `cost` 200 more: the rows
   they can read; each mutation 1000, so a request holds at most four), 10 s, at most eight requests in flight (503
   `busy`). Introspection is on. The schema is
   `internal/graph/schema.graphqls`, one query per screen: `task(id)` (the
@@ -2636,9 +2636,12 @@ server do not change.
   `X-Gordon-Web-Command`, idempotency key `web-<key>`; `key` is 1 to 124
   characters of `A-Z a-z 0-9 . _ : ~ -`), which the worker decides from
   the fresh task like any command: `startTask(id, key, agent)` `start`
-  (the board's drag to running), `cancelTask` `cancel`, `restartTask`
+  (the task drawer's Start, opened by a drag to running), `cancelTask`
+  `cancel`, `restartTask`
   `restart`, `closeTask`
-  `close` (the drag to done), `completeTask` `complete`, `rereview` `re-review`, `mergeWhenGreen`
+  `close` (the task drawer's Close, opened by a drop on the closed
+  view, not a drag), `completeTask` `complete`, `rereview`
+  `re-review`, `mergeWhenGreen`
   `merge-when-green`, `cancelMergeWhenGreen` `cancel-merge-when-green`,
   `mergePullRequest` `merge`,
   `setRelation(id, key, kind, other, remove)`

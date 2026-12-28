@@ -6,6 +6,22 @@ extend type Task {
   planning: PlanningActivity
 }
 
+extend type Board {
+  """
+  The planning activity of each of the board's tasks that has one, ordered
+  by task id: the kanban board's planning badge, never a claim that an
+  implementation pod is running (planning tasks stay in Backlog or wait on
+  the owner, never Running).
+  """
+  planning: [TaskPlanning!]!
+}
+
+"A board task's latest planning request."
+type TaskPlanning {
+  task: ID!
+  planning: PlanningActivity!
+}
+
 "Where a planning request stands."
 enum PlanningState {
   "Queued for the project's Session, not reached yet (busy, resuming, not ready). The task stays in the backlog."

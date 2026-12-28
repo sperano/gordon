@@ -22,6 +22,11 @@ func (r *boardResolver) PullRequests(ctx context.Context, obj *Board) ([]TaskPul
 	return r.boardPullRequests(ctx, obj)
 }
 
+// QueueBlockers is the resolver for the queueBlockers field.
+func (r *boardResolver) QueueBlockers(ctx context.Context, obj *Board) ([]TaskBlocker, error) {
+	return r.boardQueueBlockers(ctx, obj)
+}
+
 // ReadyToMergePullRequests is the resolver for the readyToMergePullRequests field.
 func (r *inboxResolver) ReadyToMergePullRequests(ctx context.Context, obj *Inbox) ([]TaskPullRequests, error) {
 	return r.tasksPullRequests(ctx, obj.ReadyToMerge)

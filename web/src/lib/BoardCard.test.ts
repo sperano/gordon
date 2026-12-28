@@ -1,7 +1,9 @@
-import { render } from "@testing-library/svelte";
-import { describe, expect, it } from "vitest";
+import { fireEvent, render, screen } from "@testing-library/svelte";
+import { describe, expect, it, vi } from "vitest";
 import BoardCard from "./BoardCard.svelte";
 import { pullRequest, summary } from "./board.fixture";
+import { projectDefaults } from "./boardaction";
+import type { PlanningActivity } from "./planning";
 import type { TaskPriority } from "./priority";
 
 function card(priority: TaskPriority | null) {
@@ -94,6 +96,134 @@ describe("BoardCard pull requests", () => {
 
   it("shows no pull request link without one", () => {
     expect(withPullRequests([]).container.querySelector("a.pr")).toBeNull();
+  });
+});
+
+describe("BoardCard planning and actions", () => {
+  const planning = (state: PlanningActivity["state"]): PlanningActivity => ({
+    state,
+    reason: null,
+    requestedAt: "2026-12-06T10:00:00Z",
+    updatedAt: "2026-12-06T10:00:00Z",
+  });
+
+  it("badges a planning request, never as a running pod", () => {
+    const shown = render(BoardCard, {
+      task: summary({ status: "BACKLOG" }),
+      parent: undefined,
+      pullRequests: [],
+      projectColor: "",
+      showProject: false,
+      now: Date.parse("2026-12-06T12:00:00Z"),
+      sending: false,
+      planning: planning("PLANNING"),
+      ondragstart: () => {},
+      ondragend: () => {},
+    });
+    expect(shown.container.querySelector(".chip")?.textContent).toBe("Planning · Session");
+  });
+
+  it("names a Queued task's open blocker as its badge", () => {
+    const shown = render(BoardCard, {
+      task: summary({ status: "QUEUED" }),
+      parent: undefined,
+      pullRequests: [],
+      projectColor: "",
+      showProject: false,
+      now: Date.parse("2026-12-06T12:00:00Z"),
+      sending: false,
+      blocker: { id: "9", title: "Foundation" },
+      ondragstart: () => {},
+      ondragend: () => {},
+    });
+    const badge = shown.container.querySelector(".chip.warning");
+    expect(badge?.textContent).toBe("Blocked by Foundation");
+  });
+
+  it("shows the resolved agent, effort and resources, the project's default without an override", () => {
+    const defaults = projectDefaults([
+      {
+        project: "gordon",
+        defaultAgent: "claude-opus",
+        defaultMode: "DO",
+        defaultEffort: "high",
+        modes: ["DO"],
+        opsTargets: [],
+        defaultAutoMerge: false,
+        agents: [],
+        cores: [{ name: "standard", cores: 2, default: true }],
+        memory: [{ name: "standard", memory: "8Gi", default: true }],
+      },
+    ]);
+    const shown = render(BoardCard, {
+      task: summary({ project: "gordon" }),
+      parent: undefined,
+      pullRequests: [],
+      projectColor: "",
+      showProject: false,
+      now: Date.parse("2026-12-06T12:00:00Z"),
+      sending: false,
+      defaults,
+      ondragstart: () => {},
+      ondragend: () => {},
+    });
+    expect(shown.container.querySelector(".resolved")?.textContent).toBe("claude-opus · high · 2 cores · 8Gi");
+  });
+
+  it("offers Plan Now and Start Now for a saved idea, each sending at once", async () => {
+    const onplan = vi.fn();
+    const onstart = vi.fn();
+    render(BoardCard, {
+      task: summary({ status: "BACKLOG", title: "Improve search" }),
+      parent: undefined,
+      pullRequests: [],
+      projectColor: "",
+      showProject: false,
+      now: Date.parse("2026-12-06T12:00:00Z"),
+      sending: false,
+      onplan,
+      onstart,
+      ondragstart: () => {},
+      ondragend: () => {},
+    });
+    await fireEvent.click(screen.getByRole("button", { name: "Plan Now" }));
+    await fireEvent.click(screen.getByRole("button", { name: "Start Now" }));
+    expect(onplan).toHaveBeenCalledTimes(1);
+    expect(onstart).toHaveBeenCalledTimes(1);
+  });
+
+  it("links its one contextual action for a status with no planning request", () => {
+    render(BoardCard, {
+      task: summary({ status: "RUNNING", title: "Build it" }),
+      parent: undefined,
+      pullRequests: [],
+      projectColor: "",
+      showProject: false,
+      now: Date.parse("2026-12-06T12:00:00Z"),
+      sending: false,
+      ondragstart: () => {},
+      ondragend: () => {},
+    });
+    const action = screen.getByRole("link", { name: "View run" });
+    expect(action.getAttribute("href")).toBe("/tasks/1");
+  });
+
+  it("opens the task drawer from its task controls button", async () => {
+    const onopen = vi.fn();
+    render(BoardCard, {
+      task: summary({ title: "Improve search" }),
+      parent: undefined,
+      pullRequests: [],
+      projectColor: "",
+      showProject: false,
+      now: Date.parse("2026-12-06T12:00:00Z"),
+      sending: false,
+      onopen,
+      ondragstart: () => {},
+      ondragend: () => {},
+    });
+    await fireEvent.click(screen.getByRole("button", { name: "Task controls for Improve search" }));
+    expect(onopen).toHaveBeenCalledTimes(1);
   });
 });
 

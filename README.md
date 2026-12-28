@@ -1086,12 +1086,22 @@ labels, ntfy and auto-merge.
   under the header, an imported HTML one or Gordon's Markdown, edited in place as
   Markdown (`TaskDescription.svelte`, `description.ts`: an HTML one
   converted for the editor, saved with `editDescription`)); `/board` for
-  every project and `/board/{project}` for one, the board page
-  (`src/lib/BoardPage.svelte`: the `board` query, a column per status
-  after a *needs approval* column of the agents' subtasks waiting for the
-  owner's go (`needsApproval`, out of their status's column), read
-  again every 30 s like the inbox, an open task dragged onto running sending
-  `startTask` and onto done `closeTask`); `/list` for every project and
+  every project and `/board/{project}` for one, the kanban board page
+  (`src/lib/BoardPage.svelte`: the `board` query, read again every 30 s
+  like the inbox, six active lanes (backlog, queued, running, waiting on
+  you, review, ready to merge), *needs approval* (`needsApproval`, the
+  agents' subtasks waiting for the owner's go, grouped by parent plan,
+  `BoardNeedsApproval.svelte`) and *done*/*won't do* (`BoardClosed.svelte`)
+  as counted toggle views, not lanes; each card's planning badge
+  (`Board.planning`), resolved agent/effort/resources (`newTaskOptions`'
+  defaults) and one contextual primary action (`src/lib/boardaction.ts`);
+  a Queued card's exact wait reason (`Board.queueBlockers`, a dependency
+  only, never a capacity reading Gordon does not keep); a card's own
+  "Task controls" button, or a drop onto running or the closed view, opens
+  a task drawer (`BoardDrawer.svelte`) with the task page's own close,
+  cancel and start controls, so a drag onto running sends `startTask` only
+  from there, never unseen, and a drag onto done sends nothing by itself);
+  `/list` for every project and
   `/list/{project}` for one, the list page (`src/lib/ListPage.svelte`: the
   same `board` query as a sortable table, closed tasks hidden until asked, a
   filter on the title or `#id`, a column picker; the columns, sort and
@@ -1234,10 +1244,10 @@ labels, ntfy and auto-merge.
   The thread page ends with
   the reply box (`ReplyBox.svelte`: ask by default, do; Ctrl+Enter sends)
   and the one-click commands (`CommandRow.svelte`: start, highlighted, on an
-  open task not running, what the board's drag to running sends
-  (`startTask`; none for an archived task), restart (`restartTask`, on
-  an open task neither archived nor deleted whose latest model run
-  failed, while none of its agent runs is live),
+  open task not running, what the board's drawer (opened by a drag to
+  running) sends (`startTask`; none for an archived task), restart
+  (`restartTask`, on an open task neither archived nor deleted whose
+  latest model run failed, while none of its agent runs is live),
   re-review, auto merge
   (`mergeWhenGreen`; pressed while it is on, when a click turns it off:
   `cancelMergeWhenGreen`),

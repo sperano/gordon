@@ -1105,11 +1105,25 @@ type Board {
   any, ordered by task id, each task's highest number first.
   """
   pullRequests: [TaskPullRequests!]!
+  """
+  The open blocker of each Queued task of the columns that has one (the
+  lowest id when it has several), ordered by task id: the kanban board's
+  exact wait reason for that column, the only one Gordon records (a
+  capacity hold is never written to the task row, so a Queued task with
+  none here waits for an execution slot, not a prerequisite).
+  """
+  queueBlockers: [TaskBlocker!]!
 }
 
 type BoardParent {
   task: ID!
   parent: TaskSummary!
+}
+
+"The open task blocking a Queued board task from starting."
+type TaskBlocker {
+  task: ID!
+  blocker: TaskSummary!
 }
 
 "Tasks of the board outside the status columns."

@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import BoardPage from './BoardPage.svelte';
 import type { BoardPage as Page, ProjectEntry, ProjectMark } from './board';
 import { board, boardPage, projectEntry, summary } from './board.fixture';
+import type { CommandsApi } from './commands';
 
 const BEFORE = boardPage(board([summary({ title: 'Plan it' })]), [projectEntry('gordon'), projectEntry('vigie')]);
 const AFTER = boardPage(board([summary({ title: 'Plan it' })]), [projectEntry('gordon', { favorite: true }), projectEntry('vigie')]);
@@ -22,7 +23,16 @@ async function settle() {
 
 function renderPage(mark: (m: ProjectMark, p: string, on: boolean) => Promise<ProjectEntry>, ...answers: Page[]) {
 	const load = vi.fn(async (_project: string | null) => (answers.length > 1 ? answers.shift()! : answers[0]));
-	const { unmount } = render(BoardPage, { project: 'gordon', load, send: vi.fn(), mark, now: () => 0, refreshMs: 60_000 });
+	const { unmount } = render(BoardPage, {
+		project: 'gordon',
+		load,
+		send: vi.fn(),
+		mark,
+		loadOptions: vi.fn(async () => []),
+		commands: {} as CommandsApi,
+		now: () => 0,
+		refreshMs: 60_000
+	});
 	return { load, unmount };
 }
 

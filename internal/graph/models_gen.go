@@ -175,6 +175,17 @@ type Board struct {
 	// what the board's cards and the list's rows link: an entry per task with
 	// any, ordered by task id, each task's highest number first.
 	PullRequests []TaskPullRequests `json:"pullRequests"`
+	// The open blocker of each Queued task of the columns that has one (the
+	// lowest id when it has several), ordered by task id: the kanban board's
+	// exact wait reason for that column, the only one Gordon records (a
+	// capacity hold is never written to the task row, so a Queued task with
+	// none here waits for an execution slot, not a prerequisite).
+	QueueBlockers []TaskBlocker `json:"queueBlockers"`
+	// The planning activity of each of the board's tasks that has one, ordered
+	// by task id: the kanban board's planning badge, never a claim that an
+	// implementation pod is running (planning tasks stay in Backlog or wait on
+	// the owner, never Running).
+	Planning []TaskPlanning `json:"planning"`
 }
 
 type BoardColumn struct {
@@ -1113,6 +1124,12 @@ type Tag struct {
 	Tasks int `json:"tasks"`
 }
 
+// The open task blocking a Queued board task from starting.
+type TaskBlocker struct {
+	Task    ID           `json:"task"`
+	Blocker *TaskSummary `json:"blocker"`
+}
+
 // A task's cost: the sum of its runs' as their runners reported it (Claude
 // Code's total_cost_usd, OpenCode's estimate), not what was billed; a runner
 // that reports no cost (Codex) leaves its run UNKNOWN.
@@ -1143,6 +1160,12 @@ type TaskGraph struct {
 type TaskMessage struct {
 	Task  ID               `json:"task"`
 	Entry *TranscriptEntry `json:"entry"`
+}
+
+// A board task's latest planning request.
+type TaskPlanning struct {
+	Task     ID                `json:"task"`
+	Planning *PlanningActivity `json:"planning"`
 }
 
 // A task's agent pull requests.
@@ -1191,6 +1214,10 @@ type TaskSummary struct {
 	Tags []TaskTag `json:"tags"`
 	// Whether the task is an open agent's subtask still waiting for the owner's go (approveSubtasks on its parent): it never starts before it.
 	AwaitingApproval bool `json:"awaitingApproval"`
+	// The name of the task's cores choice (one of newTaskOptions' cores); null without one, when its runs take the default choice. The board's cards resolve the default from newTaskOptions, not repeated here.
+	Cores *string `json:"cores,omitempty"`
+	// The name of the task's memory limit choice (one of newTaskOptions' memory); null without one, when its runs take the default choice.
+	Memory *string `json:"memory,omitempty"`
 	// An ops task's target; null for a task of any other mode.
 	OpsTarget *OpsTarget `json:"opsTarget,omitempty"`
 }

@@ -30,6 +30,9 @@ type Store interface {
 	RelatedViews(ctx context.Context, id int64) ([]store.RelatedView, error)
 	BlockedByAmong(ctx context.Context, ids []int64) ([]store.BlockedByEdge, error)
 	FirstParents(ctx context.Context, ids []int64) ([]store.ParentView, error)
+	// FirstOpenBlockers are the open blocker of each of ids that has one:
+	// the board's Queued column's exact wait reason.
+	FirstOpenBlockers(ctx context.Context, ids []int64) ([]store.BlockerView, error)
 	LastMessages(ctx context.Context, ids []int64) ([]store.TaskMessage, error)
 	TaskRuns(ctx context.Context, key int64) ([]store.RunView, error)
 	TaskPullRequests(ctx context.Context, key int64) ([]store.PRLink, error)
@@ -127,6 +130,9 @@ type Store interface {
 	// PlanOf is the plan of task (its Gordon id): its revisions, oldest
 	// first, and its approval.
 	PlanOf(ctx context.Context, task int64) (store.TaskPlan, error)
+	// PlanningOf is the planning activity of each of ids that has one:
+	// the board's planning badge, in one read for many tasks.
+	PlanningOf(ctx context.Context, ids []int64) ([]store.TaskPlanning, error)
 	// TaskAttachments are a task's attachments.
 	TaskAttachments(ctx context.Context, id int64) ([]store.StoredAttachment, error)
 	// UploadStore attaches uploads to an existing task.

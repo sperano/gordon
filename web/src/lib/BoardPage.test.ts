@@ -3,6 +3,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import BoardPage from './BoardPage.svelte';
 import type { BoardCommand, BoardPage as Page, CommandReceipt } from './board';
 import { board, boardPage, projectEntry, pullRequest, summary } from './board.fixture';
+import type { CommandsApi } from './commands';
+import type { NewTaskProject } from './newtask';
 import { PROJECT_COLORS } from './settings';
 
 const NOW = Date.parse('2026-12-06T12:00:00Z');
@@ -14,6 +16,7 @@ const FOLLOW_READS = 3;
 const BACKLOG = summary({ id: '1', title: 'Plan it', status: 'BACKLOG' });
 const RUNNING = summary({ id: '2', title: 'Build it', status: 'RUNNING', agent: 'codex' });
 const DONE = summary({ id: '3', title: 'Ship it', status: 'DONE' });
+const WONT_DO = summary({ id: '6', title: 'Drop it', status: 'WONT_DO' });
 const REVIEW = summary({ id: '4', title: 'Check it', status: 'REVIEW', local: true });
 const EPIC = { id: '13', title: 'Epic' };
 const FULL = boardPage(board([BACKLOG, RUNNING, DONE, REVIEW], [{ task: '2', parent: EPIC }]));
@@ -42,6 +45,26 @@ function sender(answer: CommandReceipt | Error = { task: '1', command: 'start', 
 		}
 		return answer;
 	});
+}
+
+function fakeApi(over: Partial<CommandsApi> = {}): CommandsApi {
+	const unused = () => Promise.reject(new Error('not used by this test'));
+	return {
+		sendMessage: unused,
+		retract: unused,
+		command: async (command) => ({ task: '1', command, duplicate: false }),
+		setAgent: unused,
+		setResources: unused,
+		setAccount: unused,
+		moveTask: unused,
+		setMode: unused,
+		approvePlan: unused,
+		keepPlan: unused,
+		planNow: unused,
+		cancelPlanning: unused,
+		outcome: async () => ({ state: 'waiting' }),
+		...over
+	};
 }
 
 beforeEach(() => {
@@ -73,8 +96,22 @@ async function dragTo(title: string, to: string) {
 	await settle();
 }
 
+/** Clicks the Start Now button of the saved-idea card titled title: its
+ * one direct action that sends at once, no drawer in the way. */
+async function clickStartNow(title: string) {
+	await fireEvent.click(within(card(title)).getByRole('button', { name: 'Start Now' }));
+	await settle();
+}
+
 function renderPage(
-	over: Partial<{ load: ReturnType<typeof loader>; send: ReturnType<typeof sender>; project: string | null }> = {}
+	over: Partial<{
+		load: ReturnType<typeof loader>;
+		send: ReturnType<typeof sender>;
+		project: string | null;
+		commands: CommandsApi;
+		refreshMs: number;
+		loadOptions: () => Promise<NewTaskProject[]>;
+	}> = {}
 ) {
 	const load = over.load ?? loader(FULL);
 	const send = over.send ?? sender();
@@ -84,9 +121,11 @@ function renderPage(
 		load,
 		send,
 		mark: vi.fn(),
+		loadOptions: over.loadOptions ?? vi.fn(async () => []),
+		commands: over.commands ?? fakeApi(),
 		newKey: () => `key-${++n}`,
 		now: () => NOW,
-		refreshMs: REFRESH,
+		refreshMs: over.refreshMs ?? REFRESH,
 		followMs: FOLLOW,
 		followReads: FOLLOW_READS
 	});
@@ -105,11 +144,11 @@ describe('BoardPage', () => {
 		renderPage({ load: loader(boardPage(board([orphan], [{ task: '208900', parent }]))) });
 		await settle();
 		const card = within(column('backlog')).getByRole('listitem');
-		expect(card.textContent?.replace(/\s+/g, ' ').trim()).toMatch(/^#208900 Gordon only /);
+		expect(card.textContent?.replace(/\s+/g, ' ').trim()).toMatch(/^#208900 Task controls Gordon only /);
 		expect(card.querySelector('.stripe')?.getAttribute('title')).toBe('Subtask of #208800 Gordon epic');
 	});
 
-	it("links each card's pull requests, in the columns and the lane awaiting approval", async () => {
+	it("links each card's pull requests, in its column and in the needs-approval panel", async () => {
 		const proposed = summary({ id: '5', title: 'Approve it', status: 'BACKLOG', awaitingApproval: true });
 		const prs = [
 			{ task: '4', pullRequests: [pullRequest('sperano/gordon', 66)] },
@@ -120,8 +159,10 @@ describe('BoardPage', () => {
 		const linksOf = (name: string) =>
 			[...within(column(name)).getByRole('listitem').querySelectorAll('a.pr')].map((a) => a.getAttribute('href'));
 		expect(linksOf('review')).toEqual(['https://github.com/sperano/gordon/pull/66']);
-		expect(linksOf('needs approval')).toEqual(['https://github.com/sperano/vigie/pull/3']);
 		expect(linksOf('backlog')).toEqual([]);
+		await fireEvent.click(screen.getByRole('button', { name: /Needs approval/ }));
+		await settle();
+		expect(linksOf('Needs approval')).toEqual(['https://github.com/sperano/vigie/pull/3']);
 	});
 
 	it('names what filed a card', async () => {
@@ -130,29 +171,22 @@ describe('BoardPage', () => {
 		await settle();
 		const card = within(column('backlog')).getByRole('listitem');
 		expect([...card.querySelectorAll('.chip')].map((c) => c.textContent)).toEqual(['cluster triage']);
-		expect(within(column('running')).getByRole('listitem').querySelector('.chip')).toBeNull();
+		expect(within(column('running')).getByRole('listitem').querySelectorAll('.chip')).toHaveLength(1);
+		expect(within(column('running')).getByRole('listitem').querySelector('.chip')?.textContent).toBe('Implementation');
 	});
 
-	it("shows a column per status with its count and cards, the project's links", async () => {
+	it("shows the board's six active lanes, with their counts and cards, the project's links", async () => {
 		const { load } = renderPage();
 		await settle();
 		expect(load).toHaveBeenCalledWith('gordon');
 		const headings = screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent?.replace(/\s+/g, ' ').trim());
-		expect(headings).toEqual([
-			'needs approval 0',
-			'backlog 1',
-			'queued 0',
-			'running 1',
-			'waiting on you 0',
-			'review 1',
-			'ready to merge 0',
-			'done 1',
-			"won't do 0"
-		]);
+		expect(headings).toEqual(['backlog 1', 'queued 0', 'running 1', 'waiting on you 0', 'review 1', 'ready to merge 0']);
 		const running = within(column('running')).getByRole('listitem');
-		expect(running.textContent?.replace(/\s+/g, ' ').trim()).toBe('#2 Build it subtask of Epic do codex 1h ago');
+		expect(running.textContent?.replace(/\s+/g, ' ').trim()).toBe(
+			'#2 Implementation Task controls Build it subtask of Epic codex do 1h ago View run'
+		);
 		expect(running.querySelector('time')?.getAttribute('title')).toBe('Dec 6, 2026, 11:00 UTC');
-		expect(within(running).getByRole('link').getAttribute('href')).toBe('/tasks/2');
+		expect(within(running).getByRole('link', { name: 'Build it' }).getAttribute('href')).toBe('/tasks/2');
 		const projects = within(screen.getByRole('navigation', { name: 'Projects' })).getAllByRole('link');
 		expect(projects.map((a) => [a.textContent, a.getAttribute('href'), a.getAttribute('aria-current')])).toEqual([
 			['All projects', '/board', null],
@@ -161,12 +195,37 @@ describe('BoardPage', () => {
 		]);
 	});
 
+	it('does not show Needs approval, Done or Won\'t do as lanes: they are counted views', async () => {
+		renderPage();
+		await settle();
+		expect(screen.queryByRole('region', { name: 'needs approval' })).toBeNull();
+		expect(screen.queryByRole('region', { name: 'done' })).toBeNull();
+		expect(screen.queryByRole('region', { name: "won't do" })).toBeNull();
+		expect(screen.getByRole('button', { name: 'Needs approval · 0' })).toBeTruthy();
+		expect(screen.getByRole('button', { name: "Closed: Done / Won't do · 1" })).toBeTruthy();
+	});
+
+	it('sums Done and Won\'t do in the Closed toggle count', async () => {
+		renderPage({ load: loader(boardPage(board([DONE, WONT_DO]))) });
+		await settle();
+		expect(screen.getByRole('button', { name: "Closed: Done / Won't do · 2" })).toBeTruthy();
+	});
+
+	it('shows Done and Won\'t do in the Closed view once opened, apart from each other', async () => {
+		renderPage({ load: loader(boardPage(board([DONE, WONT_DO]))) });
+		await settle();
+		await fireEvent.click(screen.getByRole('button', { name: /Closed:/ }));
+		await settle();
+		expect(within(column('done')).getByText('Ship it')).toBeTruthy();
+		expect(within(column("won't do")).getByText('Drop it')).toBeTruthy();
+	});
+
 	it('shows a task ready to merge in its own column, apart from review', async () => {
 		const ready = summary({ id: '6', title: 'Merge it', status: 'READY_TO_MERGE' });
 		renderPage({ load: loader(boardPage(board([REVIEW, ready]))) });
 		await settle();
 		const card = within(column('ready to merge')).getByRole('listitem');
-		expect(card.textContent?.replace(/\s+/g, ' ').trim()).toMatch(/^#6 Merge it /);
+		expect(card.textContent?.replace(/\s+/g, ' ').trim()).toMatch(/^#6 Ready to merge Task controls Merge it /);
 		expect(within(column('review')).getAllByRole('listitem')).toHaveLength(1);
 	});
 
@@ -226,7 +285,9 @@ describe('BoardPage', () => {
 		await settle();
 		expect(card('vigie task').querySelector('[title="Project"]')?.textContent).toBe('vigie');
 		expect(card('gordon task').querySelector('[title="Project"]')?.textContent).toBe('gordon');
-		const proposal = within(column('needs approval')).getByRole('listitem');
+		await fireEvent.click(screen.getByRole('button', { name: /Needs approval/ }));
+		await settle();
+		const proposal = within(column('Needs approval')).getByRole('listitem');
 		expect(proposal.querySelector('[title="Project"]')?.textContent).toBe('sillage');
 	});
 
@@ -250,6 +311,8 @@ describe('BoardPage', () => {
 		await settle();
 		expect(card('Plan it').getAttribute('draggable')).toBe('true');
 		expect(card('Build it').getAttribute('draggable')).toBe('true');
+		await fireEvent.click(screen.getByRole('button', { name: /Closed:/ }));
+		await settle();
 		expect(card('Ship it').getAttribute('draggable')).toBe('false');
 	});
 
@@ -261,29 +324,133 @@ describe('BoardPage', () => {
 		expect(within(card('Old one')).getByText('archived')).toBeTruthy();
 	});
 
-	it('marks only the columns the dragged task can go to', async () => {
+	it('marks only running, the one column a drag can still change', async () => {
 		renderPage();
 		await settle();
 		await fireEvent.dragStart(card('Plan it'));
 		const taking = screen.getAllByRole('region').filter((r) => r.classList.contains('takes'));
-		expect(taking.map((r) => r.getAttribute('aria-label'))).toEqual(['running', 'done']);
+		expect(taking.map((r) => r.getAttribute('aria-label'))).toEqual(['running']);
 		await fireEvent.dragEnd(card('Plan it'));
 		expect(screen.getAllByRole('region').filter((r) => r.classList.contains('takes'))).toEqual([]);
 	});
 
-	it('starts a task dropped on running, then reads the board again', async () => {
-		const { load, send } = renderPage();
+	it('opens the task drawer on a task dropped on running, instead of starting it at once', async () => {
+		const { send } = renderPage();
 		await settle();
 		await dragTo('Plan it', 'running');
+		expect(send).not.toHaveBeenCalled();
+		expect(screen.getByRole('dialog', { name: 'Task controls for Plan it' })).toBeTruthy();
+	});
+
+	it("opens the task drawer on a task dropped on the Closed toggle, never closing it at once", async () => {
+		const { send } = renderPage();
+		await settle();
+		await fireEvent.dragStart(card('Build it'));
+		await fireEvent.dragOver(screen.getByRole('button', { name: /Closed:/ }));
+		await fireEvent.drop(screen.getByRole('button', { name: /Closed:/ }));
+		await settle();
+		expect(send).not.toHaveBeenCalled();
+		expect(screen.getByRole('dialog', { name: 'Task controls for Build it' })).toBeTruthy();
+	});
+
+	it("opens the task drawer from a card's own Task controls button, with its resolved settings", async () => {
+		const options: NewTaskProject[] = [
+			{
+				project: 'gordon',
+				defaultAgent: 'claude-opus',
+				defaultMode: 'DO',
+				defaultEffort: 'high',
+				modes: ['DO'],
+				opsTargets: [],
+				defaultAutoMerge: false,
+				agents: [],
+				cores: [],
+				memory: []
+			}
+		];
+		renderPage({ loadOptions: vi.fn(async () => options) });
+		await settle();
+		await fireEvent.click(within(card('Plan it')).getByRole('button', { name: 'Task controls for Plan it' }));
+		await settle();
+		const dialog = screen.getByRole('dialog', { name: 'Task controls for Plan it' });
+		expect(within(dialog).getByText('claude-opus · high')).toBeTruthy();
+	});
+
+	it('closes the task drawer from its own Close button', async () => {
+		renderPage();
+		await settle();
+		await dragTo('Plan it', 'running');
+		await fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+		expect(screen.queryByRole('dialog')).toBeNull();
+	});
+
+	it('updates the drawer once the board refreshes, instead of keeping the status it was opened on', async () => {
+		const command = vi.fn(async (c: string) => ({ task: '1', command: c, duplicate: false }));
+		const outcome = vi.fn(async () => ({ state: 'recorded' as const }));
+		const { load } = renderPage({ load: loader(FULL, STARTED), commands: fakeApi({ command, outcome }), refreshMs: 60_000 });
+		await settle();
+		await dragTo('Plan it', 'running');
+		expect(screen.getByRole('button', { name: 'Start' })).toBeTruthy();
+		await fireEvent.click(screen.getByRole('button', { name: 'Start' }));
+		await settle();
+		await act(() => vi.advanceTimersByTimeAsync(5_000));
+		expect(load).toHaveBeenCalledTimes(2);
+		const dialog = screen.getByRole('dialog', { name: 'Task controls for Plan it' });
+		expect(within(dialog).getByText('running')).toBeTruthy();
+		expect(within(dialog).queryByRole('button', { name: 'Start' })).toBeNull();
+	});
+
+	it('keeps the drawer on its snapshot once a refresh drops the task from the board', async () => {
+		const DROPPED = boardPage(board([RUNNING, DONE, REVIEW], [{ task: '2', parent: EPIC }]));
+		const { load } = renderPage({ load: loader(FULL, DROPPED) });
+		await settle();
+		await fireEvent.click(within(card('Plan it')).getByRole('button', { name: 'Task controls for Plan it' }));
+		await settle();
+		await act(() => vi.advanceTimersByTimeAsync(REFRESH));
+		expect(load).toHaveBeenCalledTimes(2);
+		expect(column('backlog').querySelector('li')).toBeNull();
+		const dialog = screen.getByRole('dialog', { name: 'Task controls for Plan it' });
+		expect(within(dialog).getByText('backlog')).toBeTruthy();
+		expect(within(dialog).getByRole('button', { name: 'Start' })).toBeTruthy();
+	});
+
+	it('reads the board again once the drawer records a command', async () => {
+		const command = vi.fn(async (c: string) => ({ task: '1', command: c, duplicate: false }));
+		const outcome = vi.fn(async () => ({ state: 'recorded' as const }));
+		// A refreshMs longer than the poll below isolates the drawer's own
+		// forced refresh from the page's periodic one.
+		const { load } = renderPage({ commands: fakeApi({ command, outcome }), refreshMs: 60_000 });
+		await settle();
+		await dragTo('Plan it', 'running');
+		await fireEvent.click(screen.getByRole('button', { name: 'Start' }));
+		await settle();
+		expect(load).toHaveBeenCalledTimes(1);
+		await act(() => vi.advanceTimersByTimeAsync(5_000));
+		expect(load).toHaveBeenCalledTimes(2);
+	});
+
+	it('starts a task from its own Start Now button, then reads the board again', async () => {
+		const { load, send } = renderPage();
+		await settle();
+		await clickStartNow('Plan it');
 		expect(send.mock.calls).toEqual([['start', '1', 'key-1']]);
 		expect(screen.getByRole('status').textContent).toBe('Start of “Plan it” sent.');
 		expect(load).toHaveBeenCalledTimes(2);
 	});
 
-	it('reads the board until a dropped task leaves its column, then stops', async () => {
+	it('sends Plan Now from its own Plan Now button', async () => {
+		const { send } = renderPage({ send: sender({ task: '1', command: 'plan-now', duplicate: false }) });
+		await settle();
+		await fireEvent.click(within(card('Plan it')).getByRole('button', { name: 'Plan Now' }));
+		await settle();
+		expect(send.mock.calls).toEqual([['planNow', '1', 'key-1']]);
+		expect(screen.getByRole('status').textContent).toBe('Plan Now of “Plan it” sent.');
+	});
+
+	it('reads the board until a Start Now leaves its column, then stops', async () => {
 		const { load } = renderPage({ load: loader(FULL, FULL, FULL, STARTED) });
 		await settle();
-		await dragTo('Plan it', 'running');
+		await clickStartNow('Plan it');
 		expect(load).toHaveBeenCalledTimes(2);
 		expect(within(column('backlog')).queryByText('Plan it')).toBeTruthy();
 		await followReads(2);
@@ -293,101 +460,13 @@ describe('BoardPage', () => {
 		expect(load).toHaveBeenCalledTimes(4);
 	});
 
-	it('reads no more when the read right after a drop shows the move', async () => {
-		const { load } = renderPage({ load: loader(FULL, STARTED) });
-		await settle();
-		await dragTo('Plan it', 'running');
-		await followReads(FOLLOW_READS);
-		expect(load).toHaveBeenCalledTimes(2);
-	});
-
-	it('leaves a move that never shows to the periodic read after its follow reads', async () => {
-		const { load } = renderPage();
-		await settle();
-		await dragTo('Plan it', 'running');
-		await followReads(FOLLOW_READS + 2);
-		expect(load).toHaveBeenCalledTimes(2 + FOLLOW_READS);
-	});
-
 	it('stops following once the page is gone', async () => {
 		const { load, unmount } = renderPage();
 		await settle();
-		await dragTo('Plan it', 'running');
+		await clickStartNow('Plan it');
 		unmount();
 		await followReads(FOLLOW_READS);
 		expect(load).toHaveBeenCalledTimes(2);
-	});
-
-	it('starts no follow when the page is gone during its first read', async () => {
-		let answer!: (p: Page) => void;
-		const load = vi.fn(async (_project: string | null) => FULL);
-		const { unmount } = renderPage({ load });
-		await settle();
-		load.mockImplementationOnce(() => new Promise<Page>((resolve) => (answer = resolve)));
-		await dragTo('Plan it', 'running');
-		expect(load).toHaveBeenCalledTimes(2);
-		unmount();
-		await act(() => answer(FULL));
-		await followReads(FOLLOW_READS);
-		expect(load).toHaveBeenCalledTimes(2);
-	});
-
-	it('reads nothing for a drop whose command is stored after the page is gone', async () => {
-		let stored!: (r: CommandReceipt) => void;
-		const send = vi.fn(
-			(_command: BoardCommand, _id: string, _key: string) => new Promise<CommandReceipt>((resolve) => (stored = resolve))
-		);
-		const { load, unmount } = renderPage({ send });
-		await settle();
-		await dragTo('Plan it', 'running');
-		unmount();
-		await act(() => stored({ task: '1', command: 'start', duplicate: false }));
-		await followReads(FOLLOW_READS);
-		expect(load).toHaveBeenCalledTimes(1);
-	});
-
-	it('skips follow reads while the tab is hidden, and gives up after its follow reads', async () => {
-		const { load } = renderPage();
-		await settle();
-		await dragTo('Plan it', 'running');
-		Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'hidden' });
-		await followReads(FOLLOW_READS);
-		expect(load).toHaveBeenCalledTimes(2);
-		Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'visible' });
-		await followReads(FOLLOW_READS);
-		expect(load).toHaveBeenCalledTimes(2);
-	});
-
-	it('resumes follow reads when a hidden tab is shown before they run out', async () => {
-		const { load } = renderPage({ load: loader(FULL, FULL, STARTED) });
-		await settle();
-		await dragTo('Plan it', 'running');
-		Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'hidden' });
-		await followReads(1);
-		expect(load).toHaveBeenCalledTimes(2);
-		Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'visible' });
-		await followReads(1);
-		expect(load).toHaveBeenCalledTimes(3);
-		expect(within(column('running')).getByText('Plan it')).toBeTruthy();
-		await followReads(FOLLOW_READS);
-		expect(load).toHaveBeenCalledTimes(3);
-	});
-
-	it('keeps every follow read of a follow added while a tick reads', async () => {
-		let answer!: (p: Page) => void;
-		const load = vi.fn(async (_project: string | null) => FULL);
-		const { page } = renderPage({ load });
-		await settle();
-		await dragTo('Plan it', 'running');
-		load.mockImplementationOnce(() => new Promise<Page>((resolve) => (answer = resolve)));
-		load.mockImplementation(async () => STARTED);
-		page.created('gordon');
-		await followReads(1);
-		expect(load).toHaveBeenCalledTimes(3);
-		await act(() => answer(STARTED));
-		expect(load).toHaveBeenCalledTimes(4);
-		await followReads(FOLLOW_READS + 2);
-		expect(load).toHaveBeenCalledTimes(4 + FOLLOW_READS);
 	});
 
 	it("reads the board until a task created in its project is on it, then stops", async () => {
@@ -412,105 +491,19 @@ describe('BoardPage', () => {
 		expect(load).toHaveBeenCalledTimes(1);
 	});
 
-	it("follows a task created in any project on every project's board", async () => {
-		const { load, page } = renderPage({ project: null, load: loader(FULL, ADDED) });
+	it('sends a fresh key for each direct action', async () => {
+		const { send } = renderPage({ send: sender({ task: '1', command: 'start', duplicate: false }) });
 		await settle();
-		page.created('vigie');
+		await clickStartNow('Plan it');
+		await fireEvent.click(within(card('Plan it')).getByRole('button', { name: 'Plan Now' }));
 		await settle();
-		expect(load.mock.calls).toEqual([[null], [null]]);
-		await followReads(FOLLOW_READS);
-		expect(load).toHaveBeenCalledTimes(2);
-	});
-
-	it("reads nothing for a task created in an archived project on every project's board", async () => {
-		const archived = boardPage(board([BACKLOG]), [projectEntry('gordon'), projectEntry('vigie', { archived: true })]);
-		const { load, page } = renderPage({ project: null, load: loader(archived) });
-		await settle();
-		page.created('vigie');
-		await followReads(FOLLOW_READS);
-		expect(load).toHaveBeenCalledTimes(1);
-	});
-
-	it('reads once for a task created before the first answer, and no more', async () => {
-		let answer!: (p: Page) => void;
-		const load = vi.fn((_project: string | null) => new Promise<Page>((resolve) => (answer = resolve)));
-		const { page } = renderPage({ load });
-		page.created('gordon');
-		load.mockImplementation(async () => FULL);
-		await act(() => answer(FULL));
-		await settle();
-		expect(load).toHaveBeenCalledTimes(2);
-		expect(card('Plan it')).toBeTruthy();
-		await followReads(FOLLOW_READS);
-		expect(load).toHaveBeenCalledTimes(2);
-	});
-
-	it('closes a task dropped on done', async () => {
-		const { send } = renderPage({ send: sender({ task: '2', command: 'close', duplicate: false }) });
-		await settle();
-		await dragTo('Build it', 'done');
-		expect(send.mock.calls).toEqual([['close', '2', 'key-1']]);
-		expect(screen.getByRole('status').textContent).toBe('Close of “Build it” sent.');
-	});
-
-	it('reads the board again after a drop made while a read was under way', async () => {
-		let answer!: (p: Page) => void;
-		const load = vi.fn(async (_project: string | null) => FULL);
-		const { send } = renderPage({ load });
-		await settle();
-		load.mockImplementationOnce(() => new Promise<Page>((resolve) => (answer = resolve)));
-		await act(() => vi.advanceTimersByTimeAsync(REFRESH));
-		expect(load).toHaveBeenCalledTimes(2);
-		await dragTo('Plan it', 'running');
-		expect(send).toHaveBeenCalledTimes(1);
-		expect(load).toHaveBeenCalledTimes(2);
-		await act(() => answer(FULL));
-		await settle();
-		expect(load).toHaveBeenCalledTimes(3);
-	});
-
-	it('skips a periodic read while one is under way', async () => {
-		let answer!: (p: Page) => void;
-		const load = vi.fn((_project: string | null) => new Promise<Page>((resolve) => (answer = resolve)));
-		renderPage({ load });
-		await settle();
-		await act(() => vi.advanceTimersByTimeAsync(REFRESH));
-		expect(load).toHaveBeenCalledTimes(1);
-		await act(() => answer(FULL));
-		await settle();
-		expect(load).toHaveBeenCalledTimes(1);
-		expect(card('Plan it')).toBeTruthy();
-	});
-
-	it('sends a fresh key for each drop', async () => {
-		const { send } = renderPage();
-		await settle();
-		await dragTo('Plan it', 'running');
-		await dragTo('Check it', 'done');
 		expect(send.mock.calls.map((c) => c[2])).toEqual(['key-1', 'key-2']);
-	});
-
-	it('sends nothing for a drop on a column that takes none', async () => {
-		const { load, send } = renderPage();
-		await settle();
-		await dragTo('Plan it', 'review');
-		await dragTo('Build it', 'running');
-		expect(send).not.toHaveBeenCalled();
-		expect(load).toHaveBeenCalledTimes(1);
-		expect(screen.queryByRole('status')).toBeNull();
-	});
-
-	it('sends nothing for a drop without a drag', async () => {
-		const { send } = renderPage();
-		await settle();
-		await fireEvent.drop(column('running'));
-		expect(send).not.toHaveBeenCalled();
 	});
 
 	it("shows a refused command's error and keeps the board", async () => {
 		const { load } = renderPage({ send: sender(new Error('no such task')) });
 		await settle();
-		await dragTo('Plan it', 'running');
+		await clickStartNow('Plan it');
 		expect(screen.getByRole('alert').textContent).toBe('Could not send the start of “Plan it”: no such task');
 		expect(screen.queryByRole('status')).toBeNull();
 		expect(column('backlog')).toBeTruthy();

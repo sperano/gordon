@@ -396,6 +396,37 @@ func (r *Resolver) tasksPullRequests(ctx context.Context, tasks []TaskSummary) (
 	return out, nil
 }
 
+// boardQueueBlockers reads the open blocker of each Queued task of b's
+// columns that has one: the board's exact wait reason for that column, in
+// one store read.
+func (r *Resolver) boardQueueBlockers(ctx context.Context, b *Board) ([]TaskBlocker, error) {
+	out := []TaskBlocker{}
+	var ids []int64
+	for _, c := range b.Columns {
+		if c.Status != TaskStatusQueued {
+			continue
+		}
+		for _, t := range c.Tasks {
+			ids = append(ids, int64(t.ID))
+		}
+	}
+	if len(ids) == 0 {
+		return out, nil
+	}
+	blockers, err := r.Store.FirstOpenBlockers(ctx, ids)
+	if err != nil {
+		return nil, err
+	}
+	for _, blocked := range blockers {
+		s, err := Summary(blocked.Blocker)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, TaskBlocker{Task: ID(blocked.Task), Blocker: &s})
+	}
+	return out, nil
+}
+
 // pullRequestOf is the PullRequest of a stored link.
 func pullRequestOf(l store.PRLink) PullRequest {
 	return PullRequest{Repository: l.Repository, Number: l.Number,

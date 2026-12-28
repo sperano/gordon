@@ -132,15 +132,22 @@ describe('App', () => {
 	it.each([
 		['/board/vigie', 'vigie/Board', 'vigie'],
 		['/board', 'All projects / Board', null]
-	])("shows %s's board through the web API and sends a drop's command", async (pathname, heading, project) => {
+	])("shows %s's board through the web API and starts a task from its drawer", async (pathname, heading, project) => {
 		const load = vi.fn(async () => EMPTY);
 		const bodies: { query: string; variables: Record<string, unknown> }[] = [];
 		const fetchFn: Fetch = async (_input, init) => {
 			const body = JSON.parse(init.body as string);
 			bodies.push(body);
-			const data = body.query.startsWith('mutation')
-				? { startTask: { task: '1', command: 'start', duplicate: false } }
-				: { board: board([summary({ title: 'Plan it' })], [], project), projectList: [projectEntry('vigie')] };
+			let data: unknown;
+			if (body.query.includes('startTask')) {
+				data = { startTask: { task: '1', command: 'start', duplicate: false } };
+			} else if (body.query.includes('newTaskOptions')) {
+				data = { newTaskOptions: [] };
+			} else if (body.query.includes('commandOutcome')) {
+				data = { commandOutcome: { state: 'RECORDED', unchanged: false, reason: null } };
+			} else {
+				data = { board: board([summary({ title: 'Plan it' })], [], project), projectList: [projectEntry('vigie')] };
+			}
 			return new Response(JSON.stringify({ data }), { status: 200 });
 		};
 		render(App, { loadLimits, loadProjects, pathname, load, now: () => 0, fetchFn, loadChatProjects, newKey: () => 'k' });
@@ -152,7 +159,12 @@ describe('App', () => {
 		await fireEvent.dragStart(screen.getByRole('link', { name: 'Plan it' }).closest('li')!);
 		await fireEvent.drop(screen.getByRole('region', { name: 'running' }));
 		await act(() => new Promise((r) => setTimeout(r, 0)));
-		expect(bodies.map((b) => b.variables)).toEqual([{ project }, { id: '1', key: 'k' }, { project }]);
+		// Dragging to running never sends at once: it opens the drawer first.
+		expect(bodies.some((b) => b.query.includes('startTask'))).toBe(false);
+		await fireEvent.click(screen.getByRole('button', { name: 'Start' }));
+		await act(() => new Promise((r) => setTimeout(r, 0)));
+		const starts = bodies.filter((b) => b.query.includes('startTask'));
+		expect(starts.map((b) => b.variables)).toEqual([{ id: '1', key: 'k' }]);
 		expect(load).not.toHaveBeenCalled();
 	});
 
