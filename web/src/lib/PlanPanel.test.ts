@@ -79,6 +79,46 @@ describe('PlanPanel', () => {
 		expect(screen.getByText(/Let’s translate Gordon to Italian\./)).toBeTruthy();
 	});
 
+	it('renders a Markdown original idea formatted, not as source', () => {
+		render(PlanPanel, base({ originalIdea: 'Let’s use **bold** text.' }));
+		expect(screen.getByText('bold').tagName).toBe('STRONG');
+		expect(screen.queryByText(/\*\*bold\*\*/)).toBeNull();
+	});
+
+	it('renders an HTML original idea as elements, not as literal tags', () => {
+		render(PlanPanel, base({ originalIdea: '<p>too much text</p><p>should be shorter.</p>', originalIdeaFormat: 'HTML' }));
+		expect(screen.getAllByText(/too much text|should be shorter\./)).toHaveLength(2);
+		expect(screen.queryByText(/<p>/)).toBeNull();
+	});
+
+	it('shows the original idea’s attached image by its reference', () => {
+		render(
+			PlanPanel,
+			base({
+				originalIdea: 'See the screenshot.\n\n![shot](/api/uploads/9)',
+				attachments: [
+					{
+						id: '3',
+						fileName: 'shot.png',
+						contentType: 'image/png',
+						size: 2048,
+						createdAt: '2026-12-01T10:00:00Z',
+						author: 'eric',
+						url: '/api/attachments/3',
+						missing: null,
+						uploadId: '9'
+					}
+				]
+			})
+		);
+		expect(screen.getByRole('img', { name: 'shot' }).getAttribute('src')).toBe('/api/attachments/3');
+	});
+
+	it('defaults the original idea to Markdown when no format is given', () => {
+		render(PlanPanel, base({ originalIdeaFormat: undefined }));
+		expect(screen.getByText(/Let’s translate Gordon to Italian\./).tagName).toBe('P');
+	});
+
 	it('resolves a one-task plan’s null choices instead of showing "Default"', () => {
 		render(PlanPanel, base());
 		expect(screen.getByText('the default agent')).toBeTruthy();

@@ -6,12 +6,9 @@
 	// task's attached images it names (descriptionimages); a screenshot
 	// pasted into the editor is attached to the task at once and named
 	// where it was pasted.
-	import Markdown from '../run/conversation/Markdown.svelte';
-	import { parseMarkdown } from '../run/lib/markdown';
 		import { byteLength } from './commands';
 	import { editableText, MAX_DESCRIPTION_BYTES, type DescriptionFormat } from './description';
-	import { attachmentSources, withImages } from './descriptionimages';
-	import EntryBody from './EntryBody.svelte';
+	import DescriptionBody from './DescriptionBody.svelte';
 	import { PastedFiles, type PasteTarget } from './pasteattach.svelte';
 	import type { Attachment } from './thread';
 
@@ -43,11 +40,6 @@
 	$effect(() => files.seen(paste));
 	const shown = $derived(description !== null && description.trim() !== '');
 	const editable = $derived(onsave !== undefined && (shown || addable));
-	const blocks = $derived(
-		format === 'MARKDOWN' && description !== null
-			? withImages(parseMarkdown(description), attachmentSources(attachments))
-			: []
-	);
 
 	function open() {
 		text = editableText(description, format);
@@ -124,13 +116,7 @@
 {:else if shown || editable}
 	<section class="description" aria-label="Description">
 		{#if shown && description !== null}
-			<div class="body">
-				{#if format === 'MARKDOWN'}
-					<Markdown {blocks} />
-				{:else}
-					<EntryBody entry={{ source: 'vikunja', body: description }} />
-				{/if}
-			</div>
+			<DescriptionBody text={description} {format} {attachments} />
 		{/if}
 		{#if editable}
 			<button type="button" class="edit" onclick={open}>{shown ? 'Edit description' : 'Add a description'}</button>
@@ -145,15 +131,6 @@
 		gap: var(--space-2);
 		padding-top: var(--space-3);
 		border-top: 1px solid var(--color-border);
-	}
-	.body {
-		overflow-wrap: anywhere;
-	}
-	.body :global(p) {
-		margin: 0 0 var(--space-2);
-	}
-	.body :global(p:last-child) {
-		margin-bottom: 0;
 	}
 	.edit {
 		align-self: flex-start;
