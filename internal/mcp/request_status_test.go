@@ -137,19 +137,24 @@ func TestGetRequestStatusReadsTheFirstStoredRequest(t *testing.T) {
 	}
 }
 
-// TestGetRequestStatusRefusesCreateTask: a run's create_task requests
-// are keyed by project, not task, so the tool refuses them, nothing read,
-// and the instructions of every identity filing them so say so.
+// TestGetRequestStatusRefusesCreateTask: create_task's requests are
+// keyed by project, not task, so the tool refuses them, nothing read,
+// and every identity's instructions say so.
 func TestGetRequestStatusRefusesCreateTask(t *testing.T) {
-	reqs := &fakeRequests{}
-	f := withRequests(t, reqs)
-	a := f.rpc("tools/call", `{"name":"get_request_status","arguments":{"tool":"create_task","request_id":"r1"}}`)
 	want := "get_request_status does not read create_task requests: the task appears in list_relations or " +
 		"search_tasks once created"
-	if a.Error == nil || a.Error.Code != codeInvalidParams || a.Error.Message != want || len(reqs.asked) != 0 {
-		t.Fatalf("error %+v, asked %v; want %q, no read", a.Error, reqs.asked, want)
+	for _, ask := range []bool{false, true} {
+		reqs := &fakeRequests{}
+		f := withRequests(t, reqs)
+		if ask {
+			f.token = keyring(t).MintAsk(ownTask)
+		}
+		a := f.rpc("tools/call", `{"name":"get_request_status","arguments":{"tool":"create_task","request_id":"r1"}}`)
+		if a.Error == nil || a.Error.Code != codeInvalidParams || a.Error.Message != want || len(reqs.asked) != 0 {
+			t.Fatalf("ask %v: error %+v, asked %v; want %q, no read", ask, a.Error, reqs.asked, want)
+		}
 	}
-	for name, text := range map[string]string{"workstation": workstationInstructions,
+	for name, text := range map[string]string{"workstation": workstationInstructions, "ask": askInstructions,
 		"global chat": globalChatInstructions} {
 		if !strings.Contains(text, "get_request_status reads what became of any write except create_task") {
 			t.Errorf("%s instructions do not exclude create_task from get_request_status", name)

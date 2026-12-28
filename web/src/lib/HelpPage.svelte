@@ -11,7 +11,7 @@
 		{ id: 'start', title: 'Starting, stopping and closing' },
 		{ id: 'messages', title: 'Talking to the agent' },
 		{ id: 'quick-add', title: 'Quick add' },
-		{ id: 'ask-first', title: 'Chatting first' },
+		{ id: 'plan-now', title: 'Planning first' },
 		{ id: 'pull-requests', title: 'Pull requests' },
 		{ id: 'subtasks', title: 'Subtasks and chains' },
 		{ id: 'keys', title: 'Keyboard' }
@@ -166,21 +166,18 @@
 		never dropped.
 	</p>
 
-	<h2 id="ask-first">{SECTIONS[4].title}</h2>
+	<h2 id="plan-now">{SECTIONS[4].title}</h2>
 	<p>
 		Not sure what a task takes yet? Write it as free text ("let's translate gordon to italian") and press
-		<kbd>Shift</kbd>+<kbd>Enter</kbd> on the quick-add line (only in a project with a chat lane) to chat first. Gordon
-		saves a do task in the backlog, the text as its description (its first line the title when you gave none), and
-		sends the text as the task's first chat message. The project's chat session either answers it, or proposes a plan: subtasks
-		of the task, each with its agent, effort, cores and memory, in blocked-by order, with its reasoning in the answer.
-		The new-task form's <strong>Plan Now</strong> (<kbd>Ctrl</kbd>+<kbd>Enter</kbd>) saves the idea the same way, but
-		only ever proposes a plan for it: it never answers it outright.
+		<kbd>Ctrl</kbd>+<kbd>Enter</kbd> on the quick-add line or in the new-task form (<strong>Plan Now</strong>, only in a
+		project with a chat lane). Gordon saves a do task in the backlog, the text as its description (its first line the
+		title when you gave none), and asks the project's session for a plan: nothing starts. On the quick-add line,
+		<kbd>Enter</kbd> saves the task for later instead and <kbd>Shift</kbd>+<kbd>Enter</kbd> starts it now.
 	</p>
 
 	<p>
-		Then approve and start the plan (<strong>Approve all and start</strong>), reject it, or reply with a chat message to
-		revise it: the task keeps one conversation, so the session remembers the plan. The session never closes the task;
-		an answered task waits on you.
+		Then, on the task's plan, approve and start it (<strong>Approve plan and start</strong>), ask for changes
+		(<strong>Request changes</strong> or <strong>Edit plan</strong>), or keep it for later.
 	</p>
 
 	<h2 id="pull-requests">{SECTIONS[5].title}</h2>
@@ -219,12 +216,15 @@
 	<ul>
 		<li>
 			An agent may split its task into subtasks. Every subtask is a proposal the owner approves: it waits on the
-			parent's Subtasks page for Approve or Reject. <strong>Approve all and start</strong> approves the ones waiting and
-			starts the parent's chain in one go, so they run in their blocked-by order.
+			parent's Subtasks page for <strong>Approve subtask</strong> or Reject. <strong>Approve all and start</strong>
+			approves the ones waiting and starts the parent's chain in one go, so they run in their blocked-by order. It is
+			not offered while the task's own plan waits for its decision: <strong>Approve plan and start</strong> approves
+			the plan, and no subtask button does.
 		</li>
 		<li>
-			A task a chat message files, in any project, is a proposal of the chatted task too, decided with its subtasks; approved,
-			it waits in its project's backlog until you start it.
+			A task a chat message files, in any project, goes straight to its project's backlog, related to the chatted task,
+			with no go to wait for; nothing starts it but you. One a chat message filed earlier as a proposal of the chatted
+			task still waits for your go (<strong>Approve task</strong>); approved, it waits in its backlog until you start it.
 		</li>
 		<li>A task waits for every task blocking it: its start stays queued until they are done.</li>
 		<li>

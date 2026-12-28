@@ -222,8 +222,8 @@
 		}
 	}
 
-	/** Stores the task: for later, with its first message (send), asked
-	 * first (ASK_FIRST, QuickAdd only), or planned now (PLAN_NOW). A retry
+	/** Stores the task: for later, with its first message (send), or
+	 * planned now (PLAN_NOW). A retry
 	 * after a failure sends the same key, so the task is created once; in
 	 * another project only once the owner confirmed (confirmed), when the
 	 * earlier attempt may be stored. */

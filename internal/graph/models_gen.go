@@ -76,7 +76,8 @@ type AccountUsage struct {
 }
 
 // The subtasks an agent created on its task, and the standalone tasks an
-// ask filed from it (its create_task): each is PROPOSED until the owner's
+// ask filed from it before an ask's create_task filed a backlog task
+// instead (nothing files them now): each is PROPOSED until the owner's
 // approveSubtasks or rejectSubtasks.
 type AgentSubtasks struct {
 	// Every subtask, in creation order, then every standalone task, in creation order.

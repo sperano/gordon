@@ -2,7 +2,8 @@
 	// The task's latest plan revision, reviewed above the thread: its
 	// brief, acceptance criteria, exclusions and assumptions, its execution
 	// choices (resolved, never the bare word "Default"), and the owner's
-	// decision. A one-task plan offers "Approve and start" and, on the task
+	// decision. Either plan shape offers "Approve plan and start" (the one
+	// approve button naming the plan, apart from the proposals') and, on the task
 	// itself (already a row of this page, so its own agent, cores and
 	// memory may already be set before this review), overrides through the
 	// same setAgent/setResources Gordon already offers elsewhere; a
@@ -25,7 +26,15 @@
 	import type { Receipt, ResourceChoice, ResourceOptions } from './commands';
 	import type { NewTaskProject } from './newtask';
 	import { PlanCommandTracker, type PlanCommandKind, type ReadPlanOutcome } from './plandecision.svelte';
-	import { PLAN_KEPT_TEXT, planApprovedLine, planRefusalText, resolveChoices, type PlanApproval, type PlanRevision } from './plan';
+	import {
+		PLAN_KEPT_TEXT,
+		planApprovedLine,
+		planAwaitsDecision,
+		planRefusalText,
+		resolveChoices,
+		type PlanApproval,
+		type PlanRevision
+	} from './plan';
 	import type { CoreChoice, MemoryChoice, TaskStatus } from './thread';
 
 	interface Props {
@@ -107,7 +116,7 @@
 	});
 
 	/** Once approval names this revision, there is nothing left to decide: the panel hides its actions and shows the outcome line under the kept revision content. */
-	const decided = $derived(plan !== null && approval !== null && approval.revision === plan.revision);
+	const decided = $derived(plan !== null && !planAwaitsDecision(plan, approval));
 	/** The revision shown is the one kept for later (keepPlan): Keep for later has nothing left to do, approval still applies. */
 	const kept = $derived(plan !== null && plan.keptAt !== null && !decided);
 	const brief = $derived(plan ? parseMarkdown(plan.brief) : []);
@@ -293,7 +302,7 @@
 			{:else}
 				<p class="actions">
 					<button type="button" class="primary" disabled={busy || !approvePlan} onclick={approve}>
-						{plan.shape === 'CHILDREN' ? 'Approve plan and start' : 'Approve and start'}
+						Approve plan and start
 					</button>
 					<button type="button" disabled={busy || !planNow} onclick={() => openComposer('request')}>Request changes</button>
 					<button type="button" disabled={busy || !planNow} onclick={() => openComposer('edit')}>Edit plan</button>

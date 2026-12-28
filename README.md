@@ -717,9 +717,9 @@ labels, ntfy and auto-merge.
   from it
   (subtasks, relations, flags, moves) but posts no comment and asks for
   no wake.
-  Its `create_task` (`ask_create_task.go`) files a proposal of the
-  asked task, in any configured project: a standalone `create-subtasks`
-  the owner approves or rejects with the asked task's subtasks.
+  Its `create_task` is a task token's: a backlog task in any
+  configured project, related to the asked task, with no go to wait
+  for.
   An ask token naming the Session's agent
   (`gmcp1_ask-<task>_<agent in base64url>_<MAC>`, `MintAskAs`) also
   reaches the ask-only tools that send the owner's commands
@@ -1151,8 +1151,8 @@ labels, ntfy and auto-merge.
   shows), parsed by the API as it is typed, never in the browser, each
   token a chip whose × makes it text again and a token that names nothing
   flagged on its chip and never
-  saved, Enter saving for later, Ctrl+Enter asking now, Shift+Enter asking
-  first (a non-do *mode token refused) and Tab opening the
+  saved, Enter saving for later, Ctrl+Enter planning now (a non-do *mode
+  token refused), Shift+Enter starting now and Tab opening the
   full form prefilled; the form (`src/lib/NewTaskForm.svelte`, also the page
   `/new`): project and one idea field, no separate title (its provisional
   title the first non-blank line, `newtask.ts`'s `noticeTitle`, folded from a
