@@ -66,3 +66,27 @@ func (s *Store) PlanningOf(_ context.Context, ids []int64) ([]store.TaskPlanning
 	slices.SortFunc(out, func(a, b store.TaskPlanning) int { return cmp.Compare(a.Task, b.Task) })
 	return out, nil
 }
+
+// PlanStampOf implements webapi.Store: the stamp of the task's plan in
+// Plans (its latest revision's number, its approval and planning), the
+// zero stamp without one.
+func (s *Store) PlanStampOf(_ context.Context, task int64) (store.PlanStamp, error) {
+	s.Lock()
+	defer s.Unlock()
+	if err := s.read("PlanStampOf"); err != nil {
+		return store.PlanStamp{}, err
+	}
+	p := s.Plans[task]
+	var stamp store.PlanStamp
+	if latest := p.Latest(); latest != nil {
+		stamp.Latest = latest.Revision
+	}
+	if p.Approval != nil {
+		stamp.Approved, stamp.Applied = p.Approval.Revision, p.Approval.Applied
+	}
+	if p.Planning != nil {
+		at := p.Planning.UpdatedAt
+		stamp.PlanningState, stamp.PlanningAt = p.Planning.State, &at
+	}
+	return stamp, nil
+}

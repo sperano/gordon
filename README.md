@@ -977,8 +977,10 @@ labels, ntfy and auto-merge.
   `Accept: text/event-stream`, a stream of answers on a stream slot, the
   `builds` subscription's) and `GET /api/tasks/{id}/events`, a server-sent
   event stream of a task's summary, its transcript entries, its live
-  runs' stored output and its asks' drafts, polled from the database and
-  resumed from a cursor.
+  runs' stored output, its asks' drafts and a stamp of its plan and
+  planning (so a later plan revision, which moves neither the status nor
+  the thread, reaches the page), polled from the database and resumed
+  from a cursor.
   `TokenHandler` serves the same routes on the token listener
   (`GORDON_API_LISTEN_ADDR`, off by default) to native clients with an API
   token in `Authorization: Bearer`, never trusting `X-authentik-*` (it

@@ -565,6 +565,8 @@
 				run: (header) => s.setRunHeader(header),
 				runEvent: (msg) => s.addRunEvent(msg),
 				draft: (d) => s.setDraft(d),
+				// A plan's later revision moves neither the status nor the thread.
+				plan: () => void refreshSide(s),
 				gone: () => (missing = true),
 				status: (status) => (streamStatus = status)
 			},

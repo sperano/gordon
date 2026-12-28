@@ -1,6 +1,7 @@
 // The task's event stream (GET /api/tasks/{id}/events): the task's fields,
-// its new transcript entries, its live runs' stored output and the
-// replies of its asks still streaming as they come. The browser's EventSource reconnects by itself with the last
+// its new transcript entries, its live runs' stored output, the
+// replies of its asks still streaming, and a change to its plan or
+// planning as they come. The browser's EventSource reconnects by itself with the last
 // cursor it received; an interruption is reported only once the retries
 // have not reopened it for RECONNECT_NOTICE_DELAY_MS, so a blip or a
 // deploy goes unnoticed. A stream the browser gives up on (the server or
@@ -19,9 +20,19 @@ export const STREAM_EVENTS = {
 	run: 'run',
 	runEvent: 'run-event',
 	draft: 'draft',
+	plan: 'plan',
 	reconnect: 'reconnect',
 	gone: 'gone'
 } as const;
+
+/** What the stream sends of a task's plan and planning whenever either changes. */
+export interface PlanStamp {
+	latest: number;
+	approved: number;
+	applied: boolean;
+	planningState: string;
+	planningAt: string | null;
+}
 
 /** A stored run event as the stream sends it: the event is Lucarne's, as JSON. */
 export interface RunEventMessage {
@@ -45,6 +56,8 @@ export interface StreamHandlers {
 	runEvent: (message: RunEventMessage) => void;
 	/** An ask's reply so far, again whenever its text changed. */
 	draft: (draft: Draft) => void;
+	/** The task's plan or planning changed (a new revision, a planning step, the approval): the page reads it again. */
+	plan: (plan: PlanStamp) => void;
 	/** The task no longer exists: the stream is closed. */
 	gone: () => void;
 	status: (status: StreamStatus) => void;
@@ -257,6 +270,7 @@ export function openTaskStream(
 		listen<RunStreamData>(STREAM_EVENTS.run, handlers.run);
 		listen<RunEventMessage>(STREAM_EVENTS.runEvent, handlers.runEvent);
 		listen<Draft>(STREAM_EVENTS.draft, handlers.draft);
+		listen<PlanStamp>(STREAM_EVENTS.plan, handlers.plan);
 		listen<unknown>(STREAM_EVENTS.reconnect, () => (plannedReconnect = true));
 		listen<unknown>(STREAM_EVENTS.gone, () => {
 			close();

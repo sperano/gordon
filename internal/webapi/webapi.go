@@ -55,6 +55,9 @@ type Store interface {
 	// BuildsByTask are the image builds by Task name, which describe the
 	// pods page's image build pods (store.Store.BuildsByTask).
 	BuildsByTask(ctx context.Context, names []string) (map[string]store.ImageBuild, error)
+	// PlanStampOf is what changes on a task's plan and planning, by its
+	// Gordon id: the event stream's event plan (store.Store.PlanStampOf).
+	PlanStampOf(ctx context.Context, task int64) (store.PlanStamp, error)
 }
 
 // Config is the API's: the store it reads and the owner, the only user
