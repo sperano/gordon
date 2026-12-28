@@ -607,8 +607,9 @@ describe('outcomeOf', () => {
 });
 
 describe('detailLabel', () => {
-	it('shows the stored ask detail as chat and any other as stored', () => {
+	it('shows the stored ask detail as chat, plan-now as planning, and any other as stored', () => {
 		expect(detailLabel('ask')).toBe('chat');
+		expect(detailLabel('plan-now')).toBe('planning');
 		expect(detailLabel('do')).toBe('do');
 		expect(detailLabel('fan-out')).toBe('fan-out');
 	});
