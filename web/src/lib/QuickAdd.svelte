@@ -169,7 +169,7 @@
 				error = `Not saved. An ask-first task is a do task: remove the line's ${token} mode token, or press Enter.`;
 				return;
 			}
-			const step = keyFor(held, draft.project, newKey, confirmed);
+			const step = keyFor(held, draft.project, send, newKey, confirmed);
 			if ('confirm' in step) {
 				confirming = { from: step.confirm, to: draft.project, send };
 				error = undefined;

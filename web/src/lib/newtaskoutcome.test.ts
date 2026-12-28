@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ApiError } from './api';
 import type { Outcome } from './commands';
+import { PLAN_NOW } from './newtask';
 import {
 	afterFailure,
 	confirmText,
@@ -20,29 +21,49 @@ function keys() {
 }
 
 describe('keyFor', () => {
-	it('takes a new key for a first save, and keeps it for the same project', () => {
+	it('takes a new key for a first save, and keeps it for the same project and send kind', () => {
 		const next = keys();
-		const first = keyFor(undefined, 'gordon', next, false);
-		expect(first).toEqual({ send: { key: 'k1', project: 'gordon', uncertain: false } });
-		const held = { key: 'k1', project: 'gordon', uncertain: true };
-		expect(keyFor(held, 'gordon', next, false)).toEqual({ send: held });
+		const first = keyFor(undefined, 'gordon', false, next, false);
+		expect(first).toEqual({ send: { key: 'k1', project: 'gordon', send: false, uncertain: false } });
+		const held = { key: 'k1', project: 'gordon', send: false, uncertain: true };
+		expect(keyFor(held, 'gordon', false, next, false)).toEqual({ send: held });
 	});
 
 	it('asks before another project when the earlier attempt may be stored, and takes a new key once confirmed', () => {
 		const next = keys();
-		const held = { key: 'k9', project: 'gordon', uncertain: true };
-		expect(keyFor(held, 'wiki', next, false)).toEqual({ confirm: 'gordon' });
-		expect(keyFor(held, 'wiki', next, true)).toEqual({ send: { key: 'k1', project: 'wiki', uncertain: false } });
+		const held = { key: 'k9', project: 'gordon', send: false, uncertain: true };
+		expect(keyFor(held, 'wiki', false, next, false)).toEqual({ confirm: 'gordon' });
+		expect(keyFor(held, 'wiki', false, next, true)).toEqual({
+			send: { key: 'k1', project: 'wiki', send: false, uncertain: false }
+		});
 	});
 
 	it('takes a new key for another project at once when the earlier attempt was refused for sure', () => {
-		const held = { key: 'k9', project: 'gordon', uncertain: false };
-		expect(keyFor(held, 'wiki', keys(), false)).toEqual({ send: { key: 'k1', project: 'wiki', uncertain: false } });
+		const held = { key: 'k9', project: 'gordon', send: false, uncertain: false };
+		expect(keyFor(held, 'wiki', false, keys(), false)).toEqual({
+			send: { key: 'k1', project: 'wiki', send: false, uncertain: false }
+		});
+	});
+
+	it('asks before another send kind in the same project when the earlier attempt may be stored, never replaying it as the new kind', () => {
+		const next = keys();
+		const held = { key: 'k9', project: 'gordon', send: false, uncertain: true };
+		expect(keyFor(held, 'gordon', PLAN_NOW, next, false)).toEqual({ confirm: 'gordon' });
+		expect(keyFor(held, 'gordon', PLAN_NOW, next, true)).toEqual({
+			send: { key: 'k1', project: 'gordon', send: PLAN_NOW, uncertain: false }
+		});
+	});
+
+	it('takes a new key for another send kind at once when the earlier attempt was refused for sure', () => {
+		const held = { key: 'k9', project: 'gordon', send: false, uncertain: false };
+		expect(keyFor(held, 'gordon', PLAN_NOW, keys(), false)).toEqual({
+			send: { key: 'k1', project: 'gordon', send: PLAN_NOW, uncertain: false }
+		});
 	});
 });
 
 describe('afterFailure', () => {
-	const held = { key: 'k1', project: 'gordon', uncertain: false };
+	const held = { key: 'k1', project: 'gordon', send: false as const, uncertain: false };
 
 	it('stays certain only after a refusal the API answered', () => {
 		expect(afterFailure(held, new ApiError('bad command: x', true)).uncertain).toBe(false);

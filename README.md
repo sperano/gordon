@@ -1139,8 +1139,9 @@ labels, ntfy and auto-merge.
   required) and the send button, named after the mode (*Ask now*, *Do now*
   for the others; a project's ask lane or ops targets stay reachable through
   the mode selector, under Execution settings). One idempotency key per task
-  kept across a retry in the project it was sent for (another project after
-  a failure that may have stored it asks first), then `createTaskOutcome`
+  kept across a retry in the project and action it was sent for (another
+  project or action after a failure that may have stored it asks first),
+  then `createTaskOutcome`
   read until the task is created, refused or failed. Files dropped, pasted
   or picked into the form (screenshots) are uploaded as they are added
   (`POST /api/uploads`, `src/lib/uploads.ts`), listed with a remove each,

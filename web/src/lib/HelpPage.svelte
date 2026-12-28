@@ -63,8 +63,8 @@
 	<ul>
 		<li>
 			<strong>Start</strong>: the task page's Start button, or drag its card into the <em>running</em> column of the
-			board. A new task sent with <kbd>Ctrl</kbd>+<kbd>Enter</kbd> starts at once (an ask task is asked);
-			<kbd>Enter</kbd> only saves it.
+			board. In the new-task form, <kbd>Ctrl</kbd>+<kbd>Enter</kbd> is Plan Now, which asks the project's session
+			about the idea without starting anything; <kbd>Enter</kbd> only adds a line to the idea field.
 		</li>
 		<li><strong>Cancel</strong> stops a running or queued agent; its work so far stays on the branch.</li>
 		<li>
@@ -142,12 +142,13 @@
 
 	<h2 id="ask-first">{SECTIONS[4].title}</h2>
 	<p>
-		Not sure what a task takes yet? Write it as free text ("let's translate gordon to italian") and choose
-		<strong>Ask first</strong> in the new-task form, or <kbd>Shift</kbd>+<kbd>Enter</kbd> on the quick-add line (only
-		in a project with an ask lane). Gordon saves a do task in the backlog, the text as its description (its first line
-		the title when you gave none), and sends the text as the task's first ask. The project's ask session either
-		answers it, or proposes a plan: subtasks of the task, each with its agent, effort, cores and memory, in blocked-by
-		order, with its reasoning in the answer.
+		Not sure what a task takes yet? Write it as free text ("let's translate gordon to italian") and press
+		<kbd>Shift</kbd>+<kbd>Enter</kbd> on the quick-add line (only in a project with an ask lane) to ask first. Gordon
+		saves a do task in the backlog, the text as its description (its first line the title when you gave none), and
+		sends the text as the task's first ask. The project's ask session either answers it, or proposes a plan: subtasks
+		of the task, each with its agent, effort, cores and memory, in blocked-by order, with its reasoning in the answer.
+		The new-task form's <strong>Plan Now</strong> (<kbd>Ctrl</kbd>+<kbd>Enter</kbd>) saves the idea the same way, but
+		only ever proposes a plan for it: it never answers it outright.
 	</p>
 	<p>
 		Then approve and start the plan (<strong>Approve all and start</strong>), reject it, or reply with an ask to

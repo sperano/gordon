@@ -239,7 +239,7 @@
 			notice = undefined;
 			return;
 		}
-		const step = keyFor(held, draft.project, newKey, confirmed);
+		const step = keyFor(held, draft.project, send, newKey, confirmed);
 		if ('confirm' in step) {
 			confirming = { from: step.confirm, send };
 			error = undefined;

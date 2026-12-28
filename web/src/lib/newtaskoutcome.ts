@@ -90,32 +90,36 @@ export function storedNotice(s: StoredTask): { text: string; notCreated: boolean
 	}
 }
 
-/** The key a form holds for its task until it is stored: the project it was sent for, and whether
- * an attempt failed in a way that may have stored it all the same. */
+/** The key a form holds for its task until it is stored: the project and send kind it was sent
+ * for, and whether an attempt failed in a way that may have stored it all the same. */
 export interface HeldKey {
 	key: string;
 	project: string;
+	send: Send;
 	uncertain: boolean;
 }
 
 /** What a save does with the held key: send under it, or first ask the owner, because an earlier
- * attempt may be stored in another project. */
+ * attempt may be stored in another project or under another send kind. */
 export type KeyStep = { send: HeldKey } | { confirm: string };
 
 /**
- * The key to save the task in project under: the held one for the same
- * project; a new one when there is none, when the earlier attempt was
- * refused for sure, or once the owner confirmed; else a confirmation,
- * naming the project the earlier attempt may be stored in.
+ * The key to save the task in project under for send: the held one for the
+ * same project and send kind; a new one when there is none, when the
+ * earlier attempt was refused for sure, or once the owner confirmed; else a
+ * confirmation, naming the project the earlier attempt may be stored in. A
+ * different send kind never reuses the held key: the server decides a
+ * createTask once per key, so resending it under another kind would only
+ * replay the first attempt's kind, not the one the owner just asked for.
  */
-export function keyFor(held: HeldKey | undefined, project: string, newKey: () => string, confirmed: boolean): KeyStep {
-	if (held && held.project === project) {
+export function keyFor(held: HeldKey | undefined, project: string, send: Send, newKey: () => string, confirmed: boolean): KeyStep {
+	if (held && held.project === project && held.send === send) {
 		return { send: held };
 	}
 	if (held && held.uncertain && !confirmed) {
 		return { confirm: held.project };
 	}
-	return { send: { key: newKey(), project, uncertain: false } };
+	return { send: { key: newKey(), project, send, uncertain: false } };
 }
 
 /** The held key after a failed save: uncertain once any attempt failed in a way that may have stored it. */
