@@ -757,7 +757,10 @@ off or given an end (its runs of tasks choosing none would have no
 account to fall back on). An account not offered is left out of the
 task page's and the new task form's choices (`accountChoices`,
 `NewTaskAgent.accounts`) and of the header's account limits
-(`accountLimits`); `set-account` (an ask's `set_account` included) and a
+(`accountLimits`), but for a runner's default account, which a routing
+change can make the default after the edit turned it off: its runs take
+it all the same, so it stays in its runner's choices and limits;
+`set-account` (an ask's `set_account` included) and a
 create task naming it are rejected `account-disabled`, while an account
 no runner lists stays `unknown-account`. A run whose task row (or linked
 task's row) still names it is not refused: it runs on its runner's

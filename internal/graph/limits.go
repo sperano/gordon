@@ -16,7 +16,8 @@ type UsageReader interface {
 
 // accountLimits reads the configured accounts' limit stops and successes
 // since limits.Lookback and assesses them at r's clock, but for the
-// accounts the global settings do not offer (offAccounts).
+// accounts the global settings do not offer (offAccounts) that are not
+// their runner's default (accountChoices).
 func (r *Resolver) accountLimits(ctx context.Context) ([]AccountLimit, error) {
 	now := r.now()
 	off, err := r.offAccounts(ctx)
@@ -30,7 +31,7 @@ func (r *Resolver) accountLimits(ctx context.Context) ([]AccountLimit, error) {
 	statuses := limits.Assess(limits.Accounts(r.Routing), activity, now)
 	out := make([]AccountLimit, 0, len(statuses))
 	for _, s := range statuses {
-		if s.Name == "" || !slices.Contains(off, s.Name) {
+		if s.Name == "" || s.Default || !slices.Contains(off, s.Name) {
 			out = append(out, AccountLimitOf(s))
 		}
 	}

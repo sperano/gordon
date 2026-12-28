@@ -128,6 +128,43 @@ func TestAccountLimitsLeaveOutTheAccountsOff(t *testing.T) {
 		{"credential":"codex-oauth","account":null}]}`)
 }
 
+// TestAccountsKeepADefaultStoredOff: a runner's default account the
+// stored settings name off (a routing change made it the default after
+// the edit) stays in its choices and limits, since its runs take it.
+func TestAccountsKeepADefaultStoredOff(t *testing.T) {
+	v := view(1, store.StatusBacklog, 0)
+	v.Row.Project, v.Row.Agent = "gordon", "claude-opus"
+	s := withAccounts(settingsStore(), route.AccountSettings{"secondary": {}})
+	s.Views = []store.TaskView{v}
+	r := accountsResolver(s)
+	wantData(t, runResolver(t, r, `{ task(id: 1) { accountChoices { name default } } }`),
+		`{"task":{"accountChoices":`+accountChoicesJSON+`}}`)
+	wantData(t, runResolver(t, r, `{ accountLimits { credential account } }`), `{"accountLimits":[
+		{"credential":"claude-oauth-primary","account":"primary"},
+		{"credential":"claude-oauth-secondary","account":"secondary"},
+		{"credential":"codex-oauth","account":null}]}`)
+}
+
+// TestAccountLimitsReportASettingsFailure: a failed global settings read
+// fails the header's limits rather than listing every account.
+func TestAccountLimitsReportASettingsFailure(t *testing.T) {
+	s := &graphtest.Store{Fail: map[string]error{"GlobalSettings": errors.New("down")}}
+	wantError(t, runResolver(t, accountsResolver(s), `{ accountLimits { account } }`), "down", "null")
+}
+
+// TestCreateTaskReportsASettingsFailure: a failed global settings read
+// fails a new task before its command is stored, rather than creating
+// it with every account offered.
+func TestCreateTaskReportsASettingsFailure(t *testing.T) {
+	s := settingsStore()
+	s.Fail = map[string]error{"GlobalSettings": errors.New("down")}
+	wantError(t, runResolver(t, accountsResolver(s), `mutation { createTask(project: "gordon", key: "k", title: "T",
+		fields: {agent: "claude-opus"}) { project } }`), "down", `null`)
+	if len(s.Commands) != 0 {
+		t.Errorf("commands %+v, want none", s.Commands)
+	}
+}
+
 // TestGlobalSettingsAnswerTheAccounts: every account a runner lists, by
 // name, with its setting (on, no end, without one), whether it is a
 // default and whether it is offered at the resolver's clock.
@@ -156,6 +193,14 @@ func TestUpdateGlobalSettingsAccounts(t *testing.T) {
 	runResolver(t, r, `mutation { updateGlobalSettings(settings: {autoMerge: false}) { autoMerge } }`)
 	if !reflect.DeepEqual(s.GlobalSettingsRow.Accounts, want) {
 		t.Fatalf("an edit without accounts stored %+v, want %+v kept", s.GlobalSettingsRow.Accounts, want)
+	}
+	runResolver(t, r, `mutation { updateGlobalSettings(settings: {autoMerge: false, accounts: null}) { autoMerge } }`)
+	if !reflect.DeepEqual(s.GlobalSettingsRow.Accounts, want) {
+		t.Fatalf("an edit of null accounts stored %+v, want %+v kept", s.GlobalSettingsRow.Accounts, want)
+	}
+	runResolver(t, r, `mutation { updateGlobalSettings(settings: {autoMerge: false, accounts: []}) { autoMerge } }`)
+	if none := (route.AccountSettings{}); !reflect.DeepEqual(s.GlobalSettingsRow.Accounts, none) {
+		t.Fatalf("an edit of no accounts stored %+v, want %+v", s.GlobalSettingsRow.Accounts, none)
 	}
 }
 

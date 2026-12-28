@@ -1,10 +1,12 @@
 package store_test
 
 import (
+	"errors"
 	"reflect"
 	"testing"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 
 	"github.com/sperano/gordon/internal/route"
 	"github.com/sperano/gordon/internal/store"
@@ -64,17 +66,26 @@ func TestUpdateGlobalSettingsAccounts(t *testing.T) {
 	}
 }
 
-// TestAccountSettingsColumnIsAnObject: the column refuses JSON that is
-// not an object.
+// accountSettingsCheck is the migration's CHECK on the accounts column,
+// as PostgreSQL names an unnamed column constraint.
+const accountSettingsCheck = "global_settings_accounts_check"
+
+// TestAccountSettingsColumnIsAnObject: the column's CHECK refuses JSON
+// that is not an object, the stored settings kept.
 func TestAccountSettingsColumnIsAnObject(t *testing.T) {
-	_, dbURL := storetest.Open(t)
+	s, dbURL := storetest.Open(t)
 	conn, err := pgx.Connect(ctx, dbURL)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer conn.Close(ctx)
-	if _, err := conn.Exec(ctx, `UPDATE global_settings SET accounts = '[]'`); err == nil {
-		t.Fatal("an array was stored as the accounts' settings")
+	_, err = conn.Exec(ctx, `UPDATE global_settings SET accounts = '[]'`)
+	var pgErr *pgconn.PgError
+	if !errors.As(err, &pgErr) || pgErr.Code != checkViolation || pgErr.ConstraintName != accountSettingsCheck {
+		t.Fatalf("storing an array = %v, want a %s violation of %s", err, checkViolation, accountSettingsCheck)
+	}
+	if a, err := s.AccountSettings(ctx); err != nil || !reflect.DeepEqual(a, route.AccountSettings{}) {
+		t.Fatalf("AccountSettings after the refused update = %+v, %v; want none", a, err)
 	}
 }
 

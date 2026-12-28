@@ -385,7 +385,7 @@ type GlobalSettings struct {
 	UpdatedAt     time.Time      `json:"updatedAt"`
 	// Who last edited them; null for settings nobody edited.
 	UpdatedBy *string `json:"updatedBy,omitempty"`
-	// Every subscription account a runner of the routing configuration lists, by name, with the owner's setting of it: an account turned off, or past the end of its last day, is left out of accountChoices, NewTaskAgent.accounts and accountLimits, refused by setAccount and createTask (account-disabled), and a run of a task still choosing it takes its runner's default account.
+	// Every subscription account a runner of the routing configuration lists, by name, with the owner's setting of it: an account turned off, or past the end of its last day, is left out of accountChoices, NewTaskAgent.accounts and accountLimits, refused by setAccount and createTask (account-disabled), and a run of a task still choosing it takes its runner's default account (its credential_secret without one). A runner's default account stays in its choices and limits even when its setting is off.
 	Accounts []AccountSetting `json:"accounts"`
 }
 

@@ -69,8 +69,9 @@ type Resolved struct {
 	Account string `json:"account,omitempty"`
 	// AccountOff is the task's account choice the global settings did
 	// not offer when the run was built, which it replaced with Account,
-	// its runner's default (dispatch sets it); "" for a run that took its
-	// choice.
+	// its runner's default, or, for a runner without a default account,
+	// with its credential_secret, Account then "" (dispatch sets it); ""
+	// for a run that took its choice.
 	AccountOff     string       `json:"account_off,omitempty"`
 	Mode           Mode         `json:"mode"`
 	Profile        string       `json:"profile"`

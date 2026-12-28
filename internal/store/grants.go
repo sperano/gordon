@@ -238,7 +238,7 @@ var workerAttachmentTables = []string{
 
 // workerReadTables are the tables the worker only reads: the global
 // settings (a create-task's auto-merge default, a run's cores and memory
-// defaults) and the status history
+// defaults, the accounts the owner turned off) and the status history
 // the tasks' triggers write (the usage report).
 var workerReadTables = []string{
 	"global_settings",

@@ -8,11 +8,14 @@ import (
 )
 
 // accountChoices are runner r's accounts, by name, its default marked,
-// but those off (offAccounts); never nil.
+// but those off (offAccounts); never nil. Its default stays even when
+// the settings name it off (a routing change made it the default after
+// the edit), since its runs take it all the same (dispatch's
+// offeredChoice).
 func accountChoices(r profile.Runner, off []string) []AccountChoice {
 	out := make([]AccountChoice, 0, len(r.Accounts))
 	for _, name := range r.AccountNames() {
-		if !slices.Contains(off, name) {
+		if name == r.DefaultAccount || !slices.Contains(off, name) {
 			out = append(out, AccountChoice{Name: name, Default: name == r.DefaultAccount})
 		}
 	}
