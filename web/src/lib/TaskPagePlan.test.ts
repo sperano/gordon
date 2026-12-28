@@ -159,6 +159,19 @@ describe('TaskPage plan', () => {
 		expect(plan.getByText('bold').tagName).toBe('STRONG');
 	});
 
+	it('renders the pending plan’s original idea as HTML when the task’s current format is HTML', async () => {
+		setup(
+			withPlan({
+				description: '<p>too much text</p>',
+				descriptionFormat: 'HTML'
+			})
+		);
+		await settle();
+		const plan = within(screen.getByRole('region', { name: 'Plan' }));
+		expect(plan.getByText('too much text').tagName).toBe('P');
+		expect(plan.queryByText(/<p>/)).toBeNull();
+	});
+
 	it('shows the original idea’s attached image by its reference', async () => {
 		setup(
 			withPlan({
