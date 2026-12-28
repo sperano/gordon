@@ -21,7 +21,7 @@ func decideReadyStatus(t *testing.T, r route.Router, rd route.Readiness) (string
 	t.Helper()
 	dec := r.DecideAuthenticated(readinessDelivery(t), route.State{Readiness: []route.Readiness{rd}, ReadinessRead: true},
 		replay.Ledger{})
-	return family(t, dec).Reason, dec.StatusChange
+	return readinessFamily(t, dec).Reason, dec.StatusChange
 }
 
 func expectStatus(t *testing.T, name string, got, want *route.StatusChange) {

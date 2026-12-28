@@ -150,7 +150,7 @@ func capped(body string) (route.Readiness, *route.Router) {
 func decideWith(t *testing.T, r *route.Router, rd route.Readiness) route.FamilyDecision {
 	t.Helper()
 	dec := r.DecideAuthenticated(readinessDelivery(t), route.State{Readiness: []route.Readiness{rd}, ReadinessRead: true}, replay.Ledger{})
-	return family(t, dec)
+	return readinessFamily(t, dec)
 }
 
 func TestReadinessAnnouncesTheRoundLimit(t *testing.T) {

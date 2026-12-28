@@ -375,7 +375,7 @@ func TestPodTemplatesRendered(t *testing.T) {
 
 // checkRequestIDs checks a PR follow-up Task names its request as the
 // legacy Task does: a review by its review annotation, a comment by its
-// comment annotation.
+// comment annotation, a CI fix by neither.
 func checkRequestIDs(t *testing.T, rn route.Run) {
 	t.Helper()
 	if rn.Identity.Family != run.PRFollowUp {
@@ -383,8 +383,11 @@ func checkRequestIDs(t *testing.T, rn route.Run) {
 	}
 	id := strconv.FormatInt(rn.Identity.CommentID, 10)
 	want := map[string]string{"task.spe.quebec/comment": id, "task.spe.quebec/review": ""}
-	if rn.Identity.CommentKind == string(rune(event.CommentKindReview)) {
+	switch rn.Identity.CommentKind {
+	case string(rune(event.CommentKindReview)):
 		want = map[string]string{"task.spe.quebec/comment": "", "task.spe.quebec/review": id}
+	case run.CIKind: // a CI fix answers no comment or review
+		want = map[string]string{"task.spe.quebec/comment": "", "task.spe.quebec/review": ""}
 	}
 	for k, v := range want {
 		if got := rn.Task.Metadata.Annotations[k]; got != v {

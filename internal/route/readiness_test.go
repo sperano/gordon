@@ -55,7 +55,7 @@ func readinessDelivery(t *testing.T) event.Delivery {
 func decideReady(t *testing.T, rd route.Readiness, led replay.Ledger) route.FamilyDecision {
 	t.Helper()
 	dec := router().DecideAuthenticated(readinessDelivery(t), route.State{Readiness: []route.Readiness{rd}, ReadinessRead: true}, led)
-	return family(t, dec)
+	return readinessFamily(t, dec)
 }
 
 func headDetail(extra string) string {
@@ -497,4 +497,17 @@ func TestMissingChecksAndOverdue(t *testing.T) {
 			t.Errorf("%s: MissingOverdue = %v, want %v", c.name, got, c.want)
 		}
 	}
+}
+
+// readinessFamily is the decision's pr-readiness family: a head whose
+// CI failed carries the pr-followup family's CI fix beside it.
+func readinessFamily(t *testing.T, d route.Decision) route.FamilyDecision {
+	t.Helper()
+	for _, fd := range d.Families {
+		if fd.Family == run.PRReadiness {
+			return fd
+		}
+	}
+	t.Fatalf("no %s family in %+v", run.PRReadiness, d)
+	return route.FamilyDecision{}
 }

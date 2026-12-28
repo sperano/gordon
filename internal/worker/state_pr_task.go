@@ -31,10 +31,20 @@ var errNoLinkedTasks = errors.New("no linked task reader")
 // project's default agent, no cores and no suggestions, as one linked to
 // no task; its runs still lead with the task's Gordon id.
 func (s StateReader) readPRTask(ctx context.Context, project string, st *route.State) error {
-	ref, _ := route.LinkedTask(*st.PullRequest)
-	lt, foreign, err := s.linkedTask(ctx, *st.PullRequest, ref.ID, project)
+	t, err := s.prTask(ctx, project, *st.PullRequest)
 	if err != nil {
 		return err
+	}
+	st.PRTask = t
+	return nil
+}
+
+// prTask is pr's linked task for project, as readPRTask reads it.
+func (s StateReader) prTask(ctx context.Context, project string, pr event.PullRequest) (*route.PRTask, error) {
+	ref, _ := route.LinkedTask(pr)
+	lt, foreign, err := s.linkedTask(ctx, pr, ref.ID, project)
+	if err != nil {
+		return nil, err
 	}
 	t := route.PRTask{Ref: ref, Row: lt.Project != "" || foreign, Agent: lt.Agent, Effort: lt.Effort,
 		DefaultAgent: lt.DefaultAgent, FixSuggestions: lt.FixSuggestions, Resources: lt.Resources}
@@ -43,13 +53,12 @@ func (s StateReader) readPRTask(ctx context.Context, project string, st *route.S
 		switch {
 		case upstream.ClassOf(err) == upstream.NotFound:
 		case err != nil:
-			return err
+			return nil, err
 		default:
 			t.Labels = task.Labels
 		}
 	}
-	st.PRTask = &t
-	return nil
+	return &t, nil
 }
 
 // linkedTask reads the linked task id of pr for project. A row of a

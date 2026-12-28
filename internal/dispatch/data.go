@@ -65,6 +65,12 @@ type Input struct {
 //     Payload.Comment.ID, Payload.Comment.PullRequestReviewID,
 //     Payload.Review.ID, Payload.PullRequest.Head.SHA (and .GetSHA),
 //     Payload.PullRequest.Head.Ref, Payload.PullRequest.Base.Ref;
+//   - a CI fix (a pr-followup run of run.CIKind, decided on a readiness
+//     delivery): its pull request's readiness state stands in for the
+//     fresh pull request and its linked task (ciInput), Event is
+//     check_run, Action completed, CommentURL the head's checks page and
+//     CommentBody the failed checks (route.CIFixText), with no comment
+//     or review id;
 //   - pr-conflict, the conflict dispatch's fields: id and ID (the
 //     episode), number, title, url, base_ref, base_sha, head_sha; a
 //     speculative resolution's (pr-conflict-sibling) also sibling (the
@@ -141,6 +147,9 @@ func (b Builder) data(in Input, proj profile.Project) (Data, error) {
 		githubData(d, in)
 		if id.Family == run.PRConflict {
 			conflictData(d, in)
+		}
+		if ciFix(id) {
+			return d, b.ciData(d, in)
 		}
 	}
 	return d, nil

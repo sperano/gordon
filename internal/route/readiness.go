@@ -47,8 +47,12 @@ type Readiness struct {
 	NtfyDelivered bool `json:"ntfy_delivered,omitempty"`
 	// FixSuggestions is the task's fix-suggestions flag (store.LinkedTask),
 	// read only with review bots configured: their suggestions count.
-	FixSuggestions bool      `json:"fix_suggestions,omitempty"`
-	ReadAt         time.Time `json:"read_at"`
+	FixSuggestions bool `json:"fix_suggestions,omitempty"`
+	// PRTask is the pull request's linked task as a run on it takes it
+	// (State.PRTask), read only when a configured CI check failed on the
+	// head (Router.CIFailed): a CI fix runs with its agent and choices.
+	PRTask *PRTask   `json:"pr_task,omitempty"`
+	ReadAt time.Time `json:"read_at"`
 	// Parent is the lowest id of the task's parents (0 for none), which
 	// the pull request overlap notices go on; Siblings are its parents'
 	// subtasks, the task included, with their pull requests.
@@ -126,8 +130,8 @@ func (r Router) readiness(ev event.Event, st State, led Ledger, head string) Dec
 	var out []FamilyDecision
 	var changes []*StatusChange
 	for i := range st.Readiness {
-		fd, c := r.readyPR(proj, &st.Readiness[i], led, head)
-		out = append(out, fd)
+		fds, c := r.readyPR(proj, &st.Readiness[i], led, head)
+		out = append(out, fds...)
 		if c != nil {
 			changes = append(changes, c)
 		}
@@ -143,8 +147,9 @@ func (r Router) readiness(ev event.Event, st State, led Ledger, head string) Dec
 }
 
 // readyPR is reconcile_pr_ready.reconcile_pull for one pull request,
-// with the status change of its task (readyStatus).
-func (r Router) readyPR(proj profile.Project, rd *Readiness, led Ledger, head string) (FamilyDecision, *StatusChange) {
+// with the status change of its task (readyStatus), and the CI fix of
+// its head when one is due (ciFix).
+func (r Router) readyPR(proj profile.Project, rd *Readiness, led Ledger, head string) ([]FamilyDecision, *StatusChange) {
 	fd := r.family(run.PRReadiness, proj.Name)
 	pr := rd.PullRequest
 	ref, _ := run.ParseBranch(pr.HeadRef)
@@ -154,23 +159,27 @@ func (r Router) readyPR(proj profile.Project, rd *Readiness, led Ledger, head st
 		if o, ok := candidateOutcomes[why]; ok {
 			fd.Outcome = o
 		}
-		return fd, r.draftStatus(why, rd, linked)
+		return []FamilyDecision{fd}, r.draftStatus(why, rd, linked)
 	}
 	if _, ok := r.Config.Policy.Readiness.CIChecks[pr.Repository]; !ok {
 		fd.Outcome, fd.Reason = Reject, ReasonReadinessUnconfigured
-		return fd, nil
+		return []FamilyDecision{fd}, nil
 	}
 	if !linked {
 		fd.Outcome, fd.Reason = Retry, ReasonStateUnavailable
-		return fd, nil
+		return []FamilyDecision{fd}, nil
 	}
 	if len(announcementTasks(rd)) > 0 {
 		fd.Outcome, fd.Reason = Ignore, ReasonAnnouncementActive
-		return fd, readyStatus(rd.Task.ID, verdictNotReady)
+		return []FamilyDecision{fd}, readyStatus(rd.Task.ID, verdictNotReady)
 	}
 	g := r.gate(proj, rd, led)
 	g.decide(&fd)
-	return fd, readyStatus(rd.Task.ID, g.shown)
+	out := []FamilyDecision{fd}
+	if ci, ok := g.ciFix(); ok {
+		out = append(out, ci)
+	}
+	return out, readyStatus(rd.Task.ID, g.shown)
 }
 
 // draftStatus is the status change of a pull request readinessProblem

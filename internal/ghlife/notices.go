@@ -185,9 +185,11 @@ func (e *Executor) render(ctx context.Context, a action.Action, t Target) (strin
 	p := e.Policy
 	switch a.Value {
 	case notice.ReviewCap:
-		return notice.ReviewCapText(e.bots(), p.MaxRoundsPerPR, p.Trigger), nil
+		return notice.ReviewCapText(e.bots(), p.MaxRoundsPerPR, p.Trigger, a.Detail == notice.ReviewCapWithCI), nil
 	case notice.SuggestionsCap:
 		return notice.SuggestionsCapText(p.SuggestionsMaxRounds, p.Trigger), nil
+	case notice.CICap:
+		return notice.CICapText(p.MaxRoundsPerPR, p.Trigger), nil
 	case notice.Failed:
 		return e.failedText(ctx, a.Detail, t)
 	case notice.RestartGaveUp:
