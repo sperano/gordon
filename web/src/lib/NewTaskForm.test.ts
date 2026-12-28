@@ -315,7 +315,9 @@ describe('NewTaskForm', () => {
 		expect(screen.getByRole<HTMLInputElement>('radio', { name: 'xhigh' }).checked).toBe(true);
 		expect(field<HTMLSelectElement>('Cores').value).toBe('cores:2');
 		expect(field<HTMLSelectElement>('Memory').value).toBe('memory:4');
-		expect(screen.getByRole<HTMLInputElement>('checkbox', { name: 'Manual steps after merge' }).checked).toBe(true);
+		// Manual steps after merge is the agent's flag, set on its pull request: the form offers no checkbox for it.
+		const flags = screen.getByRole('group', { name: 'Flags' });
+		expect(within(flags).getAllByRole('checkbox').map((c) => c.parentElement?.textContent?.trim())).toEqual(['Local', 'Auto merge']);
 		expect(screen.getByRole<HTMLInputElement>('checkbox', { name: 'Auto merge' }).checked).toBe(true);
 		expect(within(screen.getByRole('list', { name: 'Blocked by: picked' })).getByText('#12 Add retry')).toBeTruthy();
 		expect(screen.getByRole('alert').textContent).toContain('*dooo: no mode or flag "dooo"');
