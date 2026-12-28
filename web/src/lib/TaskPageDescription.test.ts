@@ -1,7 +1,7 @@
 // The description's editor on the task page: "Add a description" and
 // "Edit description" offered on an idle task never planned, gone once a
 // plan was asked for or the work started, the description then read-only.
-import { act, cleanup, render, screen } from '@testing-library/svelte';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/svelte';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { DescriptionsApi } from './description';
 import type { PlanRevision } from './plan';
@@ -43,19 +43,32 @@ function withStatus(status: TaskStatus, over: Partial<Thread> = {}): Thread {
 
 async function show(t: Thread) {
 	const descriptions: DescriptionsApi = { edit: vi.fn() };
+	const sources: FakeSource[] = [];
 	const { entries, truncated, ...side } = t;
 	void entries;
 	void truncated;
+	// What the server holds: a status change makes the page read it again.
+	let task = t.task;
 	render(TaskPage, {
 		id: '1',
 		load: async () => t,
-		loadSide: async () => side,
+		loadSide: async () => ({ ...side, task }),
 		loadEvents: async () => ({ events: [], next: null }),
-		openSource: (url: string) => new FakeSource(url),
+		openSource: (url: string) => {
+			const s = new FakeSource(url);
+			sources.push(s);
+			return s;
+		},
 		defer: (render: () => void) => render(),
 		descriptions
 	});
 	await act(() => new Promise((r) => setTimeout(r, 0)));
+	/** Pushes the task's new state down the page's live stream. */
+	const pushTask = (next: Thread['task']) => {
+		task = next;
+		return act(() => sources[sources.length - 1].emit('task', next));
+	};
+	return { descriptions, pushTask };
 }
 
 const add = () => screen.queryByRole('button', { name: 'Add a description' });
@@ -113,4 +126,25 @@ describe('TaskPage description', () => {
 			expect(edit()).toBeNull();
 		}
 	);
+
+	it('says the task is archived when it was archived while the editor was open', async () => {
+		const t = withStatus('BACKLOG', MD);
+		const { descriptions, pushTask } = await show(t);
+		await fireEvent.click(edit()!);
+		await pushTask({ ...t.task, archived: true });
+		await fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+		expect(descriptions.edit).not.toHaveBeenCalled();
+		expect(screen.getByRole('alert').textContent).toBe('Not saved: the task is archived, so its description is read-only.');
+	});
+
+	it('says the task is locked when it started while the editor was open', async () => {
+		const t = withStatus('BACKLOG', MD);
+		const { descriptions, pushTask } = await show(t);
+		await fireEvent.click(edit()!);
+		await pushTask({ ...t.task, status: 'RUNNING' });
+		await act(() => new Promise((r) => setTimeout(r, 0)));
+		await fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+		expect(descriptions.edit).not.toHaveBeenCalled();
+		expect(screen.getByRole('alert').textContent).toBe('Not saved: the task is planned or started, so its description is locked.');
+	});
 });
