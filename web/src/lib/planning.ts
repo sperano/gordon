@@ -40,13 +40,16 @@ export function planningCancellable(state: PlanningState): boolean {
 	return planningInProgress(state) && state !== 'PLAN_READY';
 }
 
-/** session-unavailable (route.PlanningReasonUnavailable) and turn-ended (route.PlanningReasonTurnEnded), the two reasons a planning request fails. */
+/** Why a planning request fails: on its Session, session-unavailable (route.PlanningReasonUnavailable) and turn-ended (route.PlanningReasonTurnEnded); on the plan run a busy Session handed it to, run-refused, run-failed and run-gone (route.PlanningReasonRun*). */
 const FAILED_REASON_TEXT: Record<string, string> = {
 	'session-unavailable': 'The project Session is unavailable.',
-	'turn-ended': "The project Session's turn ended without finishing."
+	'turn-ended': "The project Session's turn ended without finishing.",
+	'run-refused': 'Its plan run could not be started.',
+	'run-failed': 'Its plan run failed.',
+	'run-gone': 'Its plan run was stopped before it finished.'
 };
 
-/** Why a failed request stopped, in words; the bare reason when it names neither known one. */
+/** Why a failed request stopped, in words; the bare reason when it names no known one. */
 export function planningFailedText(reason: string | null): string {
 	return (reason && FAILED_REASON_TEXT[reason]) || reason || 'The project Session could not be reached.';
 }

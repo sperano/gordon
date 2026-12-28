@@ -113,7 +113,7 @@ var CommandNames = []CommandName{CommandStart, CommandCancel, CommandRestart, Co
 	CommandCreateSubtask,
 	CommandSetFlag, CommandCreateTask, CommandCreateSubtasks, CommandWaitSubtasks, CommandApproveSubtasks, CommandRejectSubtasks, CommandWake,
 	CommandMove, CommandDelete, CommandCancelBuild, CommandSetMode, CommandApprovePlan, CommandKeepPlan, CommandPlanNow,
-	CommandCancelPlanning, CommandEdit}
+	CommandCancelPlanning, CommandEdit, CommandPlanRun}
 
 // SubtaskCommands are the agent-created subtask commands: each takes
 // only its own argument (validSubtaskCommand).
@@ -320,6 +320,9 @@ type Command struct {
 	// Edit is an edit's patch of the task's fields; nil for any other
 	// command.
 	Edit *CommandEditFields `json:"edit,omitempty"`
+	// PlanRequest is a plan-run's planning request (a plan-now's key);
+	// "" for any other command.
+	PlanRequest string `json:"plan_request,omitempty"`
 }
 
 // SyntheticKeyPrefix starts the idempotency key of every start command

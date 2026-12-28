@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"errors"
+	"fmt"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -31,6 +32,9 @@ type SubmitRun struct {
 	// MessageID is the Gordon-owned message a follow-up answers (0 for
 	// any other run): a queued one can be retracted.
 	MessageID int64
+	// PlanRequest is a plan run's planning request ("" for any other
+	// run), whose token its MCP token Secret holds.
+	PlanRequest string
 }
 
 // Submitted reports a run no longer submitting: its Task created by this
@@ -46,9 +50,10 @@ func (r SubmitRun) Stopped() bool { return r.State == runFinished }
 func (s *Store) RunToSubmit(ctx context.Context, name string) (SubmitRun, error) {
 	r := SubmitRun{Name: name}
 	err := s.pool.QueryRow(ctx, `SELECT inbox_id, coalesce(identity->>'variant', ''), family, state, task,
-			project, coalesce((identity->>'task_id')::bigint, 0), coalesce((identity->>'message_id')::bigint, 0)
+			project, coalesce((identity->>'task_id')::bigint, 0), coalesce((identity->>'message_id')::bigint, 0),
+			coalesce(identity->>'plan_request', '')
 		FROM runs WHERE name = $1`, name).Scan(&r.InboxID, &r.Variant, &r.Family, &r.State, &r.Task, &r.Project, &r.TaskID,
-		&r.MessageID)
+		&r.MessageID, &r.PlanRequest)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return SubmitRun{}, ErrNoRun
 	}
@@ -105,6 +110,9 @@ type ObservedRun struct {
 	// Reviewer and HeadSHA are a review run's reviewer and the head it
 	// reviews ("" for any other run), for its unfinished check.
 	Reviewer, HeadSHA string
+	// Variant and PlanRequest are a plan run's agent and planning
+	// request ("" for any other run), which its end settles.
+	Variant, PlanRequest string
 }
 
 // ObservedRuns takes the runs the observer follows, at most limit, the
@@ -117,10 +125,11 @@ func (s *Store) ObservedRuns(ctx context.Context, limit int) ([]ObservedRun, err
 				ORDER BY observed_at, name LIMIT $1 FOR UPDATE SKIP LOCKED)
 			RETURNING name, inbox_id, state, task_exists, phase, family, project,
 				coalesce((identity->>'task_id')::bigint, 0) AS task_id, coalesce((identity->>'pr')::int, 0) AS pr,
-				coalesce(identity->>'reviewer', '') AS reviewer, coalesce(identity->>'head_sha', '') AS head_sha)
+				coalesce(identity->>'reviewer', '') AS reviewer, coalesce(identity->>'head_sha', '') AS head_sha,
+				coalesce(identity->>'variant', '') AS variant, coalesce(identity->>'plan_request', '') AS plan_request)
 		SELECT r.name, r.inbox_id, r.state, r.task_exists, r.phase,
 			coalesce((SELECT a.state FROM actions a WHERE a.inbox_id = r.inbox_id AND a.key = $2 || r.name), ''),
-			r.family, r.project, r.task_id, r.pr, r.reviewer, r.head_sha
+			r.family, r.project, r.task_id, r.pr, r.reviewer, r.head_sha, r.variant, r.plan_request
 		FROM taken r ORDER BY r.name`, limit, submitKeyPrefix())
 	if err != nil {
 		return nil, err
@@ -129,7 +138,7 @@ func (s *Store) ObservedRuns(ctx context.Context, limit int) ([]ObservedRun, err
 		var o ObservedRun
 		var family string
 		err := r.Scan(&o.Name, &o.InboxID, &o.State, &o.Exists, &o.Phase, &o.SubmitState, &family, &o.Project, &o.TaskID, &o.PR,
-			&o.Reviewer, &o.HeadSHA)
+			&o.Reviewer, &o.HeadSHA, &o.Variant, &o.PlanRequest)
 		o.Family = run.Family(family)
 		return o, err
 	})
@@ -142,13 +151,17 @@ func submitKeyPrefix() string {
 
 // ObserveRun records what Kelos reports about a run's generation: its
 // Task present with a phase, or gone (exists false: finished, the last
-// observed phase kept; phase is then ignored). A finished
+// observed phase kept; phase is then ignored; a plan run's pending
+// request fails first, failGonePlanRun). A finished
 // run never goes back: an observation read before another replica's
 // (a Running phase, a Task since cleaned up) changes nothing.
 func (s *Store) ObserveRun(ctx context.Context, name string, inboxID int64, exists bool, phase string) error {
 	state := runFinished
 	if exists {
 		state = stateOf(phase)
+	} else if err := s.failGonePlanRun(ctx, name); err != nil {
+		// Before the record: a failure leaves the run observed again.
+		return fmt.Errorf("settling plan run %s: %w", name, err)
 	}
 	_, err := s.pool.Exec(ctx, `UPDATE runs SET state = $3, task_exists = $4,
 		phase = CASE WHEN $4 THEN $5 ELSE phase END, updated_at = now()

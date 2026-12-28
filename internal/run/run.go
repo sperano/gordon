@@ -116,6 +116,12 @@ const (
 	// writes to the image build queue (fonderie's intake).
 	ImageBuildPush   Family = "image-build-push"
 	ImageBuildManual Family = "image-build-manual"
+	// TaskPlan is a planning request run in its own Kelos Task, because
+	// its project Session was busy (plan.go): read-only, it reads its
+	// task and proposes the plan, named
+	// grdn-<task>-<project>-plan-<request code>. It is no work on the
+	// task: neither an agent family nor a task family.
+	TaskPlan Family = "task-plan"
 )
 
 // WakeFamilies are the wake runs' families.
@@ -128,7 +134,7 @@ var Families = []Family{
 	PRConflict, LimitRestart, PRReadiness,
 	PushTask, PushTaskCatchUp, TaskCommand, PostMergeSteps,
 	TaskSubtasks, TaskWake, AlertIntake, AlertTriage,
-	ImageBuildPush, ImageBuildManual,
+	ImageBuildPush, ImageBuildManual, TaskPlan,
 }
 
 // AgentFamilies are the families whose runs work on a task as its
@@ -207,6 +213,9 @@ type Identity struct {
 	Wake int64 `json:"wake,omitempty"`
 	// Batch is an alert triage run's batch, from 1.
 	Batch int64 `json:"batch,omitempty"`
+	// PlanRequest is a plan run's planning request: the plan-now's
+	// idempotency key (route.PlanningState.Request).
+	PlanRequest string `json:"plan_request,omitempty"`
 }
 
 // noTaskNamePrefix starts the name of a run with no task's Gordon id (a
@@ -317,6 +326,8 @@ func (i Identity) baseName(suffix string) string {
 		return i.taskName(wakeNameKind, fmt.Sprintf("%s%d", wakeDetailPrefix, i.Wake))
 	case AlertTriage:
 		return i.taskName(triageNameKind, fmt.Sprintf("%s%d", batchDetailPrefix, i.Batch))
+	case TaskPlan:
+		return i.taskName(planNameKind, PlanRequestCode(i.PlanRequest))
 	default:
 		return ""
 	}

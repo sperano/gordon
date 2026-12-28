@@ -39,6 +39,12 @@ describe('planningFailedText', () => {
 		expect(planningFailedText('turn-ended')).toBe("The project Session's turn ended without finishing.");
 	});
 
+	it("reads a plan run's run-refused, run-failed and run-gone in words", () => {
+		expect(planningFailedText('run-refused')).toBe('Its plan run could not be started.');
+		expect(planningFailedText('run-failed')).toBe('Its plan run failed.');
+		expect(planningFailedText('run-gone')).toBe('Its plan run was stopped before it finished.');
+	});
+
 	it('falls back to the bare reason, or a generic text without one', () => {
 		expect(planningFailedText('something-else')).toBe('something-else');
 		expect(planningFailedText(null)).toBe('The project Session could not be reached.');

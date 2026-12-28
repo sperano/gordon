@@ -80,6 +80,7 @@ func (p Preparer) Prepare(ctx context.Context, inboxID int64, ev event.Event, st
 	// unwoken first: a refused wake leaves its task waiting on the owner,
 	// a change notRunning then has no reason to drop.
 	unwoken(dec)
+	unplanned(dec)
 	if rejected {
 		notRunning(dec)
 	}

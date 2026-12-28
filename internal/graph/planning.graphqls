@@ -34,7 +34,7 @@ enum PlanningState {
   PLAN_READY
   "Ended by the owner (cancelled, a start, a close or an approval): a late reply is archived as superseded."
   SUPERSEDED
-  "The request never reached its Session, or its turn ended without completing. The task stays in the backlog, and Plan Now may be asked again."
+  "The request never reached its Session, its turn ended without completing, or the plan run a busy Session handed it to was refused, failed or stopped. The task stays in the backlog, and Plan Now may be asked again."
   FAILED
 }
 
@@ -44,7 +44,8 @@ type PlanningActivity {
   state: PlanningState!
   """
   Why it was superseded (cancelled, started, closed, approved) or failed
-  (session-unavailable, turn-ended); null otherwise.
+  (session-unavailable, turn-ended; a plan run's run-refused, run-failed,
+  run-gone); null otherwise.
   """
   reason: String
   "When the owner asked for it."

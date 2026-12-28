@@ -81,11 +81,12 @@ type Resolved struct {
 	Capabilities   []Capability `json:"capabilities"`
 }
 
-var modes = []Mode{ModeImplement, ModeFollowUp, ModeReview, ModeOps, ModeAWSApply, ModeAnsibleApply, ModeTriage}
+var modes = []Mode{ModeImplement, ModeFollowUp, ModeReview, ModeOps, ModeAWSApply, ModeAnsibleApply, ModeTriage,
+	ModePlan}
 
 // readOnlyModes are the modes whose runs must have a read-only profile:
 // every other mode needs a writing one.
-var readOnlyModes = []Mode{ModeTriage}
+var readOnlyModes = []Mode{ModeTriage, ModePlan}
 
 // Resolve returns the run's profile, or an *Error.
 func (c Config) Resolve(r Request) (Resolved, error) {

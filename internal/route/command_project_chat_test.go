@@ -90,8 +90,8 @@ func TestProjectChatRefusesEveryOtherCommand(t *testing.T) {
 			if slices.Contains(event.WebOnlyCommands, c.Name) {
 				d = r.DecideAuthenticated(webCmd(t, c), st, replay.Ledger{})
 			}
-			if c.Name == event.CommandWake {
-				c.Key = "gordon-wake-1"
+			if slices.Contains(event.GordonCommands, c.Name) {
+				c.Key = "gordon-" + string(c.Name) + "-1"
 				d = r.DecideAuthenticated(gordonCmd(t, c), st, replay.Ledger{})
 			}
 			if len(d.Families) != 1 {

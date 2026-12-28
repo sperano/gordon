@@ -9,10 +9,11 @@ import (
 )
 
 // planningReads are the commands that read their task's planning
-// (Reads.Planning): the planning commands, and those that end its open
-// request (a start, a close, a complete, a delete, a plan's approval).
+// (Reads.Planning): the planning commands, those that end its open
+// request (a start, a close, a complete, a delete, a plan's approval),
+// and Gordon's hand-off of a request to a plan run.
 var planningReads = []event.CommandName{event.CommandPlanNow, event.CommandCancelPlanning, event.CommandStart,
-	event.CommandClose, event.CommandComplete, event.CommandDelete, event.CommandApprovePlan}
+	event.CommandClose, event.CommandComplete, event.CommandDelete, event.CommandApprovePlan, event.CommandPlanRun}
 
 // supersedeReasons are the reasons each command that ends an open
 // planning request records.
@@ -29,6 +30,8 @@ func (r Router) runPlanningCommand(res *commanded, c event.Command, proj profile
 		r.cmdPlanNow(res, proj, c, t, st, led)
 	case event.CommandCancelPlanning:
 		cmdCancelPlanning(res, t, st)
+	case event.CommandPlanRun:
+		r.cmdPlanRun(res, proj, c, t, st, led)
 	default:
 		return false
 	}

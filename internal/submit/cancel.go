@@ -25,13 +25,13 @@ type Deleter interface {
 	Delete(ctx context.Context, name, uid string) error
 }
 
-// Canceller stops a task's implementation and discuss runs
+// Canceller stops a task's implementation, discuss and plan runs
 // (action.CancelRun, drag_cancel.py). Holding the admission lock, so no
 // submission is between its check and its create, it finishes Gordon's
 // runs (a queued submission is never created) and deletes every live
 // agent Task of the task, the limit reaper's restarts and a legacy
 // spawner's included: Tasks labelled with the task and no role, named
-// grdn-<Gordon id>-<project>-(impl|ops|aws-apply|ansible-apply|discuss)-<...>
+// grdn-<Gordon id>-<project>-(impl|ops|aws-apply|ansible-apply|discuss|plan)-<...>
 // (the label, which carries the Gordon id, ties it to the task), or as
 // runs that already exist were: task-<Gordon id>-<project>-(...)-<...>,
 // or a restart of a run stored without a Gordon id:
@@ -43,7 +43,7 @@ type Canceller struct {
 
 func agentTaskName(task string) *regexp.Regexp {
 	t := regexp.QuoteMeta(task)
-	return regexp.MustCompile(`^(?:notask-` + t + `|(?:grdn|task)-[0-9]+)-.+-(?:impl|ops|aws-apply|ansible-apply|discuss)-.+$`)
+	return regexp.MustCompile(`^(?:notask-` + t + `|(?:grdn|task)-[0-9]+)-.+-(?:impl|ops|aws-apply|ansible-apply|discuss|plan)-.+$`)
 }
 
 func (c *Canceller) task(a action.Action) (string, error) {

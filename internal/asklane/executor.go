@@ -126,6 +126,10 @@ type Executor struct {
 	// OnDemand creates the on-demand Sessions an ask finds missing (nil:
 	// none is).
 	OnDemand *OnDemand
+	// PlanRuns reports a project whose planning requests a busy Session
+	// hands to a plan run (planrun.go; profile.Config.PlanRuns); nil: none
+	// does.
+	PlanRuns func(project string) bool
 }
 
 // AskTokens mints a task's ask token: it reads the task and the tasks
@@ -231,6 +235,9 @@ func (e *Executor) Execute(ctx context.Context, a action.Action) error {
 	}
 	if q, err = e.task(ctx, q); err != nil {
 		return err
+	}
+	if err := e.planRunHold(ctx, q); err != nil {
+		return e.noteHold(ctx, q, err)
 	}
 	if err := e.markRunning(ctx, q); err != nil {
 		return err
@@ -402,7 +409,7 @@ const askFirstPrompt = "The owner created this task from the text below and aske
 // by its Gordon id gordonID (the task_id of Gordon's MCP tools), the ask
 // token that reads it (when there is one), the task's conversation (with
 // a token), an ask-first task's first ask its instructions
-// (askFirstPrompt), a planning request its own (planNowPrompt), then the
+// (askFirstPrompt), a planning request its own (route.PlanText), then the
 // owner's text.
 //
 // A project chat's ask (spec.Chat) is about no task: its header goes on to
@@ -417,10 +424,8 @@ func Message(spec route.AskSpec, gordonID int64, token string) string {
 	}
 	text := spec.Text
 	switch {
-	case spec.PlanRequest != "" && text != "":
-		text = planNowPrompt + "\n\n" + text
 	case spec.PlanRequest != "":
-		text = planNowPrompt
+		text = route.PlanText(text)
 	case spec.AskFirst:
 		text = askFirstPrompt + "\n\n" + text
 	}

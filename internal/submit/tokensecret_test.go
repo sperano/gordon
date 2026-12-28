@@ -24,6 +24,18 @@ type minter struct{}
 
 func (minter) Mint(task int64) string { return tokenPrefix + strconv.FormatInt(task, 10) }
 
+// MintPlan mints "plan-<task>-<agent>-<request>", and fails for
+// refusedPlanRequest.
+func (minter) MintPlan(task int64, agent, request string) (string, error) {
+	if request == refusedPlanRequest {
+		return "", errors.New("no planning token")
+	}
+	return "plan-" + strconv.FormatInt(task, 10) + "-" + agent + "-" + request, nil
+}
+
+// refusedPlanRequest is the planning request minter refuses a token for.
+const refusedPlanRequest = "refused-request"
+
 // applied is one ApplySecret call, and how many Tasks existed by then.
 type applied struct {
 	name    string

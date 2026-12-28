@@ -86,7 +86,8 @@ func commandReads(task int64, c event.Command) Reads {
 		name == event.CommandDelete || name == event.CommandMerge || name == event.CommandEdit,
 		Thread: name == event.CommandMerge,
 		// A set-account checks its account against the agent a start would run.
-		ProjectDefaults: name == event.CommandStart || name == event.CommandSetAccount || c.Start, Steps: name == event.CommandRunSteps, RelationCycle: cycle,
+		ProjectDefaults: name == event.CommandStart || name == event.CommandSetAccount || name == event.CommandPlanRun ||
+			c.Start, Steps: name == event.CommandRunSteps, RelationCycle: cycle,
 		AgentSubtasks: subtasks && name != event.CommandWake || name == event.CommandStart || name == event.CommandRestart ||
 			name == event.CommandApprovePlan,
 		Wake:      name == event.CommandWake,
@@ -116,8 +117,11 @@ type commanded struct {
 	// plan is an approve-plan's approval.
 	plan *PlanApproval
 	// planning is the task's planning write: a plan-now's new request,
-	// or the supersede of its open one.
+	// the supersede of its open one, or a plan run's.
 	planning *PlanningChange
+	// planStop is the family stopping the plan run of a superseded
+	// request (planRunStop).
+	planStop *FamilyDecision
 }
 
 // command routes a /v2/ API command from the fresh task; on the global
@@ -149,6 +153,7 @@ func (r Router) command(ev event.Event, st State, led Ledger) Decision {
 	if res.planning == nil {
 		res.planning = planningSuperseded(*ev.Command, *st.Task, st, res)
 	}
+	res.planStop = r.planRunStop(proj, *st.Task, res.planning, led)
 	res.status = commandStatus(*ev.Command, *st.Task, res)
 	return r.commandDecision(ev, res)
 }
@@ -163,6 +168,9 @@ func (r Router) commandDecision(ev event.Event, res commanded) Decision {
 	}
 	if res.notice != nil {
 		dec.Families = append(dec.Families, *res.notice)
+	}
+	if res.planStop != nil {
+		dec.Families = append(dec.Families, *res.planStop)
 	}
 	if res.subtasks != nil && res.subtasks.Decide != nil {
 		res.subtasks.Decide.By = ev.DeliveryKey

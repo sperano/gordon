@@ -67,9 +67,12 @@ type Builder struct {
 	MCPTokens TokenMinter
 }
 
-// TokenMinter mints the agent MCP token of a task (mcp.Keyring).
+// TokenMinter mints the agent MCP token of a task (mcp.Keyring), and a
+// plan run's planning token: it reads the task and proposes its plan for
+// the planning request, under agent.
 type TokenMinter interface {
 	Mint(task int64) string
+	MintPlan(task int64, agent, request string) (string, error)
 }
 
 // Build returns the Task of one run.

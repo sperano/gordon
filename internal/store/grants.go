@@ -144,9 +144,9 @@ var workerUpdates = map[string]string{
 	// fixed. A plan revision has none: it is fixed once proposed.
 	"task_plans": "latest, approved_revision, approved_by, approved_at, resolved, original_title, " +
 		"original_description, original_format, applied_at, updated_at",
-	// A task's planning takes each new request (plan-now) and where it
-	// stands; its task is fixed.
-	"task_planning": "request, state, base_revision, reason, requested_at, updated_at",
+	// A task's planning takes each new request (plan-now), where it
+	// stands, and its hand-off to a plan run; its task is fixed.
+	"task_planning": "request, state, base_revision, reason, requested_at, updated_at, handed, run_name",
 	// A speculative resolution is settled once; its heads are fixed.
 	"sibling_resolutions": "outcome, settled_at",
 	// An ntfy send's reservation gets its outcome; its head and attempt

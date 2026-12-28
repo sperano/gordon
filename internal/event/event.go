@@ -377,7 +377,7 @@ func parse(d Delivery) (Event, error) {
 }
 
 // checkCommandOrigin refuses a command its row's origin may not send:
-// a chain or a wake on any row but Gordon's own (SyntheticHeader), and
+// a chain, a wake or a plan-run on any row but Gordon's own (SyntheticHeader), and
 // the owner's go or no-go on an agent's proposals from Gordon's own row
 // or an agent's (AgentCommandHeader) but an ask's, which sends it for
 // the owner (askAgent checks the rest of an ask's row), a comment's
@@ -395,6 +395,8 @@ func checkCommandOrigin(d Delivery, c Command) error {
 		return fmt.Errorf("%w: only Gordon's own commands take a chain", ErrMalformed)
 	case c.Name == CommandWake && !synthetic:
 		return fmt.Errorf("%w: only Gordon sends a wake", ErrMalformed)
+	case c.Name == CommandPlanRun && !synthetic:
+		return fmt.Errorf("%w: only Gordon hands a planning request to a run", ErrMalformed)
 	case slices.Contains(OwnerSubtaskCommands, c.Name) && (synthetic || agent && !ask):
 		return fmt.Errorf("%w: only the owner decides an agent's proposals", ErrMalformed)
 	case c.Author != "" && (synthetic || !agent):
