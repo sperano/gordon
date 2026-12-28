@@ -409,7 +409,7 @@ labels, ntfy and auto-merge.
   delivery>`), a task's plan (`plan_revisions`, immutable, and its head
   `task_plans`: the latest revision, the approval recorded in the
   approve-plan's decision, the keep recorded in the keep-plan's
-  (`plan_keep.go`) and the original idea its `apply-plan` keeps;
+  decision (`plan_keep.go`) and the original idea its `apply-plan` keeps;
   `plans.go`, `plans_read.go`),
   a task's planning activity (`task_planning`: its latest Plan Now
   request and where it stands, written in the deciding command's
