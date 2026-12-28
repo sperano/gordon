@@ -624,7 +624,7 @@ type TaskSummary {
   tags: [TaskTag!]!
   "Whether the task is an open agent's subtask still waiting for the owner's go (approveSubtasks on its parent): it never starts before it."
   awaitingApproval: Boolean!
-  "Whether the task's plan waits for the owner's go (approvePlan): a do task neither closed nor started, no revision of its plan approved and no planning request under way."
+  "Whether the task's plan waits for the owner's go (approvePlan): a do task neither closed nor ever started (no status or recorded run approvePlan refuses as in progress), no revision of its plan approved and no planning request under way."
   planAwaitingApproval: Boolean!
 }
 

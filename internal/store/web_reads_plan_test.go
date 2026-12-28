@@ -3,8 +3,10 @@ package store_test
 import (
 	"reflect"
 	"slices"
+	"strings"
 	"testing"
 
+	"github.com/sperano/gordon/internal/run"
 	"github.com/sperano/gordon/internal/store"
 	"github.com/sperano/gordon/internal/store/storetest"
 )
@@ -29,7 +31,17 @@ func planningState(t *testing.T, dbURL string, task int64, state string) {
 	storetest.Exec(t, dbURL, `INSERT INTO task_planning (task_id, request, state) VALUES ($1, 'r', $2)`, task, state)
 }
 
-// planApprovalTasks sets tasks 101 to 112 up for the PlanApproval tests
+// recordRun records a run of task in family, finished.
+func recordRun(t *testing.T, dbURL string, task int64, family run.Family) {
+	t.Helper()
+	name := "run-" + string(family)
+	inbox := seedInboxRow(t, dbURL, "seed/"+name)
+	storetest.Exec(t, dbURL, `INSERT INTO runs (name, family, request_key, inbox_id, identity, profile, state)
+		VALUES ($1, $2, 'r', $3, jsonb_build_object('task_id', $4::bigint), '{}', 'finished')`,
+		name, string(family), inbox, task)
+}
+
+// planApprovalTasks sets tasks 101 to 114 up for the PlanApproval tests
 // (updated i minutes after the base, task 101 + i), each with an
 // unapproved plan but where said:
 //
@@ -45,18 +57,20 @@ func planningState(t *testing.T, dbURL string, task int64, state string) {
 //	110 backlog, a proposed subtask with no plan: awaits
 //	111 backlog, snoozed
 //	112 backlog, deleted
-func planApprovalTasks(t *testing.T) *store.Store {
+//	113 backlog, request answered with the plan:             awaits
+//	114 backlog, a run of it recorded (a finished follow-up)
+func planApprovalTasks(t *testing.T) (*store.Store, string) {
 	t.Helper()
 	owner, web, dbURL := webStore(t)
 	var rows []store.TaskRow
-	for id := int64(107); id <= 112; id++ {
+	for id := int64(107); id <= 114; id++ {
 		rows = append(rows, taskRow(id, store.StatusBacklog))
 	}
 	if _, err := owner.SeedTasks(ctx, rows, nil); err != nil {
 		t.Fatal(err)
 	}
 	status := map[int64]store.TaskStatus{103: store.StatusWaitingOnYou, 104: store.StatusReview, 108: store.StatusDone}
-	for id := int64(101); id <= 112; id++ {
+	for id := int64(101); id <= 114; id++ {
 		st, ok := status[id]
 		if !ok {
 			st = store.StatusBacklog
@@ -69,11 +83,13 @@ func planApprovalTasks(t *testing.T) *store.Store {
 	planningState(t, dbURL, 105, "planning")
 	planningState(t, dbURL, 106, "waiting")
 	planningState(t, dbURL, 107, "needs_answer")
+	planningState(t, dbURL, 113, "plan_ready")
+	recordRun(t, dbURL, 114, run.TaskFollowUp)
 	storetest.Exec(t, dbURL, `UPDATE tasks SET mode = 'ask' WHERE id = 109`)
 	storetest.Exec(t, dbURL, `UPDATE tasks SET snoozed_until = now() + interval '1 hour' WHERE id = 111`)
 	storetest.Exec(t, dbURL, `UPDATE tasks SET deleted_at = now() WHERE id = 112`)
 	proposeSubtasks(t, dbURL, []proposal{{110, "proposed"}})
-	return web
+	return web, dbURL
 }
 
 // inboxQuery is the inbox's query of the PlanApproval tests.
@@ -96,21 +112,21 @@ func laneIDs(q store.TaskQuery, views []store.TaskView) map[store.TaskLane][]int
 // TestWebTasksPlanApproval: with PlanApproval, a task whose plan waits
 // for the owner's go is in the approval lane beside the proposed
 // subtasks, whatever its status, and in no status lane; an approved
-// plan, a started or closed task, a planning request under way, an ask
-// task, a snoozed or a deleted task is not.
+// plan, a started or closed task, a task with a run recorded, a planning
+// request under way, an ask task, a snoozed or a deleted task is not.
 func TestWebTasksPlanApproval(t *testing.T) {
-	web := planApprovalTasks(t)
+	web, _ := planApprovalTasks(t)
 	views, totals, err := web.Tasks(ctx, inboxQuery)
 	if err != nil {
 		t.Fatal(err)
 	}
 	backlog, review := store.TaskLane{Status: store.StatusBacklog}, store.TaskLane{Status: store.StatusReview}
-	want := map[store.TaskLane][]int64{store.ApprovalLane: {101, 103, 107, 110}, backlog: {102, 105, 106, 109},
-		review: {104}}
+	want := map[store.TaskLane][]int64{store.ApprovalLane: {101, 103, 107, 110, 113},
+		backlog: {102, 105, 106, 109, 114}, review: {104}}
 	if got := laneIDs(inboxQuery, views); !reflect.DeepEqual(got, want) {
 		t.Errorf("lanes = %v, want %v", got, want)
 	}
-	wantTotals := map[store.TaskLane]int{store.ApprovalLane: 4, backlog: 4, review: 1}
+	wantTotals := map[store.TaskLane]int{store.ApprovalLane: 5, backlog: 5, review: 1}
 	if !reflect.DeepEqual(totals, wantTotals) {
 		t.Errorf("totals = %v, want %v", totals, wantTotals)
 	}
@@ -121,7 +137,7 @@ func TestWebTasksPlanApproval(t *testing.T) {
 		}
 	}
 	slices.Sort(planned)
-	if want := []int64{101, 103, 107}; !reflect.DeepEqual(planned, want) {
+	if want := []int64{101, 103, 107, 113}; !reflect.DeepEqual(planned, want) {
 		t.Errorf("PlanAwaitingApproval = %v, want %v (not the subtask 110)", planned, want)
 	}
 }
@@ -129,18 +145,33 @@ func TestWebTasksPlanApproval(t *testing.T) {
 // TestWebTasksPlanApprovalLimit: the approval lane's limit takes its most
 // recently changed task, a proposed subtask or a plan alike.
 func TestWebTasksPlanApprovalLimit(t *testing.T) {
-	web := planApprovalTasks(t)
-	q := inboxQuery
-	q.Statuses, q.Limit = []store.TaskStatus{store.StatusWaitingOnYou}, 1
-	views, totals, err := web.Tasks(ctx, q)
-	if err != nil {
-		t.Fatal(err)
+	// newestMinutes is past every fixture task's update.
+	const newestMinutes = 60
+	cases := []struct {
+		name   string
+		newest int64
+		status store.TaskStatus
+	}{
+		{"a proposed subtask newest", 110, store.StatusBacklog},
+		{"a plan newest", 103, store.StatusWaitingOnYou},
 	}
-	if got, want := taskIDs(views), []int64{110}; !reflect.DeepEqual(got, want) {
-		t.Errorf("Tasks = %v, want %v (the approval lane's most recent)", got, want)
-	}
-	if want := map[store.TaskLane]int{store.ApprovalLane: 4}; !reflect.DeepEqual(totals, want) {
-		t.Errorf("totals = %v, want %v", totals, want)
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			web, dbURL := planApprovalTasks(t)
+			setTask(t, dbURL, c.newest, c.status, "gordon", newestMinutes)
+			q := inboxQuery
+			q.Statuses, q.Limit = []store.TaskStatus{store.StatusWaitingOnYou}, 1
+			views, totals, err := web.Tasks(ctx, q)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := taskIDs(views); !reflect.DeepEqual(got, []int64{c.newest}) {
+				t.Errorf("Tasks = %v, want [%d] (the approval lane's most recent)", got, c.newest)
+			}
+			if want := map[store.TaskLane]int{store.ApprovalLane: 5}; !reflect.DeepEqual(totals, want) {
+				t.Errorf("totals = %v, want %v", totals, want)
+			}
+		})
 	}
 }
 
@@ -148,7 +179,7 @@ func TestWebTasksPlanApprovalLimit(t *testing.T) {
 // whose plan waits stays in its status's lane and only the proposed
 // subtask awaits approval; the view still says its plan waits.
 func TestWebTasksWithoutPlanApproval(t *testing.T) {
-	web := planApprovalTasks(t)
+	web, _ := planApprovalTasks(t)
 	q := inboxQuery
 	q.PlanApproval = false
 	views, _, err := web.Tasks(ctx, q)
@@ -156,7 +187,7 @@ func TestWebTasksWithoutPlanApproval(t *testing.T) {
 		t.Fatal(err)
 	}
 	backlog, review := store.TaskLane{Status: store.StatusBacklog}, store.TaskLane{Status: store.StatusReview}
-	want := map[store.TaskLane][]int64{store.ApprovalLane: {110}, backlog: {101, 102, 105, 106, 107, 109},
+	want := map[store.TaskLane][]int64{store.ApprovalLane: {110}, backlog: {101, 102, 105, 106, 107, 109, 113, 114},
 		{Status: store.StatusWaitingOnYou}: {103}, review: {104}}
 	if got := laneIDs(q, views); !reflect.DeepEqual(got, want) {
 		t.Errorf("lanes = %v, want %v", got, want)
@@ -192,5 +223,17 @@ func TestWebTaskViewPlanAwaitingApprovalByStatus(t *testing.T) {
 	}
 	if v.PlanAwaitingApproval {
 		t.Error("task 102 without a plan: PlanAwaitingApproval = true, want false")
+	}
+}
+
+// TestPlanRunFamiliesAreTheTaskFamilies: the runs that keep a plan out of
+// the inbox are those approve-plan refuses as in progress.
+func TestPlanRunFamiliesAreTheTaskFamilies(t *testing.T) {
+	quoted := make([]string, len(run.TaskFamilies))
+	for i, f := range run.TaskFamilies {
+		quoted[i] = "'" + string(f) + "'"
+	}
+	if want := strings.Join(quoted, ", "); store.PlanRunFamilies != want {
+		t.Errorf("PlanRunFamilies = %s, want %s", store.PlanRunFamilies, want)
 	}
 }

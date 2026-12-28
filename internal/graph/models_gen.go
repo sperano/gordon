@@ -1216,7 +1216,7 @@ type TaskSummary struct {
 	Tags []TaskTag `json:"tags"`
 	// Whether the task is an open agent's subtask still waiting for the owner's go (approveSubtasks on its parent): it never starts before it.
 	AwaitingApproval bool `json:"awaitingApproval"`
-	// Whether the task's plan waits for the owner's go (approvePlan): a do task neither closed nor started, no revision of its plan approved and no planning request under way.
+	// Whether the task's plan waits for the owner's go (approvePlan): a do task neither closed nor ever started (no status or recorded run approvePlan refuses as in progress), no revision of its plan approved and no planning request under way.
 	PlanAwaitingApproval bool `json:"planAwaitingApproval"`
 	// The name of the task's cores choice (one of newTaskOptions' cores); null without one, when its runs take the default choice. The board's cards resolve the default from newTaskOptions, not repeated here.
 	Cores *string `json:"cores,omitempty"`

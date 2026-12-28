@@ -12,6 +12,9 @@ import (
 // MigrationLockKey exposes the advisory lock key to the external tests.
 const MigrationLockKey = migrationLockKey
 
+// PlanRunFamilies exposes the run families planAwaitingApproval checks.
+const PlanRunFamilies = planRunFamilies
+
 // GordonTables exposes the tables a role's grants are revoked on.
 var GordonTables = gordonTables
 

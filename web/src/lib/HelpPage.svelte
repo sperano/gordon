@@ -89,7 +89,7 @@
 			<strong>Approve</strong>: a subtask an agent proposes waits in the board's <em>needs approval</em> view
 			(its proposed siblings grouped under their parent plan) and the inbox's <em>waiting for approval</em>
 			section, and never starts, until it is approved or rejected on its page or its parent's. A task whose plan
-			waits for your approval (not started, its Session not revising it) is listed there too, marked
+			waits for your approval (never started, its Session not revising it) is listed there too, marked
 			<em>plan</em>, until its plan is approved or the task closed.
 		</li>
 		<li>

@@ -2583,8 +2583,9 @@ server do not change.
   changed first, without the tasks awaiting approval;
   `awaitingApproval`: the open tasks waiting for the owner's go, whatever
   their status (an agent's proposed subtask, or a do task whose plan
-  waits: not started, no revision approved, no planning request under
-  way, its `planAwaitingApproval`),
+  waits: never started (a status approve-plan refuses as `in-progress`,
+  or a run of the task recorded), no revision approved, no planning
+  request under way, its `planAwaitingApproval`),
   its 200 most recently changed; neither a snoozed task nor one waiting on you while an
   open task, neither done nor won't do, blocks it; `readyToMergePullRequests`:
   the ready tasks' agent pull requests, read at once, which the inbox links on
