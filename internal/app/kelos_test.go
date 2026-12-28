@@ -15,6 +15,7 @@ import (
 	"github.com/sperano/gordon/internal/config"
 	"github.com/sperano/gordon/internal/dispatch"
 	"github.com/sperano/gordon/internal/event"
+	"github.com/sperano/gordon/internal/githubapp"
 	"github.com/sperano/gordon/internal/globalsession"
 	"github.com/sperano/gordon/internal/kelos"
 	"github.com/sperano/gordon/internal/kelos/kelostest"
@@ -135,6 +136,28 @@ func TestGlobalSessionWiring(t *testing.T) {
 	chat := executors(cfg, s, k, nil, nil, discardLog(), nil, nil)[action.ChatSession].(*asklane.Executor)
 	if chat.Global == nil || chat.Global.Store != s || chat.Global.Refresh == nil || !chat.Global.Config.Managed() {
 		t.Fatalf("chat lifecycle %+v", chat.Global)
+	}
+}
+
+// TestSubmitRepositoryWiring: with the GitHub App, the submit executor
+// holds runs on the App's view of the routing projects' repositories, its
+// hold notices on the store authored by Gordon's service user; without
+// it, it checks none.
+func TestSubmitRepositoryWiring(t *testing.T) {
+	cfg := config.Worker{Routing: profiletest.Defaults(), Kelos: &config.Kelos{}}
+	cfg.Routing.Policy.ServiceUser = "gordon-bot"
+	s, k := &store.Store{}, &kelos.Client{}
+	bare := executors(cfg, s, k, nil, nil, discardLog(), nil, nil)[action.SubmitTask].(*submit.Executor)
+	if bare.Repositories != nil || bare.Projects != nil || bare.Notices != nil || bare.Author != "" {
+		t.Fatalf("submit executor without the App checks repositories: %+v", bare)
+	}
+	app := &githubapp.App{}
+	ex := executors(cfg, s, k, app, nil, discardLog(), nil, nil)[action.SubmitTask].(*submit.Executor)
+	if r, ok := ex.Repositories.(submit.AppRepositories); !ok || r.App != app {
+		t.Fatalf("submit repositories %#v, want the App's", ex.Repositories)
+	}
+	if ex.Notices != s || ex.Author != "gordon-bot" || !reflect.DeepEqual(ex.Projects, cfg.Routing.Projects) {
+		t.Fatalf("submit notices %v by %q on projects %v", ex.Notices, ex.Author, ex.Projects)
 	}
 }
 

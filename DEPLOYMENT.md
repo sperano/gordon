@@ -2167,7 +2167,10 @@ behaviour.
   `gordon_upstream_requests_total{provider,result}`, `gordon_upstream_request_duration_seconds{provider}`,
   `gordon_kelos_requests_total{op,result}`, `gordon_kelos_request_duration_seconds{op}`,
   `gordon_kelos_submissions_total{result}` (`created`, `recovered`, `collision`, `deferred-limit`,
-  `deferred-branch`, `deferred-task`, `deferred-admission`, `refused`, `ambiguous`, `error`), `gordon_kelos_unstarted_tasks`
+  `deferred-branch`, `deferred-task`, `deferred-admission`,
+  `deferred-repository` (a run whose Workspace's repository the App's installation cannot see yet, held
+  queued with a notice on its task instead of a Task whose clone would fail),
+  `refused`, `ambiguous`, `error`), `gordon_kelos_unstarted_tasks`
   (Tasks without a phase 15 minutes after their creation at the last admission check, not counted against
   their variant's limit), `gordon_run_observations_total{state}`,
   `gordon_reconcile_runs_total{result}`, `gordon_reconcile_duration_seconds`,
