@@ -74,6 +74,8 @@ type Store interface {
 	// GlobalChatTask is the global chat task's Gordon id
 	// (store.ErrNoGlobalChat without one).
 	GlobalChatTask(ctx context.Context) (int64, error)
+	// PlanStore settles planning requests (planning.go).
+	PlanStore
 }
 
 // Executor performs ask-session actions: it resumes the Session when
@@ -134,6 +136,9 @@ type Executor struct {
 type AskTokens interface {
 	MintAsk(task int64) string
 	MintAskAs(task int64, agent string) (string, error)
+	// MintPlan is a planning request's token (planning.go): it reads and
+	// proposes the task's plan, nothing else.
+	MintPlan(task int64, agent, request string) (string, error)
 }
 
 // Errors an ask is deferred or retried with.
@@ -164,6 +169,9 @@ type ask struct {
 	// askTask reports the task in ask mode (status.go), read before the
 	// message is posted.
 	askTask bool
+	// plan is a planning request's key (route.AskSpec.PlanRequest), ""
+	// for any other ask (planning.go).
+	plan string
 	// refresh is the command run in the Session pod before the message
 	// is posted (a chat to a Session Gordon created from a template).
 	refresh []string
@@ -186,7 +194,8 @@ func parseAsk(a action.Action) (ask, error) {
 	if !ok || name == "" || spec.Task <= 0 || a.Value == "" {
 		return ask{}, fmt.Errorf("ask %q: no session, task or value", a.Key)
 	}
-	return ask{spec: spec, session: name, id: "gordon/" + a.Value, key: ReplyKey(name, a.Value), value: a.Value}, nil
+	return ask{spec: spec, session: name, id: "gordon/" + a.Value, key: ReplyKey(name, a.Value), value: a.Value,
+		plan: spec.PlanRequest}, nil
 }
 
 func parseChat(a action.Action) (ask, error) {
@@ -231,9 +240,9 @@ func (e *Executor) Execute(ctx context.Context, a action.Action) error {
 	}
 	s, err := e.ready(ctx, q.session)
 	if err != nil {
-		return e.noteHold(ctx, q, e.absent(ctx, q, err))
+		return e.noteUnready(ctx, q, e.absent(ctx, q, err))
 	}
-	return e.noteHold(ctx, q, e.converse(ctx, string(a.Target), e.fromTemplate(q, s), s))
+	return planDone(e.noteHold(ctx, q, e.converse(ctx, string(a.Target), e.fromTemplate(q, s), s)))
 }
 
 // task reads the row of q's task, and the global chat task of a chat
@@ -393,7 +402,8 @@ const askFirstPrompt = "The owner created this task from the text below and aske
 // by its Gordon id gordonID (the task_id of Gordon's MCP tools), the ask
 // token that reads it (when there is one), the task's conversation (with
 // a token), an ask-first task's first ask its instructions
-// (askFirstPrompt), then the owner's text.
+// (askFirstPrompt), a planning request its own (planNowPrompt), then the
+// owner's text.
 //
 // A project chat's ask (spec.Chat) is about no task: its header goes on to
 // say so, naming the chat task as the thread that holds the earlier turns,
@@ -406,7 +416,12 @@ func Message(spec route.AskSpec, gordonID int64, token string) string {
 		header += chatHeader
 	}
 	text := spec.Text
-	if spec.AskFirst {
+	switch {
+	case spec.PlanRequest != "" && text != "":
+		text = planNowPrompt + "\n\n" + text
+	case spec.PlanRequest != "":
+		text = planNowPrompt
+	case spec.AskFirst:
 		text = askFirstPrompt + "\n\n" + text
 	}
 	if token == "" {

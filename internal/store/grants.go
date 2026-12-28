@@ -67,6 +67,7 @@ var workerTables = []string{
 	"sibling_trial_merges",
 	"subtask_wakes",
 	"task_labels",
+	"task_planning",
 	"task_plans",
 	"task_pull_requests",
 	"task_relations",
@@ -141,6 +142,9 @@ var workerUpdates = map[string]string{
 	// fixed. A plan revision has none: it is fixed once proposed.
 	"task_plans": "latest, approved_revision, approved_by, approved_at, resolved, original_title, " +
 		"original_description, original_format, applied_at, updated_at",
+	// A task's planning takes each new request (plan-now) and where it
+	// stands; its task is fixed.
+	"task_planning": "request, state, base_revision, reason, requested_at, updated_at",
 	// A speculative resolution is settled once; its heads are fixed.
 	"sibling_resolutions": "outcome, settled_at",
 	// An ntfy send's reservation gets its outcome; its head and attempt
@@ -551,11 +555,12 @@ func receiverGrants(name, revoke, usage string) []string {
 	}
 }
 
-// planTables are a task's plan (its revisions and its head): the worker
-// writes them (workerTables), the receiver's /v2/ API and the web role
-// read them.
+// planTables are a task's plan (its revisions and its head) and its
+// planning activity: the worker writes them (workerTables), the
+// receiver's /v2/ API and the web role read them.
 var planTables = []string{
 	"plan_revisions",
+	"task_planning",
 	"task_plans",
 }
 

@@ -195,6 +195,9 @@ func (r *Resolver) newTask(ctx context.Context, title string, description *strin
 	if isTrue(f.AskFirst) {
 		askFirstText(nt)
 	}
+	if isTrue(f.PlanNow) {
+		planNowText(nt)
+	}
 	nt.Agent, nt.Effort = deref(f.Agent), deref(f.Effort)
 	nt.Cores, nt.Memory, nt.Account = deref(f.Cores), deref(f.Memory), deref(f.Account)
 	nt.Local, nt.ManualSteps, nt.Send = isTrue(f.Local), isTrue(f.ManualSteps), isTrue(f.Send)
@@ -239,6 +242,14 @@ func askFirstText(nt *event.CommandNewTask) {
 	if strings.TrimSpace(nt.Description) == "" {
 		nt.Description = nt.Title
 	}
+}
+
+// planNowText makes nt a plan-now task of its free text, its title and
+// description taken as askFirstText takes them.
+func planNowText(nt *event.CommandNewTask) {
+	askFirst := nt.AskFirst
+	askFirstText(nt)
+	nt.AskFirst, nt.PlanNow = askFirst, true
 }
 
 // checkUploads refuses a new task attached to an upload that is not

@@ -69,6 +69,10 @@ type Decision struct {
 	// Plan is an approve-plan's approval; the store records it in the
 	// decision's transaction, before the subtask writes.
 	Plan *PlanApproval `json:"plan,omitempty"`
+	// Planning is the task's planning write (a plan-now's request, the
+	// supersede of an open one); the store makes it in the decision's
+	// transaction once the decision acts.
+	Planning *PlanningChange `json:"planning,omitempty"`
 	// Alerts are an Alertmanager notification's alerts; the store
 	// records them in the decision's transaction.
 	Alerts *AlertIntake `json:"alerts,omitempty"`
@@ -231,6 +235,8 @@ type State struct {
 	// Plan is the task's plan a plan command decides on (Reads.Plan):
 	// nil unread, Latest 0 for a task with no revision.
 	Plan *PlanState `json:"plan,omitempty"`
+	// Planning is the task's planning (Reads.Planning): nil unread.
+	Planning *PlanningState `json:"planning,omitempty"`
 }
 
 // PRHistory is what the review-round caps count rounds from.

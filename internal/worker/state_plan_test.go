@@ -67,3 +67,64 @@ func TestStateReaderPlanFailures(t *testing.T) {
 		t.Errorf("no reader: %+v, %v", st.Plan, err)
 	}
 }
+
+// fakePlanning serves a planning and counts its reads.
+type fakePlanning struct {
+	planning route.PlanningState
+	err      error
+	reads    []int64
+}
+
+func (f *fakePlanning) PlanningStateOf(_ context.Context, task int64) (route.PlanningState, error) {
+	f.reads = append(f.reads, task)
+	return f.planning, f.err
+}
+
+// commandEvent is command name on task 5.
+func commandEvent(name event.CommandName) event.Event {
+	return event.Event{Kind: event.CommandTask, OnTask: &event.OnTask{Task: event.Task{ID: 5}},
+		Command: &event.Command{Name: name, Task: 5}}
+}
+
+// TestStateReaderReadsThePlanning: a planning command and a start read
+// the task's planning; an ask reads none.
+func TestStateReaderReadsThePlanning(t *testing.T) {
+	want := route.PlanningState{Request: "web-r1", State: route.PlanningActive}
+	for name, reads := range map[event.CommandName]bool{event.CommandPlanNow: true, event.CommandCancelPlanning: true,
+		event.CommandStart: true, event.CommandAsk: false} {
+		planning := &fakePlanning{planning: want}
+		st, err := StateReader{Config: profiletest.Defaults(), Tasks: gordonTaskFive(), Planning: planning}.Read(
+			context.Background(), commandEvent(name), replay.Ledger{})
+		switch {
+		case err != nil:
+			t.Errorf("%s: %v", name, err)
+		case reads && (st.Planning == nil || *st.Planning != want || !reflect.DeepEqual(planning.reads, []int64{5})):
+			t.Errorf("%s: planning %+v, reads %v; want %+v of task 5", name, st.Planning, planning.reads, want)
+		case !reads && (st.Planning != nil || len(planning.reads) != 0):
+			t.Errorf("%s: planning %+v, reads %v; want none", name, st.Planning, planning.reads)
+		}
+	}
+}
+
+// TestStateReaderPlanningFailures: a failed read fails the read and
+// leaves the planning unread; without a reader, a planning command's
+// read fails, a start's does not (it decides without a planning).
+func TestStateReaderPlanningFailures(t *testing.T) {
+	cfg := profiletest.Defaults()
+	down := errors.New("planning down")
+	st, err := StateReader{Config: cfg, Tasks: gordonTaskFive(), Planning: &fakePlanning{err: down}}.Read(
+		context.Background(), commandEvent(event.CommandStart), replay.Ledger{})
+	if !errors.Is(err, down) || st.Planning != nil {
+		t.Errorf("failed read: %+v, %v", st.Planning, err)
+	}
+	st, err = StateReader{Config: cfg, Tasks: gordonTaskFive()}.Read(context.Background(),
+		commandEvent(event.CommandPlanNow), replay.Ledger{})
+	if !errors.Is(err, errNoPlanning) || st.Planning != nil {
+		t.Errorf("no reader, plan-now: %+v, %v", st.Planning, err)
+	}
+	st, err = StateReader{Config: cfg, Tasks: gordonTaskFive()}.Read(context.Background(),
+		commandEvent(event.CommandStart), replay.Ledger{})
+	if err != nil || st.Planning != nil {
+		t.Errorf("no reader, start: %+v, %v", st.Planning, err)
+	}
+}

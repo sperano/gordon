@@ -542,6 +542,13 @@ type NewTaskFields struct {
 	// the title. Refused with send, with a mode other than DO, and in a
 	// project without an ask lane.
 	AskFirst *bool `json:"askFirst,omitempty"`
+	// Plan Now: the owner's free text becomes a DO task saved in the backlog,
+	// whose project Session is asked for its plan (see Task.planning): it
+	// proposes a plan revision for the owner to review, and starts nothing.
+	// Title and description as askFirst takes them. Refused with send, with
+	// askFirst, with a mode other than DO, and in a project without an ask
+	// lane.
+	PlanNow *bool `json:"planNow,omitempty"`
 	// Branch into subtask: the transcript entry (a message) the task is
 	// branched from. The task must then have one PARENT relation, to the task
 	// whose thread holds the entry. That thread records the command (a
@@ -700,6 +707,19 @@ type PlanRevision struct {
 	Author string `json:"author"`
 	// When the revision was proposed.
 	CreatedAt *time.Time `json:"createdAt,omitempty"`
+}
+
+// A task's latest planning request.
+type PlanningActivity struct {
+	// Where the request stands.
+	State PlanningState `json:"state"`
+	// Why it was superseded (cancelled, started, closed, approved) or failed
+	// (session-unavailable, turn-ended); null otherwise.
+	Reason *string `json:"reason,omitempty"`
+	// When the owner asked for it.
+	RequestedAt time.Time `json:"requestedAt"`
+	// When its state last changed.
+	UpdatedAt time.Time `json:"updatedAt"`
 }
 
 type Pod struct {
@@ -1731,6 +1751,76 @@ func (e *PlanShape) UnmarshalJSON(b []byte) error {
 }
 
 func (e PlanShape) MarshalJSON() ([]byte, error) {
+	var buf bytes.Buffer
+	e.MarshalGQL(&buf)
+	return buf.Bytes(), nil
+}
+
+// Where a planning request stands.
+type PlanningState string
+
+const (
+	// Queued for the project's Session, not reached yet (busy, resuming, not ready). The task stays in the backlog.
+	PlanningStateWaitingForSession PlanningState = "WAITING_FOR_SESSION"
+	// Posted to the Session, which is drafting the plan. The task stays in the backlog.
+	PlanningStatePlanning PlanningState = "PLANNING"
+	// Answered without a new plan revision: the Session asks the owner. The task waits on the owner.
+	PlanningStateNeedsYourAnswer PlanningState = "NEEDS_YOUR_ANSWER"
+	// Answered with a new plan revision for the owner to review. The task waits on the owner.
+	PlanningStatePlanReady PlanningState = "PLAN_READY"
+	// Ended by the owner (cancelled, a start, a close or an approval): a late reply is archived as superseded.
+	PlanningStateSuperseded PlanningState = "SUPERSEDED"
+	// The request never reached its Session, or its turn ended without completing. The task stays in the backlog, and Plan Now may be asked again.
+	PlanningStateFailed PlanningState = "FAILED"
+)
+
+var AllPlanningState = []PlanningState{
+	PlanningStateWaitingForSession,
+	PlanningStatePlanning,
+	PlanningStateNeedsYourAnswer,
+	PlanningStatePlanReady,
+	PlanningStateSuperseded,
+	PlanningStateFailed,
+}
+
+func (e PlanningState) IsValid() bool {
+	switch e {
+	case PlanningStateWaitingForSession, PlanningStatePlanning, PlanningStateNeedsYourAnswer, PlanningStatePlanReady, PlanningStateSuperseded, PlanningStateFailed:
+		return true
+	}
+	return false
+}
+
+func (e PlanningState) String() string {
+	return string(e)
+}
+
+func (e *PlanningState) UnmarshalGQL(v any) error {
+	str, ok := v.(string)
+	if !ok {
+		return fmt.Errorf("enums must be strings")
+	}
+
+	*e = PlanningState(str)
+	if !e.IsValid() {
+		return fmt.Errorf("%s is not a valid PlanningState", str)
+	}
+	return nil
+}
+
+func (e PlanningState) MarshalGQL(w io.Writer) {
+	_, _ = fmt.Fprint(w, strconv.Quote(e.String()))
+}
+
+func (e *PlanningState) UnmarshalJSON(b []byte) error {
+	s, err := strconv.Unquote(string(b))
+	if err != nil {
+		return err
+	}
+	return e.UnmarshalGQL(s)
+}
+
+func (e PlanningState) MarshalJSON() ([]byte, error) {
 	var buf bytes.Buffer
 	e.MarshalGQL(&buf)
 	return buf.Bytes(), nil

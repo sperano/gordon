@@ -83,13 +83,13 @@ func TestCommandDeleteArchived(t *testing.T) {
 }
 
 // TestCommandDeleteReads: a delete reads the task's linked pull request,
-// which it closes when open.
+// which it closes when open, and its planning, which it supersedes.
 func TestCommandDeleteReads(t *testing.T) {
 	ev, err := event.Parse(cmd(t, deleteCmd))
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := route.Reads{Task: 5, OwnerRequest: true, TaskPullRequest: true}
+	want := route.Reads{Task: 5, OwnerRequest: true, TaskPullRequest: true, Planning: true}
 	if got := router().Reads(ev); got != want {
 		t.Errorf("delete reads %+v, want %+v", got, want)
 	}

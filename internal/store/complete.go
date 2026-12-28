@@ -91,6 +91,9 @@ func (s *Store) CompleteWith(ctx context.Context, l Lease, dec route.Decision, t
 		if _, err := changeStatus(ctx, tx, dec); err != nil {
 			return err
 		}
+		if err := recordPlanning(ctx, tx, dec); err != nil {
+			return err
+		}
 		if transcriptErr, err = recordTranscriptSavepoint(ctx, tx, l.ID, t); err != nil {
 			return err
 		}

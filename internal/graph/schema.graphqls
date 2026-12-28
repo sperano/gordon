@@ -461,6 +461,15 @@ input NewTaskFields {
   """
   askFirst: Boolean = false
   """
+  Plan Now: the owner's free text becomes a DO task saved in the backlog,
+  whose project Session is asked for its plan (see Task.planning): it
+  proposes a plan revision for the owner to review, and starts nothing.
+  Title and description as askFirst takes them. Refused with send, with
+  askFirst, with a mode other than DO, and in a project without an ask
+  lane.
+  """
+  planNow: Boolean = false
+  """
   Branch into subtask: the transcript entry (a message) the task is
   branched from. The task must then have one PARENT relation, to the task
   whose thread holds the entry. That thread records the command (a

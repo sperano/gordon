@@ -112,7 +112,8 @@ var CommandNames = []CommandName{CommandStart, CommandCancel, CommandRestart, Co
 	CommandNote, CommandSetFixSuggestions, CommandSetAgent, CommandSetResources, CommandSetAccount, CommandComment,
 	CommandCreateSubtask,
 	CommandSetFlag, CommandCreateTask, CommandCreateSubtasks, CommandWaitSubtasks, CommandApproveSubtasks, CommandRejectSubtasks, CommandWake,
-	CommandMove, CommandDelete, CommandCancelBuild, CommandSetMode, CommandApprovePlan, CommandKeepPlan}
+	CommandMove, CommandDelete, CommandCancelBuild, CommandSetMode, CommandApprovePlan, CommandKeepPlan, CommandPlanNow,
+	CommandCancelPlanning}
 
 // SubtaskCommands are the agent-created subtask commands: each takes
 // only its own argument (validSubtaskCommand).
@@ -169,7 +170,7 @@ var WebCommands = []CommandName{CommandStart, CommandCancel, CommandRestart, Com
 	CommandNote, CommandSetFixSuggestions, CommandSetAgent, CommandSetResources, CommandSetAccount, CommandCreateTask,
 	CommandApproveSubtasks,
 	CommandRejectSubtasks, CommandMove, CommandDelete, CommandCancelBuild, CommandSetMode, CommandApprovePlan,
-	CommandKeepPlan}
+	CommandKeepPlan, CommandPlanNow, CommandCancelPlanning}
 
 // WebCommandHeader marks an inbox row of a command the web app stored.
 const WebCommandHeader = "X-Gordon-Web-Command"

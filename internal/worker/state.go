@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"slices"
 	"sync"
 	"time"
 
@@ -128,6 +129,9 @@ type StateReader struct {
 	// Plans reads a task's plan for a plan command (nil: such a command
 	// is retried).
 	Plans PlanReader
+	// Planning reads a task's planning for the commands that decide on
+	// it (nil: a planning command is retried).
+	Planning PlanningReader
 	// Builds is the image catalogue the router routes pushes against
 	// (nil: image builds off, no push's net change is read); Changes
 	// reads a push's net change for the images' file patterns (nil:
@@ -241,6 +245,10 @@ func (s StateReader) readTaskRelated(ctx context.Context, ev event.Event, need r
 	}
 	if need.Plan > 0 && st.Task != nil {
 		errs = append(errs, s.readPlan(ctx, need.Plan, st))
+	}
+	if need.Planning && st.Task != nil {
+		planning := ev.Command != nil && slices.Contains(event.PlanningCommands, ev.Command.Name)
+		errs = append(errs, s.readPlanning(ctx, planning, st))
 	}
 	if need.Parents && st.Task != nil {
 		errs = append(errs, s.readParents(ctx, st))

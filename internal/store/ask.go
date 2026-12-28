@@ -97,10 +97,14 @@ func notifyAnswer(ctx context.Context, tx pgx.Tx, task int64, statuses []TaskSta
 // thing keeping it running, and no reply will move it. The task row is
 // locked first, as RecordAskReply locks it, so of a reply and a failure
 // recorded at once the later sees the earlier. Any other action, a task
-// in another mode or without a row, is left alone.
+// in another mode or without a row, is left alone. A planning request's
+// ask fails its request first (settleFailedPlanning).
 func settleFailedAsk(ctx context.Context, tx pgx.Tx, u unmade) error {
 	if action.Kind(u.Kind) != action.AskSession {
 		return nil
+	}
+	if err := settleFailedPlanning(ctx, tx, u); err != nil {
+		return err
 	}
 	key, _, _ := strings.Cut(u.Value, "/")
 	task, err := strconv.ParseInt(key, 10, 64)

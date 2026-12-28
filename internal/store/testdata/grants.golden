@@ -49,6 +49,7 @@ receiver tags none
 receiver task_attachment_chunks none
 receiver task_attachments none
 receiver task_labels none
+receiver task_planning SELECT all
 receiver task_plans SELECT all
 receiver task_pull_requests none
 receiver task_relations none
@@ -130,6 +131,7 @@ web task_attachment_chunks INSERT all
 web task_attachments SELECT all
 web task_attachments INSERT author, bytes, content_type, created_at, file_name, sha256, size, task_id, upload_id; not id, imported_at, missing
 web task_labels none
+web task_planning SELECT all
 web task_plans SELECT all
 web task_pull_requests SELECT all
 web task_relations SELECT all
@@ -272,6 +274,9 @@ worker task_labels SELECT all
 worker task_labels INSERT all
 worker task_labels UPDATE created_by; not created_at, task_id, title
 worker task_labels DELETE
+worker task_planning SELECT all
+worker task_planning INSERT all
+worker task_planning UPDATE base_revision, reason, request, requested_at, state, updated_at; not task_id
 worker task_plans SELECT all
 worker task_plans INSERT all
 worker task_plans UPDATE applied_at, approved_at, approved_by, approved_revision, latest, original_description, original_format, original_title, resolved, updated_at; not task_id

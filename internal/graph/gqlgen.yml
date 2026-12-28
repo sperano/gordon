@@ -16,6 +16,7 @@ schema:
   - pageviews.graphqls
   - chatreads.graphqls
   - plans.graphqls
+  - planning.graphqls
 exec:
   filename: generated.go
   package: graph
@@ -67,6 +68,8 @@ models:
       planRevisions:
         resolver: true
       planApproval:
+        resolver: true
+      planning:
         resolver: true
   Inbox:
     fields:

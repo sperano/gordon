@@ -1,0 +1,254 @@
+package store
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+
+	"github.com/sperano/gordon/internal/action"
+	"github.com/sperano/gordon/internal/route"
+)
+
+// SupersededDetail is the detail of a planning request's late reply,
+// archived as superseded: recorded in the thread, it changes no status
+// and notifies nothing.
+const SupersededDetail = "ask superseded"
+
+// ErrPlanningSuperseded refuses a planning request's plan proposed once
+// the request is no longer pending (superseded, failed, answered, or
+// replaced by a newer one).
+var ErrPlanningSuperseded = errors.New("planning request is no longer pending")
+
+// PlanningRecord is a task's planning as the reads show it: its latest
+// request's key and state, why it was superseded or failed, and when it
+// was made and last changed.
+type PlanningRecord struct {
+	Request     string
+	State       string
+	Reason      string
+	RequestedAt time.Time
+	UpdatedAt   time.Time
+}
+
+// PlanningStateOf is what a command reads of task's planning: its
+// latest request and state (empty for a task never planned), and
+// whether its plan is approved.
+func (s *Store) PlanningStateOf(ctx context.Context, task int64) (route.PlanningState, error) {
+	var p route.PlanningState
+	err := s.pool.QueryRow(ctx, `SELECT coalesce((SELECT request FROM task_planning WHERE task_id = $1), ''),
+			coalesce((SELECT state FROM task_planning WHERE task_id = $1), ''),
+			EXISTS (SELECT 1 FROM task_plans WHERE task_id = $1 AND approved_revision IS NOT NULL)`,
+		task).Scan(&p.Request, &p.State, &p.PlanApproved)
+	return p, err
+}
+
+// planningOf reads task's planning in tx, nil for a task never planned.
+func planningOf(ctx context.Context, tx pgx.Tx, task int64) (*PlanningRecord, error) {
+	var p PlanningRecord
+	err := tx.QueryRow(ctx, `SELECT request, state, reason, requested_at, updated_at FROM task_planning
+		WHERE task_id = $1`, task).Scan(&p.Request, &p.State, &p.Reason, &p.RequestedAt, &p.UpdatedAt)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, nil
+	}
+	return &p, err
+}
+
+// recordPlanning makes a decision's planning write (route.PlanningChange)
+// in its transaction, once the decision acts: a new request replaces the
+// task's row, waiting, its base the plan's latest revision; a supersede
+// ends the open request (route.PlanningOpen, or c.From) for its reason.
+func recordPlanning(ctx context.Context, tx pgx.Tx, dec route.Decision) error {
+	c := dec.Planning
+	if c == nil || len(dec.Families) == 0 ||
+		(dec.Families[0].Outcome != route.Act && dec.Families[0].Outcome != route.Dispatch) {
+		return nil
+	}
+	if c.Request != "" {
+		_, err := tx.Exec(ctx, `INSERT INTO task_planning (task_id, request, state, base_revision)
+			VALUES ($1, $2, $3, coalesce((SELECT latest FROM task_plans WHERE task_id = $1), 0))
+			ON CONFLICT (task_id) DO UPDATE SET request = excluded.request, state = excluded.state,
+				base_revision = excluded.base_revision, reason = '', requested_at = now(), updated_at = now()`,
+			c.Task, c.Request, route.PlanningWaiting)
+		if err != nil {
+			return fmt.Errorf("recording task %d's planning request: %w", c.Task, err)
+		}
+		return nil
+	}
+	return supersedePlanning(ctx, tx, c.Task, c.From, c.Reason)
+}
+
+// supersedePlanning ends task's open planning request (one of from,
+// route.PlanningOpen when empty) for reason.
+func supersedePlanning(ctx context.Context, tx pgx.Tx, task int64, from []string, reason string) error {
+	if len(from) == 0 {
+		from = route.PlanningOpen
+	}
+	return setPlanning(ctx, tx, task, "", from, route.PlanningSuperseded, reason)
+}
+
+// setPlanning moves task's planning to state for reason when it is in
+// one of from, and its request is request ("" for any).
+func setPlanning(ctx context.Context, tx pgx.Tx, task int64, request string, from []string, state, reason string) error {
+	_, err := tx.Exec(ctx, `UPDATE task_planning SET state = $3, reason = $4, updated_at = now()
+		WHERE task_id = $1 AND ($2 = '' OR request = $2) AND state = ANY($5)`, task, request, state, reason, from)
+	if err != nil {
+		return fmt.Errorf("setting task %d's planning %s: %w", task, state, err)
+	}
+	return nil
+}
+
+// PlanningPostable reports whether task's planning request request may
+// still be posted to its Session: it is the task's latest and pending.
+func (s *Store) PlanningPostable(ctx context.Context, task int64, request string) (bool, error) {
+	var ok bool
+	err := s.pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM task_planning
+		WHERE task_id = $1 AND request = $2 AND state = ANY($3))`, task, request, route.PlanningPending).Scan(&ok)
+	return ok, err
+}
+
+// MarkPlanning records that task's planning request request reached its
+// Session: waiting becomes planning. Any other state is left.
+func (s *Store) MarkPlanning(ctx context.Context, task int64, request string) error {
+	return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		return setPlanning(ctx, tx, task, request, []string{route.PlanningWaiting}, route.PlanningActive, "")
+	})
+}
+
+// RecordPlanReply records a planning request's reply e (its key is
+// recorded once, as RecordAskReply's) and what it does to its task, in
+// one transaction, the task row locked first. A current reply (its
+// request the task's latest and pending, the task open, in the backlog,
+// neither archived nor deleted) answers the request: plan_ready when a
+// revision was proposed since it was made, needs_answer otherwise, or
+// failed when its turn did not complete; an answer moves the task from
+// the backlog to waiting on the owner (which notifies), a failure
+// notifies the owner where the task stands. Any other reply is archived
+// as superseded (SupersededDetail): no status change, no notification,
+// and a request still pending (its task closed or started since) is
+// superseded with it.
+func (s *Store) RecordPlanReply(ctx context.Context, e TranscriptEntry, request string, completed bool) error {
+	e = withoutNUL(e)
+	return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		if err := lockTaskRow(ctx, tx, e.TaskID); err != nil {
+			return err
+		}
+		r, err := planReplyCurrent(ctx, tx, e.TaskID, request)
+		if err != nil {
+			return err
+		}
+		if !r.current {
+			e.Detail = SupersededDetail
+		}
+		added, err := addKeyedEntry(ctx, tx, e)
+		if err == nil {
+			err = deleteAskDraft(ctx, tx, e.Key)
+		}
+		if err != nil || !added {
+			return err
+		}
+		if !r.current {
+			reason := route.PlanningReasonStarted
+			if r.closed {
+				reason = route.PlanningReasonClosed
+			}
+			return setPlanning(ctx, tx, e.TaskID, request, route.PlanningPending, route.PlanningSuperseded, reason)
+		}
+		return answerPlanning(ctx, tx, e.TaskID, request, r.revised, completed)
+	})
+}
+
+// planReply is where a planning request's reply stands: current
+// (RecordPlanReply), a plan revision proposed since the request was made
+// (revised), and its task closed, archived or deleted (closed).
+type planReply struct{ current, revised, closed bool }
+
+// planReplyCurrent reads where a reply to task's request stands.
+func planReplyCurrent(ctx context.Context, tx pgx.Tx, task int64, request string) (planReply, error) {
+	var r planReply
+	err := tx.QueryRow(ctx, `SELECT p.request = $2 AND p.state = ANY($3) AND t.status = $4
+			AND t.archived_at IS NULL AND t.deleted_at IS NULL,
+			coalesce((SELECT latest FROM task_plans WHERE task_id = $1), 0) > p.base_revision,
+			t.status IN ($5, $6) OR t.archived_at IS NOT NULL OR t.deleted_at IS NOT NULL
+		FROM task_planning p JOIN tasks t ON t.id = p.task_id WHERE p.task_id = $1`,
+		task, request, route.PlanningPending, string(StatusBacklog), string(StatusDone), string(StatusWontDo)).
+		Scan(&r.current, &r.revised, &r.closed)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return planReply{}, nil
+	}
+	return r, err
+}
+
+// answerPlanning settles task's current request request from its reply:
+// failed when its turn did not complete (the owner notified, the task
+// left in the backlog), else plan_ready (revised) or needs_answer, the
+// task then waiting on the owner.
+func answerPlanning(ctx context.Context, tx pgx.Tx, task int64, request string, revised, completed bool) error {
+	if !completed {
+		if err := setPlanning(ctx, tx, task, request, route.PlanningPending, route.PlanningFailed,
+			route.PlanningReasonTurnEnded); err != nil {
+			return err
+		}
+		return notifyAnswer(ctx, tx, task, []TaskStatus{StatusBacklog})
+	}
+	state := route.PlanningNeedsAnswer
+	if revised {
+		state = route.PlanningReady
+	}
+	if err := setPlanning(ctx, tx, task, request, route.PlanningPending, state, ""); err != nil {
+		return err
+	}
+	_, err := changeStatus(ctx, tx, route.Decision{StatusChange: &route.StatusChange{TaskID: task,
+		Status: route.StatusWaitingOnYou, From: []string{route.StatusBacklog}}})
+	return err
+}
+
+// settleFailedPlanning fails the planning request of a dead-lettered
+// ask-session action u (its value <task>/<request>) while it is still
+// pending: it never reached its Session (route.PlanningReasonUnavailable).
+// The task stays where it is (the backlog): the owner may ask again. Any
+// other action, or a request no longer pending, is left alone; an
+// ordinary ask's value names no planning request, which changes nothing.
+func settleFailedPlanning(ctx context.Context, tx pgx.Tx, u unmade) error {
+	if action.Kind(u.Kind) != action.AskSession {
+		return nil
+	}
+	id, request, ok := strings.Cut(u.Value, "/")
+	task, err := strconv.ParseInt(id, 10, 64)
+	if !ok || err != nil || request == "" {
+		return nil
+	}
+	// The task row first, the order RecordPlanReply takes them in.
+	if err := lockTaskRow(ctx, tx, task); err != nil {
+		return err
+	}
+	return setPlanning(ctx, tx, task, request, route.PlanningPending, route.PlanningFailed,
+		route.PlanningReasonUnavailable)
+}
+
+// pendingPlanRequest refuses a plan proposed for task's planning request
+// request ("" for an ordinary ask's, never refused) once it is no longer
+// pending (ErrPlanningSuperseded). The caller holds the task's plan row
+// or is about to take it.
+func pendingPlanRequest(ctx context.Context, tx pgx.Tx, task int64, request string) error {
+	if request == "" {
+		return nil
+	}
+	var state string
+	err := tx.QueryRow(ctx, `SELECT state FROM task_planning WHERE task_id = $1 AND request = $2 FOR SHARE`,
+		task, request).Scan(&state)
+	switch {
+	case errors.Is(err, pgx.ErrNoRows):
+		return ErrPlanningSuperseded
+	case err != nil:
+		return err
+	case !slices.Contains(route.PlanningPending, state):
+		return ErrPlanningSuperseded
+	}
+	return nil
+}

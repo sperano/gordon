@@ -66,7 +66,8 @@ func (e *Executor) converse(ctx context.Context, target string, q ask, s kelos.S
 
 // post finds the message in the runtime's journal, or posts it when the
 // Session (its pod pod) has no other turn under way or waiting, after
-// its refresh command when it has one.
+// its refresh command when it has one; a planning request only while it
+// is pending (planPostable), marked planning once posted.
 func (e *Executor) post(ctx, waitCtx context.Context, rt *runtime, q ask, pod string) (*turn, error) {
 	if err := rt.replay(); err != nil {
 		return nil, err
@@ -84,7 +85,20 @@ func (e *Executor) post(ctx, waitCtx context.Context, rt *runtime, q ask, pod st
 	if q.global {
 		return rt.send(q.id, GlobalMessage(q.spec.Task, q.spec.Text))
 	}
-	return rt.send(q.id, Message(q.spec, q.spec.Task, e.askToken(q.spec.Task, q.spec.Variant)))
+	if err := e.planPostable(ctx, q); err != nil {
+		return nil, err
+	}
+	var token string
+	if q.plan != "" {
+		token = e.planToken(q)
+	} else {
+		token = e.askToken(q.spec.Task, q.spec.Variant)
+	}
+	t, err := rt.send(q.id, Message(q.spec, q.spec.Task, token))
+	if err != nil {
+		return t, err
+	}
+	return t, e.markPlanning(ctx, q)
 }
 
 // await reads until t ends, interrupting it once it runs past its
@@ -131,7 +145,8 @@ func (e *Executor) waitErr(waitCtx context.Context, err, reason error) error {
 }
 
 // record appends the turn's reply to the task's transcript; a turn that
-// said nothing gets a note with its end.
+// said nothing gets a note with its end. A planning request's reply
+// settles its request (store.Store.RecordPlanReply).
 func (e *Executor) record(ctx context.Context, q ask, t *turn) error {
 	detail, body := ReplyDetail, t.reply()
 	if t.status != StatusCompleted {
@@ -140,7 +155,10 @@ func (e *Executor) record(ctx context.Context, q ask, t *turn) error {
 	if body == "" {
 		body = fmt.Sprintf("(no reply: the session's turn ended %s)", t.status)
 	}
-	return e.Store.RecordAskReply(ctx, store.TranscriptEntry{TaskID: q.spec.Task, Key: q.key,
-		Source: store.SourceGordon, Kind: store.KindAgentReply, Author: q.spec.Variant, Detail: detail,
-		Ref: q.session, Body: body}, answered(q))
+	entry := store.TranscriptEntry{TaskID: q.spec.Task, Key: q.key, Source: store.SourceGordon,
+		Kind: store.KindAgentReply, Author: q.spec.Variant, Detail: detail, Ref: q.session, Body: body}
+	if q.plan != "" {
+		return e.Store.RecordPlanReply(ctx, entry, q.plan, t.status == StatusCompleted)
+	}
+	return e.Store.RecordAskReply(ctx, entry, answered(q))
 }

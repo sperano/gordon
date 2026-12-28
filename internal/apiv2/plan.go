@@ -34,14 +34,26 @@ type PlanApprovalBody struct {
 	OriginalFormat      *string            `json:"original_format"`
 }
 
+// PlanningBody is a task's latest planning request: its state (one of
+// route.PlanningStates), why it was superseded or failed ("" otherwise),
+// and when it was made and last changed (RFC 3339, UTC). It is no task
+// status and no mode.
+type PlanningBody struct {
+	State       string `json:"state"`
+	Reason      string `json:"reason"`
+	RequestedAt string `json:"requested_at"`
+	UpdatedAt   string `json:"updated_at"`
+}
+
 // TaskPlanBody is the body of a plan read: the latest revision (null
-// without one), every revision oldest first, and the approval (null
-// before one).
+// without one), every revision oldest first, the approval (null before
+// one), and the planning activity (null for a task never planned).
 type TaskPlanBody struct {
 	TaskID    int64              `json:"task_id"`
 	Latest    *PlanRevisionBody  `json:"latest"`
 	Revisions []PlanRevisionBody `json:"revisions"`
 	Approval  *PlanApprovalBody  `json:"approval"`
+	Planning  *PlanningBody      `json:"planning"`
 }
 
 // taskPlan serves GET PathTaskPlan: the task's plan, 404 for no such
@@ -81,6 +93,10 @@ func planBody(id int64, plan store.TaskPlan) TaskPlanBody {
 			body.OriginalTitle, body.OriginalDescription, body.OriginalFormat = &title, &text, &format
 		}
 		out.Approval = &body
+	}
+	if p := plan.Planning; p != nil {
+		out.Planning = &PlanningBody{State: p.State, Reason: p.Reason,
+			RequestedAt: p.RequestedAt.UTC().Format(time.RFC3339), UpdatedAt: p.UpdatedAt.UTC().Format(time.RFC3339)}
 	}
 	return out
 }

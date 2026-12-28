@@ -259,7 +259,8 @@ func validID(id json.RawMessage) bool {
 // dispatch runs one request's method for principal who: a task's agent
 // gets the task tools, the cluster triage identity its own, a
 // workstation agent's identity the task tools on the task each call
-// names, an ask token the task tools' reads (of any task) and task writes.
+// names, an ask token the task tools' reads (of any task) and task writes,
+// a planning token the ask's reads and propose_plan alone.
 func (s *Server) dispatch(ctx context.Context, who Principal, req request) (any, *rpcError) {
 	switch req.Method {
 	case "initialize":
@@ -274,6 +275,8 @@ func (s *Server) dispatch(ctx context.Context, who Principal, req request) (any,
 			return map[string]any{"tools": globalChatToolList}, nil
 		case IsWorkstation(who.Identity):
 			return map[string]any{"tools": workstationToolList}, nil
+		case who.Plan != "":
+			return map[string]any{"tools": planToolList}, nil
 		case who.Ask:
 			return map[string]any{"tools": askToolList}, nil
 		}
@@ -286,6 +289,9 @@ func (s *Server) dispatch(ctx context.Context, who Principal, req request) (any,
 			return s.callGlobalChat(ctx, req.Params)
 		case IsWorkstation(who.Identity):
 			return s.callWorkstation(ctx, who.Identity, req.Params)
+		case who.Plan != "":
+			return s.callTool(withPlan(withAnyTask(withAsker(ctx, who.Agent)), who.Plan), who.Task, s.planRunners(),
+				req.Params)
 		case who.Ask:
 			return s.callTool(withAnyTask(withAsker(ctx, who.Agent)), who.Task, s.askRunners(), req.Params)
 		}
@@ -324,6 +330,8 @@ func instructionsOf(who Principal) string {
 		return globalChatInstructions
 	case IsWorkstation(who.Identity):
 		return workstationInstructions
+	case who.Plan != "":
+		return planInstructions
 	case who.Ask:
 		return askInstructions
 	}

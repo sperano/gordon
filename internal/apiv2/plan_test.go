@@ -47,7 +47,8 @@ func TestTaskPlanWithRevisionsAndApproval(t *testing.T) {
 	check(t, rec, http.StatusOK, `{"task_id":7,"latest":`+rev2+`,"revisions":[`+rev1+`,`+rev2+`],`+
 		`"approval":{"revision":2,"approved_at":"2026-12-28T11:30:00Z","resolved":{"children":[`+
 		`{"agent":"a","effort":"high","cores":"2","memory":"8"},{"agent":"a","effort":"high","cores":"4","memory":"8"}]},`+
-		`"applied":true,"original_title":"Idea","original_description":"old","original_format":"markdown"}}`+"\n")
+		`"applied":true,"original_title":"Idea","original_description":"old","original_format":"markdown"},`+
+		`"planning":null}`+"\n")
 }
 
 func TestTaskPlanApprovalNotAppliedHasNoOriginal(t *testing.T) {
@@ -60,14 +61,28 @@ func TestTaskPlanApprovalNotAppliedHasNoOriginal(t *testing.T) {
 	rec := send(tasksAPI(t, f).Handler(), http.MethodGet, "/v2/tasks/7/plan", testOwner, "")
 	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(),
 		`"approval":{"revision":1,"approved_at":"2026-12-28T11:30:00Z","resolved":{"task":{"agent":"a","effort":"low","cores":"","memory":""}},`+
-			`"applied":false,"original_title":null,"original_description":null,"original_format":null}}`) {
+			`"applied":false,"original_title":null,"original_description":null,"original_format":null},`+
+			`"planning":null}`) {
 		t.Errorf("status %d body %s", rec.Code, rec.Body)
 	}
 }
 
 func TestTaskPlanEmpty(t *testing.T) {
 	rec := send(tasksAPI(t, &fakeTasks{}).Handler(), http.MethodGet, "/v2/tasks/7/plan", testOwner, "")
-	check(t, rec, http.StatusOK, `{"task_id":7,"latest":null,"revisions":[],"approval":null}`+"\n")
+	check(t, rec, http.StatusOK, `{"task_id":7,"latest":null,"revisions":[],"approval":null,"planning":null}`+"\n")
+}
+
+// TestTaskPlanPlanning: the planning activity is the task's latest
+// request's state, why and when, in UTC.
+func TestTaskPlanPlanning(t *testing.T) {
+	la := time.FixedZone("PST", -8*60*60)
+	f := &fakeTasks{plan: store.TaskPlan{Planning: &store.PlanningRecord{Request: "web-r1",
+		State: route.PlanningSuperseded, Reason: route.PlanningReasonCancelled,
+		RequestedAt: planProposedAt.In(la), UpdatedAt: planApprovedAt}}}
+	rec := send(tasksAPI(t, f).Handler(), http.MethodGet, "/v2/tasks/7/plan", testOwner, "")
+	check(t, rec, http.StatusOK, `{"task_id":7,"latest":null,"revisions":[],"approval":null,"planning":`+
+		`{"state":"superseded","reason":"cancelled","requested_at":"2026-12-28T10:00:00Z",`+
+		`"updated_at":"2026-12-28T11:30:00Z"}}`+"\n")
 }
 
 func TestTaskPlanStoreAnswersAndMethods(t *testing.T) {

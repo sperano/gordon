@@ -379,8 +379,10 @@ func parse(d Delivery) (Event, error) {
 // the owner (askAgent checks the rest of an ask's row), a comment's
 // author from any row but an agent's, a create-task's origin from any
 // row but an agent's (checkCreateTaskOrigin), a web-only command or
-// an ops create-task from any row but the web app's (checkWebOnly), and
-// a plan command from Gordon's own row or an agent's (checkPlanOrigin).
+// an ops create-task from any row but the web app's (checkWebOnly),
+// a plan command from Gordon's own row or an agent's (checkPlanOrigin),
+// and a planning command from an agent's row or Gordon's but its
+// created task's own plan-now (checkPlanningOrigin).
 func checkCommandOrigin(d Delivery, c Command) error {
 	synthetic, agent := d.Header(SyntheticHeader) != "", d.Header(AgentCommandHeader) != ""
 	ask := agent && d.Header(AskCommandHeader) != "" && strings.HasPrefix(c.Key, AskKeyPrefix)
@@ -398,6 +400,9 @@ func checkCommandOrigin(d Delivery, c Command) error {
 		return err
 	}
 	if err := checkPlanOrigin(c, synthetic, agent); err != nil {
+		return err
+	}
+	if err := checkPlanningOrigin(c, synthetic, agent); err != nil {
 		return err
 	}
 	return checkCreateTaskOrigin(c, agent)

@@ -41,7 +41,7 @@ func checkCreateTaskOrigin(c Command, agent bool) error {
 		return fmt.Errorf("%w: only an agent's create-task takes an origin", ErrMalformed)
 	case !agent:
 		return nil
-	case n.Send || n.AskFirst || n.BranchedFrom != 0 || len(n.Attachments) > 0:
+	case n.Send || n.AskFirst || n.PlanNow || n.BranchedFrom != 0 || len(n.Attachments) > 0:
 		return fmt.Errorf("%w: an agent's create-task neither sends, branches nor attaches", ErrMalformed)
 	case n.AutoMerge != nil:
 		return fmt.Errorf("%w: an agent's create-task does not set auto-merge", ErrMalformed)
