@@ -107,7 +107,8 @@ describe('TaskPage', () => {
 
 	it('edits the description and shows what the API stored', async () => {
 		const edit = vi.fn(async () => ({ description: 'Now *Markdown*', descriptionFormat: 'MARKDOWN' as const }));
-		setup({ thread: thread({ description: '<p>From Vikunja</p>' }), descriptions: { edit } });
+		const t = thread({ description: '<p>From Vikunja</p>' });
+		setup({ thread: { ...t, task: { ...t.task, status: 'BACKLOG' } }, descriptions: { edit } });
 		await settle();
 		await fireEvent.click(screen.getByRole('button', { name: 'Edit description' }));
 		const box = screen.getByRole('textbox', { name: 'Description (Markdown)' });
@@ -128,7 +129,8 @@ describe('TaskPage', () => {
 	});
 
 	it('keeps a saved description over a side read started before the save', async () => {
-		const t = thread({ description: '<p>From Vikunja</p>' });
+		const r = thread({ description: '<p>From Vikunja</p>' });
+		const t = { ...r, task: { ...r.task, status: 'BACKLOG' as const } };
 		const edit = vi.fn(async () => ({ description: 'Saved', descriptionFormat: 'MARKDOWN' as const }));
 		const { last, loadSide } = setup({ thread: t, descriptions: { edit } });
 		await settle();

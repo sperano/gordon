@@ -52,18 +52,21 @@ describe('NewTaskForm Plan Now', () => {
 		expect(within(screen.getByRole('button', { name: /^Plan Now/ })).getByText('Enter')).toBeTruthy();
 	});
 
-	it('says nothing is planned without an idea', async () => {
+	it('plans nothing, silently, on Ctrl+Enter without an idea', async () => {
 		const { created } = mount();
-		await fireEvent.click(screen.getByRole('button', { name: /^Plan Now/ }));
+		await fireEvent.keyDown(screen.getByLabelText('Idea'), { key: 'Enter', ctrlKey: true });
 		await settle();
 		expect(created).toEqual([]);
-		expect(screen.getByRole('alert').textContent).toBe('Write the idea.');
+		expect(screen.queryByRole('alert')).toBeNull();
+		expect(screen.queryByText('Write the idea.')).toBeNull();
 	});
 
 	it('is unavailable, with its reason beside it, in a project without an ask lane', () => {
 		mount('wiki');
 		const button = screen.getByRole<HTMLButtonElement>('button', { name: /^Plan Now/ });
 		expect(button.disabled).toBe(true);
+		// The idea is blank too: the chat lane, checked first, is the reason shown.
 		expect(screen.getByText('wiki has no chat lane: Plan Now needs one.')).toBeTruthy();
+		expect(screen.queryByText('Write the idea.')).toBeNull();
 	});
 });

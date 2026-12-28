@@ -27,6 +27,7 @@
 	import type { NewTaskProject } from './newtask';
 	import { PlanCommandTracker, type PlanCommandKind, type ReadPlanOutcome } from './plandecision.svelte';
 	import {
+		PLAN_KEPT_TEXT,
 		planApprovedLine,
 		planAwaitsDecision,
 		planRefusalText,
@@ -116,6 +117,8 @@
 
 	/** Once approval names this revision, there is nothing left to decide: the panel hides its actions and shows the outcome line under the kept revision content. */
 	const decided = $derived(plan !== null && !planAwaitsDecision(plan, approval));
+	/** The revision shown is the one kept for later (keepPlan): Keep for later has nothing left to do, approval still applies. */
+	const kept = $derived(plan !== null && plan.keptAt !== null && !decided);
 	const brief = $derived(plan ? parseMarkdown(plan.brief) : []);
 	const resolved = $derived(plan && plan.shape === 'TASK' ? resolveChoices(plan.task, project, coreChoices, memoryChoices) : undefined);
 	const busy = $derived(sending || archived);
@@ -184,7 +187,10 @@
 	 */
 	const outcomeLine = $derived.by(() => {
 		if (!tracker.sent) {
-			return decided && plan ? ({ text: planApprovedLine(plan.shape, status, openBlockers), tone: 'success' } as const) : undefined;
+			if (decided && plan) {
+				return { text: planApprovedLine(plan.shape, status, openBlockers), tone: 'success' } as const;
+			}
+			return kept ? ({ text: PLAN_KEPT_TEXT, tone: 'neutral' } as const) : undefined;
 		}
 		const refusal = planRefusalText(tracker.outcome);
 		if (refusal) {
@@ -192,7 +198,7 @@
 		}
 		if (tracker.outcome.state === 'recorded') {
 			if (tracker.sent.kind === 'keep') {
-				return { text: 'Kept as an unapproved draft.', tone: 'success' } as const;
+				return { text: PLAN_KEPT_TEXT, tone: 'success' } as const;
 			}
 			if (tracker.sent.kind === 'approve') {
 				return { text: planApprovedLine(plan?.shape ?? 'TASK', status, openBlockers), tone: 'success' } as const;
@@ -298,7 +304,9 @@
 						Approve plan and start
 					</button>
 					<button type="button" disabled={busy || !planNow} onclick={openComposer}>Request changes</button>
-					<button type="button" disabled={busy || !keepPlan} onclick={keep}>Keep for later</button>
+					{#if !kept}
+						<button type="button" disabled={busy || !keepPlan} onclick={keep}>Keep for later</button>
+					{/if}
 				</p>
 			{/if}
 		{/if}

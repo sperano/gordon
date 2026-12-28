@@ -49,7 +49,8 @@ const PLAN: PlanRevision = {
 	rationale: null,
 	children: [],
 	author: 'session',
-	createdAt: '2026-12-06T12:00:00Z'
+	createdAt: '2026-12-06T12:00:00Z',
+	keptAt: null
 };
 
 const PLAN_APPROVAL: PlanApproval = {

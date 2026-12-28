@@ -162,7 +162,7 @@ func commandStatus(c event.Command, t event.Task, res commanded) *StatusChange {
 	switch {
 	case c.Name == event.CommandWake:
 		return res.status // the wake run's, from an idle status (cmdWake)
-	case slices.Contains(event.PlanningCommands, c.Name):
+	case slices.Contains(event.PlanningCommands, c.Name), c.Name == event.CommandKeepPlan:
 		return res.status // out of waiting on the owner, when the request had put it there
 	case c.Name == event.CommandRestart:
 		if s = restartStatus(t, res); s == nil {

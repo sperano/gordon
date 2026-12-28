@@ -300,6 +300,15 @@ describe('QuickAdd', () => {
 		expect(created.map((c) => [c.draft.title, c.send])).toEqual([['Clean the bucket', PLAN_NOW]]);
 	});
 
+	it('says why a line with no idea is not planned', async () => {
+		const { created, line } = mount();
+		await type(line, '+gordon');
+		await fireEvent.keyDown(line, { key: 'Enter', ctrlKey: true });
+		await settle();
+		expect(created).toEqual([]);
+		expect(screen.getByRole('alert').textContent).toBe('Not saved. the title is empty');
+	});
+
 	it('plans nothing in a project without an ask lane', async () => {
 		const { created, line } = mount('wiki');
 		await type(line, 'Write the page');

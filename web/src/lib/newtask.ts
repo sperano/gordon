@@ -538,6 +538,11 @@ function opsTargetOf(
   return target !== "" && targets.includes(target) ? target : (targets[0] ?? "");
 }
 
+/** draftProblem's answer for a blank idea. The new-task form only disables
+ * its buttons on it, saying nothing; the quick-add bar, with no buttons to
+ * disable, refuses the line with its parser's own reason. */
+export const BLANK_IDEA = "Write the idea.";
+
 /** Why draft cannot be stored as send says yet; '' when it can. The idea
  * (the title, else the description) must say something; an agent is
  * required only once send starts something (Start Now, else Plan Now,
@@ -552,7 +557,7 @@ export function draftProblem(draft: Draft, options: NewTaskProject[], send: Send
     return planNowProblem(draft, o);
   }
   if (noticeTitle(draft) === "") {
-    return "Write the idea.";
+    return BLANK_IDEA;
   }
   if (send !== false && draft.agent === "" && o.defaultAgent === null) {
     return `${o.project} has no default agent: pick one.`;
@@ -569,7 +574,7 @@ function planNowProblem(draft: Draft, o: NewTaskProject): string {
     return `${o.project} has no chat lane: Plan Now needs one.`;
   }
   if (noticeTitle(draft) === "") {
-    return "Write the idea.";
+    return BLANK_IDEA;
   }
   if (draft.agent === "" && o.defaultAgent === null) {
     return `${o.project} has no default agent: pick one.`;

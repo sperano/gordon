@@ -1,4 +1,5 @@
-// A board card's presentation: its planning badge (never a running pod),
+// A board card's presentation: its planning badge (never a running pod;
+// "Plan kept" for a Backlog task whose plan was kept for later),
 // its resolved agent, effort and resources (the task's own choice, else
 // its project's default from newTaskOptions), and its one contextual
 // primary action, by status. A Queued card's exact wait reason is its blocker
@@ -9,7 +10,7 @@
 import type { BoardParentTask } from './board';
 import { taskHref } from './inbox';
 import { askFirstOffered, type NewTaskProject } from './newtask';
-import { planNowOffered, planningPending, savedIdea, type PlanningActivity, type PlanningState } from './planning';
+import { planKept, planNowOffered, planningPending, savedIdea, type PlanningActivity, type PlanningState } from './planning';
 import type { CoreChoice, MemoryChoice, PullRequest, TaskSummary } from './thread';
 
 /** A card's badge: never "running" for a planning request, whatever its
@@ -34,6 +35,9 @@ const PLANNING_BADGE_TEXT: Partial<Record<PlanningState, string>> = {
 	FAILED: 'Planning failed'
 };
 
+/** A Backlog card whose plan the owner kept for later (planKept). */
+const PLAN_KEPT_BADGE_TEXT = 'Plan kept';
+
 /** The badge a planning request shows, undefined once it is superseded:
  * a superseded request leaves no mark on the board, the task read as
  * whatever its status (and any earlier plan) otherwise shows. */
@@ -57,6 +61,9 @@ export function cardBadge(
 	planning: PlanningActivity | undefined,
 	blocker: BoardParentTask | undefined
 ): CardBadge | undefined {
+	if (task.status === 'BACKLOG' && planKept(planning)) {
+		return { text: PLAN_KEPT_BADGE_TEXT, tone: 'info' };
+	}
 	const planned = planningBadge(planning);
 	if (planned) {
 		return planned;
@@ -168,6 +175,9 @@ export function cardActions(
 			}
 			if (planning?.state === 'FAILED') {
 				return open('Open task');
+			}
+			if (planKept(planning)) {
+				return open('Review plan');
 			}
 			if (savedIdea(planning)) {
 				const start: CardAction = { kind: 'startNow', label: 'Start Now' };

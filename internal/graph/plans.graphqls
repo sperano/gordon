@@ -80,6 +80,12 @@ type PlanRevision {
   author: String!
   "When the revision was proposed."
   createdAt: Time
+  """
+  When the owner last kept this revision for later (keepPlan), its task
+  back in the backlog; null when it is not the revision kept. A kept
+  revision stays approvable.
+  """
+  keptAt: Time
 }
 
 "The owner's approval of one revision of a task's plan."
@@ -115,8 +121,15 @@ extend type Mutation {
   """
   approvePlan(id: ID!, key: String!, revision: Int!): CommandReceipt!
   """
-  Queues keeping revision of the task's plan as an unapproved draft: it
-  changes nothing else.
+  Queues keeping revision of the task's plan, the latest, as an
+  unapproved draft for later: the keep is recorded (PlanRevision.keptAt),
+  the answered planning request that put the task in waiting on the owner
+  is superseded (reason kept), and the task goes back to the backlog. The
+  revision stays approvable. Refused with task-done, task-archived,
+  not-do-task, no-plan, unknown-plan-revision, plan-changed (a newer
+  revision exists), plan-approved, and not-waiting-on-plan (its planning
+  does not hold the task waiting on the owner); the revision kept already,
+  its task in the backlog, is the duplicate plan-kept.
   """
   keepPlan(id: ID!, key: String!, revision: Int!): CommandReceipt!
 }

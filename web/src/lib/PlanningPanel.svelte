@@ -5,8 +5,9 @@
 	// until the plan is ready (planningCancellable),
 	// or, once the request has failed, why (planningFailedText) and the
 	// owner's three ways on: Retry (the same request again, a fresh
-	// planNow), Keep for later (nothing sent: the saved task and its idea
-	// stay, to plan or start whenever), or an explicit Start Now
+	// planNow), Keep for later (cancelPlanning, which ends the failed
+	// request: the task stays in the backlog as a saved idea, to plan or
+	// start whenever), or an explicit Start Now
 	// (startTask). Nothing here moves the task optimistically: each
 	// action's own line shows what Gordon said once it answers
 	// (commandOutcome), sending or waiting until then.
@@ -40,32 +41,30 @@
 	const tracker = new PlanningCommandTracker();
 	onDestroy(() => tracker.close());
 	let error = $state<string | undefined>();
-	/** Set once the owner chooses Keep for later: the panel hides until the page is loaded again (no command sent, nothing to undo). */
-	let keptForLater = $state(false);
 	/** Set from the first call() to the receipt, so a second click in that window is ignored (tracker.sent is only set once the receipt arrives). */
 	let sending = $state(false);
 
 	const DONE_TEXT: Record<PlanningCommandKind, string> = {
 		cancel: 'Planning cancelled.',
+		keep: 'Kept for later: the task stays in the backlog.',
 		retry: 'Sent: the project Session will try again.',
 		'start-now': 'Starting…'
 	};
 
-	/** The last sent command's recorded outcome line, kept across the stale-tracker clear below for retry and Start Now: recording either is itself what moves planning to a new requestedAt (via ondecided's reload), so without this the confirmation is cleared by the very reload it caused before it is ever seen. A cancel's own "Planning cancelled." does not carry over: a later, unrelated request replacing it should show as new, not trailed by the stale cancel line (below). Forgotten on the next command sent. */
+	/** The last sent command's recorded outcome line, kept across the stale-tracker clear below for retry and Start Now: recording either is itself what moves planning to a new requestedAt (via ondecided's reload), so without this the confirmation is cleared by the very reload it caused before it is ever seen. A cancel's own "Planning cancelled." (or a keep's line) does not carry over: a later, unrelated request replacing it should show as new, not trailed by the stale cancel line (below). Forgotten on the next command sent. */
 	let completedLine = $state<{ text: string; tone: 'success' } | undefined>();
 
-	/** The request a sent command belongs to; a later request (a retry's fresh planNow, or a new Plan Now after a cancel) carries a new requestedAt, so the stale tracker and Keep for later are forgotten instead of hiding the new request's own actions. */
+	/** The request a sent command belongs to; a later request (a retry's fresh planNow, or a new Plan Now after a cancel) carries a new requestedAt, so the stale tracker is forgotten instead of hiding the new request's own actions. */
 	let trackedRequestedAt: string | undefined;
 	$effect(() => {
 		const requestedAt = planning?.requestedAt;
 		if (requestedAt !== trackedRequestedAt) {
 			trackedRequestedAt = requestedAt;
 			completedLine =
-				tracker.sent && tracker.sent.kind !== 'cancel' && tracker.outcome.state === 'recorded'
+				tracker.sent && tracker.sent.kind !== 'cancel' && tracker.sent.kind !== 'keep' && tracker.outcome.state === 'recorded'
 					? { text: DONE_TEXT[tracker.sent.kind], tone: 'success' }
 					: undefined;
 			tracker.clear();
-			keptForLater = false;
 		}
 	});
 
@@ -98,6 +97,12 @@
 		}
 	}
 
+	function keepForLater() {
+		if (cancelPlanning) {
+			send('keep', (key) => cancelPlanning(id, key));
+		}
+	}
+
 	function retryNow() {
 		if (retry) {
 			send('retry', (key) => retry(id, key));
@@ -127,7 +132,7 @@
 		return { text: 'Sending…', tone: 'info' } as const;
 	});
 
-	const visible = $derived(!!planning && !keptForLater && planning.state !== 'SUPERSEDED');
+	const visible = $derived(!!planning && planning.state !== 'SUPERSEDED');
 	const failed = $derived(planning?.state === 'FAILED');
 	const currentStep = $derived(
 		planning && planning.state !== 'FAILED' ? PLANNING_STEPS.findIndex((s) => s.state === planning.state) : -1
@@ -140,13 +145,14 @@
 		{#if failed}
 			<p class="line danger" role="alert">{planningFailedText(planning.reason)}</p>
 			<p class="explain">
-				Retry asks the same project Session again. Keep for later leaves the saved idea here, nothing sent.
-				Start Now begins implementation right away, from the task as it stands.
+				Retry asks the same project Session again. Keep for later ends the failed request and leaves the saved
+				idea in the backlog, to plan or start later. Start Now begins implementation right away, from the task as
+				it stands.
 			</p>
 			{#if !tracker.sent}
 				<p class="actions">
 					<button type="button" disabled={busy || !retry} onclick={retryNow}>Retry</button>
-					<button type="button" disabled={busy} onclick={() => (keptForLater = true)}>Keep for later</button>
+					<button type="button" disabled={busy || !cancelPlanning} onclick={keepForLater}>Keep for later</button>
 					<button type="button" class="primary" disabled={busy || !startTask} onclick={startNow}>Start Now</button>
 				</p>
 			{/if}
