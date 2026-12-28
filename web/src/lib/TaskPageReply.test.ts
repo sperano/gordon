@@ -86,10 +86,10 @@ describe('TaskPage reply box', () => {
 		expect(pending()?.textContent).toContain('sent · waiting for Gordon to record it');
 		await emit('entry', entry(10, { source: 'gordon', kind: 'owner_message', detail: 'ask', body: 'why **this**?', key: commandKey(1001, 'k1') }));
 		expect(pending()).toBeNull();
-		expect(threadText()).toContain('ask · answering…');
+		expect(threadText()).toContain('chat · answering…');
 		expect(screen.getByRole('list', { name: 'Thread' }).querySelector('strong')?.textContent).toBe('eric');
 		await emit('entry', entry(11, { source: 'gordon', kind: 'agent_reply', author: 'claude-fable', detail: 'ask', body: 'Because.', key: 'ask/ask-gordon/1001/web-k1' }));
-		expect(threadText()).toContain('ask · answered');
+		expect(threadText()).toContain('chat · answered');
 		expect(threadText()).toContain('Because.');
 	});
 
@@ -108,7 +108,7 @@ describe('TaskPage reply box', () => {
 		expect(within(drafted as HTMLElement).getByRole('status').textContent).toBe('answering…');
 		await emit('entry', entry(11, { source: 'gordon', kind: 'agent_reply', author: 'claude-fable', detail: 'ask', body: 'Because.', key }));
 		expect(within(thread).getAllByRole('article')).toHaveLength(2);
-		expect(threadText()).toContain('ask · answered');
+		expect(threadText()).toContain('chat · answered');
 		// A draft the stream sends again after its reply is not shown.
 		await emit('draft', { key, author: 'claude-fable', body: 'Because', at: '2026-12-06T12:00:01Z' });
 		expect(within(thread).getAllByRole('article')).toHaveLength(2);
@@ -151,7 +151,7 @@ describe('TaskPage reply box', () => {
 			setup(thread({ task: { ...thread().task, status }, messageModes: ['ASK', 'NOTE'] }));
 			await settle();
 			expect(screen.queryByRole('radio', { name: 'do' })).toBeNull();
-			expect(screen.getByRole<HTMLInputElement>('radio', { name: 'ask' }).disabled).toBe(false);
+			expect(screen.getByRole<HTMLInputElement>('radio', { name: 'chat' }).disabled).toBe(false);
 			expect(screen.getByRole<HTMLInputElement>('radio', { name: 'note' }).disabled).toBe(false);
 		}
 	});
@@ -232,8 +232,8 @@ describe('TaskPage reply box', () => {
 	it('defaults to do, with ask off and why, in a project without an ask lane', async () => {
 		const { commands } = setup(thread({ messageModes: ['DO'] }));
 		await settle();
-		expect(screen.getByRole<HTMLInputElement>('radio', { name: 'ask' }).disabled).toBe(true);
-		expect(screen.getByText('Project gordon has no ask lane, so ask is off.')).toBeTruthy();
+		expect(screen.getByRole<HTMLInputElement>('radio', { name: 'chat' }).disabled).toBe(true);
+		expect(screen.getByText('Project gordon has no chat lane, so chat is off.')).toBeTruthy();
 		await send('go');
 		expect(commands.sendMessage).toHaveBeenCalledWith('1', 'k1', 'DO', 'go');
 	});

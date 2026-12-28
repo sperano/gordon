@@ -304,7 +304,7 @@ export interface CreateVariables extends Record<string, unknown> {
 
 /** The mutation's variables for draft under key: a field left at its
  * default is left out, so the worker takes the project's own when it
- * decides. send is the form's send button (Ask now or Do now, after
+ * decides. send is the form's send button (Chat now or Do now, after
  * the mode), ASK_FIRST (no mode is sent, Gordon makes the task a DO task
  * and its text is its first ask), or PLAN_NOW (no mode either, its text
  * goes to the project Session as a planning request). */
@@ -556,10 +556,10 @@ export function draftProblem(draft: Draft, options: NewTaskProject[], send: Send
 /** Why draft cannot be asked first in project o; '' when it can. */
 function askFirstProblem(draft: Draft, o: NewTaskProject): string {
   if (!askFirstOffered(o)) {
-    return `${o.project} has no ask lane: its tasks cannot be asked first.`;
+    return `${o.project} has no chat lane: its tasks cannot be chatted first.`;
   }
   if (noticeTitle(draft) === "") {
-    return "Write what to ask: a title or a description.";
+    return "Write what to say: a title or a description.";
   }
   if (draft.agent === "" && o.defaultAgent === null) {
     return `${o.project} has no default agent: pick one.`;
@@ -570,7 +570,7 @@ function askFirstProblem(draft: Draft, o: NewTaskProject): string {
 /** Why draft cannot be planned now in project o; '' when it can. */
 function planNowProblem(draft: Draft, o: NewTaskProject): string {
   if (!planNowOffered(o)) {
-    return `${o.project} has no ask lane: Plan Now needs one.`;
+    return `${o.project} has no chat lane: Plan Now needs one.`;
   }
   if (noticeTitle(draft) === "") {
     return "Write the idea.";
@@ -648,7 +648,7 @@ export function createdMessage(
 /** What follows a stored task's creation, as its notice says it. */
 export function sentThen(send: Send): string {
   if (send === ASK_FIRST) {
-    return "its ask session answers it or proposes a plan";
+    return "its chat session answers it or proposes a plan";
   }
   if (send === PLAN_NOW) {
     return "its project Session drafts a plan for you to review";

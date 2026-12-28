@@ -32,7 +32,7 @@ function setup(modes: MessageMode[] = ['ASK', 'DO'], pending: Tracked[] = [], do
 describe('ReplyBox', () => {
 	it('defaults to ask and sends the text, then clears the box', async () => {
 		const { onsend, box, radio } = setup();
-		expect(radio('ask').checked).toBe(true);
+		expect(radio('chat').checked).toBe(true);
 		expect(radio('do').checked).toBe(false);
 		await fireEvent.input(box(), { target: { value: 'why this?' } });
 		await fireEvent.click(screen.getByRole('button', { name: 'Send' }));
@@ -60,15 +60,15 @@ describe('ReplyBox', () => {
 
 	it('lists the modes in order: ask, do, note, and no plan', () => {
 		setup(['ASK', 'DO', 'NOTE']);
-		expect(screen.getAllByRole('radio').map((r) => r.parentElement?.textContent?.trim())).toEqual(['ask', 'do', 'note']);
+		expect(screen.getAllByRole('radio').map((r) => r.parentElement?.textContent?.trim())).toEqual(['chat', 'do', 'note']);
 		expect(screen.queryByRole('radio', { name: 'plan' })).toBeNull();
 	});
 
 	it('does not list do where the task does not take one (closed), and starts on ask', () => {
 		const { radio } = setup(['ASK', 'NOTE']);
 		expect(screen.queryByRole('radio', { name: 'do' })).toBeNull();
-		expect(screen.getAllByRole('radio').map((r) => r.parentElement?.textContent?.trim())).toEqual(['ask', 'note']);
-		expect(radio('ask').checked).toBe(true);
+		expect(screen.getAllByRole('radio').map((r) => r.parentElement?.textContent?.trim())).toEqual(['chat', 'note']);
+		expect(radio('chat').checked).toBe(true);
 	});
 
 	it('starts on do, where the task takes no ask', () => {
@@ -79,7 +79,7 @@ describe('ReplyBox', () => {
 	it('turns note off where the task does not take one', () => {
 		const { radio } = setup(['ASK', 'DO']);
 		expect(radio('note').disabled).toBe(true);
-		expect(radio('ask').checked).toBe(true);
+		expect(radio('chat').checked).toBe(true);
 	});
 
 	it('sends on Ctrl+Enter and Cmd+Enter, and a plain Enter is a new line', async () => {
@@ -108,9 +108,9 @@ describe('ReplyBox', () => {
 
 	it('turns ask off, with the reason, where the project has no ask lane: do is the mode', async () => {
 		const { onsend, box, radio } = setup(['DO']);
-		expect(radio('ask').disabled).toBe(true);
+		expect(radio('chat').disabled).toBe(true);
 		expect(radio('do').checked).toBe(true);
-		expect(screen.getByText('Project gordon has no ask lane, so ask is off.')).toBeTruthy();
+		expect(screen.getByText('Project gordon has no chat lane, so chat is off.')).toBeTruthy();
 		await fireEvent.input(box(), { target: { value: 'go' } });
 		await fireEvent.click(screen.getByRole('button', { name: 'Send' }));
 		expect(onsend.mock.calls).toEqual([['DO', 'go']]);
@@ -123,11 +123,11 @@ describe('ReplyBox', () => {
 	});
 
 	it('lists a message being sent, then waiting to be recorded', () => {
-		setup(['ASK', 'DO'], [item(), item({ key: 'k2', label: 'ask', text: 'why?', state: 'stored' })]);
+		setup(['ASK', 'DO'], [item(), item({ key: 'k2', label: 'chat', text: 'why?', state: 'stored' })]);
 		const rows = within(screen.getByRole('list', { name: 'Messages being sent' })).getAllByRole('listitem');
 		expect(rows.map((r) => r.textContent?.replace(/\s+/g, ' ').trim())).toEqual([
 			'do wrap the call sending…',
-			'ask why? sent · waiting for Gordon to record it'
+			'chat why? sent · waiting for Gordon to record it'
 		]);
 	});
 
@@ -215,7 +215,7 @@ describe('ReplyBox', () => {
 	it('lists the modes by default', () => {
 		setup(['ASK']);
 		expect(screen.getByRole('group', { name: 'Send as' })).toBeTruthy();
-		expect(screen.getAllByRole('radio').map((r) => r.parentElement?.textContent?.trim())).toEqual(['ask', 'note']);
+		expect(screen.getAllByRole('radio').map((r) => r.parentElement?.textContent?.trim())).toEqual(['chat', 'note']);
 	});
 });
 

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Fetch } from './api';
 import {
+	detailLabel,
 	autoMergeSent,
 	CANCEL_PLANNING_MUTATION,
 	commandDecided,
@@ -605,6 +606,14 @@ describe('outcomeOf', () => {
 	});
 });
 
+describe('detailLabel', () => {
+	it('shows the stored ask detail as chat and any other as stored', () => {
+		expect(detailLabel('ask')).toBe('chat');
+		expect(detailLabel('do')).toBe('do');
+		expect(detailLabel('fan-out')).toBe('fan-out');
+	});
+});
+
 describe('progressOf', () => {
 	it('reads nothing for a message not sent through Gordon', () => {
 		expect(progressOf(entry(1), [])).toBeUndefined();
@@ -613,25 +622,25 @@ describe('progressOf', () => {
 
 	it('follows an ask to its reply', () => {
 		const ask = sent(1, 'ask');
-		expect(progressOf(ask, [ask])).toEqual({ label: 'ask · answering…', tone: 'info' });
+		expect(progressOf(ask, [ask])).toEqual({ label: 'chat · answering…', tone: 'info' });
 		const other = entry(2, { source: 'gordon', kind: 'agent_reply', key: 'ask/ask-gordon/1001/web-k10' });
-		expect(progressOf(ask, [ask, other])?.label).toBe('ask · answering…');
+		expect(progressOf(ask, [ask, other])?.label).toBe('chat · answering…');
 		const reply = entry(3, { source: 'gordon', kind: 'agent_reply', key: 'ask/ask-gordon/1001/web-k1' });
-		expect(progressOf(ask, [ask, other, reply])).toEqual({ label: 'ask · answered', tone: 'success' });
+		expect(progressOf(ask, [ask, other, reply])).toEqual({ label: 'chat · answered', tone: 'success' });
 	});
 
 	it('says where a held ask stands until its reply', () => {
 		const ask = sent(1, 'ask');
 		const body = 'The ask is held: Session ask-gordon is resuming after its idle suspension.';
 		const held = entry(2, { source: 'gordon', kind: 'notice', detail: 'ask-held', key: 'ask-held/ask-gordon/1001/web-k1/1', body });
-		expect(progressOf(ask, [ask, held])).toEqual({ label: 'ask · answering… · relaunching session…', tone: 'info', title: body });
+		expect(progressOf(ask, [ask, held])).toEqual({ label: 'chat · answering… · relaunching session…', tone: 'info', title: body });
 		const failedBody = 'The ask is held: Session ask-gordon failed.';
 		const failed = entry(3, { source: 'gordon', kind: 'notice', detail: 'ask-held', key: 'ask-held/ask-gordon/1001/web-k1/2', body: failedBody });
-		expect(progressOf(ask, [ask, held, failed])).toEqual({ label: 'ask · answering… · held: session failed', tone: 'danger', title: failedBody });
+		expect(progressOf(ask, [ask, held, failed])).toEqual({ label: 'chat · answering… · held: session failed', tone: 'danger', title: failedBody });
 		const delivered = entry(4, { source: 'gordon', kind: 'notice', detail: 'ask-delivered', key: 'ask-held/ask-gordon/1001/web-k1/delivered' });
-		expect(progressOf(ask, [ask, held, delivered])).toEqual({ label: 'ask · answering…', tone: 'info' });
+		expect(progressOf(ask, [ask, held, delivered])).toEqual({ label: 'chat · answering…', tone: 'info' });
 		const reply = entry(5, { source: 'gordon', kind: 'agent_reply', key: 'ask/ask-gordon/1001/web-k1' });
-		expect(progressOf(ask, [ask, held, reply])).toEqual({ label: 'ask · answered', tone: 'success' });
+		expect(progressOf(ask, [ask, held, reply])).toEqual({ label: 'chat · answered', tone: 'success' });
 	});
 
 	it("follows a do through its run's events, retractable while queued", () => {
@@ -736,7 +745,7 @@ describe('progressOf', () => {
 			tone: 'danger'
 		});
 		const ask = sent(1, 'ask');
-		expect(progressOf(ask, [ask, refusal(2, 'refused ask-off')])?.label).toBe('ask · refused: ask-off');
+		expect(progressOf(ask, [ask, refusal(2, 'refused ask-off')])?.label).toBe('chat · refused: ask-off');
 	});
 });
 

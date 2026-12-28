@@ -4,7 +4,7 @@
 //
 //	+project   the project (a configured one)
 //	@agent     the agent (a configured variant)
-//	*value     a mode (ask, do) or a flag (local, manual-steps,
+//	*value     a mode (chat, or ask, its stored name; do) or a flag (local, manual-steps,
 //	           auto-merge)
 //	!effort    the effort (one the task's agent takes)
 //	cores:name a configured cores choice
@@ -72,11 +72,15 @@ const (
 var kinds = map[rune]Kind{sigilProject: KindProject, sigilAgent: KindAgent, sigilValue: KindMode,
 	sigilEffort: KindEffort, sigilRelation: KindRelation}
 
-// Modes a quick-add line may set.
+// Modes a quick-add line may set: ask is the chat mode's stored name.
 const (
 	ModeAsk = "ask"
 	ModeDo  = "do"
 )
+
+// ModeChat is the chat mode's token (`*chat`); `*ask`, its stored name,
+// stays a token too.
+const ModeChat = "chat"
 
 // Modes are the modes a new task may take, in display order.
 var Modes = []string{ModeAsk, ModeDo}
@@ -239,11 +243,20 @@ func (p *parser) chip(t token, kind Kind) int {
 func (p *parser) set(i int, field *string, value, name string) bool {
 	c := &p.res.Chips[i]
 	if *field != "" {
-		c.Error = fmt.Sprintf("the %s is already %s", name, *field)
+		c.Error = fmt.Sprintf("the %s is already %s", name, shown(name, *field))
 		return false
 	}
 	*field, c.Value = value, value
 	return true
+}
+
+// shown is a field's value as an error names it: the chat mode by its
+// name, not its stored one.
+func shown(name, value string) string {
+	if name == "mode" && value == ModeAsk {
+		return ModeChat
+	}
+	return value
 }
 
 func (p *parser) token(t token) {
@@ -313,6 +326,9 @@ func (p *parser) agent(i int, name string) {
 // value resolves a `*` token: a mode or a flag.
 func (p *parser) value(i int, v string) {
 	c := &p.res.Chips[i]
+	if v == ModeChat {
+		v = ModeAsk
+	}
 	switch {
 	case slices.Contains(Modes, v):
 		if p.set(i, &p.res.Mode, v, "mode") && v == ModeAsk {
@@ -402,7 +418,7 @@ func (p *parser) finish(fallback string) {
 	}
 	for _, i := range p.asks {
 		if proj.Name != "" && !proj.AskLane {
-			p.unset(i, &res.Mode, fmt.Sprintf("project %s has no ask lane", proj.Name))
+			p.unset(i, &res.Mode, fmt.Sprintf("project %s has no chat lane", proj.Name))
 		}
 	}
 	for _, i := range p.efforts {

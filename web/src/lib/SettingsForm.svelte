@@ -173,7 +173,7 @@
 			{#if errors.defaultMode}
 				<p class="field-error" id={errorId('defaultMode')} role="alert">{errors.defaultMode}</p>
 			{:else if askOff}
-				<p class="muted" id={`${uid}-mode-hint`}>No ask lane here: with ask, a new task takes do.</p>
+				<p class="muted" id={`${uid}-mode-hint`}>No chat lane here: with chat, a new task takes do.</p>
 			{/if}
 		</div>
 		<div class="field slots">

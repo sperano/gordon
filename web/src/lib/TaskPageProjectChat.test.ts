@@ -84,8 +84,8 @@ describe("TaskPage of a project's chat", () => {
 		const { onproject } = setup(chatThread(), { projects: vi.fn(), open });
 		await settle();
 		expect(screen.getByRole('heading', { level: 2 }).textContent).toBe('sillage chat');
-		expect(screen.getByTitle("The variant the project's ask Session runs").textContent).toBe('claude-fable');
-		expect(screen.getByTitle("The project's ask Session").textContent).toBe('ask-sillage');
+		expect(screen.getByTitle("The variant the project's chat Session runs").textContent).toBe('claude-fable');
+		expect(screen.getByTitle("The project's chat Session").textContent).toBe('ask-sillage');
 		expect(open.mock.calls).toEqual([['sillage']]);
 		expect(onproject.mock.calls).toEqual([['sillage']]);
 		expect(document.title).toBe('sillage chat · gordon');
@@ -118,7 +118,7 @@ describe("TaskPage of a project's chat", () => {
 		setup();
 		await settle();
 		expect(screen.getByRole('heading', { level: 2 }).textContent).toBe('sillage chat');
-		expect(screen.queryByTitle("The project's ask Session")).toBeNull();
+		expect(screen.queryByTitle("The project's chat Session")).toBeNull();
 	});
 
 	it('says why the Session could not be read', async () => {
@@ -170,7 +170,7 @@ describe("TaskPage of a project's chat", () => {
 		setup(chatThread({ messageModes: [] }));
 		await settle();
 		expect(screen.getByRole('note').textContent?.trim()).toBe(
-			"No message can be sent: Gordon's routing configuration gives this project no ask Session."
+			"No message can be sent: Gordon's routing configuration gives this project no chat Session."
 		);
 	});
 
