@@ -691,9 +691,10 @@ with no choice of its own reads the same way, by its default's value
 file's, each skipped when the file no longer lists it, as a run
 resolves it; or, while none of them sets one, "default cores" for
 cores and plain "default" for memory. The
-select's own no-choice option, among the others it offers, keeps the
-"default (...)" wording instead: "default (2 cores)", or plain
-"default" while none sets one; a row naming a choice the file no
+select's own no-choice option, among the others it offers, reads the
+same: the default's value ("2 cores"), which gets no option of its own
+(picking it means no choice), or plain "default" while none sets one; a
+row naming a choice the file no
 longer lists shows its name, its tooltip saying its runs are refused. A choice the row has
 is never overwritten or cleared but by the owner. The web API answers a
 task's choices (`Task.cores`, `Task.memory`) and lists the file's

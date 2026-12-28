@@ -1,7 +1,17 @@
 <script lang="ts">
 	import { modeLabel, opsTargetLabel } from './inbox';
-	import { coresValue, noAccountLabel, noCoresLabel, noMemoryLabel } from './resources';
-	import { accountsOf, effortsOf, projectOptions, settle, type Draft, type NewTaskProject } from './newtask';
+	import { choiceOptions, coresValue, noAccountLabel, noCoresLabel, noMemoryLabel } from './resources';
+	import {
+		accountsOf,
+		defaultEffortOf,
+		effortsOf,
+		NO_DEFAULT,
+		NO_DEFAULT_AGENT,
+		projectOptions,
+		settle,
+		type Draft,
+		type NewTaskProject
+	} from './newtask';
 
 	interface Props {
 		options: NewTaskProject[];
@@ -16,9 +26,15 @@
 	const efforts = $derived(effortsOf(project, draft.agent));
 	const accounts = $derived(accountsOf(project, draft.agent));
 	const agentName = $derived(draft.agent === '' ? (project?.defaultAgent ?? 'the default agent') : draft.agent);
-	const defaultEffort = $derived(
-		draft.agent === '' || draft.agent === project?.defaultAgent ? (project?.defaultEffort ?? null) : null
+	const defaultEffort = $derived(defaultEffortOf(project, draft.agent));
+	// Each select's none reads as the default's value, which has no option of its own.
+	const agents = $derived((project?.agents ?? []).filter((a) => a.name !== project?.defaultAgent));
+	const otherEfforts = $derived(efforts.filter((e) => e !== defaultEffort));
+	const coreOptions = $derived(choiceOptions(project?.cores ?? [], noCoresLabel(project?.cores ?? [], NO_DEFAULT), coresValue));
+	const memoryOptions = $derived(
+		choiceOptions(project?.memory ?? [], noMemoryLabel(project?.memory ?? [], NO_DEFAULT), (m) => m.memory)
 	);
+	const accountOptions = $derived(choiceOptions(accounts, noAccountLabel(accounts, NO_DEFAULT), (a) => a.name));
 
 	function changed() {
 		draft = settle(draft, options);
@@ -29,8 +45,8 @@
 	<div class="field">
 		<label for={`${uid}-agent`}>Agent</label>
 		<select id={`${uid}-agent`} bind:value={draft.agent} onchange={changed}>
-			<option value="">Default ({project?.defaultAgent ?? 'none configured'})</option>
-			{#each project?.agents ?? [] as a (a.name)}
+			<option value="">{project?.defaultAgent ?? NO_DEFAULT_AGENT}</option>
+			{#each agents as a (a.name)}
 				<option value={a.name}>{a.name}</option>
 			{/each}
 		</select>
@@ -56,18 +72,16 @@
 	<div class="field">
 		<label for={`${uid}-cores`}>Cores</label>
 		<select id={`${uid}-cores`} bind:value={draft.cores}>
-			<option value="">{noCoresLabel(project?.cores ?? [], 'Default')}</option>
-			{#each project?.cores ?? [] as choice (choice.name)}
-				<option value={choice.name}>{coresValue(choice)}</option>
+			{#each coreOptions as o (o.value)}
+				<option value={o.value}>{o.label}</option>
 			{/each}
 		</select>
 	</div>
 	<div class="field">
 		<label for={`${uid}-memory`}>Memory</label>
 		<select id={`${uid}-memory`} bind:value={draft.memory}>
-			<option value="">{noMemoryLabel(project?.memory ?? [], 'Default')}</option>
-			{#each project?.memory ?? [] as choice (choice.name)}
-				<option value={choice.name}>{choice.memory}</option>
+			{#each memoryOptions as o (o.value)}
+				<option value={o.value}>{o.label}</option>
 			{/each}
 		</select>
 	</div>
@@ -75,9 +89,8 @@
 		<div class="field">
 			<label for={`${uid}-account`}>Account</label>
 			<select id={`${uid}-account`} bind:value={draft.account}>
-				<option value="">{noAccountLabel(accounts, 'Default')}</option>
-				{#each accounts as choice (choice.name)}
-					<option value={choice.name}>{choice.name}</option>
+				{#each accountOptions as o (o.value)}
+					<option value={o.value}>{o.label}</option>
 				{/each}
 			</select>
 		</div>
@@ -89,9 +102,9 @@
 		{:else}
 			<label class="option">
 				<input type="radio" name={`${uid}-effort`} value="" bind:group={draft.effort} />
-				Default{defaultEffort ? ` (${defaultEffort})` : ''}
+				{defaultEffort || NO_DEFAULT}
 			</label>
-			{#each efforts as e (e)}
+			{#each otherEfforts as e (e)}
 				<label class="option">
 					<input type="radio" name={`${uid}-effort`} value={e} bind:group={draft.effort} />
 					{e}
