@@ -173,6 +173,8 @@ describe('ProposalsPanel resources', () => {
 		expect(screen.queryByRole('combobox')).toBeNull();
 		expect(within(rows[0]).getByText('small').textContent).toBe('small');
 		expect(within(rows[0]).getByText('hi').textContent).toBe('hi');
+		expect(within(rows[0]).getByText('Cores').parentElement).toBe(within(rows[0]).getByText('small').parentElement);
+		expect(within(rows[0]).getByText('Memory').parentElement).toBe(within(rows[0]).getByText('hi').parentElement);
 	});
 });
 
