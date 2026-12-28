@@ -426,8 +426,14 @@
 		<fieldset class="flags">
 			<legend>Flags</legend>
 			<label class="option"><input type="checkbox" bind:checked={draft.local} /> Local</label>
-			<label class="option"><input type="checkbox" bind:checked={draft.manualSteps} /> Manual steps after merge</label>
 			<label class="option"><input type="checkbox" bind:checked={draft.autoMerge} /> Auto merge</label>
+			{#if draft.manualSteps}
+				<!-- The agent sets this flag with its pull request; only a quick-add *manual-steps token puts it in a draft, so it is shown and can be cleared, never offered. -->
+				<p class="muted" role="note">
+					Manual steps after merge, from <code>*manual-steps</code>.
+					<button type="button" onclick={() => (draft.manualSteps = false)}>Clear</button>
+				</p>
+			{/if}
 		</fieldset>
 	</details>
 	{#if error}
