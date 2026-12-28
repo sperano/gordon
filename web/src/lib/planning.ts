@@ -1,0 +1,56 @@
+// A task's planning activity: the owner's request for a plan from the
+// project's Session (Plan Now), read-only here (planNow and
+// cancelPlanning, commands.ts). It is no task status and no mode
+// (internal/route/planning.go): the request moves through
+// waiting-for-Session, planning, then an answer (needs an answer, or a
+// plan ready for review in PlanPanel), ends superseded by the owner, or
+// fails without reaching a plan.
+import { notDoneText, type Outcome } from './commands';
+
+export type PlanningState = 'WAITING_FOR_SESSION' | 'PLANNING' | 'NEEDS_YOUR_ANSWER' | 'PLAN_READY' | 'SUPERSEDED' | 'FAILED';
+
+/** A task's latest planning request (Task.planning); null when never planned. */
+export interface PlanningActivity {
+	state: PlanningState;
+	/** Why it was superseded or failed; null otherwise. */
+	reason: string | null;
+	requestedAt: string;
+	updatedAt: string;
+}
+
+/** The planning fields the task query and its side query read. */
+export const PLANNING_FIELDS = 'planning { state reason requestedAt updatedAt }';
+
+/** The panel's steps, in order, while a request is open (not superseded or failed). */
+export const PLANNING_STEPS: readonly { state: PlanningState; label: string }[] = [
+	{ state: 'WAITING_FOR_SESSION', label: 'Waiting for project Session' },
+	{ state: 'PLANNING', label: 'Planning' },
+	{ state: 'NEEDS_YOUR_ANSWER', label: 'Needs your answer' },
+	{ state: 'PLAN_READY', label: 'Plan ready' }
+];
+
+/** Whether the panel shows a step-by-step request: every state but the ones the owner or a failure ended. */
+export function planningInProgress(state: PlanningState): boolean {
+	return state !== 'SUPERSEDED' && state !== 'FAILED';
+}
+
+/** Whether the panel offers Cancel planning: while the request is open (planningInProgress), no later decision has moved past it. */
+export function planningCancellable(state: PlanningState): boolean {
+	return planningInProgress(state);
+}
+
+/** session-unavailable (route.PlanningReasonUnavailable) and turn-ended (route.PlanningReasonTurnEnded), the two reasons a planning request fails. */
+const FAILED_REASON_TEXT: Record<string, string> = {
+	'session-unavailable': 'The project Session is unavailable.',
+	'turn-ended': "The project Session's turn ended without finishing."
+};
+
+/** Why a failed request stopped, in words; the bare reason when it names neither known one. */
+export function planningFailedText(reason: string | null): string {
+	return (reason && FAILED_REASON_TEXT[reason]) || reason || 'The project Session could not be reached.';
+}
+
+/** What a planning command's outcome reads as under the panel's line: refused or failed text (notDoneText); "" while waiting or once recorded. */
+export function planningOutcomeText(o: Outcome): string {
+	return o.state === 'refused' || o.state === 'failed' ? notDoneText(o) : '';
+}

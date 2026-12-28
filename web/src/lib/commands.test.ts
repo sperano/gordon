@@ -211,6 +211,15 @@ describe('rowCommands', () => {
 		expect(del([{ family: 'task-implement', state: 'active' }])?.confirm).toBe(del([])?.confirm);
 	});
 
+	it("explains a cancel's effect on subtasks only when the task has any", () => {
+		const cancelOf = (hasSubtasks: boolean) =>
+			rowCommands('RUNNING', [], [], false, false, false, hasSubtasks).find((c) => c.command === 'cancelTask');
+		expect(cancelOf(false)?.confirm).toBe("Cancel this task's run? Its work so far stays on the branch.");
+		expect(cancelOf(true)?.confirm).toBe(
+			"Cancel this task's run? Its work so far stays on the branch. Its subtasks are not cancelled with it: cancel a running or queued one from its own page."
+		);
+	});
+
 	const confirmed = (runs: { family: string; state: string }[]) =>
 		rowCommands('RUNNING', [], runs)
 			.filter((c) => c.confirm)

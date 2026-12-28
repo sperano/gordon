@@ -42,6 +42,7 @@ function setup(t: Thread) {
 		approvePlan: vi.fn(async () => receipt('approve-plan')),
 		keepPlan: vi.fn(async () => receipt('keep-plan')),
 		planNow: vi.fn(async () => receipt('plan-now')),
+		cancelPlanning: vi.fn(),
 		outcome: vi.fn(async () => ({ state: 'waiting' as const }))
 	};
 	let n = 0;

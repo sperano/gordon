@@ -30,6 +30,7 @@
 	import WaitingRun from './WaitingRun.svelte';
 	import TaskHeader from './TaskHeader.svelte';
 	import PlanPanel from './PlanPanel.svelte';
+	import PlanningPanel from './PlanningPanel.svelte';
 	import TaskProposals from './TaskProposals.svelte';
 	import TaskSidebar from './TaskSidebar.svelte';
 	import TaskTabs from './TaskTabs.svelte';
@@ -337,7 +338,8 @@
 					page.side.runs,
 					page.task.archived,
 					page.task.deleted,
-					autoMerge
+					autoMerge,
+					page.side.relations.subtasks.length > 0
 				).filter((c) => c.command !== START_SLOT || !startRecorded(sentCommands))
 			: []
 	);
@@ -737,6 +739,18 @@
 							ondismiss: (key) => outbox.dismiss(key)
 						}
 					: undefined}
+			/>
+			<PlanningPanel
+				{id}
+				archived={page.task.archived}
+				planning={page.side.planning}
+				cancelPlanning={commands?.cancelPlanning}
+				retry={commands ? (i, key) => commands.planNow(i, key, null) : undefined}
+				startTask={commands ? (i, key) => commands.command('startTask', i, key) : undefined}
+				outcome={commands ? (key) => commands.outcome(id, key) : undefined}
+				{newKey}
+				ondecided={() => page && void refreshSide(page)}
+				pollMs={relationPollMs}
 			/>
 			<PlanPanel
 				{id}

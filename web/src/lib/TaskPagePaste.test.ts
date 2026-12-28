@@ -37,6 +37,7 @@ function setup(t: Thread) {
 		approvePlan: vi.fn(),
 		keepPlan: vi.fn(),
 		planNow: vi.fn(),
+		cancelPlanning: vi.fn(),
 		outcome: vi.fn(async () => ({ state: 'waiting' as const }))
 	};
 	const attach = {

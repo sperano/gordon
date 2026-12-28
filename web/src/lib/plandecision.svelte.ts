@@ -19,9 +19,22 @@ export interface SentPlanCommand {
 /** Reads what became of the command stored under key (commandOutcome). */
 export type ReadPlanOutcome = (key: string) => Promise<Outcome>;
 
-/** The last plan command a page sent and what its command was read to say. */
-export class PlanCommandTracker {
-	sent: SentPlanCommand | undefined = $state.raw();
+/** What one sent command of a kind, under a key, needs to be tracked (a plan command's own revision, a planning command's none). */
+export interface SentCommand {
+	kind: string;
+	key: string;
+	duplicate: boolean;
+}
+
+/**
+ * The last command of its kind a panel sent and what it was read to say
+ * (commandOutcome, polled through ReadPlanOutcome), generic over what the
+ * caller's sent shape carries beyond a key and a kind: a plan command's
+ * revision (PlanCommandTracker), a planning command's nothing more
+ * (PlanningCommandTracker).
+ */
+export class CommandTracker<TSent extends SentCommand> {
+	sent: TSent | undefined = $state.raw();
 	outcome: Outcome = $state.raw({ state: 'waiting' });
 	private stop: (() => void) | undefined;
 	private closed = false;
@@ -30,7 +43,7 @@ export class PlanCommandTracker {
 	 * Follows d: asks read every pollMs, in visible time up to limitMs (then
 	 * unknown), and calls onrecorded once the worker acted on it.
 	 */
-	track(d: SentPlanCommand, read: ReadPlanOutcome | undefined, pollMs: number, limitMs: number, onrecorded: () => void): void {
+	track(d: TSent, read: ReadPlanOutcome | undefined, pollMs: number, limitMs: number, onrecorded: () => void): void {
 		this.clear();
 		if (this.closed) {
 			return;
@@ -72,3 +85,6 @@ export class PlanCommandTracker {
 		this.clear();
 	}
 }
+
+/** The plan commands' tracker (approve, keep, request changes, edit). */
+export class PlanCommandTracker extends CommandTracker<SentPlanCommand> {}

@@ -24,6 +24,7 @@ function setup(t: Thread = thread(), api: Partial<CommandsApi> = {}) {
 		approvePlan: vi.fn(async () => receipt('approve-plan')),
 		keepPlan: vi.fn(async () => receipt('keep-plan')),
 		planNow: vi.fn(async () => receipt('plan-now')),
+		cancelPlanning: vi.fn(),
 		outcome: vi.fn(async () => ({ state: 'waiting' as const })),
 		...api
 	};
