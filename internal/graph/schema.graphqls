@@ -44,7 +44,7 @@ type Query {
   """
   The quick-add line parsed (at most 2048 bytes): a word starting with a
   sigil sets a field of the task createTask would create, the rest is its
-  title. +project, @agent, *mode or *flag (ask, do; local,
+  title. +project, @agent, *mode or *flag (chat or its stored name ask, do; local,
   manual-steps, auto-merge, no-auto-merge), !effort, and # for a related
   task by id (#12 related,
   #parent:12, #blocked:12, #related:12). A backslash before a sigil, or

@@ -125,7 +125,7 @@ describe('modeLabel', () => {
 
 describe('sendLabel', () => {
 	it.each([
-		['ASK', 'Ask now'],
+		['ASK', 'Chat now'],
 		['DO', 'Do now'],
 		['OPS', 'Do now'],
 		['AWS_APPLY', 'Do now'],

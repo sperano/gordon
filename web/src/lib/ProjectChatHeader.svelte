@@ -44,8 +44,8 @@
 	<h2>{project} chat</h2>
 	{#if chat}
 		<p class="session">
-			<span class="chip info" title="The variant the project's ask Session runs">{chat.variant}</span>
-			<code title="The project's ask Session">{chat.session}</code>
+			<span class="chip info" title="The variant the project's chat Session runs">{chat.variant}</span>
+			<code title="The project's chat Session">{chat.session}</code>
 		</p>
 	{/if}
 	{#if error}

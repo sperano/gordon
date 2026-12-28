@@ -14,7 +14,7 @@
 <div class="masthead">
 	<h1>{#if project}<a href={projectHref(project)}>{project}</a><span class="separator" aria-hidden="true"> / </span>{/if}<span>{heading}</span></h1>
 	{#if chat && project}
-		<a class="chat" href={chat} title={`Chat with ${project}'s ask Session`}>Project chat</a>
+		<a class="chat" href={chat} title={`Chat with ${project}'s chat Session`}>Project chat</a>
 	{/if}
 </div>
 

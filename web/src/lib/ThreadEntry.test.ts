@@ -112,10 +112,10 @@ describe('ThreadEntry', () => {
 		const title = 'The ask is held: Session ask-gordon is resuming after its idle suspension.';
 		render(ThreadEntry, { now: NOW,
 			entry: entry(1, { source: 'gordon', kind: 'owner_message', detail: 'ask', body: 'why?' }),
-			progress: { label: 'ask · answering… · relaunching session…', tone: 'info', title }
+			progress: { label: 'chat · answering… · relaunching session…', tone: 'info', title }
 		});
 		expect(screen.getByRole('status').getAttribute('title')).toBe(title);
-		expect(screen.getByRole('status').textContent).toBe('ask · answering… · relaunching session…');
+		expect(screen.getByRole('status').textContent).toBe('chat · answering… · relaunching session…');
 	});
 
 	it('offers to retract a queued message, naming it', async () => {

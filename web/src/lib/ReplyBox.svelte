@@ -80,7 +80,7 @@
 	}: Props = $props();
 
 	const MODE_HINTS = $derived<Record<MessageMode, string>>({
-		ASK: 'Ask: the ask lane answers in seconds and changes nothing.',
+		ASK: 'Chat: the chat lane answers in seconds and changes nothing.',
 		DO: doHint,
 		NOTE: NOTE_HINT
 	});
@@ -270,7 +270,7 @@
 			<div class="foot">
 				<p class="muted">
 					{mode ? MODE_HINTS[mode] : ''}
-					{#if askOff}<span class="ask-off">Project {project} has no ask lane, so ask is off.</span>{/if}
+					{#if askOff}<span class="ask-off">Project {project} has no chat lane, so chat is off.</span>{/if}
 					<kbd>Ctrl</kbd>+<kbd>Enter</kbd> sends.
 					{#if paste}
 						<span>Paste a screenshot to attach it and show it in the message.{files.pasting > 0 ? ' Attaching…' : ''}</span>

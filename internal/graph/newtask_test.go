@@ -175,7 +175,7 @@ func TestCreateTaskFieldRefusals(t *testing.T) {
 		"ops uncovered":      {`{mode: OPS, opsTarget: AWS}`, "gordon", `bad command: ops target "aws" does not cover project gordon`},
 		"target without ops": {`{mode: DO, opsTarget: AWS}`, "gordon", "bad command: only mode ops takes an ops_target"},
 		"retired mode":       {`{mode: AWS_APPLY}`, "gordon", "bad command: mode AWS_APPLY: a new task takes one of [ASK DO OPS]"},
-		"ask without a lane": {`{mode: ASK}`, "wiki", "bad command: project wiki has no ask lane"},
+		"ask without a lane": {`{mode: ASK}`, "wiki", "bad command: project wiki has no chat lane"},
 		"relation to none":   {`{relations: [{kind: RELATED, other: 9}]}`, "gordon", "no such other task"},
 		"related twice":      {`{relations: [{kind: RELATED, other: 1}, {kind: PARENT, other: 1}]}`, "gordon", "bad command: task 1 is related twice"},
 		"too many relations": {`{relations: [` + relations + `]}`, "gordon", "bad command: a new task takes at most 16 relations"},

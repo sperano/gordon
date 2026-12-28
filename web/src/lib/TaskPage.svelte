@@ -212,7 +212,7 @@
 	const MESSAGE_SLOT = 'message';
 	const GLOBAL_CHAT_TITLE = 'Global chat';
 	const GLOBAL_CHAT_OFF = "No message can be sent: Gordon's routing configuration has no global Session.";
-	const PROJECT_CHAT_OFF = "No message can be sent: Gordon's routing configuration gives this project no ask Session.";
+	const PROJECT_CHAT_OFF = "No message can be sent: Gordon's routing configuration gives this project no chat Session.";
 	const RETRACT_SLOT = 'retract:';
 	/** A chat task's page title, undefined for a task (its own title). */
 	function chatTitle(task: TaskSummary): string | undefined {

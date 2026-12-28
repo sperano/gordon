@@ -78,7 +78,7 @@ describe('TaskProposals banner', () => {
 		const { decide } = setup({ ownProposal: { ...PROPOSED, standalone: true } });
 		const b = banner()!;
 		expect(b.textContent!.replace(/\s+/g, ' ')).toContain(
-			'An ask on Epic proposed this task: it does not start until you approve it, then start it.'
+			'A chat message on Epic proposed this task: it does not start until you approve it, then start it.'
 		);
 		expect(b.textContent).not.toContain('subtask');
 		await fireEvent.click(within(b).getByRole('button', { name: 'Approve' }));

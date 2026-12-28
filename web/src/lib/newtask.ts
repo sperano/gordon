@@ -556,10 +556,10 @@ export function draftProblem(draft: Draft, options: NewTaskProject[], send: Send
 /** Why draft cannot be asked first in project o; '' when it can. */
 function askFirstProblem(draft: Draft, o: NewTaskProject): string {
   if (!askFirstOffered(o)) {
-    return `${o.project} has no ask lane: its tasks cannot be asked first.`;
+    return `${o.project} has no chat lane: its tasks cannot be chatted first.`;
   }
   if (noticeTitle(draft) === "") {
-    return "Write what to ask: a title or a description.";
+    return "Write what to say: a title or a description.";
   }
   if (draft.agent === "" && o.defaultAgent === null) {
     return `${o.project} has no default agent: pick one.`;
@@ -570,7 +570,7 @@ function askFirstProblem(draft: Draft, o: NewTaskProject): string {
 /** Why draft cannot be planned now in project o; '' when it can. */
 function planNowProblem(draft: Draft, o: NewTaskProject): string {
   if (!planNowOffered(o)) {
-    return `${o.project} has no ask lane: Plan Now needs one.`;
+    return `${o.project} has no chat lane: Plan Now needs one.`;
   }
   if (noticeTitle(draft) === "") {
     return "Write the idea.";
@@ -648,7 +648,7 @@ export function createdMessage(
 /** What follows a stored task's creation, as its notice says it. */
 export function sentThen(send: Send): string {
   if (send === ASK_FIRST) {
-    return "its ask session answers it or proposes a plan";
+    return "its chat session answers it or proposes a plan";
   }
   if (send === PLAN_NOW) {
     return "its project Session drafts a plan for you to review";

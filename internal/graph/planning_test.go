@@ -120,7 +120,7 @@ func TestCreateTaskPlanNowRefusals(t *testing.T) {
 		"sent":        {"gordon", `title: "T", fields: {planNow: true, send: true}`, both},
 		"ask first":   {"gordon", `title: "T", fields: {planNow: true, askFirst: true}`, both},
 		"mode ask":    {"gordon", `title: "T", fields: {planNow: true, mode: ASK}`, `bad command: a plan-now task is a do task: mode "ask"`},
-		"no ask lane": {"wiki", `title: "T", fields: {planNow: true}`, "bad command: project wiki has no ask lane"},
+		"no ask lane": {"wiki", `title: "T", fields: {planNow: true}`, "bad command: project wiki has no chat lane"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			s := settingsStore()

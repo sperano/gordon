@@ -95,7 +95,7 @@
 		</form>
 		<p class="muted">Switching restarts the global Session and drops its conversation; the thread stays.</p>
 		{#if session.switching}
-			<p class="muted" role="status">Switching to {templateLabel(session.chosen)}: asks wait until it is ready.</p>
+			<p class="muted" role="status">Switching to {templateLabel(session.chosen)}: messages wait until it is ready.</p>
 		{/if}
 	{:else if session === null}
 		<p class="muted">The global Session is deployed with Kelos: its model is not chosen here.</p>

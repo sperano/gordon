@@ -168,7 +168,7 @@ describe('sortRows', () => {
 		['title', [2, 1, 3]],
 		['project', [2, 1, 3]],
 		['status', [3, 2, 1]],
-		['mode', [1, 3, 2]],
+		['mode', [3, 1, 2]],
 		['agent', [2, 3, 1]],
 		['effort', [2, 1, 3]],
 		['parent', [2, 3, 1]],

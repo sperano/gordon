@@ -144,7 +144,7 @@ describe('QuickAdd', () => {
 		expect(api.parse.mock.calls).toEqual([['Fix @gpt-sol', 'gordon']]);
 		expect(chips().map((c) => c.textContent?.replace(/\s+/g, ' ').trim())).toEqual(['@gpt-sol ×']);
 		expect(screen.getByText('Fix').className).toContain('title');
-		expect(screen.getByText('gpt-sol · ask · high')).toBeTruthy();
+		expect(screen.getByText('gpt-sol · chat · high')).toBeTruthy();
 		expect(line.getAttribute('aria-invalid')).toBeNull();
 	});
 
@@ -266,7 +266,7 @@ describe('QuickAdd', () => {
 		await fireEvent.keyDown(line, { key: 'Enter', shiftKey: true });
 		await settle();
 		expect(created.map((c) => [c.draft.title, c.send])).toEqual([["let's translate gordon to italian", 'ask-first']]);
-		expect(screen.getByRole('status').textContent).toContain('its ask session answers it or proposes a plan');
+		expect(screen.getByRole('status').textContent).toContain('its chat session answers it or proposes a plan');
 	});
 
 	it('refuses to ask first a line whose *mode token names another mode than do', async () => {
@@ -276,7 +276,7 @@ describe('QuickAdd', () => {
 		await settle();
 		expect(created).toEqual([]);
 		expect(screen.getByRole('alert').textContent).toBe(
-			'Not saved. An ask-first task is a do task: remove the line\'s ask mode token, or press Enter.'
+			'Not saved. A chat-first task is a do task: remove the line\'s ask mode token, or press Enter.'
 		);
 		expect(line.value).toBe('Clean the bucket *ask');
 	});
@@ -323,7 +323,7 @@ describe('QuickAdd', () => {
 		await fireEvent.keyDown(line, { key: 'Enter', shiftKey: true });
 		await settle();
 		expect(created).toEqual([]);
-		expect(screen.getByRole('alert').textContent).toBe('Not saved. wiki has no ask lane: its tasks cannot be asked first.');
+		expect(screen.getByRole('alert').textContent).toBe('Not saved. wiki has no chat lane: its tasks cannot be chatted first.');
 	});
 
 	it('leaves a bare Enter or Tab to the input method while a word is composed', async () => {

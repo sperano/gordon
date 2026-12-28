@@ -8,7 +8,7 @@
 	import EntryBody from './EntryBody.svelte';
 	import type { ImageSource } from './descriptionimages';
 	import { MESSAGE_KINDS, refTask, type Branch } from './branch';
-	import type { Progress } from './commands';
+	import { detailLabel, type Progress } from './commands';
 	import { entryAuthor, threadHref, type Entry } from './thread';
 
 	interface Props {
@@ -74,7 +74,7 @@
 						{@const message = progress.retract}
 						<button type="button" class="retract" onclick={() => onretract(message)}>Retract</button>
 					{/if}
-				{:else if entry.detail}<span class="chip info">{entry.detail}</span>{/if}
+				{:else if entry.detail}<span class="chip info">{detailLabel(entry.detail)}</span>{/if}
 				{#if link}<a href={link} target="_blank" rel="noopener noreferrer">source</a>{/if}
 				{#if onbranch}
 					<button
@@ -114,7 +114,7 @@
 		<span class="what">
 			<span class="chip">{label}</span>
 			{#if entry.author}<strong>{entry.author}</strong>{/if}
-			{entry.detail}
+			{detailLabel(entry.detail)}
 			{#if link}<a href={link} target="_blank" rel="noopener noreferrer">{entry.ref}</a>{:else if task}<a href={threadHref(task)}
 					>{entry.body || `task ${task}`}</a
 				>{:else if shownRef}<code

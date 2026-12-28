@@ -123,11 +123,14 @@ func TestParseFlagsUnknownValues(t *testing.T) {
 		"t !max +courge":    bad(quickadd.KindEffort, 2, 6, "!max", "agent codex takes low, high"),
 		"t @opencode !lo":   bad(quickadd.KindEffort, 12, 15, "!lo", "agent opencode takes no effort"),
 		"t *ops":            bad(quickadd.KindMode, 2, 6, "*ops", "mode ops needs an ops target: pick ops and its target in the form"),
-		"t *ask +courge":    bad(quickadd.KindMode, 2, 6, "*ask", "project courge has no ask lane"),
+		"t *ask +courge":    bad(quickadd.KindMode, 2, 6, "*ask", "project courge has no chat lane"),
 		"t #ingest":         bad(quickadd.KindRelation, 2, 9, "#ingest", "pick a task: #<id>, #parent:<id>, #blocked:<id> or #related:<id>"),
 		"t #child:4":        bad(quickadd.KindRelation, 2, 10, "#child:4", "pick a task: #<id>, #parent:<id>, #blocked:<id> or #related:<id>"),
 		"t #0":              bad(quickadd.KindRelation, 2, 4, "#0", "pick a task: #<id>, #parent:<id>, #blocked:<id> or #related:<id>"),
 		"t *do *ask":        bad(quickadd.KindMode, 6, 10, "*ask", "the mode is already do"),
+		"t *chat +courge":   bad(quickadd.KindMode, 2, 7, "*chat", "project courge has no chat lane"),
+		"t *ask *do":        bad(quickadd.KindMode, 7, 10, "*do", "the mode is already chat"),
+		"t *chat *ask":      bad(quickadd.KindMode, 8, 12, "*ask", "the mode is already chat"),
 		"t @codex @codex":   bad(quickadd.KindAgent, 9, 15, "@codex", "the agent is already codex"),
 		"t !low !high":      bad(quickadd.KindEffort, 7, 12, "!high", "the effort is already low"),
 		"t #4 #parent:4":    bad(quickadd.KindRelation, 5, 14, "#parent:4", "task #4 is already related"),
@@ -313,5 +316,14 @@ func TestRelationValue(t *testing.T) {
 	t.Parallel()
 	if got := quickadd.RelationValue(quickadd.RelationBlockedBy, 42); got != "blocked:42" {
 		t.Fatalf("RelationValue = %q", got)
+	}
+}
+
+func TestParseChatTokenSetsTheAskMode(t *testing.T) {
+	t.Parallel()
+	got := quickadd.Parse("t *Chat", "gordon", catalog())
+	want := []quickadd.Chip{{Kind: quickadd.KindMode, Start: 2, End: 7, Text: "*Chat", Value: "ask"}}
+	if !got.OK() || got.Mode != quickadd.ModeAsk || got.Title != "t" || !reflect.DeepEqual(got.Chips, want) {
+		t.Fatalf("Parse = %+v, want mode ask and chips %+v", got, want)
 	}
 }
