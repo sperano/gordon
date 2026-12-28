@@ -91,7 +91,7 @@ func TestEditTaskInvalid(t *testing.T) {
 }
 
 // TestEditTaskRefusals: a task the agent neither has nor created is
-// refused, nothing queued; a full inbox is the limit's refusal.
+// refused, nothing queued; a failed inbox is unavailable.
 func TestEditTaskRefusals(t *testing.T) {
 	f, cmds := withMoves(t)
 	if msg := f.callError(ToolEditTask, `{"task_id":8,"priority":"low"}`); msg !=

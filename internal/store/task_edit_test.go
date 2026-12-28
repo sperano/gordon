@@ -113,11 +113,21 @@ func TestEditTaskNotApplied(t *testing.T) {
 	if applied, err := s.TaskEdited(ctx, target, dkey, id, d); err != nil || applied {
 		t.Fatalf("TaskEdited of a Markdown description = %v, %v; want not applied (the edit writes HTML)", applied, err)
 	}
+	storetest.Exec(t, dbURL, `UPDATE tasks SET priority = 'low', effort = 'low' WHERE id = $1`, id)
+	for i, e := range []route.TaskEdit{
+		{Priority: ptr("urgent"), By: "claude-opus"},
+		{Effort: ptr("high"), By: "claude-opus"},
+	} {
+		k := seedEdit(t, dbURL, target, fmt.Sprintf("c%d", i+3), store.ActionRunning, e)
+		if applied, err := s.TaskEdited(ctx, target, k, id, e); err != nil || applied {
+			t.Fatalf("TaskEdited %+v of a row holding low = %v, %v; want not applied", e, applied, err)
+		}
+	}
 }
 
 // TestEditTaskSuperseded: a field an edit queued later sets too is left
 // to it, the edit's other fields written; a later edit that failed or
-// was cancelled supersedes nothing.
+// was cancelled supersedes nothing; one already done keeps what it wrote.
 func TestEditTaskSuperseded(t *testing.T) {
 	s, dbURL := storetest.Open(t)
 	id := newGordon(t, s, "task:edit-later")
@@ -143,6 +153,14 @@ func TestEditTaskSuperseded(t *testing.T) {
 			t.Fatalf("later edit %s: priority %q, want low", c.state, got.Priority)
 		}
 		storetest.Exec(t, dbURL, `UPDATE tasks SET priority = NULL WHERE id = $1`, id)
+	}
+	storetest.Exec(t, dbURL, `UPDATE actions SET state = 'done', last_error = '' WHERE key = $1`, later)
+	storetest.Exec(t, dbURL, `UPDATE tasks SET title = 'Other', priority = 'urgent' WHERE id = $1`, id)
+	if err := s.EditTask(ctx, target, key, id, first); err != nil {
+		t.Fatal(err)
+	}
+	if got := editedRowOf(t, dbURL, id); got.Title != "First" || got.Priority != "urgent" {
+		t.Fatalf("later edit done: row %+v, want the title rewritten and the later edit's urgent priority kept", got)
 	}
 }
 

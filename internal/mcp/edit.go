@@ -20,9 +20,9 @@ const editNote = "Queued: Gordon writes the fields given from the task's fresh s
 // when, every identity's.
 const editFieldsNote = "A patch: each field given is set, each omitted stays as it is, and a call with none is " +
 	"refused. title, description (Markdown, GitHub flavour; raw HTML is dropped, as create_task's) and priority " +
-	"are written whatever the task's state. mode, agent and effort, which a run takes when it starts, are refused " +
+	"are written whatever the task's state, but an archived task refuses the edit. mode, agent and effort, which a run takes when it starts, are refused " +
 	"while an agent run of the task is live (yours included: set them on a subtask, or after your run) or its " +
-	"pull request is open, and on a done task. The task's transcript records the edit under your agent's name."
+	"pull request is open, and on a done task. The task's transcript records the edit under your name (your agent's, or global-chat's in the global chat)."
 
 // editProperties are edit_task's fields but task_id.
 var editProperties = map[string]any{

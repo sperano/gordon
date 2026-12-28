@@ -212,3 +212,20 @@ func TestCommandEditArchived(t *testing.T) {
 		t.Errorf("decision %+v writes", d)
 	}
 }
+
+// TestCommandEditUnknownAccount: an agent edit to an agent whose runner
+// does not list the task's account is rejected, nothing written.
+func TestCommandEditUnknownAccount(t *testing.T) {
+	e := event.CommandEditFields{Agent: str("claude-sonnet"), Title: str("T")}
+	del := cmd(t, event.Command{Key: editKey, Name: event.CommandEdit, Edit: &e})
+	del.Headers = map[string]string{event.AgentCommandHeader: "mcp"}
+	d := accountsRouter().DecideAuthenticated(del, route.State{Task: withAccount("gpt-sol", "tertiary")}, replay.Ledger{})
+	if len(d.Families) != 1 {
+		t.Fatalf("families %+v, want one", d.Families)
+	}
+	fd := d.Families[0]
+	expectFamily(t, fd, run.TaskCommand, route.Reject, route.ReasonUnknownAccount)
+	if len(fd.Actions) != 0 || d.StatusChange != nil {
+		t.Errorf("decision %+v writes", d)
+	}
+}

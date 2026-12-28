@@ -233,12 +233,13 @@ func TestGlobalChatRequiresExistingTask(t *testing.T) {
 func TestGlobalChatSearchesTasks(t *testing.T) {
 	f := globalChatFixture(t)
 	f.store.search = []store.TaskView{{ID: 30, Row: store.TaskRow{Project: "other", Title: "Gordon only",
-		Status: store.StatusWaitingOnYou, Mode: store.ModeDo, Agent: "gpt-sol"}}}
+		Status: store.StatusWaitingOnYou, Mode: store.ModeDo, Agent: "gpt-sol"}, Priority: store.PriorityUrgent}}
 	var got searchTasksResult
 	if err := json.Unmarshal(f.call(ToolSearchTasks, `{"query":"#30"}`).StructuredContent, &got); err != nil {
 		t.Fatal(err)
 	}
-	if len(got.Tasks) != 1 || got.Tasks[0].ID != 30 || got.Tasks[0].Title != "Gordon only" {
+	if len(got.Tasks) != 1 || got.Tasks[0].ID != 30 || got.Tasks[0].Title != "Gordon only" ||
+		got.Tasks[0].Priority != "urgent" {
 		t.Fatalf("search = %+v", got)
 	}
 	want := store.TaskSearch{Words: []string{"#30"}, ID: 30, Limit: GlobalSearchDefaultLimit}

@@ -212,13 +212,14 @@ func TestAskTokenReadsAnyTask(t *testing.T) {
 // project for an ask, as for the global chat.
 func TestAskTokenSearchesTasks(t *testing.T) {
 	f := newAskFixture(t)
-	f.store.search = []store.TaskView{{ID: 30, Row: store.TaskRow{Project: "hollingsworth", Title: "Triage"}}}
+	f.store.search = []store.TaskView{{ID: 30, Row: store.TaskRow{Project: "hollingsworth", Title: "Triage"},
+		Priority: store.PriorityHigh}}
 	var got searchTasksResult
 	r := f.call(ToolSearchTasks, `{"query":"triage","limit":5}`)
 	if err := json.Unmarshal(r.StructuredContent, &got); r.IsError || err != nil {
 		t.Fatalf("search: %+v, %v", r, err)
 	}
-	if want := []TaskSummary{{ID: 30, Project: "hollingsworth", Title: "Triage", Priority: "none"}}; !reflect.DeepEqual(got.Tasks, want) {
+	if want := []TaskSummary{{ID: 30, Project: "hollingsworth", Title: "Triage", Priority: "high"}}; !reflect.DeepEqual(got.Tasks, want) {
 		t.Errorf("tasks %+v, want %+v", got.Tasks, want)
 	}
 	if want := (store.TaskSearch{Words: []string{"triage"}, Limit: 5}); !reflect.DeepEqual(f.store.searched, want) {

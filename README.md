@@ -675,7 +675,8 @@ labels, ntfy and auto-merge.
   post-merge steps, the token's task's post-merge steps (checked against the
   allowlist), and write tools on the token's own task (comment, subtask,
   relation, flags, `edit_task`'s patch of its typed fields and
-  priority, which `get_task` and `list_subtasks` read and the create
+  priority, which `get_task`, `list_subtasks`, `list_relations` and
+  `search_tasks` read and the create
   tools take), each an agent command stored in the inbox and decided
   and written like the model-free commands; none writes to GitHub.
   `get_request_status` reads what became of one (queued, applying, done,
