@@ -318,12 +318,15 @@ describe('NewTaskForm', () => {
 		expect(screen.getAllByText('gordon has no default agent: pick one.')).toHaveLength(2);
 	});
 
-	it('sends nothing without an idea', async () => {
+	// The disabled button never reaches submit; the Ctrl+Enter path, which
+	// does, is pinned in NewTaskFormPlanNow.test.ts.
+	it('sends nothing without an idea: its send button is disabled', async () => {
 		const { created } = mount();
-		await fireEvent.click(screen.getByRole('button', { name: 'Chat now' }));
+		const send = screen.getByRole<HTMLButtonElement>('button', { name: 'Chat now' });
+		expect(send.disabled).toBe(true);
+		await fireEvent.click(send);
 		await settle();
 		expect(created).toEqual([]);
-		expect(screen.queryByRole('alert')).toBeNull();
 	});
 
 	it('keeps the draft and its key when the save fails', async () => {
