@@ -115,8 +115,8 @@ describe('PlanPanel', () => {
 	});
 
 	it('defaults the original idea to Markdown when no format is given', () => {
-		render(PlanPanel, base({ originalIdeaFormat: undefined }));
-		expect(screen.getByText(/Let’s translate Gordon to Italian\./).tagName).toBe('P');
+		render(PlanPanel, base({ originalIdea: 'Let’s use **bold** text.', originalIdeaFormat: undefined }));
+		expect(screen.getByText('bold').tagName).toBe('STRONG');
 	});
 
 	it('resolves a one-task plan’s null choices instead of showing "Default"', () => {

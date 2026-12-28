@@ -2,7 +2,7 @@
 // task's latest plan, sends approvePlan/keepPlan/planNow with the real
 // task id and a fresh key, and reads what became of a sent one back from
 // the transcript (commandOutcome's fallback, the same the other commands take).
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/svelte';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/svelte';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { CommandsApi, Receipt } from './commands';
 import { fakeApi } from './newtask.fixture';
@@ -128,6 +128,60 @@ describe('TaskPage plan', () => {
 		setup(withPlan({ planApproval: approval }));
 		await settle();
 		expect(screen.queryByRole('button', { name: 'Approve and start' })).toBeNull();
+	});
+
+	it('renders the applied plan’s original idea by its recorded format, not the task’s current one', async () => {
+		const approval: PlanApproval = {
+			revision: 1,
+			approvedAt: '2026-12-28T00:00:00Z',
+			resolved: [{ agent: 'claude-opus', effort: 'high', cores: null, memory: null }],
+			applied: true,
+			originalTitle: 'Add retry',
+			originalDescription: '<p>too much text</p>',
+			originalDescriptionFormat: 'HTML'
+		};
+		setup(withPlan({ planApproval: approval, descriptionFormat: 'MARKDOWN' }));
+		await settle();
+		const plan = within(screen.getByRole('region', { name: 'Plan' }));
+		expect(plan.getByText('too much text').tagName).toBe('P');
+		expect(plan.queryByText(/<p>/)).toBeNull();
+	});
+
+	it('renders the pending plan’s original idea by the task’s current format', async () => {
+		setup(
+			withPlan({
+				description: 'Let’s use **bold** text.',
+				descriptionFormat: 'MARKDOWN'
+			})
+		);
+		await settle();
+		const plan = within(screen.getByRole('region', { name: 'Plan' }));
+		expect(plan.getByText('bold').tagName).toBe('STRONG');
+	});
+
+	it('shows the original idea’s attached image by its reference', async () => {
+		setup(
+			withPlan({
+				description: 'See the screenshot.\n\n![shot](/api/uploads/9)',
+				descriptionFormat: 'MARKDOWN',
+				attachments: [
+					{
+						id: '3',
+						fileName: 'shot.png',
+						contentType: 'image/png',
+						size: 2048,
+						createdAt: '2026-12-01T10:00:00Z',
+						author: 'eric',
+						url: '/api/attachments/3',
+						missing: null,
+						uploadId: '9'
+					}
+				]
+			})
+		);
+		await settle();
+		const plan = within(screen.getByRole('region', { name: 'Plan' }));
+		expect(plan.getByRole('img', { name: 'shot' }).getAttribute('src')).toBe('/api/attachments/3');
 	});
 
 	it('loads the plan’s project options once, not again on every later refresh once the load fails', async () => {
