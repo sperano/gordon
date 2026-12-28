@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"reflect"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/sperano/gordon/internal/store"
@@ -63,6 +64,11 @@ func TestPlanningTokenListsItsTools(t *testing.T) {
 	}
 	if err := json.Unmarshal(f.rpc("initialize", `{}`).Result, &init); err != nil || init.Instructions != planInstructions {
 		t.Errorf("instructions %q, %v; want the planning ones", init.Instructions, err)
+	}
+	const shortReplyRule = "shown beside the plan: at most two short lines, never a restatement of the plan or " +
+		"its choices."
+	if !strings.Contains(init.Instructions, shortReplyRule) {
+		t.Errorf("instructions %q, want the short-reply rule %q", init.Instructions, shortReplyRule)
 	}
 }
 
