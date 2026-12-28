@@ -20,6 +20,7 @@ import (
 	"github.com/sperano/gordon/internal/kelos"
 	"github.com/sperano/gordon/internal/metrics"
 	"github.com/sperano/gordon/internal/outcome"
+	"github.com/sperano/gordon/internal/profile"
 	"github.com/sperano/gordon/internal/route"
 	"github.com/sperano/gordon/internal/run"
 	"github.com/sperano/gordon/internal/store"
@@ -51,14 +52,17 @@ const (
 	ResultBranch    = "deferred-branch"
 	ResultTask      = "deferred-task"
 	ResultAdmission = "deferred-admission"
-	ResultRefused   = "refused"
-	ResultAmbiguous = "ambiguous"
-	ResultError     = "error"
+	// ResultRepository is a run held back for a repository the App's
+	// installation cannot see (repository.go).
+	ResultRepository = "deferred-repository"
+	ResultRefused    = "refused"
+	ResultAmbiguous  = "ambiguous"
+	ResultError      = "error"
 )
 
 // Results lists every submission result.
 var Results = []string{ResultCreated, ResultRecovered, ResultCollision, ResultLimit, ResultBranch,
-	ResultTask, ResultAdmission, ResultRefused, ResultAmbiguous, ResultError}
+	ResultTask, ResultAdmission, ResultRepository, ResultRefused, ResultAmbiguous, ResultError}
 
 // Deferral limit labels (deferred_total{queue="actions"}).
 const (
@@ -66,6 +70,8 @@ const (
 	LimitBranch    = "branch"
 	LimitTask      = "task"
 	LimitAdmission = "admission"
+	// LimitRepository is a run's repository not visible to the App yet.
+	LimitRepository = "repository"
 )
 
 // ErrNoTask is a submit action whose run has no built Task.
@@ -95,8 +101,15 @@ type Executor struct {
 	// (tokensecret.go); nil, a Task reading one is never submitted.
 	Secrets   SecretAPI
 	MCPTokens dispatch.TokenMinter
-	Metrics   *metrics.Metrics
-	Log       *slog.Logger
+	// Repositories, when set, holds back a run whose repository (its
+	// Workspace's, from Projects) the App's installation cannot see,
+	// recording its notice through Notices as Author (repository.go).
+	Repositories Repositories
+	Projects     []profile.Project
+	Notices      Notices
+	Author       string
+	Metrics      *metrics.Metrics
+	Log          *slog.Logger
 }
 
 // taskName is the Task name of a submit action's target,
@@ -117,6 +130,9 @@ func (e *Executor) Execute(ctx context.Context, a action.Action) error {
 		return err
 	}
 	if found, err := e.existing(ctx, r); found || err != nil {
+		return err
+	}
+	if err := e.repositoryHold(ctx, r); err != nil {
 		return err
 	}
 	if err := e.applyTokenSecrets(ctx, r); err != nil {

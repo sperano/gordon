@@ -13,7 +13,6 @@ import (
 	"github.com/sperano/gordon/internal/buildcatalog"
 	"github.com/sperano/gordon/internal/buildrequest"
 	"github.com/sperano/gordon/internal/event"
-	"github.com/sperano/gordon/internal/store"
 )
 
 // ToolSubmitImageBuild is the ask-only tool that requests a build of one
@@ -37,8 +36,7 @@ type ImageBuildStore interface {
 	// sent to its Session and not answered yet.
 	AskUnderway(ctx context.Context, task int64) (bool, error)
 	// AcceptAskImageBuild stores an ask's manual build request as an
-	// image-build row (dup when stored already), refusing one past the
-	// task's limit with a *store.AgentLimitError.
+	// image-build row (dup when stored already).
 	AcceptAskImageBuild(ctx context.Context, r buildrequest.Request, task int64, cat buildrequest.Catalog) (bool, error)
 }
 
@@ -156,8 +154,6 @@ func (s *Server) acceptImageBuild(ctx context.Context, ib *ImageBuilds, r buildr
 	task int64) (any, *toolError) {
 	dup, err := ib.Store.AcceptAskImageBuild(ctx, r, task, ib.Catalog)
 	switch {
-	case errors.Is(err, store.ErrAgentCommandLimit):
-		return nil, limitRefusal(err)
 	case errors.Is(err, event.ErrMalformed):
 		return nil, invalid("%s", strings.TrimPrefix(err.Error(), event.ErrMalformed.Error()+": "))
 	case err != nil:

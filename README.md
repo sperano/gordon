@@ -423,7 +423,9 @@ labels, ntfy and auto-merge.
   files attached in the web app (`uploads`, `upload_chunks`: stored by the
   web role, then copied into `task_attachments` without an imported
   attachment, by the worker for a task it creates and by the web role for an
-  existing one; never attached anywhere else), the owner's project marks
+  existing one; never attached anywhere else), the attachments an agent's
+  new task copies from another task's (`CopyAttachments`, by the worker
+  once it creates the task, each once by `copied_from`), the owner's project marks
   (`project_marks`: favorite and archived, the web role's alone; the
   projects that have tasks or are configured with their marks, and the every-project board's
   filter leaving archived projects out),
@@ -454,15 +456,10 @@ labels, ntfy and auto-merge.
   The owner's commands an ask Session sends for the owner
   (`AcceptAskOwnerCommand`): agent rows marked as the ask's
   (`X-Gordon-Ask-Command`, its agent) under an `mcp-ask-` key, which the
-  worker role's row policy admits for `event.AskOwnerCommands` alone, and
-  which count toward the task's agent command limit.
-  The agent command limits (`agent_limits.go`): per task, per filing
-  task and per MCP tool on projects, within `AgentCommandWindow`, each
-  with a run budget (`MaxAgentCommandsPerTask`, `MaxAgentProjectCommands`,
-  `MaxAgentFiledTasksPerTask`) and a higher ask budget
-  (`MaxAskCommandsPerTask`, `MaxAskProjectCommands`,
-  `MaxAskFiledTasksPerTask`) counted apart by `AskTokenHeader`; a refusal
-  is an `AgentLimitError` naming the limit and when room frees up.
+  worker role's row policy admits for `event.AskOwnerCommands` alone.
+  No agent write is refused for how many came before it: an agent
+  command is refused only for its payload, and a repeated key answers
+  dup.
 - `internal/podlog`: Reading a run's output from its pods, folded in from
   Lucarne: `contract` (the `lucarne.transcript/v1` schema, Go types,
   identities and limits; `README.md` is the specification), `kube` (a run's
@@ -514,7 +511,11 @@ labels, ntfy and auto-merge.
   accounts: each account a budget of its own), held branches and one responder per
   task (another run of the task live, or one queued before it) keep
   submissions queued with why as their deferral reason, a model-free run counting
-  against no variant; a run cancelled meanwhile is never created), the run
+  against no variant; a run cancelled meanwhile is never created;
+  a run whose Workspace's repository the GitHub App's installation cannot
+  see (not created yet, or not added to the App) is held the same way, its task told
+  once, and a failed check submits it),
+  the run
   cancellation (a cancel, a close or a done task's), the retraction of queued messages (with the
   waiting-on-you status of a task it leaves no run answering, written on the
   task's locked row), the review supersede, a restart's deletion of its
@@ -741,11 +742,9 @@ labels, ntfy and auto-merge.
   and `propose_plan` alone, on its own task while its request is
   pending; every other ask tool is refused at the call.
   `edit_description` writes the task's description at once, as the web
-  app's `editDescription` (`store.EditAskDescription`, its editor and
+  app's `editDescription` (`store.EditTaskDescription`, its editor and
   transcript author the ask's agent), through the worker's
-  `Reads.Descriptions`, refusing an agent's change past
-  `store.MaxAskDescriptionEditsPerTask` per task within
-  `store.AgentCommandWindow`.
+  `Reads.Descriptions`.
   `add_note` and `retract` (`ask_messages.go`) send the owner's `note`
   and `retract` the same way: a note joins the transcript as the
   agent's for the owner and starts nothing, apart from the ask's reply,

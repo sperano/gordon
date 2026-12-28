@@ -3,7 +3,6 @@ package mcp
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"slices"
 	"strings"
 
@@ -25,8 +24,8 @@ const (
 )
 
 // tasklessFiler is the filer of the tasks a workstation agent files
-// without task_id: no Gordon id is 0, so they share one count of
-// store.MaxAgentFiledTasksPerTask, apart from every task's.
+// without task_id: no Gordon id is 0, so their keys are apart from every
+// task's.
 const tasklessFiler int64 = 0
 
 // createTaskTool is create_task for an agent with a task of its own.
@@ -41,9 +40,10 @@ var createTaskTool = writeTool(ToolCreateTask, "Create task", "File a standalone
 		"description": "Markdown (GitHub flavour); raw HTML is dropped."},
 	"mode": map[string]any{"type": "string", "enum": subtaskModes,
 		"description": "do, the only mode (the default): implements on its own branch once the owner starts it."},
-	"agent":    map[string]any{"type": "string", "description": "Agent variant; omitted: the project's default."},
-	"effort":   map[string]any{"type": "string", "description": "Effort; omitted: the project's and agent's."},
-	"priority": priorityProperty,
+	"agent":            map[string]any{"type": "string", "description": "Agent variant; omitted: the project's default."},
+	"effort":           map[string]any{"type": "string", "description": "Effort; omitted: the project's and agent's."},
+	"priority":         priorityProperty,
+	"copy_attachments": copyAttachmentsProperty,
 }, "title")
 
 // CreatedTask is create_task's answer: Gordon queued the task, or a
@@ -69,6 +69,9 @@ type createTaskArgs struct {
 	Agent       string `json:"agent"`
 	Effort      string `json:"effort"`
 	Priority    string `json:"priority"`
+	// CopyAttachments are the attachments (Gordon ids) the new task
+	// takes copies of.
+	CopyAttachments []int64 `json:"copy_attachments"`
 }
 
 func (a createTaskArgs) check() *toolError {
@@ -99,6 +102,9 @@ func (s *Server) createTask(ctx context.Context, task int64, raw json.RawMessage
 	if err := s.configured(project); err != nil {
 		return nil, err
 	}
+	if err := s.checkCopies(ctx, t.ID, a.CopyAttachments); err != nil {
+		return nil, err
+	}
 	c := a.command(project, event.CommandRelation{Kind: event.RelationRelated, Other: t.Row.ID})
 	if err := s.deriveRequestID(ctx, t, &a.writeArgs, c); err != nil {
 		return nil, err
@@ -120,6 +126,9 @@ func (s *Server) createUnrelatedTask(ctx context.Context, raw json.RawMessage) (
 	if a.Project == "" {
 		return nil, invalid("project is required without task_id")
 	}
+	if len(a.CopyAttachments) > 0 {
+		return nil, invalid(errCopyTaskless)
+	}
 	if err := s.configured(a.Project); err != nil {
 		return nil, err
 	}
@@ -135,7 +144,7 @@ func (a createTaskArgs) command(project string, relations ...event.CommandRelati
 	}
 	return event.Command{Name: event.CommandCreateTask, Project: project, NewTask: &event.CommandNewTask{
 		Title: a.Title, Description: a.Description, Mode: mode, Agent: a.Agent, Effort: a.Effort,
-		Priority: a.Priority, Relations: relations}}
+		Priority: a.Priority, CopyAttachments: a.CopyAttachments, Relations: relations}}
 }
 
 // sendCreateTask stores the create-task c the agents of task filer file
@@ -150,13 +159,10 @@ func (s *Server) sendCreateTask(ctx context.Context, w writeArgs, c event.Comman
 	if err := c.Validate(); err != nil {
 		return nil, invalid("%s", strings.TrimPrefix(err.Error(), event.ErrMalformed.Error()+": "))
 	}
-	_, dup, err := s.reads.Commands.AcceptAgentFiledTask(ctx, c, filer, budgetOf(ctx))
+	_, dup, err := s.reads.Commands.AcceptAgentFiledTask(ctx, c, filer)
 	note := createTaskNote
 	if filer == tasklessFiler {
 		note = unrelatedTaskNote
-	}
-	if errors.Is(err, store.ErrAgentCommandLimit) {
-		return nil, limitRefusal(err)
 	}
 	if err != nil {
 		return nil, s.unavailable("inbox", err)

@@ -393,19 +393,6 @@ func TestWorkstationLifecycleToolsRefuseAnArchivedTask(t *testing.T) {
 	}
 }
 
-// TestWorkstationLifecycleToolsHitTheWriteLimit: a lifecycle call past
-// the task's limit of agent commands is refused.
-func TestWorkstationLifecycleToolsHitTheWriteLimit(t *testing.T) {
-	f, cmds := workstationFixture(t)
-	cmds.err = &store.AgentLimitError{Budget: store.RunBudget, Limit: store.LimitCommandsPerTask,
-		Max: store.MaxAgentCommandsPerTask, FreesAt: testFreesAt}
-	want := "the agent limit of 120 writes per task within 1h0m0s is reached; room frees up at " +
-		"2026-12-20T15:04:05Z, retry then"
-	if got := f.callError(ToolCompleteTask, `{"task_id":9}`); got != want {
-		t.Errorf("%q, want %q", got, want)
-	}
-}
-
 // TestWorkstationLifecycleToolsWithoutInbox: without an inbox the
 // lifecycle tools answer unavailable.
 func TestWorkstationLifecycleToolsWithoutInbox(t *testing.T) {

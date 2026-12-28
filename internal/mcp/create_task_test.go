@@ -9,7 +9,6 @@ import (
 	"testing"
 
 	"github.com/sperano/gordon/internal/event"
-	"github.com/sperano/gordon/internal/store"
 )
 
 // withCreateTask is withCommands with projects gordon and vigie
@@ -104,7 +103,7 @@ func TestCreateTaskDerivesItsRequestID(t *testing.T) {
 }
 
 // TestCreateTaskRefusals: an unconfigured project, an ask, plan or
-// discuss mode, a write without an inbox and a full limit are refused,
+// discuss mode and a write without an inbox are refused,
 // and nothing is queued.
 func TestCreateTaskRefusals(t *testing.T) {
 	f, cmds := withCreateTask(t, false)
@@ -120,12 +119,6 @@ func TestCreateTaskRefusals(t *testing.T) {
 	if a := f.rpc("tools/call", `{"name":"create_task","arguments":{"mode":"do"}}`); a.Error == nil ||
 		a.Error.Code != codeInvalidParams || !strings.Contains(a.Error.Message, "title") {
 		t.Errorf("no title: %+v, want invalid params naming the title", a.Error)
-	}
-	cmds.err = &store.AgentLimitError{Budget: store.RunBudget, Limit: store.LimitFiledTasksPerTask,
-		Max: store.MaxAgentFiledTasksPerTask, FreesAt: testFreesAt}
-	if msg := f.callError(ToolCreateTask, `{"title":"T","mode":"do"}`); msg != "the agent limit of 15 filed tasks per "+
-		"task within 1h0m0s is reached; room frees up at 2026-12-20T15:04:05Z, retry then" {
-		t.Errorf("limit: %q", msg)
 	}
 	if len(cmds.accepted) != 0 {
 		t.Fatalf("accepted %+v, want none", cmds.accepted)

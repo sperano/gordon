@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"reflect"
 	"testing"
-	"time"
 
 	"github.com/sperano/gordon/internal/action"
 	"github.com/sperano/gordon/internal/buildcatalog"
@@ -118,43 +117,24 @@ func TestAcceptAskImageBuild(t *testing.T) {
 	}
 }
 
-// askBuildKey is the inbox key of askBuild(id) sent by an ask on task.
-func askBuildKey(t *testing.T, id string, task int64) string {
-	t.Helper()
-	d, err := store.AskImageBuild(askBuild(id), task, askBuildCat(t))
-	if err != nil {
-		t.Fatal(err)
-	}
-	return d.DeliveryKey
-}
+// pastOldImageBuildLimit is one more build the asks of one task request
+// than the removed hourly limit of 10 let them.
+const pastOldImageBuildLimit = 11
 
-// TestAcceptAskImageBuildLimit: a task's asks store at most
-// MaxAskImageBuildsPerTask builds within the window, room freeing when
-// the oldest counted one leaves it; a duplicate is still answered,
-// another task's asks keep their room, and a build older than the
-// window no longer counts.
-func TestAcceptAskImageBuildLimit(t *testing.T) {
+// TestAcceptAskImageBuildUnlimited: a task's asks store every distinct
+// build they request, however many came before it; a repeated body
+// still answers dup.
+func TestAcceptAskImageBuildUnlimited(t *testing.T) {
 	owner, dbURL := storetest.Open(t)
 	ws := workerStore(t, owner, dbURL)
 	cat := askBuildCat(t)
-	for i := range store.MaxAskImageBuildsPerTask {
-		if _, err := ws.AcceptAskImageBuild(ctx, askBuild(fmt.Sprintf("ask-%d", i)), transcriptTask, cat); err != nil {
-			t.Fatal(err)
+	for i := range pastOldImageBuildLimit {
+		if dup, err := ws.AcceptAskImageBuild(ctx, askBuild(fmt.Sprintf("ask-%d", i)), transcriptTask, cat); err != nil || dup {
+			t.Fatalf("build %d = %v, %v; want stored", i, dup, err)
 		}
 	}
-	frees := ageRow(t, dbURL, askBuildKey(t, "ask-0", transcriptTask))
-	_, err := ws.AcceptAskImageBuild(ctx, askBuild("ask-over"), transcriptTask, cat)
-	wantLimit(t, err, store.AskBudget, store.LimitImageBuildsPerTask, store.MaxAskImageBuildsPerTask, frees)
 	if dup, err := ws.AcceptAskImageBuild(ctx, askBuild("ask-0"), transcriptTask, cat); err != nil || !dup {
-		t.Fatalf("a duplicate at the limit = %v, %v; want dup", dup, err)
-	}
-	if dup, err := ws.AcceptAskImageBuild(ctx, askBuild("ask-over"), 6, cat); err != nil || dup {
-		t.Fatalf("another task's = %v, %v; want stored", dup, err)
-	}
-	storetest.Exec(t, dbURL, `UPDATE inbox SET received_at = now() - make_interval(secs => $2)
-		WHERE delivery_key = $1`, askBuildKey(t, "ask-0", transcriptTask), (store.AgentCommandWindow + time.Minute).Seconds())
-	if dup, err := ws.AcceptAskImageBuild(ctx, askBuild("ask-new"), transcriptTask, cat); err != nil || dup {
-		t.Fatalf("once the oldest build left the window = %v, %v; want stored", dup, err)
+		t.Fatalf("a repeated build = %v, %v; want dup", dup, err)
 	}
 }
 

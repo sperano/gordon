@@ -126,6 +126,21 @@ func TestCreateTaskValidate(t *testing.T) {
 			"an attachment must be a positive upload id"},
 		{"upload attached twice", create(func(c *event.Command) { c.NewTask.Attachments = []int64{3, 5, 3} }),
 			"upload 3 is attached twice"},
+		{"copies", create(func(c *event.Command) { c.NewTask.CopyAttachments = []int64{4, 2} }), ""},
+		{"most copies", create(func(c *event.Command) {
+			for i := range event.MaxNewTaskAttachments {
+				c.NewTask.CopyAttachments = append(c.NewTask.CopyAttachments, int64(i+1))
+			}
+		}), ""},
+		{"too many copies", create(func(c *event.Command) {
+			for i := range event.MaxNewTaskAttachments + 1 {
+				c.NewTask.CopyAttachments = append(c.NewTask.CopyAttachments, int64(i+1))
+			}
+		}), "copies at most 10 attachments"},
+		{"copy of no attachment", create(func(c *event.Command) { c.NewTask.CopyAttachments = []int64{3, -1} }),
+			"a copied attachment must be a positive attachment id"},
+		{"attachment copied twice", create(func(c *event.Command) { c.NewTask.CopyAttachments = []int64{3, 5, 3} }),
+			"attachment 3 is copied twice"},
 		{"unknown relation kind", create(func(c *event.Command) {
 			c.NewTask.Relations = []event.CommandRelation{{Kind: "cousin", Other: 7}}
 		}), `unknown relation kind "cousin"`},

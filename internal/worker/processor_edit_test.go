@@ -17,7 +17,7 @@ func TestAgentEditThroughTheProcessor(t *testing.T) {
 	high := event.PriorityHigh
 	c := event.Command{Key: event.AgentKeyPrefix + "edit_task-r1", Task: implementTaskID, Name: event.CommandEdit,
 		Edit: &event.CommandEditFields{Priority: &high}, Author: "workstation-claude"}
-	key, _, err := e.store.AcceptAgentCommand(ctx, c, store.RunBudget)
+	key, _, err := e.store.AcceptAgentCommand(ctx, c)
 	if err != nil {
 		t.Fatal(err)
 	}

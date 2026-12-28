@@ -56,6 +56,8 @@ type fakeStore struct {
 	priorities map[int64]store.TaskPriority
 	prioReads  [][]int64
 	prioErr    error
+	// ownerErr fails AttachmentOwner.
+	ownerErr error
 	// search contains the global task search's result; searched records
 	// its query and searchErr fails it.
 	search    []store.TaskView
@@ -112,6 +114,21 @@ func (f *fakeStore) TaskDescription(_ context.Context, id int64) (store.TaskDesc
 
 func (f *fakeStore) TaskAttachments(_ context.Context, id int64) ([]store.StoredAttachment, error) {
 	return f.attachments[id], f.attErr
+}
+
+// AttachmentOwner finds attachment id among the tasks' attachments.
+func (f *fakeStore) AttachmentOwner(_ context.Context, id int64) (int64, store.StoredAttachment, error) {
+	if f.ownerErr != nil {
+		return 0, store.StoredAttachment{}, f.ownerErr
+	}
+	for task, list := range f.attachments {
+		for _, a := range list {
+			if a.ID == id {
+				return task, a, nil
+			}
+		}
+	}
+	return 0, store.StoredAttachment{}, store.ErrNoAttachment
 }
 
 // contentChunk is the fake's chunk size: small, so a read takes several.

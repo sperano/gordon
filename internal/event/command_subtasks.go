@@ -77,6 +77,9 @@ type CommandNewSubtask struct {
 	Memory    string `json:"memory,omitempty"`
 	BlockedBy []int  `json:"blocked_by,omitempty"`
 	Project   string `json:"project,omitempty"`
+	// CopyAttachments are existing attachments (their Gordon ids) copied
+	// into the task once it is created.
+	CopyAttachments []int64 `json:"copy_attachments,omitempty"`
 }
 
 // CommandSubtasks is a create-subtasks' subtasks, in order, and whether
@@ -176,7 +179,8 @@ func (s CommandNewSubtask) valid(position int, standalone bool) error {
 	if !slices.Contains(SubtaskModes, s.Mode) {
 		return fmt.Errorf("%w: mode %q: a subtask takes one of %v", ErrMalformed, s.Mode, SubtaskModes)
 	}
-	if err := (CommandNewTask{Agent: s.Agent, Effort: s.Effort, Priority: s.Priority}).validFields(); err != nil {
+	if err := (CommandNewTask{Agent: s.Agent, Effort: s.Effort, Priority: s.Priority,
+		CopyAttachments: s.CopyAttachments}).validFields(); err != nil {
 		return err
 	}
 	switch {
