@@ -354,7 +354,7 @@ labels, ntfy and auto-merge.
   `internal/graph` serves it as `parseQuickAdd`.
 - Agent subtasks: An agent's subtasks of its own task (DEPLOYMENT.md "Agent
   subtasks"): every one a `do` proposed until the
-  owner's go; depth one, 8 per call, 24 per task; a wake request recorded in
+  owner's go; depth one, 8 per call; a wake request recorded in
   `subtask_wakes`, fired exactly once (each settling write tries it under
   the wake row's lock, a request is checked as recorded, the worker's
   backstop pass catches the rest) into Gordon's `wake` command.

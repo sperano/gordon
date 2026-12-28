@@ -70,12 +70,28 @@ func TestCreateSubtasks(t *testing.T) {
 	}
 }
 
+// manyProposals is more proposals than a task held when Gordon capped
+// them (24 per task): nothing caps them now.
+const manyProposals = 100
+
+// TestCreateSubtasksOnManyProposals: a task holding many proposals
+// already, subtasks and standalone tasks, still proposes more.
+func TestCreateSubtasksOnManyProposals(t *testing.T) {
+	many := &route.AgentSubtasks{Items: make([]route.AgentSubtask, manyProposals),
+		Tasks: make([]route.AgentSubtask, manyProposals)}
+	c := createSubtasks(event.CommandNewSubtask{Title: "T", Mode: event.SubtaskDo})
+	d, fd := decideCmd(t, router(), c, subtasksState(many), replay.Ledger{})
+	expectFamily(t, fd, run.TaskCommand, route.Act, "")
+	if d.Subtasks == nil || len(d.Subtasks.Proposals) != 1 {
+		t.Errorf("writes %+v, want the one proposal", d.Subtasks)
+	}
+}
+
 // TestCreateSubtasksRefusals: no subtask of an agent's subtask (depth
-// one), none past the per-task cap, none on an unread state, and a
-// refused field refuses the whole batch.
+// one), none on an unread state, and a refused field refuses the whole
+// batch.
 func TestCreateSubtasksRefusals(t *testing.T) {
 	one := createSubtasks(event.CommandNewSubtask{Title: "T", Mode: event.SubtaskDo})
-	full := &route.AgentSubtasks{Items: make([]route.AgentSubtask, route.MaxAgentSubtasksPerTask)}
 	unknown := createSubtasks(event.CommandNewSubtask{Title: "A", Mode: event.SubtaskDo},
 		event.CommandNewSubtask{Title: "B", Mode: event.SubtaskDo, Agent: "retired"})
 	for _, c := range []struct {
@@ -86,7 +102,6 @@ func TestCreateSubtasksRefusals(t *testing.T) {
 		reason  string
 	}{
 		{"nested", one, subtasksState(&route.AgentSubtasks{Nested: true}), route.Reject, route.ReasonSubtaskDepth},
-		{"cap", one, subtasksState(full), route.Reject, route.ReasonSubtaskCap},
 		{"unread", one, subtasksState(nil), route.Retry, route.ReasonStateUnavailable},
 		{"unknown agent", unknown, subtasksState(&route.AgentSubtasks{}), route.Reject, route.ReasonUnknownAgent},
 	} {

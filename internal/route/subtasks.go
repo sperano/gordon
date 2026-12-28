@@ -22,11 +22,6 @@ const (
 	ProposalFailed   = "failed"
 )
 
-// MaxAgentSubtasksPerTask bounds the subtasks the agents of one task may
-// create over its whole life, rejected proposals included: an agent in a
-// loop, or steered by injected text, cannot flood a project.
-const MaxAgentSubtasksPerTask = 24
-
 // AgentSubtask is one subtask an agent created (or proposed) for its
 // task, as the store holds it, with what the ledger says of its task.
 type AgentSubtask struct {
@@ -247,8 +242,8 @@ type FiredWake struct {
 // SubtaskWrites are what a subtask command's decision asks the store to
 // write in its transaction: the proposals a create-subtasks records (and
 // its wake), the wake a wait-for-subtasks records, or the owner's go or
-// no-go. The store holds the caps and the transitions: a write the
-// ledger refuses at commit leaves the decision without its actions.
+// no-go. The store holds the transitions: a write the ledger refuses at
+// commit leaves the decision without its actions.
 type SubtaskWrites struct {
 	// Parent is the task's Gordon id.
 	Parent int64 `json:"parent"`

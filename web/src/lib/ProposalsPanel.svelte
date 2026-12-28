@@ -4,7 +4,10 @@
 	// for the owner's go and on them all, Approve all and start (one go that
 	// also starts the parent's chain), and the wake the agent waits for.
 	// A waiting proposal the owner just decided (decided) offers no button,
-	// and "all" decides only the proposals still offering one. An archived
+	// and "all" decides only the proposals still offering one. Past the
+	// most one decision names, Approve and Reject decide the first ones
+	// shown in a batch and Approve all and start, which must name them all,
+	// is not offered. An archived
 	// task's proposals are decided too: their subtasks are live tasks.
 	// Each row names its cores and memory; with onresources, a proposal
 	// waiting for the go whose task exists offers their selects instead.
@@ -15,6 +18,7 @@
 	import { coresLabel, memoryLabel } from './resources';
 	import { threadHref, type CoreChoice, type MemoryChoice } from './thread';
 	import {
+		MAX_PROPOSALS_PER_DECISION,
 		awaitsGo,
 		proposalStatus,
 		rejectable,
@@ -78,6 +82,12 @@
 	const open = $derived(waiting(subtasks).filter((p) => !decided.has(p.id)));
 	/** The ids of the proposals waiting that the panel shows: what "all" decides. */
 	const shown = $derived(open.map((p) => p.id));
+	/** Whether the proposals waiting are more than one decision names. */
+	const batched = $derived(shown.length > MAX_PROPOSALS_PER_DECISION);
+	/** The ids the bulk Approve and Reject decide: all of shown, or its first batch. */
+	const batch = $derived(shown.slice(0, MAX_PROPOSALS_PER_DECISION));
+	/** What the bulk Approve and Reject say they decide. */
+	const batchLabel = $derived(batched ? `next ${batch.length} of ${open.length}` : `all ${open.length}`);
 	const wake = $derived(wakeText(subtasks));
 	const titles = $derived(new Map(subtasks.proposals.map((p) => [p.id, p.title])));
 	/** Whether an ask filed a standalone task from the task. */
@@ -159,14 +169,20 @@
 	</ul>
 	{#if (startable && open.length > 0) || open.length > 1}
 		<p class="actions all">
-			{#if startable}
+			{#if startable && !batched}
 				<button class="primary" type="button" disabled={busy} onclick={() => ondecide('start', shown)}>Approve all and start</button>
 			{/if}
 			{#if open.length > 1}
-				<button type="button" disabled={busy} onclick={() => ondecide('approve', shown)}>Approve all {open.length}</button>
-				<button type="button" disabled={busy} onclick={() => ondecide('reject', shown)}>Reject all {open.length}</button>
+				<button type="button" disabled={busy} onclick={() => ondecide('approve', batch)}>Approve {batchLabel}</button>
+				<button type="button" disabled={busy} onclick={() => ondecide('reject', batch)}>Reject {batchLabel}</button>
 			{/if}
 		</p>
+		{#if batched}
+			<p class="hint batched">
+				One decision names at most {MAX_PROPOSALS_PER_DECISION} proposals, so they are decided in batches; Approve all
+				and start comes back once {MAX_PROPOSALS_PER_DECISION} or fewer wait.
+			</p>
+		{/if}
 	{/if}
 	<p class="hint">
 		A do subtask the agent creates waits for your go; approved, the scheduler starts it in its turn. Approve all and

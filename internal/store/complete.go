@@ -136,8 +136,10 @@ func admitDecision(ctx context.Context, tx pgx.Tx, dec *route.Decision) error {
 
 // recordPlanned records dec's plan approval, then its subtask writes:
 // a refused approval drops its children's writes, and a refusal of the
-// children (the subtask cap reached since the router read) undoes the
-// approval, in a savepoint, so an approval is never left without them.
+// children by recordSubtasks undoes the approval, in a savepoint, so an
+// approval is never left without them. recordSubtasks refuses no batch
+// of plain proposals today (the children carry no wake and decide
+// nothing); the savepoint keeps that guarantee should it re-check one.
 func recordPlanned(ctx context.Context, tx pgx.Tx, dec *route.Decision) error {
 	if dec.Plan == nil {
 		return recordSubtasks(ctx, tx, dec)

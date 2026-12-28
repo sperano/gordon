@@ -367,37 +367,28 @@ func TestPlanChildrenPartialCreation(t *testing.T) {
 	}
 }
 
-// TestPlanChildrenPastTheCapAtCommit: a children approval whose
-// children no longer fit under the subtask cap at its commit (subtasks
-// added since the router read) is refused whole: no approval, no
-// proposal and no action, so approving again once there is room works.
-func TestPlanChildrenPastTheCapAtCommit(t *testing.T) {
+// TestPlanChildrenOnManyProposalsAtCommit: a children approval on a
+// task holding many proposals already (subtasks added since the router
+// read) is recorded with every child and its create-task actions.
+func TestPlanChildrenOnManyProposalsAtCommit(t *testing.T) {
+	const children = 2
 	s, dbURL := storetest.Open(t)
 	seedSchedTask(t, dbURL, planTask, route.StatusWaitingOnYou, 0)
-	propose(t, s, planTask, childRevision(2))
-	states := make([]string, route.MaxAgentSubtasksPerTask-1)
-	for i := range states {
-		states[i] = proposed
+	propose(t, s, planTask, childRevision(children))
+	complete(t, s, "k0", proposals("k0", planTask, false, proposedStates(manyProposals)...))
+	got := complete(t, s, "k1", childrenApproval("k1", children))
+	if got.Outcome != route.Act || got.Reason != "" || got.Plan == nil || got.Subtasks == nil {
+		t.Fatalf("approval on many proposals %+v, want it recorded", got)
 	}
-	complete(t, s, "k0", proposals("k0", planTask, false, states...))
-	got := complete(t, s, "k1", childrenApproval("k1", 2))
-	if got.Outcome != route.Reject || got.Reason != route.ReasonSubtaskCap || got.Plan != nil || got.Subtasks != nil {
-		t.Fatalf("approval past the cap %+v, want the cap's refusal with no writes", got)
+	if plan, err := s.PlanOf(ctx, planTask); err != nil || plan.Approval == nil || plan.Approval.Revision != 1 {
+		t.Errorf("approval %+v, %v; want revision 1", plan.Approval, err)
 	}
-	if plan, err := s.PlanOf(ctx, planTask); err != nil || plan.Approval != nil {
-		t.Errorf("approval %+v, %v; want none", plan.Approval, err)
-	}
-	if st, err := s.PlanStateOf(ctx, planTask, 1); err != nil || st.Approved != 0 {
-		t.Errorf("plan state %+v, %v; want no approved revision", st, err)
-	}
-	for _, kind := range []action.Kind{action.ApplyPlan, action.CreateTask} {
-		if n := actionCount(t, dbURL, kind); n != 0 {
-			t.Errorf("%d %s actions, want none", n, kind)
-		}
+	if n := actionCount(t, dbURL, action.CreateTask); n != children {
+		t.Errorf("%d create-task actions, want %d", n, children)
 	}
 	var n int
 	storetest.QueryRow(t, dbURL, `SELECT count(*) FROM agent_subtasks`, nil, &n)
-	if n != len(states) {
-		t.Errorf("%d proposals stored, want the earlier %d alone", n, len(states))
+	if n != manyProposals+children {
+		t.Errorf("%d proposals stored, want %d", n, manyProposals+children)
 	}
 }

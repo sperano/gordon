@@ -159,13 +159,52 @@ func TestProposalToolsRefusals(t *testing.T) {
 	}
 }
 
-// TestEveryWaitingProposalFitsOneCommand: the omitted subtask_ids sends
-// every waiting proposal in one command, which a task's subtask cap keeps
-// under the command's.
-func TestEveryWaitingProposalFitsOneCommand(t *testing.T) {
-	if route.MaxAgentSubtasksPerTask > event.MaxProposalsPerCommand {
-		t.Errorf("MaxAgentSubtasksPerTask %d > MaxProposalsPerCommand %d", route.MaxAgentSubtasksPerTask,
-			event.MaxProposalsPerCommand)
+// decidedProposals is how many decided proposals waitingProposals puts
+// before the waiting ones: they are not counted against one command.
+const decidedProposals = 10
+
+// waitingProposals are decidedProposals decided proposals (approved
+// and failed, ids 1 to decidedProposals), then n waiting for the
+// owner's go.
+func waitingProposals(n int) route.AgentSubtasks {
+	have := route.AgentSubtasks{Items: make([]route.AgentSubtask, decidedProposals+n)}
+	for i := range have.Items {
+		state := route.ProposalProposed
+		switch {
+		case i < decidedProposals/2:
+			state = route.ProposalApproved
+		case i < decidedProposals:
+			state = route.ProposalFailed
+		}
+		have.Items[i] = route.AgentSubtask{ID: int64(i + 1), State: state}
+	}
+	return have
+}
+
+// TestProposalToolsDecideOneCommandOfWaiting: the omitted subtask_ids
+// sends every waiting proposal in one command up to the most one command
+// names, and refuses past it, nothing stored, naming the count.
+func TestProposalToolsDecideOneCommandOfWaiting(t *testing.T) {
+	for _, c := range proposalCases {
+		t.Run(c.tool, func(t *testing.T) {
+			f, cmds, subs := proposalFixture(t)
+			subs.have = waitingProposals(event.MaxProposalsPerCommand)
+			accepted(t, f.call(c.tool, `{}`))
+			want := make([]int64, event.MaxProposalsPerCommand)
+			for i := range want {
+				want[i] = int64(decidedProposals + i + 1)
+			}
+			if len(cmds.accepted) != 1 || !slices.Equal(cmds.accepted[0].Proposals, want) {
+				t.Fatalf("commands %+v, want one naming %v", cmds.accepted, want)
+			}
+			cmds.accepted = nil
+			subs.have = waitingProposals(event.MaxProposalsPerCommand + 1)
+			refusal := "task 7 has 65 proposed subtasks waiting for the owner's go, more than one call decides (64): " +
+				"name them in subtask_ids"
+			if got := errorOf(f, c.tool, `{"request_id":"past"}`); got != refusal || len(cmds.accepted) != 0 {
+				t.Errorf("past one command: %q, commands %+v; want %q, none", got, cmds.accepted, refusal)
+			}
+		})
 	}
 }
 

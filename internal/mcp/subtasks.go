@@ -22,9 +22,8 @@ const (
 )
 
 // AgentSubtaskReader reads an agent's subtasks (store.Store), to refuse early what
-// the worker would refuse (a nested task, a batch past the per-task cap;
-// the worker checks both again when it records the batch), and the
-// task's latest run, which scopes a derived request id.
+// the worker would refuse (a nested task), and the task's latest run,
+// which scopes a derived request id.
 type AgentSubtaskReader interface {
 	AgentSubtasksOf(ctx context.Context, task int64) (route.AgentSubtasks, error)
 	LatestTaskRun(ctx context.Context, task int64) (string, error)
@@ -129,7 +128,7 @@ func (s *Server) createSubtasks(ctx context.Context, task int64, raw json.RawMes
 	}
 	c := event.Command{Name: event.CommandCreateSubtasks,
 		Subtasks: &event.CommandSubtasks{Items: commandSubtasks(a.Subtasks), Wake: a.Wake}}
-	return s.sendSubtasks(ctx, ToolCreateSubtasks, t, a.writeArgs, c, len(a.Subtasks))
+	return s.sendSubtasks(ctx, ToolCreateSubtasks, t, a.writeArgs, c)
 }
 
 // createSubtask is create_subtask: create_subtasks with one do subtask.
@@ -142,14 +141,14 @@ func (s *Server) createSubtask(ctx context.Context, task int64, raw json.RawMess
 	c := event.Command{Name: event.CommandCreateSubtasks, Subtasks: &event.CommandSubtasks{
 		Items: []event.CommandNewSubtask{{Title: a.Title, Description: a.Description, Mode: event.SubtaskDo,
 			Priority: a.Priority}}}}
-	return s.sendSubtasks(ctx, ToolCreateSubtask, t, a.writeArgs, c, 1)
+	return s.sendSubtasks(ctx, ToolCreateSubtask, t, a.writeArgs, c)
 }
 
-// sendSubtasks refuses a create on a nested task or past the per-task
-// cap, then sends c under the call's request id, or one derived from c.
-func (s *Server) sendSubtasks(ctx context.Context, tool string, t scoped, w writeArgs, c event.Command,
-	n int) (any, *toolError) {
-	if err := s.checkSubtaskRoom(ctx, t, n); err != nil {
+// sendSubtasks refuses a create on a nested task, then sends c under the
+// call's request id, or one derived from c.
+func (s *Server) sendSubtasks(ctx context.Context, tool string, t scoped, w writeArgs,
+	c event.Command) (any, *toolError) {
+	if err := s.checkSubtaskRoom(ctx, t); err != nil {
 		return nil, err
 	}
 	if err := s.deriveRequestID(ctx, t, &w, c); err != nil {
@@ -182,22 +181,9 @@ func (s *Server) deriveRequestID(ctx context.Context, t scoped, w *writeArgs, c 
 	return nil
 }
 
-// checkSubtaskRoom refuses n new subtasks of t when t is itself an
-// agent's subtask (depth one) or they would pass the per-task cap.
-func (s *Server) checkSubtaskRoom(ctx context.Context, t scoped, n int) *toolError {
-	return s.checkRoom(ctx, t, n, true)
-}
-
-// checkProposalRoom refuses n new standalone proposals of t (an ask's
-// create_task) past the per-task cap, which they share with t's
-// subtasks; t may itself be an agent's subtask.
-func (s *Server) checkProposalRoom(ctx context.Context, t scoped, n int) *toolError {
-	return s.checkRoom(ctx, t, n, false)
-}
-
-// checkRoom refuses n new proposals of t past the per-task cap, and,
-// for subtasks, on a t that is itself an agent's subtask.
-func (s *Server) checkRoom(ctx context.Context, t scoped, n int, subtasks bool) *toolError {
+// checkSubtaskRoom refuses new subtasks of t when t is itself an
+// agent's subtask (depth one).
+func (s *Server) checkSubtaskRoom(ctx context.Context, t scoped) *toolError {
 	if s.reads.Subtasks == nil {
 		return nil
 	}
@@ -205,12 +191,8 @@ func (s *Server) checkRoom(ctx context.Context, t scoped, n int, subtasks bool) 
 	if err != nil {
 		return s.unavailable("agent subtasks", err)
 	}
-	if subtasks && have.Nested {
+	if have.Nested {
 		return fail(ResultRefused, "your task is itself an agent's subtask: it creates no subtasks")
-	}
-	if had := len(have.Proposals()); had+n > route.MaxAgentSubtasksPerTask {
-		return fail(ResultRefused, "your task has %d agent proposals of at most %d", had,
-			route.MaxAgentSubtasksPerTask)
 	}
 	return nil
 }

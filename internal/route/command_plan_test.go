@@ -286,11 +286,12 @@ func TestApprovePlanChildren(t *testing.T) {
 	}
 }
 
-// TestApprovePlanChildrenReachesTheCap: a children plan that brings the
-// task's subtasks exactly to the cap is approved with every child.
-func TestApprovePlanChildrenReachesTheCap(t *testing.T) {
+// TestApprovePlanChildrenOnManyProposals: a children plan on a task
+// that holds many proposals already is approved with every child:
+// nothing caps a task's subtasks.
+func TestApprovePlanChildrenOnManyProposals(t *testing.T) {
 	st := planState(childrenPlan())
-	st.AgentSubtasks.Items = make([]route.AgentSubtask, route.MaxAgentSubtasksPerTask-len(childrenPlan().Children))
+	st.AgentSubtasks.Items = make([]route.AgentSubtask, manyProposals)
 	d, fd := decideCmd(t, planRouter(), approvePlan(1), st, replay.Ledger{})
 	expectFamily(t, fd, run.TaskCommand, route.Act, "")
 	if d.Plan == nil || d.Subtasks == nil || len(d.Subtasks.Proposals) != len(childrenPlan().Children) {
@@ -325,11 +326,10 @@ func TestApprovePlanAccount(t *testing.T) {
 }
 
 // TestApprovePlanChildrenRefusals: a children plan is refused whole,
-// with no write, on a task that is itself an agent's subtask, past the
-// subtask cap, on a child's choice no longer configured, and retried
+// with no write, on a task that is itself an agent's subtask, on a
+// child's choice no longer configured, and retried
 // while the subtasks are unread.
 func TestApprovePlanChildrenRefusals(t *testing.T) {
-	full := make([]route.AgentSubtask, route.MaxAgentSubtasksPerTask-1)
 	for _, c := range []struct {
 		name    string
 		st      func(*route.State)
@@ -337,7 +337,6 @@ func TestApprovePlanChildrenRefusals(t *testing.T) {
 		reason  string
 	}{
 		{"nested", func(st *route.State) { st.AgentSubtasks.Nested = true }, route.Reject, route.ReasonSubtaskDepth},
-		{"past the cap", func(st *route.State) { st.AgentSubtasks.Items = full }, route.Reject, route.ReasonSubtaskCap},
 		{"subtasks unread", func(st *route.State) { st.AgentSubtasks = nil }, route.Retry, route.ReasonStateUnavailable},
 		{"a child's agent no longer configured", func(st *route.State) {
 			st.Plan.Revision.Children[1].Agent = "claude-2"
