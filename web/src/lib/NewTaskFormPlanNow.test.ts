@@ -51,7 +51,7 @@ describe('NewTaskForm Plan Now', () => {
 		const button = screen.getByRole('button', { name: 'Plan Now' });
 		expect(within(button).queryByText('Ctrl')).toBeNull();
 		expect(button.querySelector('kbd')).toBeNull();
-		expect(button.getAttribute('aria-keyshortcuts')).toBe('Control+Enter');
+		expect(button.getAttribute('aria-keyshortcuts')).toBe('Control+Enter Meta+Enter');
 	});
 
 	it('says nothing is planned without an idea', async () => {

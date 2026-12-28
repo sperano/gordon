@@ -472,7 +472,7 @@
 				type="button"
 				class="primary"
 				disabled={busy || uploading.length > 0 || planNowProblem !== ''}
-				aria-keyshortcuts="Control+Enter"
+				aria-keyshortcuts="Control+Enter Meta+Enter"
 				onclick={() => submit(PLAN_NOW)}
 			>
 				Plan Now
