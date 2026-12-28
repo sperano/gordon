@@ -45,7 +45,7 @@ describe('SettingsPage', () => {
 		expect(screen.getByRole('heading', { level: 2, name: 'gordon · project settings' })).toBeTruthy();
 		expect(field<HTMLSelectElement>('Agent').value).toBe('gpt-sol');
 		expect(field<HTMLSelectElement>('Mode').value).toBe('DO');
-		expect([...field<HTMLSelectElement>('Mode').options].map((o) => o.textContent)).toEqual(['ask', 'do']);
+		expect([...field<HTMLSelectElement>('Mode').options].map((o) => o.textContent)).toEqual(['chat', 'do']);
 		expect(efforts()).toEqual(["The agent's own", 'low', 'medium', 'high', 'xhigh']);
 		expect(screen.getByRole<HTMLInputElement>('radio', { name: 'high' }).checked).toBe(true);
 		expect(field('Parallel slots').value).toBe('2');
@@ -291,13 +291,13 @@ describe('SettingsPage', () => {
 
 	it('shows the ask lane as configured and as the transcripts have it, with nothing to press', async () => {
 		await mount();
-		const lane = screen.getByRole('region', { name: 'Warm pod (ask lane)' });
+		const lane = screen.getByRole('region', { name: 'Warm pod (chat lane)' });
 		const rows = [...lane.querySelectorAll('dt')].map((dt) => [dt.textContent, dt.nextElementSibling!.textContent!.replace(/\s+/g, ' ').trim()]);
 		expect(rows).toEqual([
 			['Session', 'ask-gordon'],
 			['Agent', 'claude-fable'],
 			['Turn timeout', '30 minutes'],
-			['Last ask', '4h ago on task 12'],
+			['Last chat message', '4h ago on task 12'],
 			['Last reply', '5h ago on task 11, interrupted']
 		]);
 		expect(within(lane).getByRole('link', { name: 'task 12' }).getAttribute('href')).toBe('/tasks/12');
@@ -309,15 +309,15 @@ describe('SettingsPage', () => {
 
 	it('says so when the lane never answered, and when the project has none', async () => {
 		await mount(page({ askLane: askLane({ lastAsk: null, lastReply: null }) }));
-		const lane = screen.getByRole('region', { name: 'Warm pod (ask lane)' });
-		expect(lane.textContent).toMatch(/Last ask\s*none yet/);
+		const lane = screen.getByRole('region', { name: 'Warm pod (chat lane)' });
+		expect(lane.textContent).toMatch(/Last chat message\s*none yet/);
 		expect(lane.textContent).toMatch(/Last reply\s*none yet/);
 	});
 
 	it('explains a project without an ask lane, in the lane and beside the mode', async () => {
 		await mount(page({ askLane: null }));
-		expect(screen.getByRole('region', { name: 'Warm pod (ask lane)' }).textContent).toContain('gordon has no ask lane');
-		const hint = screen.getByText('No ask lane here: with ask, a new task takes do.');
+		expect(screen.getByRole('region', { name: 'Warm pod (chat lane)' }).textContent).toContain('gordon has no chat lane');
+		const hint = screen.getByText('No chat lane here: with chat, a new task takes do.');
 		expect(field('Mode').getAttribute('aria-describedby')).toBe(hint.id);
 	});
 
@@ -325,7 +325,7 @@ describe('SettingsPage', () => {
 		await mount(page({ settings: null }));
 		expect(screen.getByText(/gordon has no settings yet/)).toBeTruthy();
 		expect(screen.queryByRole('form', { name: 'gordon settings' })).toBeNull();
-		expect(screen.getByRole('region', { name: 'Warm pod (ask lane)' })).toBeTruthy();
+		expect(screen.getByRole('region', { name: 'Warm pod (chat lane)' })).toBeTruthy();
 		expect(screen.getByRole('region', { name: 'API tokens' })).toBeTruthy();
 	});
 

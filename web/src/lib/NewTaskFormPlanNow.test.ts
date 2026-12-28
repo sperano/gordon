@@ -64,6 +64,6 @@ describe('NewTaskForm Plan Now', () => {
 		mount('wiki');
 		const button = screen.getByRole<HTMLButtonElement>('button', { name: /^Plan Now/ });
 		expect(button.disabled).toBe(true);
-		expect(screen.getByText('wiki has no ask lane: Plan Now needs one.')).toBeTruthy();
+		expect(screen.getByText('wiki has no chat lane: Plan Now needs one.')).toBeTruthy();
 	});
 });

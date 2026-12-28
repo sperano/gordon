@@ -60,7 +60,7 @@ describe('NewTaskForm', () => {
 		expect(field<HTMLSelectElement>('Project').value).toBe('gordon');
 		expect(field<HTMLSelectElement>('Agent').selectedOptions[0].textContent).toBe('Default (gpt-sol)');
 		expect(field<HTMLSelectElement>('Mode').value).toBe('ASK');
-		expect([...field<HTMLSelectElement>('Mode').options].map((o) => o.textContent)).toEqual(['ask', 'do', 'ops']);
+		expect([...field<HTMLSelectElement>('Mode').options].map((o) => o.textContent)).toEqual(['chat', 'do', 'ops']);
 		expect(screen.queryByLabelText('Ops target')).toBeNull();
 		expect([...field<HTMLSelectElement>('Cores').options].map((o) => o.textContent)).toEqual([
 			'Default (2 cores)', '1 core', '2 cores', '8 cores'
@@ -79,7 +79,7 @@ describe('NewTaskForm', () => {
 
 	it('shows the resolved defaults on the execution settings summary', async () => {
 		mount();
-		expect(screen.getByText('Execution settings: gpt-sol · ask · 2 cores · 16Gi')).toBeTruthy();
+		expect(screen.getByText('Execution settings: gpt-sol · chat · 2 cores · 16Gi')).toBeTruthy();
 		await choose('Agent', 'claude-opus');
 		await choose('Mode', 'DO');
 		await choose('Cores', 'cores:8');
@@ -225,10 +225,10 @@ describe('NewTaskForm', () => {
 
 	it('names each send button and says what Start Now does in the chosen mode', async () => {
 		const { created } = mount();
-		expect(screen.getByRole('button', { name: 'Ask now' })).toBeTruthy();
-		expect(screen.getByText(/^Ask now sends the description/)).toBeTruthy();
+		expect(screen.getByRole('button', { name: 'Chat now' })).toBeTruthy();
+		expect(screen.getByText(/^Chat now sends the description/)).toBeTruthy();
 		await choose('Mode', 'DO');
-		expect(screen.queryByRole('button', { name: 'Ask now' })).toBeNull();
+		expect(screen.queryByRole('button', { name: 'Chat now' })).toBeNull();
 		expect(screen.getByText(/Do now starts gpt-sol on the task\./)).toBeTruthy();
 		await writeIdea('Build');
 		await fireEvent.click(screen.getByRole('button', { name: 'Do now' }));
@@ -252,7 +252,7 @@ describe('NewTaskForm', () => {
 		expect(screen.getAllByText('Write the idea.')).toHaveLength(3);
 		expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Save for later' }).disabled).toBe(true);
 		expect(screen.getByRole<HTMLButtonElement>('button', { name: /Plan Now/ }).disabled).toBe(true);
-		expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Ask now' }).disabled).toBe(true);
+		expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Chat now' }).disabled).toBe(true);
 	});
 
 	it('says Save for later needs no agent, unlike Plan Now and Start Now', async () => {
@@ -270,13 +270,13 @@ describe('NewTaskForm', () => {
 		await fireEvent.input(screen.getByLabelText('Idea'), { target: { value: 'Fix it' } });
 		expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Save for later' }).disabled).toBe(false);
 		expect(screen.getByRole<HTMLButtonElement>('button', { name: /Plan Now/ }).disabled).toBe(true);
-		expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Ask now' }).disabled).toBe(true);
+		expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Chat now' }).disabled).toBe(true);
 		expect(screen.getAllByText('gordon has no default agent: pick one.')).toHaveLength(2);
 	});
 
 	it('sends nothing without an idea', async () => {
 		const { created } = mount();
-		await fireEvent.click(screen.getByRole('button', { name: 'Ask now' }));
+		await fireEvent.click(screen.getByRole('button', { name: 'Chat now' }));
 		await settle();
 		expect(created).toEqual([]);
 		expect(screen.getByRole('alert').textContent).toBe('Write the idea.');
@@ -505,7 +505,7 @@ describe('NewTaskForm key and outcome', () => {
 			.mockResolvedValue({ state: 'recorded' });
 		mount(emptyDraft(OPTIONS, 'gordon'), [], outcome);
 		await writeIdea('Fix it');
-		await fireEvent.click(screen.getByRole('button', { name: 'Ask now' }));
+		await fireEvent.click(screen.getByRole('button', { name: 'Chat now' }));
 		await act(() => vi.advanceTimersByTimeAsync(CREATE_POLL_MS * 2));
 		expect(screen.getByRole('status').textContent).toContain('“Fix it” was created in gordon: its first message follows.');
 		await act(() => vi.advanceTimersByTimeAsync(CREATE_POLL_MS * 2));
@@ -517,7 +517,7 @@ describe('NewTaskForm key and outcome', () => {
 		const outcome = vi.fn(async (): Promise<Outcome> => ({ state: 'recorded' }));
 		mount(emptyDraft(OPTIONS, 'gordon'), [], outcome);
 		await writeIdea('Fix it');
-		await fireEvent.click(screen.getByRole('button', { name: 'Ask now' }));
+		await fireEvent.click(screen.getByRole('button', { name: 'Chat now' }));
 		await act(() => vi.advanceTimersByTimeAsync(CREATE_POLL_MS));
 		expect(screen.getByRole('status').textContent).toContain('“Fix it” was created in gordon');
 		await act(() => vi.advanceTimersByTimeAsync(CREATED_NOTICE_MS - 1));
@@ -536,7 +536,7 @@ describe('NewTaskForm key and outcome', () => {
 		const outcome = vi.fn(async (): Promise<Outcome> => ({ state: 'recorded' }));
 		const { unmount } = mount(emptyDraft(OPTIONS, 'gordon'), [], outcome);
 		await writeIdea('Fix it');
-		await fireEvent.click(screen.getByRole('button', { name: 'Ask now' }));
+		await fireEvent.click(screen.getByRole('button', { name: 'Chat now' }));
 		await act(() => vi.advanceTimersByTimeAsync(CREATE_POLL_MS));
 		expect(screen.getByRole('status').textContent).toContain('“Fix it” was created in gordon');
 		const pending = vi.getTimerCount();
@@ -551,11 +551,11 @@ describe('NewTaskForm key and outcome', () => {
 			.mockImplementation(async (_project, key) => (key === 'k1' ? { state: 'recorded' } : { state: 'waiting' }));
 		mount(emptyDraft(OPTIONS, 'gordon'), [], outcome);
 		await writeIdea('Fix it');
-		await fireEvent.click(screen.getByRole('button', { name: 'Ask now' }));
+		await fireEvent.click(screen.getByRole('button', { name: 'Chat now' }));
 		await act(() => vi.advanceTimersByTimeAsync(CREATE_POLL_MS));
 		expect(screen.getByRole('status').textContent).toContain('“Fix it” was created in gordon');
 		await writeIdea('Fix that');
-		await fireEvent.click(screen.getByRole('button', { name: 'Ask now' }));
+		await fireEvent.click(screen.getByRole('button', { name: 'Chat now' }));
 		await act(() => vi.advanceTimersByTimeAsync(CREATED_NOTICE_MS));
 		expect(screen.getByRole('status').textContent).toContain('“Fix that” is on its way to gordon');
 	});

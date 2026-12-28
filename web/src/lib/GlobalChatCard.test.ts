@@ -56,7 +56,7 @@ describe('GlobalChatCard', () => {
 		expect(select().value).toBe('codex');
 		expect(switchButton().disabled).toBe(true);
 		expect(screen.getByRole('status').textContent).toBe(
-			'Switching to gpt-sol · gpt-5.5-codex: asks wait until it is ready.'
+			'Switching to gpt-sol · gpt-5.5-codex: messages wait until it is ready.'
 		);
 	});
 
@@ -121,7 +121,7 @@ describe('GlobalChatCard', () => {
 			await fireEvent.click(switchButton());
 			await act(() => vi.advanceTimersByTimeAsync(0));
 			expect(screen.getByRole('status').textContent).toBe(
-				'Switching to gpt-sol · gpt-5.5-codex: asks wait until it is ready.'
+				'Switching to gpt-sol · gpt-5.5-codex: messages wait until it is ready.'
 			);
 			await act(() => vi.advanceTimersByTimeAsync(POLL_MS));
 			expect(api.load).toHaveBeenCalledTimes(2);
@@ -185,7 +185,7 @@ describe('GlobalChatCard', () => {
 			await fireEvent.click(switchButton());
 			await act(() => vi.advanceTimersByTimeAsync(0));
 			expect(screen.getByRole('status').textContent).toBe(
-				'Switching to gpt-sol · gpt-5.5-codex: asks wait until it is ready.'
+				'Switching to gpt-sol · gpt-5.5-codex: messages wait until it is ready.'
 			);
 			// The first switch ended at POLL_MS on a done answer, not its limit; this one's limit runs LIMIT_MS from its start.
 			await act(() => vi.advanceTimersByTimeAsync(LIMIT_MS));

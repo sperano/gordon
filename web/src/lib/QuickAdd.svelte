@@ -132,10 +132,15 @@
 		await fresh();
 	}
 
-	/** The mode the line's own *mode token names, not the project's default; null without one.
+	/** The chat mode's stored name, the value of a *chat (or *ask) chip. */
+	const STORED_ASK = 'ask';
+
+	/** The mode the line's own *mode token names, not the project's default, as the owner calls
+	 * it (the stored ask reads as chat); null without one.
 	 * The parser flags a second mode token, so a line that can be saved has one valued MODE chip at most. */
 	function modeToken(p: QuickAdd): string | null {
-		return p.chips.find((c) => c.kind === 'MODE' && c.value !== null)?.value ?? null;
+		const value = p.chips.find((c) => c.kind === 'MODE' && c.value !== null)?.value ?? null;
+		return value === STORED_ASK ? modeLabel('ASK') : value;
 	}
 
 	/** Enter saves the line's task for later; with send, its first message follows, and with
@@ -161,12 +166,12 @@
 			}
 			const draft = draftOf(p, options);
 			if (send === ASK_FIRST && !askFirstOffered(projectOptions(options, draft.project))) {
-				error = `Not saved. ${draft.project} has no ask lane: its tasks cannot be asked first.`;
+				error = `Not saved. ${draft.project} has no chat lane: its tasks cannot be chatted first.`;
 				return;
 			}
 			const token = modeToken(p);
 			if (send === ASK_FIRST && token !== null && token !== 'do') {
-				error = `Not saved. An ask-first task is a do task: remove the line's ${token} mode token, or press Enter.`;
+				error = `Not saved. A chat-first task is a do task: remove the line's ${token} mode token, or press Enter.`;
 				return;
 			}
 			const step = keyFor(held, draft.project, send, newKey, confirmed);
@@ -353,8 +358,8 @@
 		<p class="notice" role="status" out:noticeOutro>{shown.text}</p>
 	{/if}
 	<p class="hint" id={`${uid}-hint`}>
-		<kbd>Enter</kbd> saves for later, <kbd>Ctrl</kbd>+<kbd>Enter</kbd> asks now, <kbd>Shift</kbd>+<kbd>Enter</kbd> asks
-		first (the project's ask session answers the line or proposes a plan), <kbd>Tab</kbd> opens the full form.
+		<kbd>Enter</kbd> saves for later, <kbd>Ctrl</kbd>+<kbd>Enter</kbd> chats now, <kbd>Shift</kbd>+<kbd>Enter</kbd> chats
+		first (the project's chat session answers the line or proposes a plan), <kbd>Tab</kbd> opens the full form.
 		Tokens: <code>+project</code> <code>@agent</code> <code>*mode</code>, <code>*local</code> or <code>*no-auto-merge</code>
 		<code>!effort</code> <code>cores:choice</code> <code>mem:choice</code> <code>#task</code> (<code>#parent:12</code>, <code>#blocked:12</code>); write
 		<code>\@word</code> or <code>"@word"</code> for plain text.

@@ -19,6 +19,7 @@
 	// So does its agent, named once its task has one: with onagent and
 	// agents to choose, that proposal offers the agent select.
 	import ResourceSelects from './ResourceSelects.svelte';
+	import { modeLabel } from './inbox';
 	import type { ResourceChoice } from './commands';
 	import { coresLabel, memoryLabel } from './resources';
 	import { threadHref, type CoreChoice, type MemoryChoice } from './thread';
@@ -127,7 +128,7 @@
 							{p.title}
 						{/if}
 					</span>
-					<div class="meta">{p.standalone ? 'task · ' : ''}{p.mode.toLowerCase()} · <span class="chip" class:warning={awaitsGo(p)}>{proposalStatus(p)}</span></div>
+					<div class="meta">{p.standalone ? 'task · ' : ''}{modeLabel(p.mode)} · <span class="chip" class:warning={awaitsGo(p)}>{proposalStatus(p)}</span></div>
 					{#if p.blockedBy.length > 0}
 						<div class="meta dependency">after {p.blockedBy.map((b) => `“${titles.get(b) ?? b}”`).join(', ')}</div>
 					{/if}
@@ -206,8 +207,8 @@
 		A do subtask the agent creates waits for your go; approved, the scheduler starts it in its turn. Approve all and
 		start also starts the parent's chain, so they run in their blocked-by order. A rejected one never starts.
 		{#if anyStandalone}
-			A task an ask filed from this task waits for your go too; approved, it stays in its project's backlog until you
-			start it, so its go starts nothing. A rejected one is closed as won't do.
+			A task a chat message filed from this task waits for your go too; approved, it stays in its project's backlog until
+			you start it, so its go starts nothing. A rejected one is closed as won't do.
 		{/if}
 	</p>
 </section>

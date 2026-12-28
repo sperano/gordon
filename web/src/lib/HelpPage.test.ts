@@ -52,10 +52,10 @@ describe('HelpPage', () => {
 			"The reply box at the bottom of a task's thread sends a message in one of three modes:"
 		);
 		const modes = document.querySelector('#messages ~ dl') as HTMLDListElement;
-		expect([...modes.querySelectorAll('dt')].map((t) => t.textContent)).toEqual(['Ask', 'Do', 'Note']);
+		expect([...modes.querySelectorAll('dt')].map((t) => t.textContent)).toEqual(['Chat', 'Do', 'Note']);
 		const doText = modes.querySelectorAll('dd')[1].textContent?.replace(/\s+/g, ' ').trim();
 		expect(doText).toBe(
-			'Work on the task. On a started task its agent runs on the message after the run answering the task, continuing the work (amending the open pull request). A task not started takes no do: Start it first (ask and note work meanwhile). A closed task takes no do: ask, or file a new task.'
+			'Work on the task. On a started task its agent runs on the message after the run answering the task, continuing the work (amending the open pull request). A task not started takes no do: Start it first (chat and note work meanwhile). A closed task takes no do: chat, or file a new task.'
 		);
 		expect(document.body.textContent).not.toMatch(/\*plan|plan mode|read-only in the thread/);
 	});
@@ -63,8 +63,8 @@ describe('HelpPage', () => {
 	it('lists the quick-add mode tokens without plan, and says every subtask is a proposal', () => {
 		render(HelpPage);
 		const table = document.querySelector('#quick-add ~ table') as HTMLTableElement;
-		const modeRow = [...table.tBodies[0].rows].find((r) => r.cells[1].textContent === 'the mode')!;
-		expect([...modeRow.cells[0].querySelectorAll('code')].map((c) => c.textContent)).toEqual(['*do', '*ask']);
+		const modeRow = [...table.tBodies[0].rows].find((r) => r.cells[1].textContent?.startsWith('the mode'))!;
+		expect([...modeRow.cells[0].querySelectorAll('code')].map((c) => c.textContent)).toEqual(['*do', '*chat']);
 		const subtasks = document.querySelector('#subtasks ~ ul')!.querySelector('li')!.textContent?.replace(/\s+/g, ' ').trim();
 		expect(subtasks).toBe(
 			"An agent may split its task into subtasks. Every subtask is a proposal the owner approves: it waits on the parent's Subtasks page for Approve subtask or Reject. " +
@@ -73,24 +73,24 @@ describe('HelpPage', () => {
 		);
 		const asked = document.querySelectorAll('#subtasks ~ ul > li')[1].textContent?.replace(/\s+/g, ' ').trim();
 		expect(asked).toBe(
-			"A task an ask files, in any project, goes straight to its project's backlog, related to the asked task, with no go to wait for; nothing starts it but you. " +
-				'One an ask filed earlier as a proposal of the asked task still waits for your go (Approve task); approved, it waits in its backlog until you start it.'
+			"A task a chat message files, in any project, goes straight to its project's backlog, related to the chatted task, with no go to wait for; nothing starts it but you. " +
+				'One a chat message filed earlier as a proposal of the chatted task still waits for your go (Approve task); approved, it waits in its backlog until you start it.'
 		);
 	});
 
-	it('says how to ask first and what the owner does with the plan', () => {
+	it('says how to chat first and what the owner does with the plan', () => {
 		render(HelpPage);
 		const [what, then] = [...document.querySelectorAll('#ask-first ~ p')]
 			.slice(0, 2)
 			.map((p) => p.textContent?.replace(/\s+/g, ' ').trim());
 		expect(what).toBe(
-			'Not sure what a task takes yet? Write it as free text ("let\'s translate gordon to italian") and press Shift+Enter on the quick-add line (only in a project with an ask lane) to ask first. ' +
-				'Gordon saves a do task in the backlog, the text as its description (its first line the title when you gave none), and sends the text as the task\'s first ask. ' +
-				'The project\'s ask session either answers it, or proposes a plan: subtasks of the task, each with its agent, effort, cores and memory, in blocked-by order, with its reasoning in the answer. ' +
+			'Not sure what a task takes yet? Write it as free text ("let\'s translate gordon to italian") and press Shift+Enter on the quick-add line (only in a project with a chat lane) to chat first. ' +
+				'Gordon saves a do task in the backlog, the text as its description (its first line the title when you gave none), and sends the text as the task\'s first chat message. ' +
+				'The project\'s chat session either answers it, or proposes a plan: subtasks of the task, each with its agent, effort, cores and memory, in blocked-by order, with its reasoning in the answer. ' +
 				'The new-task form\'s Plan Now (Ctrl+Enter) saves the idea the same way, but only ever proposes a plan for it: it never answers it outright.'
 		);
 		expect(then).toBe(
-			"Then approve and start the plan (Approve plan and start, on the task's plan), keep it for later, or reply with an ask to revise it: the task keeps one conversation, so the session remembers the plan. The session never closes the task; an answered task waits on you."
+			"Then approve and start the plan (Approve plan and start, on the task's plan), keep it for later, or reply with a chat message to revise it: the task keeps one conversation, so the session remembers the plan. The session never closes the task; an answered task waits on you."
 		);
 	});
 

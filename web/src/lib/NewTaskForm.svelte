@@ -95,7 +95,7 @@
 	const send = $derived(sendLabel(draft.mode));
 	const sendHint = $derived(
 		draft.mode === 'ASK'
-			? `${send} sends the description (the title without one) to ${draft.project}'s ask session.`
+			? `${send} sends the description (the title without one) to ${draft.project}'s chat session.`
 			: `${send} starts ${agentName} on the task.`
 	);
 	/** The execution settings' summary, with the resolved defaults, shown
