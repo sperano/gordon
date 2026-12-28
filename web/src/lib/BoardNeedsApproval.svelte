@@ -1,7 +1,7 @@
 <script lang="ts">
 	// The board's counted view of the open tasks awaiting the owner's go
 	// (an agent's do subtask, proposed until approved): a card per parent
-	// plan, naming its proposed children once, and the standalone
+	// plan, counting its proposed children once, and the standalone
 	// proposals (an ask's create_task, no parent) each with their own
 	// individual flow. Its cards take no drop and never drag (draggable:
 	// BoardCard's own awaitingApproval check already refuses them).

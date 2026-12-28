@@ -18,6 +18,7 @@
 		pullRequestsByTask,
 		REFRESH_MS,
 		statusOf,
+		taskById,
 		type BoardCommand,
 		type BoardPage,
 		type CommandReceipt,
@@ -96,11 +97,18 @@
 	const doneColumn = $derived(reader.page?.board.columns.find((c) => c.status === 'DONE'));
 	const wontDoColumn = $derived(reader.page?.board.columns.find((c) => c.status === 'WONT_DO'));
 	const closedTotal = $derived((doneColumn?.total ?? 0) + (wontDoColumn?.total ?? 0));
+	// Re-resolved from the current board on every refresh, not the snapshot
+	// openDrawer took: a command the drawer records changes the task's
+	// status, and the drawer's own controls (CommandRow) must follow it
+	// rather than keep offering what it recorded already. Falls back to
+	// the snapshot only when the fresh board no longer lists the task (a
+	// column past its most recent tasks).
 	const drawerInfo = $derived.by(() => {
-		const task = drawerTask;
-		if (!task) {
+		const snapshot = drawerTask;
+		if (!snapshot) {
 			return undefined;
 		}
+		const task = (reader.page && taskById(reader.page.board, snapshot.id)) ?? snapshot;
 		return { task, parent: parents.get(task.id), planning: planning.get(task.id), blocker: blockers.get(task.id) };
 	});
 

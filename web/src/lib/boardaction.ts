@@ -1,8 +1,7 @@
 // A board card's presentation: its planning badge (never a running pod),
 // its resolved agent, effort and resources (the task's own choice, else
 // its project's default from newTaskOptions), and its one contextual
-// primary action, by status (gordon/plans/task-workflow.md "Kanban
-// proposal"). A Queued card's exact wait reason is its blocker
+// primary action, by status. A Queued card's exact wait reason is its blocker
 // (board.ts's queueBlockers) when it has one; Gordon records no other
 // reason (a capacity hold is never written to the task row), so a Queued
 // card without one waits for an execution slot, read as such rather than

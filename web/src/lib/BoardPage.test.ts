@@ -4,6 +4,7 @@ import BoardPage from './BoardPage.svelte';
 import type { BoardCommand, BoardPage as Page, CommandReceipt } from './board';
 import { board, boardPage, projectEntry, pullRequest, summary } from './board.fixture';
 import type { CommandsApi } from './commands';
+import type { NewTaskProject } from './newtask';
 import { PROJECT_COLORS } from './settings';
 
 const NOW = Date.parse('2026-12-06T12:00:00Z');
@@ -109,6 +110,7 @@ function renderPage(
 		project: string | null;
 		commands: CommandsApi;
 		refreshMs: number;
+		loadOptions: () => Promise<NewTaskProject[]>;
 	}> = {}
 ) {
 	const load = over.load ?? loader(FULL);
@@ -119,7 +121,7 @@ function renderPage(
 		load,
 		send,
 		mark: vi.fn(),
-		loadOptions: vi.fn(async () => []),
+		loadOptions: over.loadOptions ?? vi.fn(async () => []),
 		commands: over.commands ?? fakeApi(),
 		newKey: () => `key-${++n}`,
 		now: () => NOW,
@@ -201,6 +203,12 @@ describe('BoardPage', () => {
 		expect(screen.queryByRole('region', { name: "won't do" })).toBeNull();
 		expect(screen.getByRole('button', { name: 'Needs approval · 0' })).toBeTruthy();
 		expect(screen.getByRole('button', { name: "Closed: Done / Won't do · 1" })).toBeTruthy();
+	});
+
+	it('sums Done and Won\'t do in the Closed toggle count', async () => {
+		renderPage({ load: loader(boardPage(board([DONE, WONT_DO]))) });
+		await settle();
+		expect(screen.getByRole('button', { name: "Closed: Done / Won't do · 2" })).toBeTruthy();
 	});
 
 	it('shows Done and Won\'t do in the Closed view once opened, apart from each other', async () => {
@@ -346,11 +354,26 @@ describe('BoardPage', () => {
 	});
 
 	it("opens the task drawer from a card's own Task controls button, with its resolved settings", async () => {
-		renderPage();
+		const options: NewTaskProject[] = [
+			{
+				project: 'gordon',
+				defaultAgent: 'claude-opus',
+				defaultMode: 'DO',
+				defaultEffort: 'high',
+				modes: ['DO'],
+				opsTargets: [],
+				defaultAutoMerge: false,
+				agents: [],
+				cores: [],
+				memory: []
+			}
+		];
+		renderPage({ loadOptions: vi.fn(async () => options) });
 		await settle();
 		await fireEvent.click(within(card('Plan it')).getByRole('button', { name: 'Task controls for Plan it' }));
 		await settle();
-		expect(screen.getByRole('dialog', { name: 'Task controls for Plan it' })).toBeTruthy();
+		const dialog = screen.getByRole('dialog', { name: 'Task controls for Plan it' });
+		expect(within(dialog).getByText('claude-opus · high')).toBeTruthy();
 	});
 
 	it('closes the task drawer from its own Close button', async () => {
@@ -359,6 +382,22 @@ describe('BoardPage', () => {
 		await dragTo('Plan it', 'running');
 		await fireEvent.click(screen.getByRole('button', { name: 'Close' }));
 		expect(screen.queryByRole('dialog')).toBeNull();
+	});
+
+	it('updates the drawer once the board refreshes, instead of keeping the status it was opened on', async () => {
+		const command = vi.fn(async (c: string) => ({ task: '1', command: c, duplicate: false }));
+		const outcome = vi.fn(async () => ({ state: 'recorded' as const }));
+		const { load } = renderPage({ load: loader(FULL, STARTED), commands: fakeApi({ command, outcome }), refreshMs: 60_000 });
+		await settle();
+		await dragTo('Plan it', 'running');
+		expect(screen.getByRole('button', { name: 'Start' })).toBeTruthy();
+		await fireEvent.click(screen.getByRole('button', { name: 'Start' }));
+		await settle();
+		await act(() => vi.advanceTimersByTimeAsync(5_000));
+		expect(load).toHaveBeenCalledTimes(2);
+		const dialog = screen.getByRole('dialog', { name: 'Task controls for Plan it' });
+		expect(within(dialog).getByText('running')).toBeTruthy();
+		expect(within(dialog).queryByRole('button', { name: 'Start' })).toBeNull();
 	});
 
 	it('reads the board again once the drawer records a command', async () => {

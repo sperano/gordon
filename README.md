@@ -1244,10 +1244,10 @@ labels, ntfy and auto-merge.
   The thread page ends with
   the reply box (`ReplyBox.svelte`: ask by default, do; Ctrl+Enter sends)
   and the one-click commands (`CommandRow.svelte`: start, highlighted, on an
-  open task not running, what the board's drag to running sends
-  (`startTask`; none for an archived task), restart (`restartTask`, on
-  an open task neither archived nor deleted whose latest model run
-  failed, while none of its agent runs is live),
+  open task not running, what the board's drawer (opened by a drag to
+  running) sends (`startTask`; none for an archived task), restart
+  (`restartTask`, on an open task neither archived nor deleted whose
+  latest model run failed, while none of its agent runs is live),
   re-review, auto merge
   (`mergeWhenGreen`; pressed while it is on, when a click turns it off:
   `cancelMergeWhenGreen`),

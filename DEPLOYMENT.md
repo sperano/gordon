@@ -2636,9 +2636,12 @@ server do not change.
   `X-Gordon-Web-Command`, idempotency key `web-<key>`; `key` is 1 to 124
   characters of `A-Z a-z 0-9 . _ : ~ -`), which the worker decides from
   the fresh task like any command: `startTask(id, key, agent)` `start`
-  (the board's drag to running), `cancelTask` `cancel`, `restartTask`
+  (the task drawer's Start, opened by a drag to running), `cancelTask`
+  `cancel`, `restartTask`
   `restart`, `closeTask`
-  `close` (the drag to done), `completeTask` `complete`, `rereview` `re-review`, `mergeWhenGreen`
+  `close` (the task drawer's Close, opened by a drop on the closed
+  view, not a drag), `completeTask` `complete`, `rereview`
+  `re-review`, `mergeWhenGreen`
   `merge-when-green`, `cancelMergeWhenGreen` `cancel-merge-when-green`,
   `mergePullRequest` `merge`,
   `setRelation(id, key, kind, other, remove)`

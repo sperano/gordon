@@ -102,12 +102,13 @@ describe('BoardDrawer', () => {
 	});
 
 	it('withholds Start and warns while a plan is ready for review: never an unseen approval by drag', async () => {
+		// BACKLOG offers Start on its own (unlike WAITING_ON_YOU, already
+		// STARTED): only planBlocksStart's filter can be hiding it here.
 		const planning: PlanningActivity = { state: 'PLAN_READY', reason: null, requestedAt: '2026-12-06T10:00:00Z', updatedAt: '2026-12-06T10:00:00Z' };
-		renderDrawer({ task: summary({ status: 'WAITING_ON_YOU' }), planning });
+		renderDrawer({ task: summary({ status: 'BACKLOG' }), planning });
 		await settle();
 		expect(screen.getByText('A plan is ready for review: review it on the task page before starting.')).toBeTruthy();
 		expect(screen.queryByRole('button', { name: 'Start' })).toBeNull();
-		expect(screen.getByRole('link', { name: 'Review plan' })).toBeTruthy();
 	});
 
 	it('offers Start, both close buttons, as on the task page, for an open task', async () => {

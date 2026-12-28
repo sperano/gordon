@@ -155,7 +155,7 @@ const CLOSED: TaskStatus[] = ['DONE', 'WONT_DO'];
  * sends: a start, for an open task not already started; null to any
  * other column (no other column takes a drop) or for a task already
  * closed. Running never sends this at once: it opens the task drawer on
- * the resolved settings first (board's dragTo). */
+ * the resolved settings first (BoardPage's dropOnColumn). */
 export function dropCommand(from: TaskStatus, to: TaskStatus): 'start' | null {
 	return !CLOSED.includes(from) && from !== to && to === 'RUNNING' ? 'start' : null;
 }
@@ -215,13 +215,20 @@ export function taskCount(b: Board): number {
 	return b.columns.reduce((n, c) => n + c.total, b.needsApproval.total);
 }
 
+/** task id on the board, fresh as of this read; undefined when no column
+ * holds it (one awaiting approval included, and a column past its most
+ * recent tasks does not). */
+export function taskById(b: Board, id: string): TaskSummary | undefined {
+	return (
+		b.needsApproval.tasks.find((t) => t.id === id) ??
+		b.columns.flatMap((c) => c.tasks).find((t) => t.id === id)
+	);
+}
+
 /** The status of task id on the board; undefined when no column holds it
  * (one awaiting approval included). */
 export function statusOf(b: Board, id: string): TaskStatus | undefined {
-	return (
-		b.needsApproval.tasks.find((t) => t.id === id)?.status ??
-		b.columns.find((c) => c.tasks.some((t) => t.id === id))?.status
-	);
+	return taskById(b, id)?.status;
 }
 
 /** Whether a task created in project shows on the board of boardProject:
