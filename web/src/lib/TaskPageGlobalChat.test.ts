@@ -48,6 +48,9 @@ function setup(t: Thread = chatThread(), chat: GlobalChatApi | undefined = chatA
 		setAccount: vi.fn(),
 		moveTask: vi.fn(),
 		setMode: vi.fn(),
+		approvePlan: vi.fn(),
+		keepPlan: vi.fn(),
+		planNow: vi.fn(),
 		outcome: vi.fn(async () => ({ state: 'waiting' as const }))
 	};
 	const { api, created } = fakeApi();

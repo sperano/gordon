@@ -11,6 +11,7 @@ import { TASK_TAG_FIELDS, type TaskTag } from './tags';
 import type { RunStreamData } from '../run/lib/stored';
 import { AGENT_SUBTASKS_FIELDS, OWN_PROPOSAL_FIELDS, type AgentSubtasks, type OwnProposal } from './subtasks';
 import { TASK_BUILD_FIELDS, type TaskBuild } from './builds';
+import { PLAN_FIELDS, type PlanApproval, type PlanRevision } from './plan';
 
 /** The most entries or events one read returns: the API's bound. */
 export const PAGE_LIMIT = 1000;
@@ -50,7 +51,8 @@ const SIDE_FIELDS = `${SUMMARY}
       end { phase message response startedAt completedAt durationSeconds headSha exitCode reason } }
     runStreams { taskUid runName run attempts events dropped sourceDropped ended createdAt updatedAt }
     ${AGENT_SUBTASKS_FIELDS}
-    ${OWN_PROPOSAL_FIELDS}`;
+    ${OWN_PROPOSAL_FIELDS}
+    ${PLAN_FIELDS}`;
 
 const RELATED_FRAGMENT = 'fragment Related on TaskSummary { id project title status }';
 
@@ -305,6 +307,10 @@ export interface Thread {
 	agentSubtasks: AgentSubtasks;
 	/** When the task is an agent's subtask, its own proposal; null otherwise. */
 	ownProposal: OwnProposal | null;
+	/** The task's latest plan revision; null when it has none. */
+	plan: PlanRevision | null;
+	/** The owner's approval of the task's plan; null before one. */
+	planApproval: PlanApproval | null;
 	entries: Entry[];
 	/** Whether the transcript holds more than MAX_ENTRIES: the oldest are read, the stream brings the rest. */
 	truncated: boolean;
@@ -342,6 +348,8 @@ export async function loadThread(fetchFn: Fetch, id: string): Promise<Thread | n
 		runStreams,
 		agentSubtasks,
 		ownProposal,
+		plan,
+		planApproval,
 		transcript,
 		...task
 	} = answer.task;
@@ -378,6 +386,8 @@ export async function loadThread(fetchFn: Fetch, id: string): Promise<Thread | n
 		runStreams,
 		agentSubtasks,
 		ownProposal,
+		plan,
+		planApproval,
 		entries,
 		truncated: next !== null
 	};
@@ -413,6 +423,8 @@ export async function loadSide(fetchFn: Fetch, id: string): Promise<ThreadSide |
 		runStreams,
 		agentSubtasks,
 		ownProposal,
+		plan,
+		planApproval,
 		...task
 	} = answer.task;
 	return {
@@ -434,7 +446,9 @@ export async function loadSide(fetchFn: Fetch, id: string): Promise<ThreadSide |
 		runs,
 		runStreams,
 		agentSubtasks,
-		ownProposal
+		ownProposal,
+		plan,
+		planApproval
 	};
 }
 

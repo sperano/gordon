@@ -21,6 +21,9 @@ function setup(t: Thread = thread(), api: Partial<CommandsApi> = {}) {
 		setAccount: vi.fn(async () => receipt('set-account')),
 		moveTask: vi.fn(async () => receipt('move')),
 		setMode: vi.fn(async () => receipt('set-mode')),
+		approvePlan: vi.fn(async () => receipt('approve-plan')),
+		keepPlan: vi.fn(async () => receipt('keep-plan')),
+		planNow: vi.fn(async () => receipt('plan-now')),
 		outcome: vi.fn(async () => ({ state: 'waiting' as const })),
 		...api
 	};

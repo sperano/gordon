@@ -46,6 +46,18 @@ export const MOVE_MUTATION = `mutation MoveTask($id: ID!, $key: String!, $projec
   moveTask(id: $id, key: $key, project: $project) { task command duplicate }
 }`;
 
+export const APPROVE_PLAN_MUTATION = `mutation ApprovePlan($id: ID!, $key: String!, $revision: Int!) {
+  approvePlan(id: $id, key: $key, revision: $revision) { task command duplicate }
+}`;
+
+export const KEEP_PLAN_MUTATION = `mutation KeepPlan($id: ID!, $key: String!, $revision: Int!) {
+  keepPlan(id: $id, key: $key, revision: $revision) { task command duplicate }
+}`;
+
+export const PLAN_NOW_MUTATION = `mutation PlanNow($id: ID!, $key: String!, $text: String) {
+  planNow(id: $id, key: $key, text: $text) { task command duplicate }
+}`;
+
 /** The one-click commands, by the mutation that sends each. */
 export type RowCommand =
 	| 'rereview'
@@ -112,6 +124,12 @@ export interface CommandsApi {
 	moveTask: (id: string, key: string, project: string) => Promise<Receipt>;
 	/** Sets the task's mode: DO, or OPS with opsTarget (taskmode.ts modeTargets). */
 	setMode: (id: string, key: string, mode: 'DO' | 'OPS', opsTarget: OpsTarget | null) => Promise<Receipt>;
+	/** Approves revision of the task's plan: starts the task (a one-task plan) or queues its children (a children plan). */
+	approvePlan: (id: string, key: string, revision: number) => Promise<Receipt>;
+	/** Keeps revision of the task's plan as an unapproved draft. */
+	keepPlan: (id: string, key: string, revision: number) => Promise<Receipt>;
+	/** Asks the project's Session for the task's plan, with text when given (an answer, or what to change). */
+	planNow: (id: string, key: string, text: string | null) => Promise<Receipt>;
 	/** What became of the command sent under key on task id: the transcript's word, else its stored row's. */
 	outcome: (id: string, key: string) => Promise<Outcome>;
 }
@@ -135,6 +153,12 @@ export function commandsApi(fetchFn: Fetch): CommandsApi {
 			(await graphql<{ moveTask: Receipt }>(fetchFn, MOVE_MUTATION, { id, key, project })).moveTask,
 		setMode: async (id, key, mode, opsTarget) =>
 			(await graphql<{ setMode: Receipt }>(fetchFn, SET_MODE_MUTATION, { id, key, mode, opsTarget })).setMode,
+		approvePlan: async (id, key, revision) =>
+			(await graphql<{ approvePlan: Receipt }>(fetchFn, APPROVE_PLAN_MUTATION, { id, key, revision })).approvePlan,
+		keepPlan: async (id, key, revision) =>
+			(await graphql<{ keepPlan: Receipt }>(fetchFn, KEEP_PLAN_MUTATION, { id, key, revision })).keepPlan,
+		planNow: async (id, key, text) =>
+			(await graphql<{ planNow: Receipt }>(fetchFn, PLAN_NOW_MUTATION, { id, key, text })).planNow,
 		outcome: async (id, key) =>
 			outcomeFrom((await graphql<{ commandOutcome: ApiOutcome }>(fetchFn, OUTCOME_QUERY, { id, key })).commandOutcome)
 	};
