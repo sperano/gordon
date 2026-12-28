@@ -472,9 +472,10 @@
 				type="button"
 				class="primary"
 				disabled={busy || uploading.length > 0 || planNowProblem !== ''}
+				aria-keyshortcuts="Control+Enter"
 				onclick={() => submit(PLAN_NOW)}
 			>
-				Plan Now <span class="shortcut"><kbd>Ctrl</kbd>+<kbd>Enter</kbd></span>
+				Plan Now
 			</button>
 			{#if planNowProblem}
 				<p class="problem">{planNowProblem}</p>
@@ -623,9 +624,5 @@
 		color: var(--color-danger);
 		font-size: var(--font-size-sm);
 		text-align: right;
-	}
-	.shortcut {
-		font-weight: 400;
-		font-size: var(--font-size-sm);
 	}
 </style>

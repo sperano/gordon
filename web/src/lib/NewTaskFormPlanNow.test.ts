@@ -46,10 +46,12 @@ describe('NewTaskForm Plan Now', () => {
 		expect(created.map((c) => c.send)).toEqual(['plan-now']);
 	});
 
-	it('shows the shortcut beside Plan Now', () => {
+	it('names the button Plan Now without a visible shortcut, keeping it keyboard-discoverable', () => {
 		mount();
-		expect(within(screen.getByRole('button', { name: /^Plan Now/ })).getByText('Ctrl')).toBeTruthy();
-		expect(within(screen.getByRole('button', { name: /^Plan Now/ })).getByText('Enter')).toBeTruthy();
+		const button = screen.getByRole('button', { name: 'Plan Now' });
+		expect(within(button).queryByText('Ctrl')).toBeNull();
+		expect(button.querySelector('kbd')).toBeNull();
+		expect(button.getAttribute('aria-keyshortcuts')).toBe('Control+Enter');
 	});
 
 	it('says nothing is planned without an idea', async () => {
