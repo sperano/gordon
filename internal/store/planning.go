@@ -59,6 +59,30 @@ func planningOf(ctx context.Context, tx pgx.Tx, task int64) (*PlanningRecord, er
 	return &p, err
 }
 
+// TaskPlanning is a task's planning record (PlanningRecord) with its
+// Gordon id, as PlanningOf reads it for several tasks at once.
+type TaskPlanning struct {
+	Task int64
+	PlanningRecord
+}
+
+// PlanningOf reads the planning activity of each of the Gordon task ids
+// that has one (a task never planned has none), ordered by task id: the
+// board's planning badge, in one read for every task its columns hold,
+// unlike the single task's PlanOf.
+func (s *Store) PlanningOf(ctx context.Context, ids []int64) ([]TaskPlanning, error) {
+	rows, err := s.pool.Query(ctx, `SELECT task_id, request, state, reason, requested_at, updated_at
+		FROM task_planning WHERE task_id = ANY($1) ORDER BY task_id`, ids)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (TaskPlanning, error) {
+		var p TaskPlanning
+		err := r.Scan(&p.Task, &p.Request, &p.State, &p.Reason, &p.RequestedAt, &p.UpdatedAt)
+		return p, err
+	})
+}
+
 // recordPlanning makes a decision's planning write (route.PlanningChange)
 // in its transaction, once the decision acts: a new request replaces the
 // task's row, waiting, its base the plan's latest revision; a supersede

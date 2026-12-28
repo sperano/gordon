@@ -105,8 +105,8 @@ var lifecycleTools = []askOwnerTool{
 		"a done or won't-do task (task-done), and as start_task does on an agent's subtask the owner has not "+
 		"approved and on a task its project's start rules refuse."+archivedNote+ownerCommandNote,
 		true, nil, event.CommandRestart),
-	lifecycleTool(ToolCloseTask, "Close task", "For the owner: close the task as won't do (the board's drag "+
-		"to done)."+archivedNote+ownerCommandNote, true, nil, event.CommandClose),
+	lifecycleTool(ToolCloseTask, "Close task", "For the owner: close the task as won't do (the board's closed "+
+		"view asks the outcome first)."+archivedNote+ownerCommandNote, true, nil, event.CommandClose),
 	lifecycleTool(ToolCompleteTask, "Complete task", "For the owner: close the task as done (as a merged pull "+
 		"request closes it): its live runs cancelled, the task marked done."+archivedNote+ownerCommandNote,
 		true, nil, event.CommandComplete),

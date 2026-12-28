@@ -310,7 +310,8 @@ labels, ntfy and auto-merge.
   re-read per request), the Session reads and idle-resume annotation
   patches, and a pod exec stream over the API server's websocket;
   `kelostest` is a fake API for tests, with `Diff` of two Tasks.
-  Also the global Session's create and delete (UID precondition), its
+  Also the global Session's create (and its server-side dry run) and
+  delete (UID precondition), its
   workspace claim's read and a command run to its end (`Run`);
   `kelostest` serves the Sessions (optionally left terminating) and
   claims, not `Run`.
@@ -648,8 +649,8 @@ labels, ntfy and auto-merge.
   file gives `global_session` templates: a reconcile pass that compares
   the live Session with the owner's choice (`global_session` row) and
   queues a replace action, and its executor, which deletes another
-  Session, waits for it and its workspace claim to go, and creates the
-  chosen template's.
+  Session once a dry run of the new one's create is admitted, waits for
+  it and its workspace claim to go, and creates the chosen template's.
 - `internal/session`: The agent session store, on the worker's agent
   listener beside the MCP server: a run's Claude Code session file put and
   read by the run's Kelos Task UID (and its task's latest), in Postgres
@@ -1085,12 +1086,22 @@ labels, ntfy and auto-merge.
   under the header, an imported HTML one or Gordon's Markdown, edited in place as
   Markdown (`TaskDescription.svelte`, `description.ts`: an HTML one
   converted for the editor, saved with `editDescription`)); `/board` for
-  every project and `/board/{project}` for one, the board page
-  (`src/lib/BoardPage.svelte`: the `board` query, a column per status
-  after a *needs approval* column of the agents' subtasks waiting for the
-  owner's go (`needsApproval`, out of their status's column), read
-  again every 30 s like the inbox, an open task dragged onto running sending
-  `startTask` and onto done `closeTask`); `/list` for every project and
+  every project and `/board/{project}` for one, the kanban board page
+  (`src/lib/BoardPage.svelte`: the `board` query, read again every 30 s
+  like the inbox, six active lanes (backlog, queued, running, waiting on
+  you, review, ready to merge), *needs approval* (`needsApproval`, the
+  agents' subtasks waiting for the owner's go, grouped by parent plan,
+  `BoardNeedsApproval.svelte`) and *done*/*won't do* (`BoardClosed.svelte`)
+  as counted toggle views, not lanes; each card's planning badge
+  (`Board.planning`), resolved agent/effort/resources (`newTaskOptions`'
+  defaults) and one contextual primary action (`src/lib/boardaction.ts`);
+  a Queued card's exact wait reason (`Board.queueBlockers`, a dependency
+  only, never a capacity reading Gordon does not keep); a card's own
+  "Task controls" button, or a drop onto running or the closed view, opens
+  a task drawer (`BoardDrawer.svelte`) with the task page's own close,
+  cancel and start controls, so a drag onto running sends `startTask` only
+  from there, never unseen, and a drag onto done sends nothing by itself);
+  `/list` for every project and
   `/list/{project}` for one, the list page (`src/lib/ListPage.svelte`: the
   same `board` query as a sortable table, closed tasks hidden until asked, a
   filter on the title or `#id`, a column picker; the columns, sort and
@@ -1241,10 +1252,10 @@ labels, ntfy and auto-merge.
   The thread page ends with
   the reply box (`ReplyBox.svelte`: ask by default, do; Ctrl+Enter sends)
   and the one-click commands (`CommandRow.svelte`: start, highlighted, on an
-  open task not running, what the board's drag to running sends
-  (`startTask`; none for an archived task), restart (`restartTask`, on
-  an open task neither archived nor deleted whose latest model run
-  failed, while none of its agent runs is live),
+  open task not running, what the board's drawer (opened by a drag to
+  running) sends (`startTask`; none for an archived task), restart
+  (`restartTask`, on an open task neither archived nor deleted whose
+  latest model run failed, while none of its agent runs is live),
   re-review, auto merge
   (`mergeWhenGreen`; pressed while it is on, when a click turns it off:
   `cancelMergeWhenGreen`),

@@ -81,6 +81,10 @@ models:
     fields:
       pullRequests:
         resolver: true
+      queueBlockers:
+        resolver: true
+      planning:
+        resolver: true
   AccountLimit:
     fields:
       usage:

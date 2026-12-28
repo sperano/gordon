@@ -2,7 +2,9 @@ package globalsession
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"reflect"
 	"strings"
@@ -12,6 +14,7 @@ import (
 	"github.com/sperano/gordon/internal/action"
 	"github.com/sperano/gordon/internal/kelos"
 	"github.com/sperano/gordon/internal/outcome"
+	"github.com/sperano/gordon/internal/profile"
 )
 
 const busyDelay = 7 * time.Second
@@ -77,6 +80,10 @@ func TestReplaceSwapsTheSession(t *testing.T) {
 	expectWait(t, ex.Execute(ctx, a), errReplacing)
 	if d, uids := srv.SessionDeletes(), srv.SessionDeleteUIDs(); len(d) != 1 || !reflect.DeepEqual(uids, []string{"session-uid-1"}) {
 		t.Fatalf("deletes %v with UIDs %v, want one with the UID read", d, uids)
+	}
+	if runs, want := srv.SessionDryRuns(), withNamespace(Render(global(), codex(), 1)); len(runs) != 1 ||
+		!reflect.DeepEqual(runs[0], want) {
+		t.Fatalf("dry runs %v, want one of %v", runs, want)
 	}
 	expectWait(t, ex.Execute(ctx, a), errTerminating)
 	srv.ReapSession("global-chat")
@@ -162,16 +169,19 @@ func TestReplaceAfterARevertedChoice(t *testing.T) {
 	}
 }
 
+// TestReplaceCreateFailures: no create failure is permanent: a refused
+// one (the guard not admitting the template yet) is retried like an
+// unavailable API, and a name taken waits.
 func TestReplaceCreateFailures(t *testing.T) {
 	for _, tc := range []struct {
-		name      string
-		status    int
-		permanent bool
-		taken     bool
+		name   string
+		status int
+		taken  bool
 	}{
-		{"refused", http.StatusUnprocessableEntity, true, false},
-		{"unavailable", http.StatusServiceUnavailable, false, false},
-		{"taken", http.StatusConflict, false, true},
+		{"refused", http.StatusForbidden, false},
+		{"invalid", http.StatusUnprocessableEntity, false},
+		{"unavailable", http.StatusServiceUnavailable, false},
+		{"taken", http.StatusConflict, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			st := &fakeStore{state: storeState("claude", 0)}
@@ -181,15 +191,115 @@ func TestReplaceCreateFailures(t *testing.T) {
 			switch {
 			case tc.taken:
 				expectWait(t, err, errTaken)
-			case tc.permanent != outcome.IsPermanent(err) || err == nil ||
-				!strings.Contains(err.Error(), "creating session global-chat"):
-				t.Fatalf("err = %v, permanent %v", err, outcome.IsPermanent(err))
+			case err == nil || outcome.IsPermanent(err) || isDeferred(err) ||
+				!strings.HasPrefix(err.Error(), "creating session global-chat: kelos create-session: HTTP "):
+				t.Fatalf("err = %v, want a retried create failure", err)
 			}
 			if st.records != 0 {
 				t.Fatalf("a failed create was recorded: %+v", st.state)
 			}
 		})
 	}
+}
+
+// TestReplaceRetriesARefusedCreate: a create the guard refuses once,
+// then admits, ends with the Session created and recorded.
+func TestReplaceRetriesARefusedCreate(t *testing.T) {
+	st := &fakeStore{state: storeState("claude", 4)}
+	ex, srv := executor(t, st)
+	srv.FailSessionCreates(http.StatusForbidden)
+	a := replaceOf(st, "")
+	if err := ex.Execute(ctx, a); err == nil || outcome.IsPermanent(err) {
+		t.Fatalf("refused create = %v, want a retried failure", err)
+	}
+	if err := ex.Execute(ctx, a); err != nil {
+		t.Fatal(err)
+	}
+	s, _, ok := srv.Session("global-chat")
+	if !ok || len(srv.SessionCreates()) != 2 || st.state.RunningUID != s.Metadata.UID ||
+		st.state.RunningTemplate != "claude" || st.state.RunningRevision != 4 {
+		t.Fatalf("after the retry: stored %v, creates %d, state %+v", ok, len(srv.SessionCreates()), st.state)
+	}
+}
+
+// TestReplaceKeepsTheSessionTheGuardWouldNotReplace: while a dry run
+// of the new Session's create fails (refused by the guard, or the API
+// unavailable), the running Session is not deleted and the attempt
+// fails, to be retried; once admitted, the swap goes ahead.
+func TestReplaceKeepsTheSessionTheGuardWouldNotReplace(t *testing.T) {
+	for _, tc := range []struct {
+		status int
+		reason string
+	}{{http.StatusForbidden, "Forbidden"}, {http.StatusServiceUnavailable, "ServiceUnavailable"}} {
+		t.Run(tc.reason, func(t *testing.T) {
+			st := &fakeStore{state: storeState("codex", 1)}
+			ex, srv := executor(t, st)
+			old, _ := Render(global(), claude(), 0)
+			srv.PutSession(old)
+			srv.FailSessionDryRuns(tc.status)
+			a := replaceOf(st, "")
+			err := ex.Execute(ctx, a)
+			want := fmt.Sprintf("dry-run creating session global-chat, kept until it is admitted: "+
+				"kelos dry-run-create-session: HTTP %d %s: injected dry-run refusal", tc.status, tc.reason)
+			if err == nil || outcome.IsPermanent(err) || isDeferred(err) || err.Error() != want {
+				t.Fatalf("err = %v, want %q, retried", err, want)
+			}
+			if _, _, ok := srv.Session("global-chat"); !ok || len(srv.SessionDeletes()) != 0 ||
+				len(srv.SessionCreates()) != 0 || st.records != 0 {
+				t.Fatalf("refused dry run wrote: stored %v, deletes %v, creates %d, records %d", ok,
+					srv.SessionDeletes(), len(srv.SessionCreates()), st.records)
+			}
+			expectWait(t, ex.Execute(ctx, a), errReplacing)
+			if err := ex.Execute(ctx, a); err != nil {
+				t.Fatal(err)
+			}
+			if s, _, _ := srv.Session("global-chat"); s.Metadata.Annotations[TemplateAnnotation] != "codex" {
+				t.Fatalf("after the admitted swap: %+v", s.Metadata)
+			}
+		})
+	}
+}
+
+// TestReplaceKeepsTheSessionItCannotRender: a chosen template whose
+// Session cannot be rendered is refused for good before the running
+// Session is touched: no dry run, no delete, no create, nothing
+// recorded, the old Session still there.
+func TestReplaceKeepsTheSessionItCannotRender(t *testing.T) {
+	st := &fakeStore{state: storeState("codex", 1)}
+	ex, srv := executor(t, st)
+	broken := codex()
+	broken.Spec = json.RawMessage(`[]`)
+	ex.Global.Templates = []profile.SessionTemplate{claude(), broken}
+	old, _ := Render(global(), claude(), 0)
+	srv.PutSession(old)
+	a := Action(ns, ex.Global, Desired(ex.Global, st.state), "")
+	err := ex.Execute(ctx, a)
+	want := "permanent: template codex spec: json: cannot unmarshal array into Go value of type map[string]interface {}"
+	if !outcome.IsPermanent(err) || err.Error() != want {
+		t.Fatalf("err = %v, want permanent %q", err, want)
+	}
+	s, _, ok := srv.Session("global-chat")
+	if !ok || s.Metadata.Annotations[TemplateAnnotation] != "claude" || len(srv.SessionDryRuns()) != 0 ||
+		len(srv.SessionDeletes()) != 0 || len(srv.SessionCreates()) != 0 || st.records != 0 {
+		t.Fatalf("unrenderable replace wrote: stored %v %+v, dry runs %d, deletes %v, creates %d, records %d",
+			ok, s.Metadata, len(srv.SessionDryRuns()), srv.SessionDeletes(), len(srv.SessionCreates()), st.records)
+	}
+}
+
+// withNamespace is a rendered Session as the client posts it, decoded
+// from JSON as the fake records it.
+func withNamespace(obj map[string]any, _ error) map[string]any {
+	obj["apiVersion"], obj["kind"] = kelos.APIVersion, kelos.KindSession
+	obj["metadata"].(map[string]any)["namespace"] = ns
+	raw, _ := json.Marshal(obj)
+	var out map[string]any
+	_ = json.Unmarshal(raw, &out)
+	return out
+}
+
+func isDeferred(err error) bool {
+	_, ok := outcome.AsDeferral(err)
+	return ok
 }
 
 // TestReplaceDeleteConflictWaits: a Session recreated between the read
@@ -229,6 +339,7 @@ func (conflicting) GetSession(context.Context, string) (kelos.Session, error) {
 func (conflicting) CreateSession(context.Context, map[string]any) (kelos.Session, error) {
 	return kelos.Session{}, errors.New("unexpected create")
 }
+func (conflicting) DryRunCreateSession(context.Context, map[string]any) error { return nil }
 func (conflicting) DeleteSession(context.Context, string, string) error {
 	return &kelos.Error{Op: "delete-session", Status: http.StatusConflict, Reason: "Conflict"}
 }

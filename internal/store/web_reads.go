@@ -287,6 +287,34 @@ func (s *Store) FirstParents(ctx context.Context, ids []int64) ([]ParentView, er
 	})
 }
 
+// BlockerView is the open task blocking one of the Gordon ids FirstOpenBlockers
+// reads: Task is the blocked task's Gordon id.
+type BlockerView struct {
+	Task    int64
+	Blocker TaskView
+}
+
+// FirstOpenBlockers reads the open blocker (neither done nor won't do) of
+// each of the Gordon task ids that has one (the lowest id when it has
+// several), ordered by task id: the board's Queued column's exact wait
+// reason, the only one a blocked-by relation leaves Gordon to show (a
+// capacity hold is never recorded on the task row).
+func (s *Store) FirstOpenBlockers(ctx context.Context, ids []int64) ([]BlockerView, error) {
+	rows, err := s.pool.Query(ctx, `SELECT DISTINCT ON (r.task_id) r.task_id, `+taskViewColumns+`
+		FROM task_relations r JOIN tasks t ON t.id = r.other_id
+		WHERE r.kind = 'blocked_by' AND r.task_id = ANY($1) AND t.status NOT IN ('done', 'wont_do')
+		ORDER BY r.task_id, r.other_id`, ids)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (BlockerView, error) {
+		var b BlockerView
+		v, err := scanTaskView(r, &b.Task)
+		b.Blocker = v
+		return b, err
+	})
+}
+
 // TaskPullRequests reads every agent pull request linked to Gordon task
 // id, with its recorded merge commit, the highest number first; TaskID
 // is id.

@@ -16,8 +16,8 @@ import (
 
 // sessionRequest is one request the fake API server got.
 type sessionRequest struct {
-	method, path, contentType, auth string
-	body                            map[string]any
+	method, path, query, contentType, auth string
+	body                                   map[string]any
 }
 
 // sessionToken is the bearer token the Session tests' client reads.
@@ -33,7 +33,7 @@ func sessionServer(t *testing.T, status int, body string) (*kelos.Client, *[]ses
 		if err != nil {
 			t.Error(err)
 		}
-		req := sessionRequest{method: r.Method, path: r.URL.Path, contentType: r.Header.Get("Content-Type"),
+		req := sessionRequest{method: r.Method, path: r.URL.Path, query: r.URL.RawQuery, contentType: r.Header.Get("Content-Type"),
 			auth: r.Header.Get("Authorization")}
 		if len(raw) > 0 {
 			if err := json.Unmarshal(raw, &req.body); err != nil {

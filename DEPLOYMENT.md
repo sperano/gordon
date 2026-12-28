@@ -2552,9 +2552,9 @@ server do not change.
 - **`POST /api/graphql`**: GraphQL over a JSON body
   (`Content-Type: application/json`; no GET, so a cross-site form or link
   cannot run a query or a mutation), at most 64 KiB (413 above with a length; the
-  transport's error without one), complexity at most 6000 (each field
+  transport's error without one), complexity at most 6600 (each field
   counts one, aliases included, and `transcript` and `runEvents` their
-  limit, `inbox` 800, its `readyToMergePullRequests` 200 and its `unreadChats` 50, `board` 3600 and its `pullRequests` 1800, `runStreams` 100 and `cost` 200 more: the rows
+  limit, `inbox` 800, its `readyToMergePullRequests` 200 and its `unreadChats` 50, `board` 3600 and its `pullRequests` 1800, its `queueBlockers` 200 and its `planning` 400, `runStreams` 100 and `cost` 200 more: the rows
   they can read; each mutation 1000, so a request holds at most four), 10 s, at most eight requests in flight (503
   `busy`). Introspection is on. The schema is
   `internal/graph/schema.graphqls`, one query per screen: `task(id)` (the
@@ -2636,9 +2636,12 @@ server do not change.
   `X-Gordon-Web-Command`, idempotency key `web-<key>`; `key` is 1 to 124
   characters of `A-Z a-z 0-9 . _ : ~ -`), which the worker decides from
   the fresh task like any command: `startTask(id, key, agent)` `start`
-  (the board's drag to running), `cancelTask` `cancel`, `restartTask`
+  (the task drawer's Start, opened by a drag to running), `cancelTask`
+  `cancel`, `restartTask`
   `restart`, `closeTask`
-  `close` (the drag to done), `completeTask` `complete`, `rereview` `re-review`, `mergeWhenGreen`
+  `close` (the task drawer's Close, opened by a drop on the closed
+  view, not a drag), `completeTask` `complete`, `rereview`
+  `re-review`, `mergeWhenGreen`
   `merge-when-green`, `cancelMergeWhenGreen` `cancel-merge-when-green`,
   `mergePullRequest` `merge`,
   `setRelation(id, key, kind, other, remove)`
@@ -4763,21 +4766,31 @@ the Session's target lock (an ask posting to it holds the same lock):
    queues the newer one);
 2. records a Session already made from the template (a create whose
    answer was lost);
-3. otherwise deletes the Session, its UID as the precondition, with
+3. otherwise asks the API server whether it would admit the new
+   Session (a server-side dry-run create, `dryRun=All`, which runs
+   Kelos's `kelos-session-spec-guard` policy; a name taken there means
+   admitted); while it would not, the old Session is kept and the
+   attempt fails, retried with the outbox's backoff;
+4. then deletes the Session, its UID as the precondition, with
    background propagation, and waits (deferred, no attempt counted) until
    it is gone;
-4. waits until its workspace claim is gone too: Kelos sets the Session as
+5. waits until its workspace claim is gone too: Kelos sets the Session as
    the claim's controller (`blockOwnerDeletion: false`), so the garbage
    collector deletes the claim after the Session, and a new Session of the
    same name would otherwise find the old claim, controlled by the old
    Session, and fail to reconcile. The new Session gets a fresh claim; the
    old clone and conversation are not reused;
-5. creates the Session from the template, labelled
+6. creates the Session from the template, labelled
    `gordon.spe.quebec/global-session` and annotated with the template,
    its hash and the revision, and records it.
 
-A replace that failed for good (an invalid spec the API refuses) is not
-tried again until the choice or the template changes.
+A refused dry run or create (the guard, synced by its own ArgoCD
+application, not admitting the template's spec yet) is a failed
+attempt, not a permanent failure: it is retried until
+`GORDON_MAX_ATTEMPTS` run out, which at the default backoff
+(`GORDON_RETRY_BASE`, `GORDON_RETRY_MAX`) spans about two hours. A replace that failed for good (its attempts run
+out) is not tried again until the choice or the template changes; when
+it failed at the dry run, the old Session is still running.
 
 While a replace is open, or the choice is not the one seen running, an
 ask on the global chat is held (deferred, no attempt counted) with a hold

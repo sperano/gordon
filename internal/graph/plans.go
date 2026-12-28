@@ -2,6 +2,7 @@ package graph
 
 import (
 	"context"
+	"slices"
 
 	"github.com/sperano/gordon/internal/route"
 	"github.com/sperano/gordon/internal/store"
@@ -98,6 +99,41 @@ func emptyIfNil[T any](in []T) []T {
 		return []T{}
 	}
 	return in
+}
+
+// boardPlanningColumns are the only statuses a planning request ever
+// leaves a task in while it is pending (Backlog) or just answered
+// (Waiting on you): the board's planning badge is never shown elsewhere,
+// so boardPlanning reads no other column's tasks.
+var boardPlanningColumns = []TaskStatus{TaskStatusBacklog, TaskStatusWaitingOnYou}
+
+// boardPlanning reads the planning activity of each task of b's Backlog
+// and Waiting on you columns that has one, in one store read, like
+// boardPullRequests.
+func (r *Resolver) boardPlanning(ctx context.Context, b *Board) ([]TaskPlanning, error) {
+	out := []TaskPlanning{}
+	var ids []int64
+	for _, c := range b.Columns {
+		if !slices.Contains(boardPlanningColumns, c.Status) {
+			continue
+		}
+		for _, t := range c.Tasks {
+			ids = append(ids, int64(t.ID))
+		}
+	}
+	if len(ids) == 0 {
+		return out, nil
+	}
+	planning, err := r.Store.PlanningOf(ctx, ids)
+	if err != nil {
+		return nil, err
+	}
+	for _, p := range planning {
+		out = append(out, TaskPlanning{Task: ID(p.Task), Planning: &PlanningActivity{
+			State: planningStates[p.State], Reason: optional(p.Reason), RequestedAt: p.RequestedAt, UpdatedAt: p.UpdatedAt,
+		}})
+	}
+	return out, nil
 }
 
 // planningStates are the schema's planning states by the stored ones.

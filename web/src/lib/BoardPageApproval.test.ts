@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import BoardPage from './BoardPage.svelte';
 import type { BoardPage as Page } from './board';
 import { board, boardPage, summary } from './board.fixture';
+import type { CommandsApi } from './commands';
 
 const EPIC = { id: '13', title: 'Epic' };
 const PLAN = summary({ id: '1', title: 'Plan it', status: 'BACKLOG' });
@@ -25,7 +26,16 @@ async function settle() {
 
 function renderPage(page: Page) {
 	const send = vi.fn();
-	render(BoardPage, { project: 'gordon', load: vi.fn(async () => page), send, mark: vi.fn(), now: () => 0, refreshMs: 60_000 });
+	render(BoardPage, {
+		project: 'gordon',
+		load: vi.fn(async () => page),
+		send,
+		mark: vi.fn(),
+		loadOptions: vi.fn(async () => []),
+		commands: {} as CommandsApi,
+		now: () => 0,
+		refreshMs: 60_000
+	});
 	return { send };
 }
 
@@ -37,49 +47,76 @@ function card(title: string) {
 	return screen.getByRole('link', { name: title }).closest('li')!;
 }
 
+async function openApproval() {
+	await fireEvent.click(screen.getByRole('button', { name: /Needs approval/ }));
+	await settle();
+}
+
 describe('BoardPage needs approval', () => {
-	it('shows the tasks awaiting approval in a first column of their own, out of their status', async () => {
+	it('keeps the needs-approval panel closed until opened, its count on the toggle', async () => {
 		renderPage(PAGE);
 		await settle();
-		const lane = column('needs approval');
-		expect(screen.getAllByRole('region')[0]).toBe(lane);
-		expect(lane.querySelector('h2')?.textContent?.replace(/\s+/g, ' ').trim()).toBe('needs approval 2');
-		expect(within(lane).getAllByRole('link').map((a) => [a.textContent, a.getAttribute('href')])).toEqual([
-			['Split it', '/tasks/2'],
-			['Wire it', '/tasks/3']
-		]);
-		expect(within(lane).getByText('subtask of Epic')).toBeTruthy();
-		expect(within(lane).getByText("Agents' subtasks: open one to approve or reject it.")).toBeTruthy();
+		expect(screen.getByRole('button', { name: 'Needs approval · 2' })).toBeTruthy();
+		expect(screen.queryByRole('region', { name: 'Needs approval' })).toBeNull();
 		expect(within(column('backlog')).getAllByRole('link').map((a) => a.textContent)).toEqual(['Plan it']);
 		expect(within(column('queued')).queryAllByRole('listitem')).toEqual([]);
 	});
 
-	it('draws an empty lane without the hint', async () => {
-		renderPage(boardPage(board([PLAN])));
+	it('groups the tasks awaiting approval by their parent plan, once opened', async () => {
+		renderPage(PAGE);
 		await settle();
-		const lane = column('needs approval');
-		expect(lane.querySelector('h2')?.textContent?.replace(/\s+/g, ' ').trim()).toBe('needs approval 0');
-		expect(within(lane).queryByText(/approve/)).toBeNull();
+		await openApproval();
+		const panel = column('Needs approval');
+		expect(panel.querySelector('h2')?.textContent?.replace(/\s+/g, ' ').trim()).toBe('Needs approval 2');
+		expect(within(panel).getByRole('link', { name: 'Epic' }).getAttribute('href')).toBe('/tasks/13');
+		expect(within(panel).getByText(/1 proposed child\b/)).toBeTruthy();
+		expect(within(panel).getByRole('link', { name: 'Review parent plan' }).getAttribute('href')).toBe('/tasks/13');
 	});
 
-	it('says when the lane holds fewer tasks than its total', async () => {
+	it('keeps a standalone proposal (no parent) in its own individual card', async () => {
+		renderPage(PAGE);
+		await settle();
+		await openApproval();
+		const panel = column('Needs approval');
+		expect(within(panel).getByRole('link', { name: 'Wire it' }).getAttribute('href')).toBe('/tasks/3');
+		expect(within(panel).getByRole('link', { name: 'Review proposal' }).getAttribute('href')).toBe('/tasks/3');
+	});
+
+	it('draws an empty panel without a parent group or a standalone card', async () => {
+		renderPage(boardPage(board([PLAN])));
+		await settle();
+		await openApproval();
+		const panel = column('Needs approval');
+		expect(panel.querySelector('h2')?.textContent?.replace(/\s+/g, ' ').trim()).toBe('Needs approval 0');
+		expect(within(panel).queryAllByRole('listitem')).toEqual([]);
+	});
+
+	it('says when the panel holds fewer tasks than its total', async () => {
 		const b = board([PROPOSED]);
 		b.needsApproval.total = 250;
 		renderPage(boardPage(b));
 		await settle();
-		expect(within(column('needs approval')).getByText('The 1 most recent of 250.')).toBeTruthy();
+		await openApproval();
+		expect(within(column('Needs approval')).getByText('The 1 most recent of 250.')).toBeTruthy();
 	});
 
-	it('does not let a task awaiting approval be dragged, and takes no drop', async () => {
+	it("does not let a standalone proposal be dragged, and only Running takes a drop", async () => {
 		const { send } = renderPage(PAGE);
 		await settle();
-		expect(card('Split it').getAttribute('draggable')).toBe('false');
+		await openApproval();
+		expect(card('Wire it').getAttribute('draggable')).toBe('false');
 		await fireEvent.dragStart(card('Plan it'));
 		const taking = screen.getAllByRole('region').filter((r) => r.classList.contains('takes'));
-		expect(taking.map((r) => r.getAttribute('aria-label'))).toEqual(['running', 'done']);
-		await fireEvent.dragOver(column('needs approval'));
-		await fireEvent.drop(column('needs approval'));
-		await settle();
+		expect(taking.map((r) => r.getAttribute('aria-label'))).toEqual(['running']);
+		await fireEvent.dragEnd(card('Plan it'));
 		expect(send).not.toHaveBeenCalled();
+	});
+
+	it('has no draggable attribute on a parent group card: it is a summary, not a task', async () => {
+		renderPage(PAGE);
+		await settle();
+		await openApproval();
+		const group = within(column('Needs approval')).getByRole('link', { name: 'Epic' }).closest('li')!;
+		expect(group.getAttribute('draggable')).toBeNull();
 	});
 });

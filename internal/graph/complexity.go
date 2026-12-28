@@ -42,6 +42,14 @@ var BoardRows = 2 * BoardColumnLimit * (len(AllTaskStatus) + 1)
 // have one.
 var BoardPullRequestRows = BoardColumnLimit * (len(AllTaskStatus) + 1)
 
+// BoardQueueBlockerRows weighs the board's queueBlockers: at most one row
+// per task of its Queued column.
+const BoardQueueBlockerRows = BoardColumnLimit
+
+// BoardPlanningRows weighs the board's planning: at most one row per task
+// of its Backlog and Waiting on you columns (boardPlanningColumns).
+const BoardPlanningRows = 2 * BoardColumnLimit
+
 // CostRows is the most rows a task's cost reads, as weighed: its streams
 // and a usage row for each (most runs have one attempt).
 const CostRows = 2 * MaxTaskRunStreams
@@ -70,6 +78,8 @@ func NewConfig(r *Resolver) Config {
 	c.Complexity.Query.GithubRateLimits = func(child int) int { return 1 + child + GitHubRateLimitRows }
 	c.Complexity.Query.Board = func(child int, _ *string) int { return 1 + child + BoardRows }
 	c.Complexity.Board.PullRequests = func(child int) int { return 1 + child + BoardPullRequestRows }
+	c.Complexity.Board.QueueBlockers = func(child int) int { return 1 + child + BoardQueueBlockerRows }
+	c.Complexity.Board.Planning = func(child int) int { return 1 + child + BoardPlanningRows }
 	c.Complexity.Task.Transcript = func(child int, _ *ID, limit *int) int { return 1 + child + TranscriptRows(limit) }
 	c.Complexity.Task.RunStreams = func(child int) int { return 1 + child + MaxTaskRunStreams }
 	c.Complexity.Task.Cost = func(child int) int { return 1 + child + CostRows }

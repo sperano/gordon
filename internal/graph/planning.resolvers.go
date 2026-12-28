@@ -11,6 +11,11 @@ import (
 	"github.com/sperano/gordon/internal/event"
 )
 
+// Planning is the resolver for the planning field.
+func (r *boardResolver) Planning(ctx context.Context, obj *Board) ([]TaskPlanning, error) {
+	return r.boardPlanning(ctx, obj)
+}
+
 // PlanNow is the resolver for the planNow field.
 func (r *mutationResolver) PlanNow(ctx context.Context, id ID, key string, text *string) (*CommandReceipt, error) {
 	return r.command(ctx, id, key, event.Command{Name: event.CommandPlanNow, Text: deref(text)})

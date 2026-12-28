@@ -2,10 +2,10 @@ import { describe, expect, it } from 'vitest';
 import type { Fetch } from './api';
 import {
 	ARCHIVE_MUTATION,
+	blockerByTask,
 	BOARD_QUERY,
 	boardHref,
 	boardShows,
-	CLOSE_MUTATION,
 	commandMessage,
 	draggable,
 	dropCommand,
@@ -16,6 +16,7 @@ import {
 	markProject,
 	parentsByTask,
 	parentTone,
+	planningByTask,
 	pullRequestsByTask,
 	sendCommand,
 	START_MUTATION,
@@ -23,6 +24,7 @@ import {
 	taskCount
 } from './board';
 import { board, projectEntry, pullRequest, summary } from './board.fixture';
+import { PLAN_NOW_MUTATION } from './commands';
 import { TASK_TAG_FIELDS } from './tags';
 import type { TaskStatus, TaskSummary } from './thread';
 
@@ -46,6 +48,8 @@ describe('BOARD_QUERY', () => {
 		'mode',
 		'agent',
 		'effort',
+		'cores',
+		'memory',
 		'local',
 		'manualSteps',
 		'origin',
@@ -54,6 +58,7 @@ describe('BOARD_QUERY', () => {
 		'updatedAt',
 		'priority',
 		'awaitingApproval',
+		'autoMerge',
 		'tags'
 	] as const satisfies readonly (keyof TaskSummary)[];
 
@@ -69,6 +74,11 @@ describe('BOARD_QUERY', () => {
 
 	it('selects the pull request fields the links read', () => {
 		expect(BOARD_QUERY).toMatch(/\bpullRequests\s*\{\s*task pullRequests \{ repository number url \}\s*\}/);
+	});
+
+	it('selects the planning badge and the Queued wait reason', () => {
+		expect(BOARD_QUERY).toMatch(/\bplanning\s*\{\s*task planning \{ state reason requestedAt updatedAt \}\s*\}/);
+		expect(BOARD_QUERY).toMatch(/\bqueueBlockers\s*\{\s*task blocker \{ id title \}\s*\}/);
 	});
 });
 
@@ -140,34 +150,31 @@ describe('sendCommand', () => {
 		expect(bodies).toEqual([{ query: START_MUTATION, variables: { id: '4', key: 'k1' } }]);
 	});
 
-	it('sends a close as closeTask with its id and key', async () => {
+	it('sends a planNow with no text as planNow with its id and key', async () => {
 		const bodies: unknown[] = [];
-		const receipt = { task: '5', command: 'close', duplicate: true };
-		expect(await sendCommand(answering({ closeTask: receipt }, bodies), 'close', '5', 'k2')).toEqual(receipt);
-		expect(bodies).toEqual([{ query: CLOSE_MUTATION, variables: { id: '5', key: 'k2' } }]);
+		const receipt = { task: '5', command: 'plan-now', duplicate: true };
+		expect(await sendCommand(answering({ planNow: receipt }, bodies), 'planNow', '5', 'k2')).toEqual(receipt);
+		expect(bodies).toEqual([{ query: PLAN_NOW_MUTATION, variables: { id: '5', key: 'k2', text: null } }]);
 	});
 });
 
 describe('dropCommand', () => {
 	const OPEN: TaskStatus[] = ['BACKLOG', 'QUEUED', 'WAITING_ON_YOU', 'REVIEW'];
 
-	it.each(OPEN)('starts a %s task dropped on running and closes it on done', (status) => {
+	it.each(OPEN)('opens the drawer (start) for a %s task dropped on running', (status) => {
 		expect(dropCommand(status, 'RUNNING')).toBe('start');
-		expect(dropCommand(status, 'DONE')).toBe('close');
 	});
 
-	it('closes a running task dropped on done, and does not start it again', () => {
-		expect(dropCommand('RUNNING', 'DONE')).toBe('close');
+	it('sends nothing for a running task dropped on running again', () => {
 		expect(dropCommand('RUNNING', 'RUNNING')).toBeNull();
 	});
 
-	it.each(['DONE', 'WONT_DO'] as TaskStatus[])('sends nothing for a %s task', (status) => {
+	it.each(['DONE', 'WONT_DO'] as TaskStatus[])('sends nothing for a closed (%s) task', (status) => {
 		expect(dropCommand(status, 'RUNNING')).toBeNull();
-		expect(dropCommand(status, 'DONE')).toBeNull();
 	});
 
-	it.each(['BACKLOG', 'QUEUED', 'WAITING_ON_YOU', 'REVIEW', 'WONT_DO'] as TaskStatus[])(
-		'takes no drop on %s',
+	it.each(['BACKLOG', 'QUEUED', 'WAITING_ON_YOU', 'REVIEW', 'DONE', 'WONT_DO'] as TaskStatus[])(
+		'takes no drop on %s: only Running does, through the task drawer',
 		(to) => {
 			expect(dropCommand('BACKLOG', to)).toBeNull();
 			expect(dropCommand('RUNNING', to)).toBeNull();
@@ -219,6 +226,22 @@ describe('parentsByTask', () => {
 	});
 });
 
+describe('planningByTask', () => {
+	it('maps each task to its planning activity', () => {
+		const planning = { state: 'PLANNING' as const, reason: null, requestedAt: '2026-12-06T10:00:00Z', updatedAt: '2026-12-06T10:00:00Z' };
+		const b = board([], [], 'gordon', [], [{ task: '2', planning }]);
+		expect([...planningByTask(b).entries()]).toEqual([['2', planning]]);
+	});
+});
+
+describe('blockerByTask', () => {
+	it("maps each Queued task to its open blocker", () => {
+		const blocker = { id: '9', title: 'Foundation' };
+		const b = board([], [], 'gordon', [], [], [{ task: '2', blocker }]);
+		expect([...blockerByTask(b).entries()]).toEqual([['2', blocker]]);
+	});
+});
+
 describe('boardHref', () => {
 	it('links every project at /board and one at /board/{project}, encoded', () => {
 		expect(boardHref(null)).toBe('/board');
@@ -231,7 +254,7 @@ describe('commandMessage', () => {
 	it('says the command was sent, or already sent', () => {
 		const t = { title: 'Fix it' };
 		expect(commandMessage('start', t, false)).toBe('Start of “Fix it” sent.');
-		expect(commandMessage('close', t, false)).toBe('Close of “Fix it” sent.');
+		expect(commandMessage('planNow', t, false)).toBe('Plan Now of “Fix it” sent.');
 		expect(commandMessage('start', t, true)).toBe('Start of “Fix it” was already sent.');
 	});
 });

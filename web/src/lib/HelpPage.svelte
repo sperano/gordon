@@ -60,21 +60,33 @@
 	</p>
 
 	<h2 id="start">{SECTIONS[1].title}</h2>
+	<p>
+		The board shows six active lanes (backlog, queued, running, waiting on you, review, ready to merge); needs
+		approval, done and won't do are counted views above them, each a button naming how many it holds, not lanes of
+		their own. Clicking a card, or its own <strong>Task controls</strong> button, opens a task drawer with the same
+		controls as the task page: its resolved agent, effort and resources, Cancel when it applies, and both close
+		buttons.
+	</p>
 	<ul>
 		<li>
-			<strong>Start</strong>: the task page's Start button, or drag its card into the <em>running</em> column of the
-			board. In the new-task form, <kbd>Ctrl</kbd>+<kbd>Enter</kbd> is Plan Now, which asks the project's session
-			about the idea without starting anything; <kbd>Enter</kbd> only adds a line to the idea field.
+			<strong>Start</strong>: the task page's Start button, the drawer's own Start, or a saved idea's <strong>Start
+			Now</strong> button on its card (sends at once: there is no plan to miss). Dragging a card into the
+			<em>running</em> lane opens its drawer on its resolved settings instead of starting it at once, so a plan
+			ready for review is never approved sight unseen by a drag. In the new-task form, <kbd>Ctrl</kbd>+<kbd>Enter</kbd>
+			is Plan Now, which asks the project's session about the idea without starting anything; <kbd>Enter</kbd> only
+			adds a line to the idea field, and starting at once (an ask task is asked) takes an explicit click on the
+			form's own Start/Ask button, with no shortcut.
 		</li>
 		<li><strong>Cancel</strong> stops a running or queued agent; its work so far stays on the branch.</li>
 		<li>
-			<strong>Approve</strong>: a subtask an agent proposes waits in the board's <em>needs approval</em> column and the inbox's
-			<em>waiting for approval</em> section, and
-			never starts, until it is approved or rejected on its page or its parent's.
+			<strong>Approve</strong>: a subtask an agent proposes waits in the board's <em>needs approval</em> view
+			(its proposed siblings grouped under their parent plan) and the inbox's <em>waiting for approval</em>
+			section, and never starts, until it is approved or rejected on its page or its parent's.
 		</li>
 		<li>
-			<strong>Close as done</strong> or <strong>Close as won't do</strong> closes the task and cancels its runs.
-			Dragging a card into the <em>done</em> column closes it as won't do.
+			<strong>Close as done</strong> or <strong>Close as won't do</strong> closes the task and cancels its runs,
+			from the task page or a card's drawer. Dragging a card onto the <em>Closed</em> view's button opens its
+			drawer on that explicit choice, rather than closing it at once.
 		</li>
 		<li><strong>Delete</strong> is for a task filed by mistake: it is closed and left off the board, the list and the inbox.</li>
 		<li>
