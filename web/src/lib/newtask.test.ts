@@ -9,6 +9,7 @@ import {
 	OPTIONS_QUERY,
 	draftOf,
 	draftProblem,
+	defaultEffortOf,
 	effortsOf,
 	emptyDraft,
 	flagged,
@@ -234,6 +235,29 @@ describe('drafts', () => {
 		// The default agent of wiki is claude-opus, which takes max.
 		expect(settle({ ...draft, project: 'wiki', agent: '', effort: 'max' }, OPTIONS).effort).toBe('max');
 		expect(settle({ ...draft, project: 'gone' }, OPTIONS)).toEqual({ ...draft, project: 'gone' });
+	});
+
+	it('settles a choice naming the default to none, which reads as the default', () => {
+		const draft: Draft = {
+			...DRAFT, project: 'gordon', mode: 'ASK', agent: 'gpt-sol', effort: 'high', cores: 'cores:2', memory: 'memory:16'
+		};
+		expect(settle(draft, OPTIONS)).toMatchObject({ agent: '', effort: '', cores: '', memory: '' });
+		// Another agent takes no default effort: its high stays.
+		expect(settle({ ...draft, agent: 'claude-opus' }, OPTIONS)).toMatchObject({ agent: 'claude-opus', effort: 'high' });
+		expect(settle({ ...draft, cores: 'cores:8', memory: 'memory:4' }, OPTIONS)).toMatchObject({ cores: 'cores:8', memory: 'memory:4' });
+		// wiki configures no default cores: its only choice stays a choice.
+		expect(settle({ ...draft, project: 'wiki', agent: 'claude-opus', cores: 'cores:2' }, OPTIONS)).toMatchObject({
+			agent: '', cores: 'cores:2'
+		});
+		expect(settle({ ...draft, agent: 'claude-opus', account: 'primary' }, OPTIONS).account).toBe('');
+	});
+
+	it('reads the default effort only for the default agent', () => {
+		expect(defaultEffortOf(OPTIONS[0], '')).toBe('high');
+		expect(defaultEffortOf(OPTIONS[0], 'gpt-sol')).toBe('high');
+		expect(defaultEffortOf(OPTIONS[0], 'claude-opus')).toBeNull();
+		expect(defaultEffortOf(OPTIONS[1], '')).toBeNull();
+		expect(defaultEffortOf(undefined, '')).toBeNull();
 	});
 
 	it("takes the new project's auto-merge default when the project changes, settled", () => {

@@ -143,6 +143,11 @@ export interface DraftRelation {
   title: string;
 }
 
+/** How the agent select's none reads when the project has no default agent. */
+export const NO_DEFAULT_AGENT = "Default (none configured)";
+/** How a no-choice option reads when nothing is configured as its default. */
+export const NO_DEFAULT = "Default";
+
 /** A task being written in the form. '' is the project's default (the
  * agent's own, for an effort). */
 export interface Draft {
@@ -485,10 +490,27 @@ export function draftOf(parse: QuickAdd, options: NewTaskProject[]): Draft {
   };
 }
 
+/** The effort a task of agent ('' for the project's default) takes
+ * without one: the project's default effort when agent is the project's
+ * default agent, else null. */
+export function defaultEffortOf(options: NewTaskProject | undefined, agent: string): string | null {
+  return agent === "" || agent === options?.defaultAgent ? (options?.defaultEffort ?? null) : null;
+}
+
+/** A draft's choice among choices: '' (none) for one no longer listed
+ * and for the configured default, which none already reads as. */
+function settledChoice(choices: readonly { name: string; default: boolean }[], name: string): string {
+  const choice = choices.find((c) => c.name === name);
+  return choice && !choice.default ? name : "";
+}
+
 /** The draft after its project, agent or mode changed: a mode the
  * project does not take becomes its default, an effort the agent does
  * not take the default, and an OPS task's target one of the project's
- * (its first when the draft's is none of them; '' for another mode). */
+ * (its first when the draft's is none of them; '' for another mode). An
+ * agent, effort, cores, memory or account equal to the default becomes
+ * none (''): its select reads none as the default's value and offers the
+ * default no option of its own. */
 export function settle(draft: Draft, options: NewTaskProject[]): Draft {
   const o = projectOptions(options, draft.project);
   if (!o) {
@@ -496,13 +518,14 @@ export function settle(draft: Draft, options: NewTaskProject[]): Draft {
   }
   const mode = o.modes.includes(draft.mode) ? draft.mode : o.defaultMode;
   const opsTarget = opsTargetOf(mode, draft.opsTarget, o.opsTargets);
-  const effort = effortsOf(o, draft.agent).includes(draft.effort)
+  const agent = draft.agent === o.defaultAgent ? "" : draft.agent;
+  const effort = effortsOf(o, agent).includes(draft.effort) && draft.effort !== defaultEffortOf(o, agent)
     ? draft.effort
     : "";
-  const cores = o.cores.some((choice) => choice.name === draft.cores) ? draft.cores : "";
-  const memory = o.memory.some((choice) => choice.name === draft.memory) ? draft.memory : "";
-  const account = accountsOf(o, draft.agent).some((choice) => choice.name === draft.account) ? draft.account : "";
-  return { ...draft, mode, opsTarget, effort, cores, memory, account };
+  const cores = settledChoice(o.cores, draft.cores);
+  const memory = settledChoice(o.memory, draft.memory);
+  const account = settledChoice(accountsOf(o, agent), draft.account);
+  return { ...draft, agent, mode, opsTarget, effort, cores, memory, account };
 }
 
 /** The draft after its project changed: settled, and with the new

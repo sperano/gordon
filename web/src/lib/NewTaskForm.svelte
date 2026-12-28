@@ -20,6 +20,7 @@
 		reproject,
 		RELATION_KINDS,
 		RELATION_LABELS,
+		settle,
 		type CreateReceipt,
 		type Draft,
 		type NewTaskProject,
@@ -65,9 +66,12 @@
 	let { options, initial, notCarried = [], create, upload, loadTasks, loadTask, newKey, oncreated, outcome }: Props = $props();
 
 	const uid = $props.id();
-	// The form owns its draft from here: a later initial is another form's.
+	// The form owns its draft from here, settled so each select has its
+	// option: a later initial is another form's.
 	let draft = $state<Draft>(
-		untrack(() => foldTitle({ ...initial, relations: [...initial.relations], attachments: [...initial.attachments] }))
+		untrack(() =>
+			foldTitle(settle({ ...initial, relations: [...initial.relations], attachments: [...initial.attachments] }, options))
+		)
 	);
 	/** The files being uploaded, and why the last ones added could not be. */
 	let uploading = $state<{ id: number; name: string }[]>([]);
