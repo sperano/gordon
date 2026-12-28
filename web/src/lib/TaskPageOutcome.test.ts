@@ -33,6 +33,7 @@ function setup(t: Thread, outcomes: Record<string, Outcome>, loadSide: LoadSide 
 		approvePlan: vi.fn(async () => receipt('approve-plan')),
 		keepPlan: vi.fn(async () => receipt('keep-plan')),
 		planNow: vi.fn(async () => receipt('plan-now')),
+		cancelPlanning: vi.fn(),
 		outcome: vi.fn(async (_id: string, key: string) => outcomes[key] ?? { state: 'waiting' })
 	};
 	let n = 0;

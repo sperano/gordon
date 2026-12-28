@@ -1,5 +1,6 @@
 import { act, fireEvent, render, screen, within } from '@testing-library/svelte';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { commandsApi, type CommandsApi } from './commands';
 import type { DescriptionsApi } from './description';
 import TaskPage from './TaskPage.svelte';
 import { CLOSED, RECONNECT_NOTICE_DELAY_MS, RETRY_MIN_MS } from './taskstream';
@@ -26,6 +27,7 @@ interface Setup {
 	clockMs?: number;
 	/** The status a refused stream's probe answers. */
 	probe?: number;
+	commands?: CommandsApi;
 }
 
 /** A refusal the page keeps retrying. */
@@ -35,7 +37,7 @@ const UNAUTHORIZED = 401;
 /** How often the clock is read in the test of the ages. */
 const CLOCK_TEST_MS = 1000;
 
-function setup({ thread: t = thread(), side, pages = [], now, clockMs, descriptions, probe = SLOTS_FULL }: Setup = {}) {
+function setup({ thread: t = thread(), side, pages = [], now, clockMs, descriptions, probe = SLOTS_FULL, commands }: Setup = {}) {
 	const sources: FakeSource[] = [];
 	const load = vi.fn(async () => {
 		if (t instanceof Error) {
@@ -57,6 +59,7 @@ function setup({ thread: t = thread(), side, pages = [], now, clockMs, descripti
 		},
 		probeStream: async () => probe,
 		defer: (render: () => void) => render(),
+		...(commands ? { commands } : {}),
 		...(descriptions ? { descriptions } : {}),
 		...(now ? { now } : {}),
 		...(clockMs ? { clockMs } : {})
@@ -361,6 +364,29 @@ describe('TaskPage', () => {
 		unmount();
 		await act(() => vi.advanceTimersByTime(CLOCK_TEST_MS));
 		expect(now).toHaveBeenCalledTimes(reads);
+	});
+
+	it('explains that subtasks are not cancelled, only on a task that has them', async () => {
+		const unused = vi.fn();
+		const commands = commandsApi(unused);
+		setup({
+			thread: thread({ task: { ...thread().task, status: 'RUNNING' }, relations: { parents: [], subtasks: [related('5', 'Child', 'QUEUED')], blockedBy: [], blocking: [], related: [] } }),
+			commands
+		});
+		await settle();
+		await fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+		expect(screen.getByRole('alert').textContent).toBe(
+			"Cancel this task's run? Its work so far stays on the branch. Its subtasks are not cancelled with it: cancel a running or queued one from its own page."
+		);
+		expect(unused).not.toHaveBeenCalled();
+	});
+
+	it('warns only of cancelling the run on a task without subtasks', async () => {
+		const commands = commandsApi(vi.fn());
+		setup({ thread: thread({ task: { ...thread().task, status: 'RUNNING' } }), commands });
+		await settle();
+		await fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+		expect(screen.getByRole('alert').textContent).toBe("Cancel this task's run? Its work so far stays on the branch.");
 	});
 
 	it('links no dependency graph from a task without subtasks', async () => {

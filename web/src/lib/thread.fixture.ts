@@ -98,6 +98,7 @@ export function thread(over: Partial<Thread> = {}): Thread {
 		ownProposal: null,
 		plan: null,
 		planApproval: null,
+		planning: null,
 		entries: [],
 		truncated: false,
 		...over

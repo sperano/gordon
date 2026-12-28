@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { Fetch } from './api';
 import {
 	autoMergeSent,
+	CANCEL_PLANNING_MUTATION,
 	commandDecided,
 	commandKey,
 	commandMutation,
@@ -74,6 +75,13 @@ describe('commandsApi', () => {
 		const receipt = { task: '1', command: 'retract', duplicate: false };
 		expect(await commandsApi(answering({ retract: receipt }, bodies)).retract('1', 'k2', '42')).toEqual(receipt);
 		expect(bodies).toEqual([{ query: RETRACT_MUTATION, variables: { id: '1', key: 'k2', message: '42' } }]);
+	});
+
+	it('cancels the open planning request', async () => {
+		const bodies: unknown[] = [];
+		const receipt = { task: '1', command: 'cancel-planning', duplicate: false };
+		expect(await commandsApi(answering({ cancelPlanning: receipt }, bodies)).cancelPlanning('1', 'k3')).toEqual(receipt);
+		expect(bodies).toEqual([{ query: CANCEL_PLANNING_MUTATION, variables: { id: '1', key: 'k3' } }]);
 	});
 
 	it('sets the agent named', async () => {
@@ -209,6 +217,15 @@ describe('rowCommands', () => {
 			"Delete this task? Its runs are cancelled, its pull request closed, and it is closed as won't do and left out of the board, the list and the inbox."
 		);
 		expect(del([{ family: 'task-implement', state: 'active' }])?.confirm).toBe(del([])?.confirm);
+	});
+
+	it("explains a cancel's effect on subtasks only when the task has any", () => {
+		const cancelOf = (hasSubtasks: boolean) =>
+			rowCommands('RUNNING', [], [], false, false, false, hasSubtasks).find((c) => c.command === 'cancelTask');
+		expect(cancelOf(false)?.confirm).toBe("Cancel this task's run? Its work so far stays on the branch.");
+		expect(cancelOf(true)?.confirm).toBe(
+			"Cancel this task's run? Its work so far stays on the branch. Its subtasks are not cancelled with it: cancel a running or queued one from its own page."
+		);
 	});
 
 	const confirmed = (runs: { family: string; state: string }[]) =>

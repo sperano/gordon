@@ -1,0 +1,57 @@
+import { describe, expect, it } from 'vitest';
+import {
+	planningCancellable,
+	planningFailedText,
+	planningInProgress,
+	planningOutcomeText,
+	PLANNING_STEPS,
+	type PlanningState
+} from './planning';
+
+describe('planningInProgress', () => {
+	it.each<[PlanningState, boolean]>([
+		['WAITING_FOR_SESSION', true],
+		['PLANNING', true],
+		['NEEDS_YOUR_ANSWER', true],
+		['PLAN_READY', true],
+		['SUPERSEDED', false],
+		['FAILED', false]
+	])('%s is in progress: %s', (state, expected) => {
+		expect(planningInProgress(state)).toBe(expected);
+	});
+});
+
+describe('planningCancellable', () => {
+	it('is cancellable in every state planningInProgress allows', () => {
+		for (const { state } of PLANNING_STEPS) {
+			expect(planningCancellable(state)).toBe(true);
+		}
+		expect(planningCancellable('SUPERSEDED')).toBe(false);
+		expect(planningCancellable('FAILED')).toBe(false);
+	});
+});
+
+describe('planningFailedText', () => {
+	it('reads session-unavailable and turn-ended in words', () => {
+		expect(planningFailedText('session-unavailable')).toBe('The project Session is unavailable.');
+		expect(planningFailedText('turn-ended')).toBe("The project Session's turn ended without finishing.");
+	});
+
+	it('falls back to the bare reason, or a generic text without one', () => {
+		expect(planningFailedText('something-else')).toBe('something-else');
+		expect(planningFailedText(null)).toBe('The project Session could not be reached.');
+	});
+});
+
+describe('planningOutcomeText', () => {
+	it('reads a refusal or a failure through notDoneText', () => {
+		expect(planningOutcomeText({ state: 'refused', unchanged: false, reason: 'no-planning' })).toBe('refused: no-planning');
+		expect(planningOutcomeText({ state: 'failed', reason: 'state-unavailable: down' })).toBe('failed: state-unavailable: down');
+	});
+
+	it('is blank while waiting, recorded or unknown', () => {
+		expect(planningOutcomeText({ state: 'waiting' })).toBe('');
+		expect(planningOutcomeText({ state: 'recorded' })).toBe('');
+		expect(planningOutcomeText({ state: 'unknown' })).toBe('');
+	});
+});
