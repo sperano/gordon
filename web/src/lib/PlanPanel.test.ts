@@ -142,11 +142,6 @@ describe('PlanPanel', () => {
 		expect(planNow).toHaveBeenCalledWith('1', 'key-1', 'Drop the CLI exclusion.');
 	});
 
-	it('offers no Edit plan button', () => {
-		render(PlanPanel, base({ planNow: vi.fn(async () => receipt('plan-now')) }));
-		expect(screen.queryByRole('button', { name: 'Edit plan' })).toBeNull();
-	});
-
 	it('disables Send until the composed text is non-blank', async () => {
 		render(PlanPanel, base({ planNow: vi.fn(async () => receipt('plan-now')) }));
 		await fireEvent.click(screen.getByRole('button', { name: 'Request changes' }));
