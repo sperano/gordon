@@ -49,6 +49,7 @@ func TestCreateTaskOriginByRow(t *testing.T) {
 		return raw
 	}
 	plain := triage(func(n *event.CommandNewTask) { n.Origin = "" })
+	planNow := triage(func(n *event.CommandNewTask) { n.Origin, n.PlanNow = "", true })
 	for _, c := range []struct {
 		name    string
 		body    []byte
@@ -77,6 +78,8 @@ func TestCreateTaskOriginByRow(t *testing.T) {
 			n.BranchedFrom = 3
 			n.Relations = []event.CommandRelation{{Kind: event.RelationParent, Other: 4}}
 		}), agent, "an agent's create-task neither sends, branches nor attaches"},
+		{"agent's plan-now task", planNow, agent, "an agent's create-task neither sends, branches nor attaches"},
+		{"web app's plan-now task", planNow, web, ""},
 		{"agent's uploads", triage(func(n *event.CommandNewTask) { n.Attachments = []int64{7} }), agent,
 			"an agent's create-task neither sends, branches nor attaches"},
 		{"agent's auto-merge", triage(func(n *event.CommandNewTask) { n.AutoMerge = new(true) }), agent,

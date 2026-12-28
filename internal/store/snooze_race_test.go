@@ -69,7 +69,7 @@ func awaitLockWaiter(t *testing.T, dbURL string, done <-chan error) {
 	for {
 		select {
 		case err := <-done:
-			t.Fatalf("snooze returned %v without waiting for the concurrent change", err)
+			t.Fatalf("returned %v without waiting for the concurrent change", err)
 		case <-tick.C:
 		}
 		var waiting bool

@@ -35,6 +35,10 @@ type AskSpec struct {
 	// event.AskFirstKey, which only Gordon sends): the message asks the
 	// Session to answer the text or propose a plan as subtasks.
 	AskFirst bool `json:"ask_first,omitempty"`
+	// PlanRequest is a planning request's key (a plan-now's): the
+	// message asks the Session for the task's plan, under a planning
+	// token that only reads and proposes it; "" for any other ask.
+	PlanRequest string `json:"plan_request,omitempty"`
 }
 
 // AskValue is an ask-session action's value: the task and the command's
@@ -61,6 +65,9 @@ func askAction(proj profile.Project, c event.Command, t event.Task, s profile.As
 	spec := AskSpec{Task: t.ID, Project: proj.Name, Title: t.Title, Text: c.Text, Variant: s.Variant,
 		TurnTimeoutSeconds: int(s.TurnTimeout().Seconds()), Chat: t.Origin == event.OriginProjectChat,
 		AskFirst: c.Name == event.CommandAsk && c.Key == event.AskFirstKey}
+	if c.Name == event.CommandPlanNow {
+		spec.PlanRequest = c.Key
+	}
 	detail, err := json.Marshal(spec)
 	if err != nil {
 		panic(err) // a plain struct always marshals

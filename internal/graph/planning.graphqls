@@ -1,0 +1,58 @@
+# A task's planning activity: the owner's request for a plan from the
+# project's Session (Plan Now). It is no task status and no mode.
+
+extend type Task {
+  "The task's latest planning request; null when the task was never planned."
+  planning: PlanningActivity
+}
+
+"Where a planning request stands."
+enum PlanningState {
+  "Queued for the project's Session, not reached yet (busy, resuming, not ready). The task stays in the backlog."
+  WAITING_FOR_SESSION
+  "Posted to the Session, which is drafting the plan. The task stays in the backlog."
+  PLANNING
+  "Answered without a new plan revision: the Session asks the owner. The task waits on the owner."
+  NEEDS_YOUR_ANSWER
+  "Answered with a new plan revision for the owner to review. The task waits on the owner."
+  PLAN_READY
+  "Ended by the owner (cancelled, a start, a close or an approval): a late reply is archived as superseded."
+  SUPERSEDED
+  "The request never reached its Session, or its turn ended without completing. The task stays in the backlog, and Plan Now may be asked again."
+  FAILED
+}
+
+"A task's latest planning request."
+type PlanningActivity {
+  "Where the request stands."
+  state: PlanningState!
+  """
+  Why it was superseded (cancelled, started, closed, approved) or failed
+  (session-unavailable, turn-ended); null otherwise.
+  """
+  reason: String
+  "When the owner asked for it."
+  requestedAt: Time!
+  "When its state last changed."
+  updatedAt: Time!
+}
+
+extend type Mutation {
+  """
+  Queues the owner's request for the task's plan from its project's
+  Session, with text when given (an answer to its questions, or what to
+  change). The Session only reads and proposes a plan revision: it starts,
+  approves and closes nothing. Its answer puts the task in waiting on the
+  owner. Refused with task-done, task-archived, not-do-task,
+  ask-lane-off, in-progress, planning-pending (a request still under way)
+  and plan-approved.
+  """
+  planNow(id: ID!, key: String!, text: String): CommandReceipt!
+  """
+  Queues the cancel of the task's open planning request: a late reply is
+  archived as superseded and the task is kept (back in the backlog when
+  the request had put it in waiting on the owner). Refused with
+  task-done, task-archived and no-planning.
+  """
+  cancelPlanning(id: ID!, key: String!): CommandReceipt!
+}

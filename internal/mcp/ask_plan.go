@@ -30,7 +30,7 @@ const (
 // (store.Store.ProposePlan): numbered per task, immutable, refused with
 // the store's plan errors.
 type PlanWriter interface {
-	ProposePlan(ctx context.Context, task int64, rev route.PlanRevision, author string) (int, error)
+	ProposePlan(ctx context.Context, task int64, rev route.PlanRevision, author, request string) (int, error)
 }
 
 // PlanProposed answers propose_plan: the task and the number its
@@ -190,11 +190,17 @@ func (s *Server) proposePlan(ctx context.Context, task int64, raw json.RawMessag
 	if terr != nil {
 		return nil, terr
 	}
+	request := planOf(ctx)
+	if request != "" && t.ID != task {
+		return nil, fail(ResultRefused, errPlanOtherTask, task)
+	}
 	if terr := s.checkPlanChoices(ctx, t.Row.Project, a.choiceSets()); terr != nil {
 		return nil, terr
 	}
-	n, err := s.reads.Plans.ProposePlan(ctx, t.ID, a.revision(), agent)
+	n, err := s.reads.Plans.ProposePlan(ctx, t.ID, a.revision(), agent, request)
 	switch {
+	case errors.Is(err, store.ErrPlanningSuperseded):
+		return nil, fail(ResultRefused, errPlanSuperseded, t.ID)
 	case errors.Is(err, store.ErrTaskArchived):
 		return nil, fail(ResultRefused, errPlanArchived, t.ID)
 	case errors.Is(err, store.ErrPlanTaskClosed):

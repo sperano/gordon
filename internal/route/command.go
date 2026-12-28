@@ -93,7 +93,7 @@ func commandReads(task int64, c event.Command) Reads {
 		LatestRun: name == event.CommandRestart,
 		SubtaskDefaults: name == event.CommandCreateSubtasks || name == event.CommandCreateSubtask ||
 			name == event.CommandApprovePlan,
-		Plan: c.Revision}
+		Plan: c.Revision, Planning: slices.Contains(planningReads, name)}
 }
 
 // commanded is a routed command: its family and what it asks the store
@@ -115,6 +115,9 @@ type commanded struct {
 	notice *FamilyDecision
 	// plan is an approve-plan's approval.
 	plan *PlanApproval
+	// planning is the task's planning write: a plan-now's new request,
+	// or the supersede of its open one.
+	planning *PlanningChange
 }
 
 // command routes a /v2/ API command from the fresh task; on the global
@@ -143,6 +146,9 @@ func (r Router) command(ev event.Event, st State, led Ledger) Decision {
 		return r.cmdDo(ev, proj, *st.Task, led)
 	}
 	res := r.runCommand(*ev.Command, proj, *st.Task, st, led)
+	if res.planning == nil {
+		res.planning = planningSuperseded(*ev.Command, *st.Task, st, res)
+	}
 	res.status = commandStatus(*ev.Command, *st.Task, res)
 	return r.commandDecision(ev, res)
 }
@@ -150,7 +156,8 @@ func (r Router) command(ev event.Event, st State, led Ledger) Decision {
 // commandDecision is the decision of a routed command: its family, the
 // task's requeue and the pull request's re-review it asks for.
 func (r Router) commandDecision(ev event.Event, res commanded) Decision {
-	dec := Decision{Families: []FamilyDecision{res.fd}, StatusChange: res.status, Subtasks: res.subtasks}
+	dec := Decision{Families: []FamilyDecision{res.fd}, StatusChange: res.status, Subtasks: res.subtasks,
+		Planning: res.planning}
 	if res.steps != nil {
 		dec.Families = append(dec.Families, *res.steps)
 	}
@@ -182,7 +189,7 @@ func (r Router) runCommand(c event.Command, proj profile.Project, t event.Task, 
 		return res
 	}
 	if r.runAgentCommand(fd, c, t) || r.runSubtaskCommand(&res, c, proj, t, st, led) ||
-		r.runPlanCommand(&res, c, proj, t, st, led) {
+		r.runPlanCommand(&res, c, proj, t, st, led) || r.runPlanningCommand(&res, c, proj, t, st, led) {
 		return res
 	}
 	r.runTaskCommand(&res, c, proj, t, st, led)

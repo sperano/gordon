@@ -540,6 +540,17 @@ func (f *fakeTokens) MintAskAs(task int64, agent string) (string, error) {
 	return "tok-" + strconv.FormatInt(task, 10) + "-" + agent, nil
 }
 
+// MintPlan mints "plan-<task>-<agent>-<request>", refusing an agent
+// with a space, and records it as "plan:<task>/<agent>/<request>".
+func (f *fakeTokens) MintPlan(task int64, agent, request string) (string, error) {
+	if agent == "" || strings.Contains(agent, " ") {
+		return "", errors.New("no agent name")
+	}
+	id := strconv.FormatInt(task, 10)
+	f.minted = append(f.minted, "plan:"+id+"/"+agent+"/"+request)
+	return "plan-" + id + "-" + agent + "-" + request, nil
+}
+
 // task2077Session is session.ID(2077), computed outside Go (Python's
 // uuid.uuid5 of the id's namespace and name).
 const task2077Session = "a0655e7f-1889-55c6-8c78-40740c002fd6"

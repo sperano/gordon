@@ -1,0 +1,96 @@
+package route
+
+import "slices"
+
+// Planning activity: the owner's request for a plan from the task's
+// project Session (plan-now), which is no task status and no mode. The
+// request is an ask (an ask-session action whose AskSpec.PlanRequest is
+// the plan-now's key) with a restricted token: it reads, and proposes
+// the plan (propose_plan), never starts, approves or closes anything.
+// Its Session's answer moves the task to waiting on the owner; only the
+// owner's approval of a revision (approve-plan) starts work.
+
+// Planning states (task_planning.state).
+const (
+	// PlanningWaiting is a request queued for its Session, not reached.
+	PlanningWaiting = "waiting"
+	// PlanningActive is a request posted, its Session's turn under way.
+	PlanningActive = "planning"
+	// PlanningNeedsAnswer is a request answered without a new revision:
+	// the Session asks the owner.
+	PlanningNeedsAnswer = "needs_answer"
+	// PlanningReady is a request answered with a new plan revision.
+	PlanningReady = "plan_ready"
+	// PlanningSuperseded is a request the owner ended (PlanningReason*):
+	// its late reply is archived as superseded.
+	PlanningSuperseded = "superseded"
+	// PlanningFailed is a request that never reached its Session, or
+	// whose turn ended without completing.
+	PlanningFailed = "failed"
+)
+
+// PlanningStates are every planning state, in the order a request goes
+// through them.
+var PlanningStates = []string{PlanningWaiting, PlanningActive, PlanningNeedsAnswer, PlanningReady,
+	PlanningSuperseded, PlanningFailed}
+
+// PlanningPending are the states of a request still under way: a new
+// plan-now is refused, and its reply is current.
+var PlanningPending = []string{PlanningWaiting, PlanningActive}
+
+// PlanningAnswered are the states of an answered request, whose task
+// waits on the owner.
+var PlanningAnswered = []string{PlanningNeedsAnswer, PlanningReady}
+
+// PlanningOpen are the states a supersede ends: pending or answered.
+var PlanningOpen = slices.Concat(PlanningPending, PlanningAnswered)
+
+// Why a request was superseded or failed (task_planning.reason).
+const (
+	PlanningReasonCancelled = "cancelled"
+	PlanningReasonStarted   = "started"
+	PlanningReasonClosed    = "closed"
+	PlanningReasonApproved  = "approved"
+	// PlanningReasonUnavailable is a request whose ask was dead-lettered:
+	// its Session missing, failed, suspended by its spec, or its tries
+	// spent.
+	PlanningReasonUnavailable = "session-unavailable"
+	// PlanningReasonTurnEnded is a request whose turn ended without
+	// completing (interrupted, failed).
+	PlanningReasonTurnEnded = "turn-ended"
+)
+
+// Refusals of the planning commands.
+const (
+	// ReasonPlanningPending refuses a plan-now while the task's planning
+	// request is still under way (PlanningPending).
+	ReasonPlanningPending = "planning-pending"
+	// ReasonNoPlanning refuses a cancel-planning without an open request.
+	ReasonNoPlanning = "no-planning"
+)
+
+// PlanningState is what a command reads of its task's planning: the
+// latest request's key and state ("" for a task never planned), and
+// whether the task's plan is approved.
+type PlanningState struct {
+	Request      string `json:"request,omitempty"`
+	State        string `json:"state,omitempty"`
+	PlanApproved bool   `json:"plan_approved,omitempty"`
+}
+
+// In reports the planning's state is one of states.
+func (p *PlanningState) In(states []string) bool {
+	return p != nil && slices.Contains(states, p.State)
+}
+
+// PlanningChange is the planning write a decision asks the store to make
+// in its transaction, once the decision acts: Request, when set, starts
+// a new request of that key, waiting (its base the plan's latest
+// revision then); otherwise the open request, if any (PlanningOpen;
+// From when set), is superseded for Reason.
+type PlanningChange struct {
+	Task    int64    `json:"task"`
+	Request string   `json:"request,omitempty"`
+	From    []string `json:"from,omitempty"`
+	Reason  string   `json:"reason,omitempty"`
+}

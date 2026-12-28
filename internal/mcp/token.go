@@ -58,6 +58,16 @@ const askMACContext = "gordon-mcp/v2/ask/"
 // with it.
 const askAgentMACContext = "gordon-mcp/v2/ask-agent/"
 
+// planMACContext is what the MAC of a planning token (MintPlan) signs
+// before the task id, a slash, the agent, a slash and the request:
+// distinct from askAgentMACContext, so no ask token passes for a
+// planning token, nor the reverse.
+const planMACContext = "gordon-mcp/v2/plan/"
+
+// planSep separates a planning token's agent from its request in the
+// token's middle part: no agent name holds it.
+const planSep = "/"
+
 // AskTokenPrefix starts an ask token's task part:
 // gmcp1_ask-<task id>_<MAC>. No identity starts with it.
 const AskTokenPrefix = "ask-"
@@ -110,12 +120,16 @@ var ErrUnknownIdentity = errors.New("unknown MCP identity")
 // for an ask token: Task's reads and task writes, for the ask Session
 // answering on it. Agent is the agent an ask token names (MintAskAs),
 // the ask Session's: only such a token sends the owner's commands
-// (event.AskOwnerCommands); "" for any other token.
+// (event.AskOwnerCommands); "" for any other token. Plan is the planning
+// request a planning token (MintPlan) was minted for, Ask and Agent set
+// too: such a token reads and proposes the task's plan, nothing else
+// (planToolNames); "" for any other token.
 type Principal struct {
 	Task     int64
 	Identity string
 	Ask      bool
 	Agent    string
+	Plan     string
 }
 
 // ErrShortKey refuses a key shorter than MinKeyBytes.
@@ -180,6 +194,26 @@ func (k *Keyring) MintAskAs(task int64, agent string) (string, error) {
 		tokenSep + base64.RawURLEncoding.EncodeToString(k.askAgentMAC(id, agent)), nil
 }
 
+// MintPlan returns the planning token of task task's planning request
+// request (a plan-now's key, event.ValidCommandKey) for the ask Session
+// of agent (event.ValidAgent): gmcp1_ask-<task>_<agent/request in
+// base64url>_<MAC>, the MAC over the task, the agent and the request
+// under planMACContext. It has an ask token's shape, which the Session's
+// hook reads as one, but reads and proposes the task's plan only, and
+// only while that request is pending.
+func (k *Keyring) MintPlan(task int64, agent, request string) (string, error) {
+	switch {
+	case !event.ValidAgent(agent):
+		return "", fmt.Errorf("planning token: agent %q is no agent name", agent)
+	case !event.ValidCommandKey(request, event.MaxCommandKeyLength):
+		return "", fmt.Errorf("planning token: request %q is no command key", request)
+	}
+	id := strconv.FormatInt(task, 10)
+	return tokenPrefix + tokenSep + AskTokenPrefix + id + tokenSep +
+		base64.RawURLEncoding.EncodeToString([]byte(agent+planSep+request)) + tokenSep +
+		base64.RawURLEncoding.EncodeToString(k.planMAC(id, agent, request)), nil
+}
+
 // Verify returns the task a task token was minted for; an
 // identity or ask token is refused.
 func (k *Keyring) Verify(token string) (int64, error) {
@@ -233,24 +267,33 @@ func (k *Keyring) Authenticate(token string) (Principal, error) {
 }
 
 // authenticateAskAs returns the principal of an ask token naming its
-// agent (MintAskAs): rest is <agent in base64url>_<MAC>.
+// agent (MintAskAs), rest <agent in base64url>_<MAC>, or of a planning
+// token (MintPlan), rest <agent/request in base64url>_<MAC>.
 func (k *Keyring) authenticateAskAs(id, rest string) (Principal, error) {
 	cut := len(rest) - macLength - len(tokenSep)
 	if cut <= 0 || rest[cut:cut+len(tokenSep)] != tokenSep {
 		return Principal{}, errBadToken
 	}
 	raw, err := base64.RawURLEncoding.DecodeString(rest[:cut])
-	agent := string(raw)
-	if err != nil || !event.ValidAgent(agent) || base64.RawURLEncoding.EncodeToString(raw) != rest[:cut] {
+	if err != nil || base64.RawURLEncoding.EncodeToString(raw) != rest[:cut] {
 		return Principal{}, errBadToken
 	}
 	mac, err := base64.RawURLEncoding.DecodeString(rest[cut+len(tokenSep):])
 	task, perr := strconv.ParseInt(id, 10, 64)
-	if err != nil || perr != nil || task <= 0 || strconv.FormatInt(task, 10) != id ||
-		!hmac.Equal(mac, k.askAgentMAC(id, agent)) {
+	if err != nil || perr != nil || task <= 0 || strconv.FormatInt(task, 10) != id {
 		return Principal{}, errBadToken
 	}
-	return Principal{Task: task, Ask: true, Agent: agent}, nil
+	agent, request, plan := strings.Cut(string(raw), planSep)
+	switch {
+	case !event.ValidAgent(agent):
+		return Principal{}, errBadToken
+	case !plan && hmac.Equal(mac, k.askAgentMAC(id, agent)):
+		return Principal{Task: task, Ask: true, Agent: agent}, nil
+	case plan && event.ValidCommandKey(request, event.MaxCommandKeyLength) &&
+		hmac.Equal(mac, k.planMAC(id, agent, request)):
+		return Principal{Task: task, Ask: true, Agent: agent, Plan: request}, nil
+	}
+	return Principal{}, errBadToken
 }
 
 var errBadToken = errors.New("invalid token")
@@ -263,6 +306,10 @@ func (k *Keyring) askMAC(id string) []byte { return k.sign(askMACContext + id) }
 
 func (k *Keyring) askAgentMAC(id, agent string) []byte {
 	return k.sign(askAgentMACContext + id + "/" + agent)
+}
+
+func (k *Keyring) planMAC(id, agent, request string) []byte {
+	return k.sign(planMACContext + id + planSep + agent + planSep + request)
 }
 
 func (k *Keyring) sign(msg string) []byte {

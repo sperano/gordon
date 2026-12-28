@@ -41,9 +41,11 @@ const planRevisionColumns = `revision, title, brief, outcome, scope, exclusions,
 // plus one (1 for the first), taken in the head's own update, so two
 // proposals never share one. rev's number is ignored. Refused with
 // ErrNoTask, ErrTaskArchived, ErrPlanTaskClosed, ErrNotDoTask,
-// ErrPlanApproved and ErrPlanLimit; the revision is written once and
+// ErrPlanApproved and ErrPlanLimit, and for a planning request's plan
+// (request, its key; "" for an ordinary ask's) ErrPlanningSuperseded once
+// that request is no longer pending; the revision is written once and
 // never changed.
-func (s *Store) ProposePlan(ctx context.Context, task int64, rev route.PlanRevision, author string) (int, error) {
+func (s *Store) ProposePlan(ctx context.Context, task int64, rev route.PlanRevision, author, request string) (int, error) {
 	children, err := json.Marshal(nonNilChildren(rev.Children))
 	if err != nil {
 		return 0, err
@@ -51,6 +53,15 @@ func (s *Store) ProposePlan(ctx context.Context, task int64, rev route.PlanRevis
 	var number int
 	err = pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		if err := plannable(ctx, tx, task); err != nil {
+			return err
+		}
+		// The plan's head before the request: an approval takes them in
+		// that order (recordPlan, then recordPlanning), so the two never
+		// wait on each other.
+		if err := lockPlanHead(ctx, tx, task); err != nil {
+			return err
+		}
+		if err := pendingPlanRequest(ctx, tx, task, request); err != nil {
 			return err
 		}
 		if number, err = nextRevision(ctx, tx, task); err != nil {
@@ -86,6 +97,15 @@ func plannable(ctx context.Context, tx pgx.Tx, task int64) error {
 		return ErrPlanTaskClosed
 	case mode != string(ModeDo):
 		return ErrNotDoTask
+	}
+	return nil
+}
+
+// lockPlanHead locks task's plan head, when it has one, until tx ends.
+func lockPlanHead(ctx context.Context, tx pgx.Tx, task int64) error {
+	_, err := tx.Exec(ctx, `SELECT 1 FROM task_plans WHERE task_id = $1 FOR UPDATE`, task)
+	if err != nil {
+		return fmt.Errorf("locking task %d's plan: %w", task, err)
 	}
 	return nil
 }

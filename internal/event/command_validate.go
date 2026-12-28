@@ -34,6 +34,9 @@ func (c Command) Validate() error {
 	if err := c.validPlanCommand(); err != nil {
 		return err
 	}
+	if planning, err := c.validPlanningCommand(); planning {
+		return err
+	}
 	return c.validNamed()
 }
 

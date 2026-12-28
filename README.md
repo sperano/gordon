@@ -401,7 +401,12 @@ labels, ntfy and auto-merge.
   delivery>`), a task's plan (`plan_revisions`, immutable, and its head
   `task_plans`: the latest revision, the approval recorded in the
   approve-plan's decision and the original idea its `apply-plan` keeps;
-  `plans.go`, `plans_read.go`), project settings (`project_settings`: the defaults a new task
+  `plans.go`, `plans_read.go`),
+  a task's planning activity (`task_planning`: its latest Plan Now
+  request and where it stands, written in the deciding command's
+  transaction, by the ask lane and by the request's dead-letter;
+  `planning.go`),
+  project settings (`project_settings`: the defaults a new task
   inherits), the global settings (`global_settings`: the auto-merge
   and the cores and memory defaults of a project that sets none, and the
   subscription accounts' settings, `AccountSettings`), the
@@ -604,6 +609,10 @@ labels, ntfy and auto-merge.
   Its reconcile pass records a notice on the task of an ask left without
   a reply past a threshold, with the reason it waits, and sets the gauge
   of the oldest ask still tried.
+  A planning request (`planning.go`: a `plan-now`'s ask) is posted only
+  while it is pending, under a planning token, marked planning once
+  posted, its reply settling the request (answered, failed, or archived
+  as superseded); a Session that cannot take it fails it at once.
   Each change of the reason an ask is held back (its Session not ready,
   resuming, busy, missing, failed) records a notice on the task, and a
   held ask's delivery records one that ends the hold.
@@ -717,6 +726,9 @@ labels, ntfy and auto-merge.
   revision of the task's plan at once (`store.ProposePlan`) through the
   worker's `Reads.Plans`, its choices checked against the trusted
   configuration; it approves and starts nothing.
+  A planning token (`MintPlan`, `ask_planning.go`) gets the ask's reads
+  and `propose_plan` alone, on its own task while its request is
+  pending; every other ask tool is refused at the call.
   `edit_description` writes the task's description at once, as the web
   app's `editDescription` (`store.EditAskDescription`, its editor and
   transcript author the ask's agent), through the worker's

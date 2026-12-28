@@ -47,7 +47,7 @@ func childRevision(n int) route.PlanRevision {
 // propose proposes rev on task and returns its number.
 func propose(t *testing.T, s *store.Store, task int64, rev route.PlanRevision) int {
 	t.Helper()
-	n, err := s.ProposePlan(ctx, task, rev, planAuthor)
+	n, err := s.ProposePlan(ctx, task, rev, planAuthor, "")
 	if err != nil {
 		t.Fatalf("ProposePlan: %v", err)
 	}
@@ -160,7 +160,7 @@ func TestProposePlanRefusals(t *testing.T) {
 		{45, store.ErrPlanLimit},
 		{planTask, store.ErrPlanApproved},
 	} {
-		if n, err := s.ProposePlan(ctx, c.task, taskRevision("No"), planAuthor); !errors.Is(err, c.want) || n != 0 {
+		if n, err := s.ProposePlan(ctx, c.task, taskRevision("No"), planAuthor, ""); !errors.Is(err, c.want) || n != 0 {
 			t.Errorf("task %d: %d, %v; want %v", c.task, n, err, c.want)
 		}
 	}

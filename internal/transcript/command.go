@@ -60,8 +60,9 @@ const RefusalKeySuffix = "/refused"
 // command is a /v2/ API command's entry (or Gordon's own start command's), on a task of a configured
 // project or the global chat task only (the fresh task's: the command names no project). A
 // one-word `/gordon` comment is its comment's entry instead. An ask, a
-// fan-out, a do or a note is the owner's message (owner_message,
-// detail "ask", "fan-out", "do" or "note", body its text; a do's ref
+// fan-out, a do, a note or a plan-now with a text is the owner's message
+// (owner_message, detail "ask", "fan-out", "do", "note" or "plan-now",
+// body its text; a do's ref
 // names the message), an ask's command for the owner the ask's agent's
 // (ref RefAskForOwner, a do's followed by "/" and the message's:
 // IsAskRelay),
@@ -90,7 +91,7 @@ func commandEntries(cfg profile.Config, ev event.Event, st route.State, dec rout
 	}
 	e := store.TranscriptEntry{TaskID: st.Task.ID, Source: store.SourceGordon, Kind: store.KindCommand,
 		Key: ev.RequestKey, Detail: CommandDetail(*ev.Command)}
-	if slices.Contains(event.OwnerMessageCommands, ev.Command.Name) {
+	if slices.Contains(event.OwnerMessageCommands, ev.Command.Name) || planNowMessage(*ev.Command) {
 		// The owner's message, as the prompt and the thread read it.
 		e.Kind, e.Author, e.Body = store.KindOwnerMessage, cfg.Policy.Owner, ev.Command.Text
 		if ev.Synthetic == store.SyntheticNewTaskTitleOnly {
@@ -114,6 +115,11 @@ func commandEntries(cfg profile.Config, ev event.Event, st route.State, dec rout
 	}
 	return store.Transcript{Entries: entries}
 }
+
+// planNowMessage reports a plan-now carrying the owner's text (an answer
+// to the Session's questions, what to change): its entry is the owner's
+// message, as an ask's is, its detail "plan-now".
+func planNowMessage(c event.Command) bool { return c.Name == event.CommandPlanNow && c.Text != "" }
 
 // askRef is the ref of an ask's entry whose own ref is ref: the ask's,
 // followed by a message's ref.

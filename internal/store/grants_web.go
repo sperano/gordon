@@ -30,6 +30,7 @@ var webTables = []string{
 	"subtask_wakes",
 	"task_attachment_chunks",
 	"task_attachments",
+	"task_planning",
 	"task_plans",
 	"task_pull_requests",
 	"task_relations",

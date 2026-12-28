@@ -77,6 +77,10 @@ type CommandNewTask struct {
 	// ask (under AskFirstKey), asking the Session to answer it or to
 	// propose a plan as subtasks the owner approves; never with Send.
 	AskFirst bool `json:"ask_first,omitempty"`
+	// PlanNow sends the task, a do task, a planning request (under
+	// PlanNowKey) once it is created: its project's Session drafts its
+	// plan, which only the owner approves; never with Send or AskFirst.
+	PlanNow bool `json:"plan_now,omitempty"`
 	// BranchedFrom is the transcript entry (Gordon's id) of the message
 	// the task is branched from, in the thread of its one parent; 0 for a
 	// task branched from none. The parent's thread then says so, and
@@ -176,6 +180,9 @@ func (n CommandNewTask) validFields() error {
 		return err
 	}
 	if err := n.validAskFirst(); err != nil {
+		return err
+	}
+	if err := n.validPlanNow(); err != nil {
 		return err
 	}
 	if err := n.validAttachments(); err != nil {

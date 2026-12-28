@@ -41,10 +41,12 @@ type OriginalIdea struct {
 }
 
 // TaskPlan is a task's plan: its revisions, oldest first (the latest is
-// the last), and its approval (nil before one).
+// the last), its approval (nil before one), and its planning activity
+// (nil for a task never planned).
 type TaskPlan struct {
 	Revisions []PlanRevisionRecord
 	Approval  *PlanApprovalRecord
+	Planning  *PlanningRecord
 }
 
 // Latest is the plan's latest revision, nil for a task without a plan.
@@ -56,8 +58,8 @@ func (p TaskPlan) Latest() *PlanRevisionRecord {
 }
 
 // PlanOf reads task's plan; a task without one reads an empty plan. The
-// revisions and the approval are read in one snapshot, so the approval
-// never names a revision the list lacks.
+// revisions, the approval and the planning are read in one snapshot, so
+// the approval never names a revision the list lacks.
 func (s *Store) PlanOf(ctx context.Context, task int64) (TaskPlan, error) {
 	var plan TaskPlan
 	err := pgx.BeginTxFunc(ctx, s.pool, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly},
@@ -70,7 +72,10 @@ func (s *Store) PlanOf(ctx context.Context, task int64) (TaskPlan, error) {
 			if plan.Revisions, err = pgx.CollectRows(rows, scanRevisionRecord); err != nil {
 				return err
 			}
-			plan.Approval, err = planApproval(ctx, tx, task)
+			if plan.Approval, err = planApproval(ctx, tx, task); err != nil {
+				return err
+			}
+			plan.Planning, err = planningOf(ctx, tx, task)
 			return err
 		})
 	if err != nil {

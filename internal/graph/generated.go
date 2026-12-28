@@ -323,6 +323,7 @@ type ComplexityRoot struct {
 		AttachUploads         func(childComplexity int, id ID, uploads []ID) int
 		CancelBuild           func(childComplexity int, id string, key string) int
 		CancelMergeWhenGreen  func(childComplexity int, id ID, key string) int
+		CancelPlanning        func(childComplexity int, id ID, key string) int
 		CancelTask            func(childComplexity int, id ID, key string) int
 		CloseTask             func(childComplexity int, id ID, key string) int
 		CompleteTask          func(childComplexity int, id ID, key string) int
@@ -339,6 +340,7 @@ type ComplexityRoot struct {
 		MoveTask              func(childComplexity int, id ID, key string, project string) int
 		OnboardProject        func(childComplexity int, key string, project NewProjectInput, start *bool) int
 		OpenProjectChat       func(childComplexity int, project string) int
+		PlanNow               func(childComplexity int, id ID, key string, text *string) int
 		RecordPageView        func(childComplexity int, route string) int
 		RejectSubtasks        func(childComplexity int, id ID, key string, proposals []ID) int
 		Rereview              func(childComplexity int, id ID, key string) int
@@ -464,6 +466,13 @@ type ComplexityRoot struct {
 		Shape              func(childComplexity int) int
 		Task               func(childComplexity int) int
 		Title              func(childComplexity int) int
+	}
+
+	PlanningActivity struct {
+		Reason      func(childComplexity int) int
+		RequestedAt func(childComplexity int) int
+		State       func(childComplexity int) int
+		UpdatedAt   func(childComplexity int) int
 	}
 
 	Pod struct {
@@ -764,6 +773,7 @@ type ComplexityRoot struct {
 		Plan                  func(childComplexity int) int
 		PlanApproval          func(childComplexity int) int
 		PlanRevisions         func(childComplexity int) int
+		Planning              func(childComplexity int) int
 		Priority              func(childComplexity int) int
 		Project               func(childComplexity int) int
 		ProposalState         func(childComplexity int) int
@@ -944,6 +954,8 @@ type MutationResolver interface {
 	MarkChatRead(ctx context.Context, task ID, upTo ID) (bool, error)
 	ApprovePlan(ctx context.Context, id ID, key string, revision int) (*CommandReceipt, error)
 	KeepPlan(ctx context.Context, id ID, key string, revision int) (*CommandReceipt, error)
+	PlanNow(ctx context.Context, id ID, key string, text *string) (*CommandReceipt, error)
+	CancelPlanning(ctx context.Context, id ID, key string) (*CommandReceipt, error)
 }
 type QueryResolver interface {
 	Task(ctx context.Context, id ID) (*Task, error)
@@ -995,6 +1007,7 @@ type TaskResolver interface {
 	Plan(ctx context.Context, obj *Task) (*PlanRevision, error)
 	PlanRevisions(ctx context.Context, obj *Task) ([]PlanRevision, error)
 	PlanApproval(ctx context.Context, obj *Task) (*PlanApproval, error)
+	Planning(ctx context.Context, obj *Task) (*PlanningActivity, error)
 }
 
 // endregion ************************** generated!.gotpl **************************
@@ -2102,6 +2115,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Mutation.CancelMergeWhenGreen(childComplexity, args["id"].(ID), args["key"].(string)), true
+	case "Mutation.cancelPlanning":
+		if e.ComplexityRoot.Mutation.CancelPlanning == nil {
+			break
+		}
+
+		args, err := ec.field_Mutation_cancelPlanning_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Mutation.CancelPlanning(childComplexity, args["id"].(ID), args["key"].(string)), true
 	case "Mutation.cancelTask":
 		if e.ComplexityRoot.Mutation.CancelTask == nil {
 			break
@@ -2278,6 +2302,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Mutation.OpenProjectChat(childComplexity, args["project"].(string)), true
+	case "Mutation.planNow":
+		if e.ComplexityRoot.Mutation.PlanNow == nil {
+			break
+		}
+
+		args, err := ec.field_Mutation_planNow_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Mutation.PlanNow(childComplexity, args["id"].(ID), args["key"].(string), args["text"].(*string)), true
 	case "Mutation.recordPageView":
 		if e.ComplexityRoot.Mutation.RecordPageView == nil {
 			break
@@ -2976,6 +3011,31 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.PlanRevision.Title(childComplexity), true
+
+	case "PlanningActivity.reason":
+		if e.ComplexityRoot.PlanningActivity.Reason == nil {
+			break
+		}
+
+		return e.ComplexityRoot.PlanningActivity.Reason(childComplexity), true
+	case "PlanningActivity.requestedAt":
+		if e.ComplexityRoot.PlanningActivity.RequestedAt == nil {
+			break
+		}
+
+		return e.ComplexityRoot.PlanningActivity.RequestedAt(childComplexity), true
+	case "PlanningActivity.state":
+		if e.ComplexityRoot.PlanningActivity.State == nil {
+			break
+		}
+
+		return e.ComplexityRoot.PlanningActivity.State(childComplexity), true
+	case "PlanningActivity.updatedAt":
+		if e.ComplexityRoot.PlanningActivity.UpdatedAt == nil {
+			break
+		}
+
+		return e.ComplexityRoot.PlanningActivity.UpdatedAt(childComplexity), true
 
 	case "Pod.agent":
 		if e.ComplexityRoot.Pod.Agent == nil {
@@ -4395,6 +4455,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Task.PlanRevisions(childComplexity), true
+	case "Task.planning":
+		if e.ComplexityRoot.Task.Planning == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Task.Planning(childComplexity), true
 	case "Task.priority":
 		if e.ComplexityRoot.Task.Priority == nil {
 			break
@@ -5006,7 +5072,7 @@ func newExecutionContext(
 	}
 }
 
-//go:embed "schema.graphqls" "tokens.graphqls" "projects.graphqls" "builds.graphqls" "snooze.graphqls" "notifications.graphqls" "resources.graphqls" "accounts.graphqls" "priority.graphqls" "tags.graphqls" "pods.graphqls" "globalchat.graphqls" "ops.graphqls" "projectchat.graphqls" "pageviews.graphqls" "chatreads.graphqls" "plans.graphqls"
+//go:embed "schema.graphqls" "tokens.graphqls" "projects.graphqls" "builds.graphqls" "snooze.graphqls" "notifications.graphqls" "resources.graphqls" "accounts.graphqls" "priority.graphqls" "tags.graphqls" "pods.graphqls" "globalchat.graphqls" "ops.graphqls" "projectchat.graphqls" "pageviews.graphqls" "chatreads.graphqls" "plans.graphqls" "planning.graphqls"
 var sourcesFS embed.FS
 
 func sourceData(filename string) string {
@@ -5035,6 +5101,7 @@ var sources = []*ast.Source{
 	{Name: "pageviews.graphqls", Input: sourceData("pageviews.graphqls"), BuiltIn: false},
 	{Name: "chatreads.graphqls", Input: sourceData("chatreads.graphqls"), BuiltIn: false},
 	{Name: "plans.graphqls", Input: sourceData("plans.graphqls"), BuiltIn: false},
+	{Name: "planning.graphqls", Input: sourceData("planning.graphqls"), BuiltIn: false},
 }
 var parsedSchema = gqlparser.MustLoadSchema(sources...)
 
@@ -5786,6 +5853,20 @@ func (ec *executionContext) childFields_PlanRevision(ctx context.Context, field 
 	return nil, fmt.Errorf("no field named %q was found under type PlanRevision", field.Name)
 }
 
+func (ec *executionContext) childFields_PlanningActivity(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "state":
+		return ec.fieldContext_PlanningActivity_state(ctx, field)
+	case "reason":
+		return ec.fieldContext_PlanningActivity_reason(ctx, field)
+	case "requestedAt":
+		return ec.fieldContext_PlanningActivity_requestedAt(ctx, field)
+	case "updatedAt":
+		return ec.fieldContext_PlanningActivity_updatedAt(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type PlanningActivity", field.Name)
+}
+
 func (ec *executionContext) childFields_Pod(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 	switch field.Name {
 	case "name":
@@ -6342,6 +6423,8 @@ func (ec *executionContext) childFields_Task(ctx context.Context, field graphql.
 		return ec.fieldContext_Task_planRevisions(ctx, field)
 	case "planApproval":
 		return ec.fieldContext_Task_planApproval(ctx, field)
+	case "planning":
+		return ec.fieldContext_Task_planning(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type Task", field.Name)
 }
@@ -6794,6 +6877,28 @@ func (ec *executionContext) field_Mutation_cancelMergeWhenGreen_args(ctx context
 	return args, nil
 }
 
+func (ec *executionContext) field_Mutation_cancelPlanning_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+	var err error
+	args := map[string]any{}
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "id",
+		func(ctx context.Context, v any) (ID, error) {
+			return ec.unmarshalNID2githubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐID(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["id"] = arg0
+	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "key",
+		func(ctx context.Context, v any) (string, error) {
+			return ec.unmarshalNString2string(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["key"] = arg1
+	return args, nil
+}
+
 func (ec *executionContext) field_Mutation_cancelTask_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
 	var err error
 	args := map[string]any{}
@@ -7175,6 +7280,36 @@ func (ec *executionContext) field_Mutation_openProjectChat_args(ctx context.Cont
 		return nil, err
 	}
 	args["project"] = arg0
+	return args, nil
+}
+
+func (ec *executionContext) field_Mutation_planNow_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+	var err error
+	args := map[string]any{}
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "id",
+		func(ctx context.Context, v any) (ID, error) {
+			return ec.unmarshalNID2githubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐID(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["id"] = arg0
+	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "key",
+		func(ctx context.Context, v any) (string, error) {
+			return ec.unmarshalNString2string(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["key"] = arg1
+	arg2, err := graphql.ProcessArgField(ctx, rawArgs, "text",
+		func(ctx context.Context, v any) (*string, error) {
+			return ec.unmarshalOString2ᚖstring(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["text"] = arg2
 	return args, nil
 }
 
@@ -14564,6 +14699,94 @@ func (ec *executionContext) fieldContext_Mutation_keepPlan(ctx context.Context, 
 	return fc, nil
 }
 
+func (ec *executionContext) _Mutation_planNow(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Mutation_planNow(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Mutation().PlanNow(ctx, fc.Args["id"].(ID), fc.Args["key"].(string), fc.Args["text"].(*string))
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *CommandReceipt) graphql.Marshaler {
+			return ec.marshalNCommandReceipt2ᚖgithubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐCommandReceipt(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Mutation_planNow(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Mutation",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_CommandReceipt(ctx, field)
+		},
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = ec.Recover(ctx, r)
+			ec.Error(ctx, err)
+		}
+	}()
+	ctx = graphql.WithFieldContext(ctx, fc)
+	if fc.Args, err = ec.field_Mutation_planNow_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+		ec.Error(ctx, err)
+		return fc, err
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _Mutation_cancelPlanning(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Mutation_cancelPlanning(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Mutation().CancelPlanning(ctx, fc.Args["id"].(ID), fc.Args["key"].(string))
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *CommandReceipt) graphql.Marshaler {
+			return ec.marshalNCommandReceipt2ᚖgithubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐCommandReceipt(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Mutation_cancelPlanning(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Mutation",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_CommandReceipt(ctx, field)
+		},
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = ec.Recover(ctx, r)
+			ec.Error(ctx, err)
+		}
+	}()
+	ctx = graphql.WithFieldContext(ctx, fc)
+	if fc.Args, err = ec.field_Mutation_cancelPlanning_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+		ec.Error(ctx, err)
+		return fc, err
+	}
+	return fc, nil
+}
+
 func (ec *executionContext) _NewProjectOptions_project(ctx context.Context, field graphql.CollectedField, obj *NewProjectOptions) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -16147,6 +16370,98 @@ func (ec *executionContext) _PlanRevision_createdAt(ctx context.Context, field g
 }
 func (ec *executionContext) fieldContext_PlanRevision_createdAt(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("PlanRevision", field, false, false, "Time")
+}
+
+func (ec *executionContext) _PlanningActivity_state(ctx context.Context, field graphql.CollectedField, obj *PlanningActivity) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_PlanningActivity_state(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.State, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v PlanningState) graphql.Marshaler {
+			return ec.marshalNPlanningState2githubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐPlanningState(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_PlanningActivity_state(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("PlanningActivity", field, false, false, "PlanningState")
+}
+
+func (ec *executionContext) _PlanningActivity_reason(ctx context.Context, field graphql.CollectedField, obj *PlanningActivity) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_PlanningActivity_reason(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Reason, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *string) graphql.Marshaler {
+			return ec.marshalOString2ᚖstring(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_PlanningActivity_reason(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("PlanningActivity", field, false, false, "String")
+}
+
+func (ec *executionContext) _PlanningActivity_requestedAt(ctx context.Context, field graphql.CollectedField, obj *PlanningActivity) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_PlanningActivity_requestedAt(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.RequestedAt, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v time.Time) graphql.Marshaler {
+			return ec.marshalNTime2timeᚐTime(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_PlanningActivity_requestedAt(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("PlanningActivity", field, false, false, "Time")
+}
+
+func (ec *executionContext) _PlanningActivity_updatedAt(ctx context.Context, field graphql.CollectedField, obj *PlanningActivity) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_PlanningActivity_updatedAt(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.UpdatedAt, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v time.Time) graphql.Marshaler {
+			return ec.marshalNTime2timeᚐTime(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_PlanningActivity_updatedAt(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("PlanningActivity", field, false, false, "Time")
 }
 
 func (ec *executionContext) _Pod_name(ctx context.Context, field graphql.CollectedField, obj *Pod) (ret graphql.Marshaler) {
@@ -22412,6 +22727,38 @@ func (ec *executionContext) fieldContext_Task_planApproval(_ context.Context, fi
 	return fc, nil
 }
 
+func (ec *executionContext) _Task_planning(ctx context.Context, field graphql.CollectedField, obj *Task) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Task_planning(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return ec.Resolvers.Task().Planning(ctx, obj)
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *PlanningActivity) graphql.Marshaler {
+			return ec.marshalOPlanningActivity2ᚖgithubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐPlanningActivity(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_Task_planning(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Task",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_PlanningActivity(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
 func (ec *executionContext) _TaskCost_status(ctx context.Context, field graphql.CollectedField, obj *TaskCost) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -25342,11 +25689,14 @@ func (ec *executionContext) unmarshalInputNewTaskFields(ctx context.Context, obj
 	if _, present := asMap["askFirst"]; !present {
 		asMap["askFirst"] = false
 	}
+	if _, present := asMap["planNow"]; !present {
+		asMap["planNow"] = false
+	}
 	if _, present := asMap["attachments"]; !present {
 		asMap["attachments"] = []any{}
 	}
 
-	fieldsInOrder := [...]string{"agent", "mode", "effort", "cores", "memory", "account", "local", "manualSteps", "autoMerge", "relations", "send", "askFirst", "branchedFrom", "attachments", "opsTarget"}
+	fieldsInOrder := [...]string{"agent", "mode", "effort", "cores", "memory", "account", "local", "manualSteps", "autoMerge", "relations", "send", "askFirst", "planNow", "branchedFrom", "attachments", "opsTarget"}
 	for _, k := range fieldsInOrder {
 		v, ok := asMap[k]
 		if !ok {
@@ -25437,6 +25787,13 @@ func (ec *executionContext) unmarshalInputNewTaskFields(ctx context.Context, obj
 				return it, err
 			}
 			it.AskFirst = data
+		case "planNow":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("planNow"))
+			data, err := ec.unmarshalOBoolean2ᚖbool(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.PlanNow = data
 		case "branchedFrom":
 			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("branchedFrom"))
 			data, err := ec.unmarshalOID2ᚖgithubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐID(ctx, v)
@@ -27876,6 +28233,20 @@ func (ec *executionContext) _Mutation(ctx context.Context, sel ast.SelectionSet)
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}
+		case "planNow":
+			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
+				return ec._Mutation_planNow(ctx, field)
+			})
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "cancelPlanning":
+			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
+				return ec._Mutation_cancelPlanning(ctx, field)
+			})
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
 		default:
 			panic("unknown field " + strconv.Quote(field.Name))
 		}
@@ -28507,6 +28878,54 @@ func (ec *executionContext) _PlanRevision(ctx context.Context, sel ast.Selection
 		case "createdAt":
 			out.Values[i] = ec._PlanRevision_createdAt(ctx, field, obj)
 			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	if n := len(deferred.Defers); n > 0 {
+		atomic.AddInt32(&ec.Deferred, int32(min(n, math.MaxInt32)))
+		ec.ProcessDeferredGroup(deferred)
+	}
+
+	return out
+}
+
+var planningActivityImplementors = []string{"PlanningActivity"}
+
+func (ec *executionContext) _PlanningActivity(ctx context.Context, sel ast.SelectionSet, obj *PlanningActivity) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, planningActivityImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := graphql.NewDeferredGroup(ctx)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("PlanningActivity")
+		case "state":
+			out.Values[i] = ec._PlanningActivity_state(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "reason":
+			out.Values[i] = ec._PlanningActivity_reason(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
+		case "requestedAt":
+			out.Values[i] = ec._PlanningActivity_requestedAt(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "updatedAt":
+			out.Values[i] = ec._PlanningActivity_updatedAt(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}
 		default:
@@ -30474,6 +30893,12 @@ func (ec *executionContext) _Task(ctx context.Context, sel ast.SelectionSet, obj
 				func(ctx context.Context) graphql.Marshaler {
 					return ec._Task_planApproval(ctx, field, obj)
 				})
+		case "planning":
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, false,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._Task_planning(ctx, field, obj)
+				})
 		default:
 			panic("unknown field " + strconv.Quote(field.Name))
 		}
@@ -32395,6 +32820,16 @@ func (ec *executionContext) marshalNPlanShape2githubᚗcomᚋsperanoᚋgordonᚋ
 	return v
 }
 
+func (ec *executionContext) unmarshalNPlanningState2githubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐPlanningState(ctx context.Context, v any) (PlanningState, error) {
+	var res PlanningState
+	err := res.UnmarshalGQL(v)
+	return res, graphql.ErrorOnPath(ctx, err)
+}
+
+func (ec *executionContext) marshalNPlanningState2githubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐPlanningState(ctx context.Context, sel ast.SelectionSet, v PlanningState) graphql.Marshaler {
+	return v
+}
+
 func (ec *executionContext) marshalNPod2githubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐPod(ctx context.Context, sel ast.SelectionSet, v Pod) graphql.Marshaler {
 	return ec._Pod(ctx, sel, &v)
 }
@@ -33493,6 +33928,13 @@ func (ec *executionContext) marshalOPlanRevision2ᚖgithubᚗcomᚋsperanoᚋgor
 		return graphql.Null
 	}
 	return ec._PlanRevision(ctx, sel, v)
+}
+
+func (ec *executionContext) marshalOPlanningActivity2ᚖgithubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐPlanningActivity(ctx context.Context, sel ast.SelectionSet, v *PlanningActivity) graphql.Marshaler {
+	if v == nil {
+		return graphql.Null
+	}
+	return ec._PlanningActivity(ctx, sel, v)
 }
 
 func (ec *executionContext) marshalOPodResources2ᚖgithubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐPodResources(ctx context.Context, sel ast.SelectionSet, v *PodResources) graphql.Marshaler {

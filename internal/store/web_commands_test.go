@@ -129,13 +129,16 @@ func ownerCommands() []event.Command {
 	approvePlan.Revision = 2
 	keepPlan := webCommand(event.CommandKeepPlan, "keep-plan")
 	keepPlan.Revision = 2
+	planNow := webCommand(event.CommandPlanNow, "plan-now")
+	planNow.Text = "keep the CLI in English"
 	return []event.Command{do, note, start, webCommand(event.CommandCancel, "cancel"),
 		webCommand(event.CommandRestart, "restart"), webCommand(event.CommandClose, "close"),
 		webCommand(event.CommandComplete, "complete"),
 		webCommand(event.CommandReReview, "rr"), webCommand(event.CommandMergeWhenGreen, "mwg"),
 		webCommand(event.CommandCancelMergeWhenGreen, "cmwg"), webCommand(event.CommandMerge, "merge"), rel,
 		webCommand(event.CommandRunSteps, "steps"), retract, ask, fanOut, fix, setAgent, resources, account, webCreate("create"),
-		approve, reject, move, webCommand(event.CommandDelete, "delete"), cancelBuild, setMode, approvePlan, keepPlan}
+		approve, reject, move, webCommand(event.CommandDelete, "delete"), cancelBuild, setMode, approvePlan, keepPlan,
+		planNow, webCommand(event.CommandCancelPlanning, "cancel-planning")}
 }
 
 // TestWebRoleStoresEveryWebCommand: each command of event.WebCommands

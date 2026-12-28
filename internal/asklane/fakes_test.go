@@ -149,6 +149,8 @@ type fakeStore struct {
 	draftDown  bool
 	draftTries []string
 	draftCtxs  []context.Context
+	// plan is the planning requests' state (PlanStore).
+	plan fakePlanning
 }
 
 func (f *fakeStore) SaveAskDraft(ctx context.Context, d store.AskDraft) error {
@@ -262,3 +264,41 @@ var errDown = errors.New("down")
 
 // at is a fixed runtime time.
 var at = time.Date(2026, 12, 7, 12, 0, 0, 0, time.UTC)
+
+// fakePlanning is the fake store's planning of one task: its request,
+// whether it is pending (postable), the requests marked planning, and
+// the plan replies recorded.
+type fakePlanning struct {
+	pending     map[string]bool
+	postableErr error
+	marked      []string
+	replies     []fakePlanReply
+}
+
+// fakePlanReply is one RecordPlanReply call.
+type fakePlanReply struct {
+	entry     store.TranscriptEntry
+	request   string
+	completed bool
+}
+
+func (f *fakeStore) PlanningPostable(_ context.Context, _ int64, request string) (bool, error) {
+	if f.plan.postableErr != nil {
+		return false, f.plan.postableErr
+	}
+	return f.plan.pending[request], nil
+}
+
+func (f *fakeStore) MarkPlanning(_ context.Context, _ int64, request string) error {
+	f.plan.marked = append(f.plan.marked, request)
+	return nil
+}
+
+func (f *fakeStore) RecordPlanReply(_ context.Context, e store.TranscriptEntry, request string, completed bool) error {
+	if f.recorded == nil {
+		f.recorded = map[string]bool{}
+	}
+	f.recorded[e.Key] = true
+	f.plan.replies = append(f.plan.replies, fakePlanReply{entry: e, request: request, completed: completed})
+	return nil
+}

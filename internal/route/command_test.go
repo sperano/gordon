@@ -335,8 +335,10 @@ func TestCommandReads(t *testing.T) {
 		command event.Command
 		want    route.Reads
 	}{
-		// A start reads the task's own proposal: an unapproved one is refused.
-		{event.Command{Name: event.CommandStart}, route.Reads{Task: 5, OwnerRequest: true, ProjectDefaults: true, AgentSubtasks: true}},
+		// A start reads the task's own proposal (an unapproved one is
+		// refused) and its planning, which it supersedes.
+		{event.Command{Name: event.CommandStart}, route.Reads{Task: 5, OwnerRequest: true, ProjectDefaults: true,
+			AgentSubtasks: true, Planning: true}},
 		{event.Command{Name: event.CommandReReview}, route.Reads{Task: 5, OwnerRequest: true, TaskPullRequest: true}},
 		// A merge reads the thread too: the ready-to-merge notice of the head it merges.
 		{event.Command{Name: event.CommandMerge}, route.Reads{Task: 5, OwnerRequest: true, TaskPullRequest: true, Thread: true}},

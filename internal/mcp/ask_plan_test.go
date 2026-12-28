@@ -22,13 +22,16 @@ type planWrite struct {
 	by   string
 }
 
-// fakePlans records the proposals and numbers them, or answers err.
+// fakePlans records the proposals and numbers them, or answers err;
+// requests are each call's planning request, in order.
 type fakePlans struct {
-	writes []planWrite
-	err    error
+	writes   []planWrite
+	requests []string
+	err      error
 }
 
-func (f *fakePlans) ProposePlan(_ context.Context, task int64, rev route.PlanRevision, by string) (int, error) {
+func (f *fakePlans) ProposePlan(_ context.Context, task int64, rev route.PlanRevision, by, request string) (int, error) {
+	f.requests = append(f.requests, request)
 	if f.err != nil {
 		return 0, f.err
 	}

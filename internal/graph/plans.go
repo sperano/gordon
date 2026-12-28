@@ -99,3 +99,20 @@ func emptyIfNil[T any](in []T) []T {
 	}
 	return in
 }
+
+// planningStates are the schema's planning states by the stored ones.
+var planningStates = map[string]PlanningState{route.PlanningWaiting: PlanningStateWaitingForSession,
+	route.PlanningActive: PlanningStatePlanning, route.PlanningNeedsAnswer: PlanningStateNeedsYourAnswer,
+	route.PlanningReady: PlanningStatePlanReady, route.PlanningSuperseded: PlanningStateSuperseded,
+	route.PlanningFailed: PlanningStateFailed}
+
+// planning is task's latest planning request, nil for a task never
+// planned.
+func (r *Resolver) planning(ctx context.Context, task *Task) (*PlanningActivity, error) {
+	p, err := r.planOf(ctx, task)
+	if err != nil || p.Planning == nil {
+		return nil, err
+	}
+	return &PlanningActivity{State: planningStates[p.Planning.State], Reason: optional(p.Planning.Reason),
+		RequestedAt: p.Planning.RequestedAt, UpdatedAt: p.Planning.UpdatedAt}, nil
+}

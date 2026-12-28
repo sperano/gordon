@@ -99,6 +99,9 @@ type Reads struct {
 	// Plan reads, for a plan command, the task's plan and the revision
 	// it names (that revision, 0 for none) into State.Plan.
 	Plan int
+	// Planning reads, for a planning command and the commands that end
+	// an open planning request, the task's planning into State.Planning.
+	Planning bool
 }
 
 // ChainTask reports a fresh chain parent whose chain steps through its
