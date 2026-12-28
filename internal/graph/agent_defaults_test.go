@@ -162,3 +162,40 @@ func TestNewTaskOptionsTakeTheGlobalAgent(t *testing.T) {
 			{"project":"wiki","defaultAgent":"`+want+`"}]}`)
 	}
 }
+
+// TestNewTaskOptionsKeepTheProjectAgent: a project's own default agent
+// (gordon's settings row, gpt-sol) beats the global implementation
+// agent, which only a project without a row (wiki) takes.
+func TestNewTaskOptionsKeepTheProjectAgent(t *testing.T) {
+	s := settingsStore()
+	s.GlobalSettingsRow = &store.GlobalSettings{Agents: &store.AgentDefaults{Implementation: "claude-haiku"}}
+	wantData(t, run(t, s, `{ newTaskOptions { project defaultAgent } }`),
+		`{"newTaskOptions":[{"project":"gordon","defaultAgent":"gpt-sol"},
+			{"project":"wiki","defaultAgent":"claude-haiku"}]}`)
+}
+
+// TestNewTaskOptionsFailOnTheAgentDefaults: a failed read of the global
+// implementation agent, for a project without a settings row, fails the
+// options rather than offering no default agent.
+func TestNewTaskOptionsFailOnTheAgentDefaults(t *testing.T) {
+	s := commandStore()
+	s.Fail = map[string]error{"AgentDefaults": errors.New("down")}
+	wantError(t, run(t, s, `{ newTaskOptions { project defaultAgent } }`), "down", `null`)
+}
+
+// TestAgentEditsReplaceEveryField: a sessionAgents or agentDefaults
+// edit replaces each of its fields, as a resourceDefaults edit does: a
+// field it leaves out is null, so it clears the stored one.
+func TestAgentEditsReplaceEveryField(t *testing.T) {
+	s := editStore()
+	row := s.Settings["gordon"]
+	row.SessionAgents = &store.SessionAgents{Chat: "gpt-sol", Plan: "claude-fable"}
+	s.Settings["gordon"] = row
+	s.GlobalSettingsRow = &store.GlobalSettings{Agents: &store.AgentDefaults{Implementation: "gpt-sol",
+		SessionAgents: store.SessionAgents{Chat: "gpt-sol", Plan: "claude-fable"}}}
+	wantData(t, runResolver(t, sessionsResolver(s), editSessions+`, sessionAgents: {plan: "gpt-sol"}}) {
+		sessionAgents { chat plan } } }`), `{"updateProjectSettings":{"sessionAgents":{"chat":null,"plan":"gpt-sol"}}}`)
+	wantData(t, asOwner(t, s, `mutation { updateGlobalSettings(settings: {autoMerge: true,
+		agentDefaults: {chat: "claude-fable"}}) { agentDefaults { implementation chat plan } } }`),
+		`{"updateGlobalSettings":{"agentDefaults":{"implementation":null,"chat":"claude-fable","plan":null}}}`)
+}

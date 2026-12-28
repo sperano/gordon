@@ -86,7 +86,7 @@ type AgentDefaults struct {
 	Plan *string `json:"plan,omitempty"`
 }
 
-// The default agents, as an edit sets them: each a configured agent, or null for none.
+// The default agents, as an edit replaces them all: each a configured agent, or null (a field left out included) for none.
 type AgentDefaultsInput struct {
 	Implementation *string `json:"implementation,omitempty"`
 	Chat           *string `json:"chat,omitempty"`
@@ -1124,7 +1124,7 @@ type SessionAgents struct {
 	Plan *string `json:"plan,omitempty"`
 }
 
-// A project's chat and planning agents, as an edit sets them.
+// A project's chat and planning agents, as an edit replaces them both: a field left out is null, as in ResourceDefaultsInput.
 type SessionAgentsInput struct {
 	// The agent of one of the project's ask Sessions (ProjectSettingsPage.sessions) that answers its tasks' asks and its chat; null follows the global setting (globalSettings.agentDefaults.chat). Refused for an agent none of its Sessions runs.
 	Chat *string `json:"chat,omitempty"`
