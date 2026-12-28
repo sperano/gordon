@@ -6,7 +6,7 @@ import type { Outcome } from './commands';
 import type { TaskMode } from './inbox';
 
 export const AGENT_SUBTASKS_FIELDS = `agentSubtasks {
-    proposals { id title standalone mode state task blockedBy outcome failure cores memory }
+    proposals { id title standalone mode state task blockedBy outcome failure cores memory agent }
     wake { id members }
   }`;
 
@@ -44,6 +44,8 @@ export interface SubtaskProposal {
 	/** Its cores and memory choices (names), null for none: its task's once created, else the agent's. */
 	cores?: string | null;
 	memory?: string | null;
+	/** Its task's agent, null before the task exists or for one without an agent (the project's default). */
+	agent?: string | null;
 }
 
 /** The proposal an agent's subtask was created for: approveSubtasks and
@@ -174,32 +176,48 @@ export function wakeText(a: AgentSubtasks | null | undefined): string | null {
 	return `The agent waits for ${names.join(', ')}: its next run starts once they are settled.`;
 }
 
-/** Whether the owner may change p's cores and memory here: it waits for
- * the go and its task exists (setResources acts on the task row). */
+/** Whether the owner may change p's cores, memory and agent here: it waits
+ * for the go and its task exists (setResources and setAgent act on the
+ * task row). */
 export function resourcesEditable(p: SubtaskProposal): boolean {
 	return awaitsGo(p) && p.task !== null;
 }
 
-/** What a resources change sent on a proposal's task reads as. */
+/** What a change sent on a proposal's task reads as. */
 export interface ResourcesLine {
 	tone: 'info' | 'success' | 'danger' | 'neutral';
 	text: string;
 }
 
-/** The line a resources change on the proposal titled title shows, as its command's outcome o says. */
-export function resourcesLine(title: string, o: Outcome): ResourcesLine {
+/** A change the owner sends on a proposal's task: its resources or its agent. */
+export type ProposalChange = 'resources' | 'agent';
+
+/** How a change's lines name it: as a subject, in a phrase, and its verb's agreement. */
+const CHANGE_WORDS: Record<ProposalChange, { subject: string; noun: string; were: string }> = {
+	resources: { subject: 'Resources', noun: 'resources', were: 'were' },
+	agent: { subject: 'Agent', noun: 'agent', were: 'was' }
+};
+
+/** The line a change on the proposal titled title shows, as its command's outcome o says. */
+export function changeLine(change: ProposalChange, title: string, o: Outcome): ResourcesLine {
+	const { subject, noun, were } = CHANGE_WORDS[change];
 	switch (o.state) {
 		case 'waiting':
-			return { tone: 'info', text: `Resources change for “${title}” sent: waiting for Gordon.` };
+			return { tone: 'info', text: `${subject} change for “${title}” sent: waiting for Gordon.` };
 		case 'recorded':
-			return { tone: 'success', text: `Resources of “${title}” changed.` };
+			return { tone: 'success', text: `${subject} of “${title}” changed.` };
 		case 'refused':
 			return o.unchanged
-				? { tone: 'neutral', text: `Resources of “${title}” were already as asked.` }
-				: { tone: 'danger', text: `Gordon refused the resources change for “${title}”: ${o.reason}.` };
+				? { tone: 'neutral', text: `${subject} of “${title}” ${were} already as asked.` }
+				: { tone: 'danger', text: `Gordon refused the ${noun} change for “${title}”: ${o.reason}.` };
 		case 'failed':
-			return { tone: 'danger', text: `The resources change for “${title}” failed: ${o.reason}.` };
+			return { tone: 'danger', text: `The ${noun} change for “${title}” failed: ${o.reason}.` };
 		case 'unknown':
-			return { tone: 'neutral', text: `Gordon has not said what became of the resources change for “${title}”: look at its task.` };
+			return { tone: 'neutral', text: `Gordon has not said what became of the ${noun} change for “${title}”: look at its task.` };
 	}
+}
+
+/** The line a resources change on the proposal titled title shows, as its command's outcome o says. */
+export function resourcesLine(title: string, o: Outcome): ResourcesLine {
+	return changeLine('resources', title, o);
 }

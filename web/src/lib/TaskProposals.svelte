@@ -15,13 +15,13 @@
 	// they go. A sent decision is only queued: its command is asked what
 	// the worker made of it (decision.svelte.ts), and the page's
 	// surroundings are read again until its proposals are decided, as the
-	// relation poll does, or until Gordon says it did nothing. A cores or
-	// memory change on a waiting proposal goes to its task (setResources)
-	// and is followed the same way.
+	// relation poll does, or until Gordon says it did nothing. A cores,
+	// memory or agent change on a waiting proposal goes to its task
+	// (setResources, setAgent) and is followed the same way.
 	import { onDestroy, tick } from 'svelte';
 	import ProposalsPanel from './ProposalsPanel.svelte';
 	import type { Receipt, ResourceChoice } from './commands';
-	import { resourcesLine, type ResourcesLine } from './subtasks';
+	import { changeLine, type ProposalChange, type ResourcesLine } from './subtasks';
 	import type { CoreChoice, MemoryChoice } from './thread';
 	import { DecisionTracker, decisionView, didNothing, type ReadOutcome } from './decision.svelte';
 	import {
@@ -62,6 +62,10 @@
 		memoryChoices?: MemoryChoice[];
 		/** Sets a proposal's task's cores and memory (setResources); without it they are only shown. */
 		setResources?: (task: string, key: string, choice: ResourceChoice) => Promise<Receipt>;
+		/** The agents a proposal's task may be set to. */
+		agents?: string[];
+		/** Sets a proposal's task's agent (setAgent); without it the agent is only shown. */
+		setAgent?: (task: string, key: string, agent: string) => Promise<Receipt>;
 	}
 
 	let {
@@ -78,7 +82,9 @@
 		pollLimitMs = RELATION_POLL_LIMIT_MS,
 		coreChoices = [],
 		memoryChoices = [],
-		setResources
+		setResources,
+		agents = [],
+		setAgent
 	}: Props = $props();
 
 	let deciding = $state(false);
@@ -89,13 +95,14 @@
 	const tracker = new DecisionTracker();
 	/** Stops the polls of earlier decisions a later one replaced on the page. */
 	const earlier = new Set<() => void>();
-	let resourcing = $state(false);
-	let resources = $state<ResourcesLine | undefined>();
-	/** Stops following the last resources change. */
-	let stopResources: (() => void) | undefined;
+	/** A change of a proposal's task (resources or agent) is on its way. */
+	let changing = $state(false);
+	let changed = $state<ResourcesLine | undefined>();
+	/** Stops following the last change. */
+	let stopChange: (() => void) | undefined;
 	onDestroy(() => {
 		tracker.close();
-		stopResources?.();
+		stopChange?.();
 		for (const stop of earlier) {
 			stop();
 		}
@@ -162,26 +169,42 @@
 	}
 
 	/** Sets the cores and memory of the proposal whose task is task, then follows what became of it. */
-	async function sendResources(task: string, choice: ResourceChoice) {
+	function sendResources(task: string, choice: ResourceChoice) {
+		const send = setResources;
+		if (send) {
+			void sendChange('resources', task, (key) => send(task, key, choice));
+		}
+	}
+
+	/** Sets the agent of the proposal whose task is task, then follows what became of it. */
+	function sendAgent(task: string, agent: string) {
+		const send = setAgent;
+		if (send) {
+			void sendChange('agent', task, (key) => send(task, key, agent));
+		}
+	}
+
+	/** Sends a change of the proposal whose task is task under a new key, then follows what became of it. */
+	async function sendChange(change: ProposalChange, task: string, send: (key: string) => Promise<Receipt>) {
 		const title = agentSubtasks.proposals.find((p) => p.task === task)?.title ?? task;
-		if (!setResources || resourcing) {
+		if (changing) {
 			return;
 		}
-		resourcing = true;
-		stopResources?.();
-		stopResources = undefined;
+		changing = true;
+		stopChange?.();
+		stopChange = undefined;
 		try {
 			const key = newKey();
-			await setResources(task, key, choice);
-			resources = resourcesLine(title, { state: 'waiting' });
+			await send(key);
+			changed = changeLine(change, title, { state: 'waiting' });
 			const read = outcome;
 			if (read) {
-				stopResources = pollOutcomes(
+				stopChange = pollOutcomes(
 					[key],
 					(k) => k,
 					(k) => read(task, k),
 					(_k, o) => {
-						resources = resourcesLine(title, o);
+						changed = changeLine(change, title, o);
 						if (o.state === 'recorded') {
 							ondecided();
 						}
@@ -191,9 +214,9 @@
 				);
 			}
 		} catch (e) {
-			resources = { tone: 'danger', text: `Could not send the resources change: ${e instanceof Error ? e.message : String(e)}` };
+			changed = { tone: 'danger', text: `Could not send the ${change} change: ${e instanceof Error ? e.message : String(e)}` };
 		} finally {
-			resourcing = false;
+			changing = false;
 		}
 		ondecided();
 	}
@@ -267,11 +290,13 @@
 		{coreChoices}
 		{memoryChoices}
 		onresources={setResources ? sendResources : undefined}
-		resourcesBusy={resourcing}
+		{agents}
+		onagent={setAgent ? sendAgent : undefined}
+		resourcesBusy={changing}
 	/>
 {/if}
-{#if resources}
-	<p class="line {resources.tone}" role={resources.tone === 'danger' ? 'alert' : 'status'}>{resources.text}</p>
+{#if changed}
+	<p class="line {changed.tone}" role={changed.tone === 'danger' ? 'alert' : 'status'}>{changed.text}</p>
 {/if}
 {#if view}
 	<p class="line {view.tone}" role={view.role} tabindex="-1" bind:this={line}>{view.text}</p>

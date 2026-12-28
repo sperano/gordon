@@ -53,7 +53,7 @@ func proposal(s route.AgentSubtask, o route.SubtaskOutcome) (SubtaskProposal, er
 	}
 	p := SubtaskProposal{ID: ID(s.ID), Title: s.Title, Mode: modeEnum(s.Mode), State: state,
 		BlockedBy: ids(s.BlockedBy), Outcome: optional(string(o)), Failure: optional(s.Failure),
-		Cores: optional(s.Cores), Memory: optional(s.Memory)}
+		Cores: optional(s.Cores), Memory: optional(s.Memory), Agent: optional(s.Agent)}
 	if s.TaskID != 0 {
 		id := ID(s.TaskID)
 		p.Task = &id

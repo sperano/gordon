@@ -745,6 +745,8 @@ type SubtaskProposal {
   cores: String
   "Its memory choice (a memoryChoices name), as cores; null for none."
   memory: String
+  "Its task's agent (setAgent changes it); null before the task exists, or for a task without one (its runs take the project's default)."
+  agent: String
 }
 
 enum ProposalState {

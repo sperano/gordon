@@ -736,6 +736,8 @@
 				coreChoices={page.side.coreChoices}
 				memoryChoices={page.side.memoryChoices}
 				setResources={commands?.setResources}
+				agents={page.side.agents}
+				setAgent={commands?.setAgent}
 			/>
 			<TaskDescription
 				description={page.side.description}
