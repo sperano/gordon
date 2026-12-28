@@ -32,12 +32,16 @@ func gordonSettings() store.ProjectSettings {
 }
 
 // withoutTime is p with UpdatedAt cleared, and its cores and memory
-// defaults when it sets none (a read always sets them), for comparing
-// what was stored with a write that gave none.
+// defaults and its chat and planning agents when it sets none (a read
+// always sets them), for comparing what was stored with a write that
+// gave none.
 func withoutTime(p store.ProjectSettings) store.ProjectSettings {
 	p.UpdatedAt = time.Time{}
 	if p.Resources != nil && *p.Resources == (store.ResourceDefaults{}) {
 		p.Resources = nil
+	}
+	if p.SessionAgents != nil && *p.SessionAgents == (store.SessionAgents{}) {
+		p.SessionAgents = nil
 	}
 	return p
 }

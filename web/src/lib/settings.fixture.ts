@@ -33,6 +33,7 @@ export function settings(over: Partial<Settings> = {}): Settings {
 		fixSuggestions: true,
 		autoMerge: null,
 		resourceDefaults: { cores: null, memory: null },
+		sessionAgents: { chat: null, plan: null },
 		updatedAt: READ_AT,
 		updatedBy: 'eric',
 		...over
@@ -53,6 +54,8 @@ export function globalSettings(over: Partial<GlobalSettings> = {}): GlobalSettin
 			{ name: 'memory:16', memory: '16Gi', default: false }
 		],
 		accounts: [],
+		agentDefaults: { implementation: null, chat: null, plan: null },
+		agents: ['claude-fable', 'claude-opus', 'gpt-sol'],
 		updatedAt: READ_AT,
 		updatedBy: null,
 		...over
@@ -95,6 +98,10 @@ export function page(over: Partial<SettingsPage> = {}): SettingsPage {
 		// Tests give their presets: a color here would fail the color lint.
 		colorPresets: [],
 		askLane: askLane(),
+		sessions: [
+			{ session: 'ask-gordon', agent: 'claude-fable' },
+			{ session: 'ask-gordon-gpt', agent: 'gpt-sol' }
+		],
 		global: globalSettings(),
 		...over
 	};
@@ -120,6 +127,7 @@ export function fakeApi(first: SettingsPage | null = page()) {
 				fixSuggestions: draft.fixSuggestions,
 				autoMerge: draft.autoMerge,
 				resourceDefaults: { cores: draft.defaultCores, memory: draft.defaultMemory },
+				sessionAgents: { chat: draft.chatAgent, plan: draft.planAgent },
 				updatedAt: SAVED_AT,
 				updatedBy: 'eric'
 			});
@@ -130,6 +138,7 @@ export function fakeApi(first: SettingsPage | null = page()) {
 			globalSaves.push(edit);
 			const keptResources = current?.global.resourceDefaults ?? globalSettings().resourceDefaults;
 			const keptAccounts = current?.global.accounts ?? globalSettings().accounts;
+			const keptAgents = current?.global.agentDefaults ?? globalSettings().agentDefaults;
 			const saved = globalSettings({
 				autoMerge: edit.autoMerge,
 				resourceDefaults: edit.resourceDefaults ?? keptResources,
@@ -139,6 +148,7 @@ export function fakeApi(first: SettingsPage | null = page()) {
 							return { name: a.name, enabled: a.enabled, enabledUntil: a.enabledUntil, default: k?.default ?? false, offered: k?.offered ?? a.enabled };
 						})
 					: keptAccounts,
+				agentDefaults: edit.agentDefaults ?? keptAgents,
 				updatedAt: SAVED_AT,
 				updatedBy: 'eric'
 			});

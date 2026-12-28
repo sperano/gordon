@@ -12,11 +12,14 @@ import (
 func (s *Store) globalSettings() store.GlobalSettings {
 	if s.GlobalSettingsRow == nil {
 		return store.GlobalSettings{AutoMerge: store.DefaultAutoMerge, Resources: &store.ResourceDefaults{},
-			Accounts: route.AccountSettings{}}
+			Accounts: route.AccountSettings{}, Agents: &store.AgentDefaults{}}
 	}
 	g := *s.GlobalSettingsRow
 	if g.Resources == nil {
 		g.Resources = &store.ResourceDefaults{}
+	}
+	if g.Agents == nil {
+		g.Agents = &store.AgentDefaults{}
 	}
 	g.Accounts = maps.Clone(g.Accounts)
 	if g.Accounts == nil {
@@ -54,6 +57,10 @@ func (s *Store) UpdateGlobalSettings(_ context.Context, g store.GlobalSettings) 
 		// Nor without them the stored accounts' settings.
 		g.Accounts = s.globalSettings().Accounts
 	}
+	if g.Agents == nil {
+		// Nor without them the stored default agents.
+		g.Agents = s.globalSettings().Agents
+	}
 	g.Accounts = maps.Clone(g.Accounts)
 	g.UpdatedAt = s.SettingsNow
 	s.GlobalSettingsRow = &g
@@ -86,6 +93,21 @@ func (s *Store) ResourceDefaults(_ context.Context, project string) (store.Resou
 	d := store.ResourceDefaultLevels{Global: *s.globalSettings().Resources}
 	if p, ok := s.Settings[project]; ok && p.Resources != nil {
 		d.Project = *p.Resources
+	}
+	return d, nil
+}
+
+// AgentDefaults implements graph.Store as the store reads them: the
+// project's settings' agents (none without a row) and the global ones.
+func (s *Store) AgentDefaults(_ context.Context, project string) (store.AgentDefaultLevels, error) {
+	s.Lock()
+	defer s.Unlock()
+	if err := s.read("AgentDefaults"); err != nil {
+		return store.AgentDefaultLevels{}, err
+	}
+	d := store.AgentDefaultLevels{Global: *s.globalSettings().Agents}
+	if p, ok := s.Settings[project]; ok {
+		d.Project = store.AgentDefaults{Implementation: p.DefaultAgent, SessionAgents: *withResources(p).SessionAgents}
 	}
 	return d, nil
 }

@@ -285,6 +285,22 @@ input ProjectSettingsInput {
   autoMerge: Boolean
   "The project's cores and memory defaults, each null following the global setting (globalSettings.resourceDefaults); null keeps the stored ones."
   resourceDefaults: ResourceDefaultsInput
+  "The project's chat and planning agents; null keeps the stored ones."
+  sessionAgents: SessionAgentsInput
+}
+
+"A project's chat and planning agents, as an edit sets them."
+input SessionAgentsInput {
+  "The agent of one of the project's ask Sessions (ProjectSettingsPage.sessions) that answers its tasks' asks and its chat; null follows the global setting (globalSettings.agentDefaults.chat). Refused for an agent none of its Sessions runs."
+  chat: String
+  "The agent of one of the project's ask Sessions that answers a plan-now and an ask-first ask; null follows the global setting (globalSettings.agentDefaults.plan). Refused for an agent none of its Sessions runs."
+  plan: String
+}
+
+"A project's chat and planning agents (SessionAgentsInput)."
+type SessionAgents {
+  chat: String
+  plan: String
 }
 
 "A project's settings (the project_settings row)."
@@ -305,6 +321,8 @@ type ProjectSettings {
   autoMerge: Boolean
   "The project's cores and memory defaults; each null follows the global setting."
   resourceDefaults: ResourceDefaults!
+  "The project's chat and planning agents; each null follows the global setting."
+  sessionAgents: SessionAgents!
   "When the settings were last written: what updateProjectSettings takes as ifUpdatedAt."
   updatedAt: Time!
   "Who last edited them; null for settings nobody edited since the worker seeded them."
@@ -323,6 +341,10 @@ type GlobalSettings {
   coreChoices: [CoreChoice!]!
   "The configured memory limit choices a default may name, smallest first (then by name), the deployment's default marked; empty when the deployment gives the web app none."
   memoryChoices: [MemoryChoice!]!
+  "The default agents of every project."
+  agentDefaults: AgentDefaults!
+  "Every configured agent, by name: what a default agent may name."
+  agents: [String!]!
   updatedAt: Time!
   "Who last edited them; null for settings nobody edited."
   updatedBy: String
@@ -333,6 +355,34 @@ input GlobalSettingsInput {
   autoMerge: Boolean!
   "The cores and memory defaults, each null leaving the deployment's default to decide; null keeps the stored ones."
   resourceDefaults: ResourceDefaultsInput
+  "The default agents; null keeps the stored ones."
+  agentDefaults: AgentDefaultsInput
+}
+
+"""
+The default agents of every project (AgentDefaultsInput): each a configured
+agent, or null for none.
+"""
+type AgentDefaults {
+  "The agent a new task takes when its creation names none, in a project without settings, and the agent the worker seeds a new project's settings with; null leaves the configuration's auto_assign_variant, then default_variant, to decide."
+  implementation: String
+  "The agent that answers a task's asks and the project chat, in every project whose own chat agent is null and one of whose ask Sessions runs it; null, or in a project none of whose Sessions runs it, its ask_session answers."
+  chat: String
+  "The agent that answers a plan-now and an ask-first ask, as chat."
+  plan: String
+}
+
+"The default agents, as an edit sets them: each a configured agent, or null for none."
+input AgentDefaultsInput {
+  implementation: String
+  chat: String
+  plan: String
+}
+
+"One of a project's ask Sessions and the agent it runs."
+type AskSessionChoice {
+  session: String!
+  agent: String!
 }
 
 "The project settings page."
@@ -356,6 +406,12 @@ type ProjectSettingsPage {
   colorPresets: [String!]!
   "The project's ask lane; null when the configuration gives it none."
   askLane: AskLane
+  "The project's ask Sessions, its ask_session first then its fan_out_sessions: the agents its chat and planning agents may name; empty without an ask lane."
+  sessions: [AskSessionChoice!]!
+  "The Session that answers the project's asks and chat now: its chat agent's, else the global chat agent's, else its ask_session; null without an ask lane."
+  chatSession: AskSessionChoice
+  "The Session that answers the project's plan-now and ask-first asks now, as chatSession."
+  planSession: AskSessionChoice
 }
 
 """

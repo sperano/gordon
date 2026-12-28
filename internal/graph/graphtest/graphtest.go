@@ -565,10 +565,13 @@ func (s *Store) ProjectSettings(_ context.Context, project string) (store.Projec
 }
 
 // withResources is p as the store reads it: its cores and memory
-// defaults always set.
+// defaults, and its chat and planning agents, always set.
 func withResources(p store.ProjectSettings) store.ProjectSettings {
 	if p.Resources == nil {
 		p.Resources = &store.ResourceDefaults{}
+	}
+	if p.SessionAgents == nil {
+		p.SessionAgents = &store.SessionAgents{}
 	}
 	return p
 }
@@ -623,6 +626,10 @@ func (s *Store) updateSettings(p store.ProjectSettings, unchanged *time.Time) (s
 	if p.Resources == nil {
 		// A write without them keeps the stored cores and memory defaults.
 		p.Resources = withResources(have).Resources
+	}
+	if p.SessionAgents == nil {
+		// Nor without them the stored chat and planning agents.
+		p.SessionAgents = withResources(have).SessionAgents
 	}
 	p.UpdatedAt = s.SettingsNow
 	s.Settings[p.Project] = p

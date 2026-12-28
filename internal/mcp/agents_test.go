@@ -19,6 +19,19 @@ type fakeRosterSettings struct {
 	levels    map[string]store.ResourceDefaultLevels
 	rowErr    error
 	levelsErr error
+	// global is the global implementation agent, agentsErr the default
+	// agents' read failure.
+	global    string
+	agentsErr error
+}
+
+// AgentDefaults are a project's row's agent and the global one.
+func (f *fakeRosterSettings) AgentDefaults(_ context.Context, project string) (store.AgentDefaultLevels, error) {
+	if f.agentsErr != nil {
+		return store.AgentDefaultLevels{}, f.agentsErr
+	}
+	return store.AgentDefaultLevels{Project: store.AgentDefaults{Implementation: f.rows[project].DefaultAgent},
+		Global: store.AgentDefaults{Implementation: f.global}}, nil
 }
 
 func (f *fakeRosterSettings) ProjectSettings(_ context.Context, project string) (store.ProjectSettings, error) {
@@ -138,6 +151,30 @@ func TestListAgentsDefaults(t *testing.T) {
 	}
 }
 
+// TestListAgentsTakesTheGlobalAgent: a project without a settings row
+// takes the global implementation agent over its auto_assign_variant,
+// with no effort; one the routing lacks is skipped, and a row's own
+// agent wins.
+func TestListAgentsTakesTheGlobalAgent(t *testing.T) {
+	for _, c := range []struct {
+		name   string
+		rows   map[string]store.ProjectSettings
+		global string
+		want   string
+	}{
+		{"no row", nil, "codex", "codex"},
+		{"no row, global not configured", nil, "retired", "claude-opus"},
+		{"a row", map[string]store.ProjectSettings{"gordon": {DefaultAgent: "claude-sonnet"}}, "codex", "claude-sonnet"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			f := withRoster(newFixture(t), rosterDispatch(), &fakeRosterSettings{rows: c.rows, global: c.global})
+			if got := callRoster(t, f, `{}`); got.DefaultAgent != c.want || got.DefaultEffort != "" {
+				t.Errorf("list_agents = %+v, want agent %s and no effort", got, c.want)
+			}
+		})
+	}
+}
+
 // TestListAgentsEffortOnlyForTheSettingsAgent: a settings row with a
 // default_effort but no default_agent gives the fallback agent no
 // effort, as create_task gives it none, and the answer carries no
@@ -237,6 +274,8 @@ func TestListAgentsRefusals(t *testing.T) {
 		"settings failing": {settings: &fakeRosterSettings{rowErr: boom}, args: `{}`, want: "project settings unavailable, retry later"},
 		"defaults failing": {settings: &fakeRosterSettings{levelsErr: boom}, args: `{}`,
 			want: "resource defaults unavailable, retry later"},
+		"agents failing": {settings: &fakeRosterSettings{agentsErr: boom}, args: `{}`,
+			want: "agent defaults unavailable, retry later"},
 	}
 	for name, c := range cases {
 		t.Run(name, func(t *testing.T) {

@@ -53,13 +53,15 @@ func ValidColor(c string) bool {
 var Modes = []store.TaskMode{store.ModeAsk, store.ModeDo}
 
 // Seeds are the settings of each project of cfg, in its order: the agent
-// is the project's auto-assigned variant (the configuration's default
-// variant without one) and the effort that variant's; the reviewers are
+// is global, the global settings' implementation agent, when it is a
+// configured one, else the project's auto-assigned variant (the
+// configuration's default variant without one), and the effort that
+// variant's; the reviewers are
 // the common reviewers then the project's stack reviewers; the slots are
 // the agent's variant limit in limits (0, unbounded, for a limit <= 0);
 // fix suggestions are on (store.DefaultFixSuggestions). A project named
 // twice is seeded once, from its first entry.
-func Seeds(cfg profile.Config, limits dispatch.Limits) []store.ProjectSettings {
+func Seeds(cfg profile.Config, limits dispatch.Limits, global string) []store.ProjectSettings {
 	var out []store.ProjectSettings
 	seen := map[string]bool{}
 	for _, p := range cfg.Projects {
@@ -67,7 +69,7 @@ func Seeds(cfg profile.Config, limits dispatch.Limits) []store.ProjectSettings {
 			continue
 		}
 		seen[p.Name] = true
-		agent := cmp.Or(p.AutoAssignVariant, cfg.DefaultVariant)
+		agent := cmp.Or(cfg.DefaultAgentOf("", global), p.AutoAssignVariant, cfg.DefaultVariant)
 		out = append(out, store.ProjectSettings{Project: p.Name, DefaultAgent: agent, DefaultMode: DefaultMode,
 			DefaultEffort: cfg.Variants[agent].Effort, Reviewers: reviewers(cfg, p),
 			ConcurrencySlots: max(limits.For(agent), 0), FixSuggestions: store.DefaultFixSuggestions})
@@ -120,6 +122,9 @@ func Validate(cfg profile.Config, s store.ProjectSettings) error {
 	if s.ConcurrencySlots < 0 || s.ConcurrencySlots > MaxConcurrencySlots {
 		return fmt.Errorf("%w: concurrency_slots %d: want 0 (unbounded) to %d", ErrInvalid, s.ConcurrencySlots,
 			MaxConcurrencySlots)
+	}
+	if s.SessionAgents != nil {
+		return validSessionAgents(cfg, s.Project, *s.SessionAgents)
 	}
 	return nil
 }

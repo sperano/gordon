@@ -15,12 +15,14 @@ type TaskPullRequests interface {
 	TaskPullRequest(ctx context.Context, taskID int64) (repository string, number int, ok bool, err error)
 }
 
-// ProjectDefaults reads a project's settings (store.Store.ProjectSettings)
-// and its auto-merge default, the global one when it sets none
-// (store.Store.AutoMergeDefault).
+// ProjectDefaults reads a project's settings (store.Store.ProjectSettings),
+// its auto-merge default, the global one when it sets none
+// (store.Store.AutoMergeDefault), and its default agents at each level
+// (store.Store.AgentDefaults).
 type ProjectDefaults interface {
 	ProjectSettings(ctx context.Context, project string) (store.ProjectSettings, error)
 	AutoMergeDefault(ctx context.Context, project string) (bool, error)
+	AgentDefaults(ctx context.Context, project string) (store.AgentDefaultLevels, error)
 }
 
 // RelationPaths reads whether Gordon's stored relations of a kind lead
@@ -39,7 +41,8 @@ var (
 
 // readCommand reads what a command needs besides its task: a
 // re-review's or a merge's pull request, a start's project default
-// agent, whether a set-relation closes a cycle, a merge's thread. Any
+// agent, an ask's chat and planning agents, whether a set-relation
+// closes a cycle, a merge's thread. Any
 // failure leaves the task unread, which the router answers with retry:
 // a missing pull request, default, cycle or notice must mean none,
 // never a failed read.
@@ -51,6 +54,9 @@ func (s StateReader) readCommand(ctx context.Context, need route.Reads, ev event
 	if err == nil && need.ProjectDefaults {
 		err = s.readDefaultAgent(ctx, st)
 	}
+	if err == nil && need.AskAgents {
+		err = s.readAskAgents(ctx, st)
+	}
 	if err == nil && need.RelationCycle {
 		err = s.readRelationCycle(ctx, ev, st)
 	}
@@ -58,7 +64,7 @@ func (s StateReader) readCommand(ctx context.Context, need route.Reads, ev event
 		st.Comments, err = s.taskComments(ctx, st.Task.ID)
 	}
 	if err != nil {
-		st.Task, st.PullRequest, st.Comments = nil, nil, nil
+		st.Task, st.PullRequest, st.Comments, st.AskAgents = nil, nil, nil, nil
 	}
 	return err
 }
@@ -100,8 +106,10 @@ func (s StateReader) readTaskPullRequest(ctx context.Context, st *route.State) e
 	return nil
 }
 
-// readDefaultAgent reads the default agent of the task's project; a
-// project without settings (or not configured) has none.
+// readDefaultAgent reads the default agent of the task's project: its
+// settings', else the global implementation agent when it is a
+// configured one (profile.Config.DefaultAgentOf); a project with neither
+// (or not configured) has none.
 func (s StateReader) readDefaultAgent(ctx context.Context, st *route.State) error {
 	proj, ok := s.Config.Project(st.Task.ProjectID)
 	if !ok {
@@ -110,14 +118,31 @@ func (s StateReader) readDefaultAgent(ctx context.Context, st *route.State) erro
 	if s.Defaults == nil {
 		return errNoDefaults
 	}
-	p, err := s.Defaults.ProjectSettings(ctx, proj.Name)
-	if errors.Is(err, store.ErrNoProjectSettings) {
-		return nil
-	}
+	levels, err := s.Defaults.AgentDefaults(ctx, proj.Name)
 	if err != nil {
 		return err
 	}
-	st.DefaultAgent = p.DefaultAgent
+	st.DefaultAgent = s.Config.DefaultAgentOf(levels.Project.Implementation, levels.Global.Implementation)
+	return nil
+}
+
+// readAskAgents reads the chat and planning agents of the task's
+// project at each level, the project's then the global one; a project
+// not configured (the global chat task's) has none.
+func (s StateReader) readAskAgents(ctx context.Context, st *route.State) error {
+	proj, ok := s.Config.Project(st.Task.ProjectID)
+	if !ok {
+		return nil
+	}
+	if s.Defaults == nil {
+		return errNoDefaults
+	}
+	levels, err := s.Defaults.AgentDefaults(ctx, proj.Name)
+	if err != nil {
+		return err
+	}
+	st.AskAgents = &route.AskAgents{Chat: []string{levels.Project.Chat, levels.Global.Chat},
+		Plan: []string{levels.Project.Plan, levels.Global.Plan}}
 	return nil
 }
 
@@ -138,7 +163,8 @@ func (s StateReader) readNewTaskDefaults(ctx context.Context, project string, st
 }
 
 // projectDefaults reads the settings of project a create-task falls
-// back on.
+// back on: without a settings row, the global implementation agent when
+// it is a configured one.
 func (s StateReader) projectDefaults(ctx context.Context, project string) (route.ProjectDefaults, error) {
 	if s.Defaults == nil {
 		return route.ProjectDefaults{}, errNoDefaults
@@ -151,10 +177,22 @@ func (s StateReader) projectDefaults(ctx context.Context, project string) (route
 	p, err := s.Defaults.ProjectSettings(ctx, project)
 	switch {
 	case errors.Is(err, store.ErrNoProjectSettings):
+		return s.globalDefaults(ctx, project, d)
 	case err != nil:
 		return route.ProjectDefaults{}, err
 	default:
 		d.Agent, d.Mode, d.Effort = p.DefaultAgent, string(p.DefaultMode), p.DefaultEffort
 	}
+	return d, nil
+}
+
+// globalDefaults are d with the agent of a project without settings: the
+// global implementation agent when it is a configured one, else none.
+func (s StateReader) globalDefaults(ctx context.Context, project string, d route.ProjectDefaults) (route.ProjectDefaults, error) {
+	levels, err := s.Defaults.AgentDefaults(ctx, project)
+	if err != nil {
+		return route.ProjectDefaults{}, err
+	}
+	d.Agent = s.Config.DefaultAgentOf("", levels.Global.Implementation)
 	return d, nil
 }

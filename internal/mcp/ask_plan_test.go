@@ -180,6 +180,22 @@ func TestProposePlanChecksAnEffortWithoutAgentAgainstTheSettingsDefault(t *testi
 	}
 }
 
+// TestProposePlanChecksAnEffortAgainstTheGlobalAgent: without a settings
+// row, the global implementation agent decides whose runner takes the
+// effort.
+func TestProposePlanChecksAnEffortAgainstTheGlobalAgent(t *testing.T) {
+	f, plans := planFixture(t)
+	withRoster(f, rosterDispatch(), &fakeRosterSettings{global: "codex"})
+	want := `task.effort "low" is not accepted by the default agent codex's runner (list_agents)`
+	a := f.rpc("tools/call", `{"name":"propose_plan","arguments":{"title":"t","brief":"b","task":{"effort":"low"}}}`)
+	if a.Error == nil || a.Error.Message != want {
+		t.Errorf("got %+v, want %q", a.Error, want)
+	}
+	if len(plans.writes) != 0 {
+		t.Errorf("writes %+v", plans.writes)
+	}
+}
+
 func TestProposePlanChoicesNeedTheRosterAndSettings(t *testing.T) {
 	f, _ := planFixture(t)
 	f.server.reads.Roster = nil
@@ -190,8 +206,8 @@ func TestProposePlanChoicesNeedTheRosterAndSettings(t *testing.T) {
 		t.Errorf("observed %q", got)
 	}
 	f, plans := planFixture(t)
-	withRoster(f, rosterDispatch(), &fakeRosterSettings{rowErr: errors.New("down")})
-	if got := f.callError(ToolProposePlan, `{"title":"t","brief":"b","task":{"effort":"low"}}`); got != "project settings unavailable, retry later" {
+	withRoster(f, rosterDispatch(), &fakeRosterSettings{agentsErr: errors.New("down")})
+	if got := f.callError(ToolProposePlan, `{"title":"t","brief":"b","task":{"effort":"low"}}`); got != "agent defaults unavailable, retry later" {
 		t.Errorf("settings down: %q", got)
 	}
 	f.server.reads.Roster = nil
