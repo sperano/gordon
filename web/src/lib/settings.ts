@@ -188,7 +188,8 @@ export type SettingsField = keyof SettingsDraft;
 
 /** Reads project's settings page (the first configured project's for
  * null); null when no project is configured. Its project switch leaves
- * the archived projects out, but for the page's own. */
+ * the archived projects out, but for the page's own, and lists them by
+ * name. */
 export async function loadSettings(fetchFn: Fetch, project: string | null): Promise<SettingsPage | null> {
 	const data = await graphql<{
 		projectSettings: Omit<SettingsPage, 'global'> | null;
@@ -199,7 +200,7 @@ export async function loadSettings(fetchFn: Fetch, project: string | null): Prom
 	return (
 		page && {
 			...page,
-			projects: unarchivedProjects(page.projects, data.projectList, page.project),
+			projects: projectsByName(unarchivedProjects(page.projects, data.projectList, page.project)),
 			global: data.globalSettings
 		}
 	);
@@ -216,6 +217,15 @@ export interface ArchivedMark {
 export function unarchivedProjects(projects: string[], marks: ArchivedMark[], current: string): string[] {
 	const archived = new Set(marks.filter((m) => m.archived).map((m) => m.name));
 	return projects.filter((p) => p === current || !archived.has(p));
+}
+
+/** The locale names compare in, fixed so the order is the same in every
+ * browser. */
+const NAME_LOCALE = 'en';
+
+/** projects sorted by name, ignoring case, for the project switch. */
+export function projectsByName(projects: string[]): string[] {
+	return [...projects].sort((a, b) => a.localeCompare(b, NAME_LOCALE, { sensitivity: 'base' }) || (a < b ? -1 : a > b ? 1 : 0));
 }
 
 export function draftOf(settings: Settings): SettingsDraft {

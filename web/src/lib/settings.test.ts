@@ -16,6 +16,7 @@ import {
 	settingsSections,
 	settle,
 	timeoutLabel,
+	projectsByName,
 	unarchivedProjects,
 	updateGlobalSettings,
 	updateSettings
@@ -100,6 +101,20 @@ describe('settings data', () => {
 			]
 		});
 		expect((await loadSettings(fetchFn, null))?.projects).toEqual(['gordon', 'old']);
+	});
+
+	it('lists the project switch by name, not in the order it reads', async () => {
+		const { fetchFn } = answering({
+			projectSettings: page({ projects: ['hollingsworth', 'nhl-api', 'gordon', 'cocovm', 'nhl'] }),
+			projectList: []
+		});
+		expect((await loadSettings(fetchFn, 'gordon'))?.projects).toEqual(['cocovm', 'gordon', 'hollingsworth', 'nhl', 'nhl-api']);
+	});
+
+	it('sorts project names ignoring case, uppercase first on a tie, and leaves its input alone', () => {
+		const projects = ['wiki', 'Gordon', 'briq', 'gordon'];
+		expect(projectsByName(projects)).toEqual(['briq', 'Gordon', 'gordon', 'wiki']);
+		expect(projects).toEqual(['wiki', 'Gordon', 'briq', 'gordon']);
 	});
 
 	it('keeps the page\'s own project in the switch when it is archived', () => {
