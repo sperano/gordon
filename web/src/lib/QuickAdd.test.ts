@@ -2,7 +2,7 @@ import { act, fireEvent, render, screen, within } from '@testing-library/svelte'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ApiError } from './api';
 import type { Outcome } from './commands';
-import type { Draft, QuickAdd as Parse } from './newtask';
+import { ASK_FIRST, type Draft, type QuickAdd as Parse } from './newtask';
 import { CREATE_POLL_MS, CREATED_NOTICE_MS } from './newtaskoutcome';
 import { chip, fakeApi, keys, OPTIONS, parsed } from './newtask.fixture';
 import { NOTICE_OUTRO_MS } from './motion';
@@ -485,9 +485,9 @@ describe('QuickAdd key and outcome', () => {
 		await type(line, 'Fix it');
 		await fireEvent.keyDown(line, { key: 'Enter', shiftKey: true });
 		await settle(DELAY);
-		expect(api.create.mock.calls.map((c) => [c[0].project, c[1]])).toEqual([
-			['gordon', 'k1'],
-			['gordon', 'k2']
+		expect(api.create.mock.calls.map((c) => [c[0].project, c[1], c[2]])).toEqual([
+			['gordon', 'k1', false],
+			['gordon', 'k2', ASK_FIRST]
 		]);
 	});
 

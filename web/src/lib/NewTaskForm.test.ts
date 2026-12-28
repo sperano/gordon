@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ApiError } from './api';
 import type { Outcome } from './commands';
 import NewTaskForm from './NewTaskForm.svelte';
-import { emptyDraft, MAX_RELATIONS, SEARCH_DEBOUNCE_MS, type Draft } from './newtask';
+import { emptyDraft, MAX_RELATIONS, PLAN_NOW, SEARCH_DEBOUNCE_MS, type Draft } from './newtask';
 import { CREATE_POLL_MS, CREATED_NOTICE_MS } from './newtaskoutcome';
 import { fakeApi, keys, OPTIONS } from './newtask.fixture';
 import { NOTICE_OUTRO_MS } from './motion';
@@ -445,9 +445,9 @@ describe('NewTaskForm key and outcome', () => {
 		await save();
 		await fireEvent.click(screen.getByRole('button', { name: /Plan Now/ }));
 		await settle();
-		expect(api.create.mock.calls.map((c) => [c[0].project, c[1]])).toEqual([
-			['gordon', 'k1'],
-			['gordon', 'k2']
+		expect(api.create.mock.calls.map((c) => [c[0].project, c[1], c[2]])).toEqual([
+			['gordon', 'k1', false],
+			['gordon', 'k2', PLAN_NOW]
 		]);
 	});
 
