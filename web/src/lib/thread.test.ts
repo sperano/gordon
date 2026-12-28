@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Fetch } from './api';
+import type { PlanApproval, PlanRevision } from './plan';
 import { TASK_TAG_FIELDS } from './tags';
 import { entry, stream, thread } from './thread.fixture';
 import {
@@ -31,6 +32,34 @@ function api(...answers: unknown[]): { fetchFn: Fetch; requests: { query: string
 
 /** A build a task's merge started. */
 const TASK_BUILD = { id: 'push-0123456789ab-a1b2c3', image: 'gordon', environment: 'hollingsworth', state: 'succeeded', result: null };
+
+const PLAN: PlanRevision = {
+	revision: 1,
+	title: 'Add retry with backoff',
+	brief: 'Retry a failed call with exponential backoff.',
+	outcome: 'Transient failures recover without owner intervention.',
+	scope: 'The client library.',
+	exclusions: [],
+	acceptanceCriteria: ['A failed call is retried up to 3 times.'],
+	assumptions: [],
+	openQuestions: [],
+	shape: 'TASK',
+	task: { agent: null, effort: null, cores: null, memory: null },
+	rationale: null,
+	children: [],
+	author: 'session',
+	createdAt: '2026-12-06T12:00:00Z'
+};
+
+const PLAN_APPROVAL: PlanApproval = {
+	revision: 1,
+	approvedAt: '2026-12-06T12:05:00Z',
+	resolved: [{ agent: null, effort: null, cores: null, memory: null }],
+	applied: false,
+	originalTitle: null,
+	originalDescription: null,
+	originalDescriptionFormat: null
+};
 
 function page(from: number, count: number, next: string | null) {
 	return { entries: Array.from({ length: count }, (_, i) => entry(from + i)), next };
@@ -99,7 +128,9 @@ describe('loadThread', () => {
 			agentSubtasks: {
 				proposals: [{ id: '5', title: 'P5', mode: 'DO', state: 'PROPOSED', task: null, blockedBy: [], outcome: null }],
 				wake: { id: '6', members: ['5'] }
-			}
+			},
+			plan: PLAN,
+			planApproval: PLAN_APPROVAL
 		});
 		const { entries, truncated, ...side } = t;
 		void entries;
@@ -190,7 +221,25 @@ describe('loadSide', () => {
 		const coreChoices = [{ name: 'cores-2', cores: 2, default: false }];
 		const memoryChoices = [{ name: '8Gi', memory: '8Gi', default: true }];
 		const accountChoices = [{ name: 'primary', default: true }, { name: 'secondary', default: false }];
-		const side = { description, descriptionFormat, relations, siblings, pullRequests, builds, runs, runStreams, agentSubtasks, ownProposal, coreChoices, memoryChoices, accountChoices };
+		const plan = PLAN;
+		const planApproval = PLAN_APPROVAL;
+		const side = {
+			description,
+			descriptionFormat,
+			relations,
+			siblings,
+			pullRequests,
+			builds,
+			runs,
+			runStreams,
+			agentSubtasks,
+			ownProposal,
+			coreChoices,
+			memoryChoices,
+			accountChoices,
+			plan,
+			planApproval
+		};
 		const { fetchFn, requests } = api({ task: { ...task, ...side } });
 		expect(await loadSide(fetchFn, '1')).toEqual({ task, ...side });
 		expect(requests).toEqual([{ query: SIDE_QUERY, variables: { id: '1' } }]);

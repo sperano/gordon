@@ -96,6 +96,8 @@ export function thread(over: Partial<Thread> = {}): Thread {
 		runStreams: [],
 		agentSubtasks: { proposals: [], wake: null },
 		ownProposal: null,
+		plan: null,
+		planApproval: null,
 		entries: [],
 		truncated: false,
 		...over

@@ -29,6 +29,7 @@
 	import RunBlock from './RunBlock.svelte';
 	import WaitingRun from './WaitingRun.svelte';
 	import TaskHeader from './TaskHeader.svelte';
+	import PlanPanel from './PlanPanel.svelte';
 	import TaskProposals from './TaskProposals.svelte';
 	import TaskSidebar from './TaskSidebar.svelte';
 	import TaskTabs from './TaskTabs.svelte';
@@ -65,7 +66,7 @@
 	} from './commands';
 	import { APP_TITLE, CLOCK_MS } from './inbox';
 	import { MODE_SLOT, modeTargets, type ModeChoice } from './taskmode';
-	import type { NewTaskApi, RelationTask } from './newtask';
+	import { projectOptions, type NewTaskApi, type NewTaskProject, type RelationTask } from './newtask';
 	import { CREATED_NOTICE_MS } from './newtaskoutcome';
 	import type { AttachApi } from './attachments';
 	import { attachmentSources } from './descriptionimages';
@@ -245,6 +246,21 @@
 	let clock = $state(now());
 	let missing = $state(false);
 	let error = $state<string | undefined>();
+	/** The project's new-task options, for a plan's resolved agent and effort; undefined while not loaded. */
+	let planOptions = $state<NewTaskProject[] | undefined>();
+	/** The project planOptions was last loaded or attempted for, so a later move retries; a failure keeps it set so it is not retried in a loop. */
+	let planOptionsProject = $state<string | undefined>();
+	$effect(() => {
+		const project = page?.task.project;
+		if (project && page?.side.plan && tasks && planOptionsProject !== project) {
+			planOptionsProject = project;
+			void tasks
+				.options()
+				.then((o) => (planOptions = o))
+				.catch(() => undefined);
+		}
+	});
+	const planProject = $derived(page ? projectOptions(planOptions ?? [], page.task.project) : undefined);
 	let streamStatus = $state<StreamStatus>('connecting');
 	let runErrors = $state<Record<string, string>>({});
 	let closeStream: (() => void) | undefined;
@@ -721,6 +737,30 @@
 							ondismiss: (key) => outbox.dismiss(key)
 						}
 					: undefined}
+			/>
+			<PlanPanel
+				{id}
+				status={page.task.status}
+				openBlockers={page.task.openBlockers ?? 0}
+				archived={page.task.archived}
+				originalIdea={page.side.planApproval?.applied ? page.side.planApproval.originalDescription : page.side.description}
+				plan={page.side.plan}
+				approval={page.side.planApproval}
+				coreChoices={page.side.coreChoices}
+				memoryChoices={page.side.memoryChoices}
+				project={planProject}
+				approvePlan={commands?.approvePlan}
+				keepPlan={commands?.keepPlan}
+				planNow={commands?.planNow}
+				outcome={commands ? (key) => commands.outcome(id, key) : undefined}
+				{newKey}
+				ondecided={() => page && void refreshSide(page)}
+				pollMs={relationPollMs}
+				agents={agentChoices}
+				onagent={commands ? (agent) => setAgent(commands, agent) : undefined}
+				resources={resourceOptions}
+				onresources={commands ? (choice) => setResources(commands, choice) : undefined}
+				resourcesBusy={busy.has(AGENT_SLOT) || busy.has(RESOURCES_SLOT)}
 			/>
 			<TaskProposals
 				{id}
