@@ -52,6 +52,16 @@ describe('TaskDescription', () => {
 		expect(editor().value).toBe('');
 	});
 
+	it('offers no add when adding is not allowed, and shows nothing', () => {
+		render(TaskDescription, { description: null, format: 'HTML', onsave: vi.fn(), addable: false });
+		expect(screen.queryByRole('region', { name: 'Description' })).toBeNull();
+	});
+
+	it('keeps an existing description editable when adding is not allowed', () => {
+		render(TaskDescription, { description: 'x', format: 'MARKDOWN', onsave: vi.fn(), addable: false });
+		expect(screen.getByRole('button', { name: 'Edit description' })).not.toBeNull();
+	});
+
 	it('keeps the editor open with why a save failed', async () => {
 		const onsave = vi.fn(async () => {
 			throw new Error('the task is archived: it is read-only');

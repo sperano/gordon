@@ -25,7 +25,7 @@
 	import { ChatReadMarker, type MarkChatRead } from './chatreads';
 	import ReplyBox from './ReplyBox.svelte';
 	import TaskDescription from './TaskDescription.svelte';
-	import type { DescriptionsApi } from './description';
+	import { descriptionAddable, type DescriptionsApi } from './description';
 	import RunBlock from './RunBlock.svelte';
 	import WaitingRun from './WaitingRun.svelte';
 	import TaskHeader from './TaskHeader.svelte';
@@ -799,6 +799,7 @@
 				attachments={page.side.attachments}
 				onsave={descriptions && !page.task.archived ? (text) => saveDescription(descriptions, text) : undefined}
 				paste={pasteTarget}
+				addable={descriptionAddable(page.task.status, page.side.planning !== null || page.side.plan !== null)}
 			/>
 			{/if}
 			{#if error}

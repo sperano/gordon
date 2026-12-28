@@ -24,9 +24,11 @@
 		onsave?: (text: string) => Promise<void>;
 		/** Attaches the files pasted into the editor to task; without it a pasted file is ignored. */
 		paste?: PasteTarget;
+		/** Whether an empty description offers "Add a description" (descriptionAddable); an existing one stays editable. */
+		addable?: boolean;
 	}
 
-	let { description, format, attachments = [], onsave, paste }: Props = $props();
+	let { description, format, attachments = [], onsave, paste, addable = true }: Props = $props();
 
 	let editing = $state(false);
 	let saving = $state(false);
@@ -40,6 +42,7 @@
 	// The task's attachments read again: those pasted here and listed now count only once.
 	$effect(() => files.seen(paste));
 	const shown = $derived(description !== null && description.trim() !== '');
+	const editable = $derived(onsave !== undefined && (shown || addable));
 	const blocks = $derived(
 		format === 'MARKDOWN' && description !== null
 			? withImages(parseMarkdown(description), attachmentSources(attachments))
@@ -118,7 +121,7 @@
 			<p class="problem" role="alert">{problem}</p>
 		{/if}
 	</form>
-{:else if shown || onsave}
+{:else if shown || editable}
 	<section class="description" aria-label="Description">
 		{#if shown && description !== null}
 			<div class="body">
@@ -129,7 +132,7 @@
 				{/if}
 			</div>
 		{/if}
-		{#if onsave}
+		{#if editable}
 			<button type="button" class="edit" onclick={open}>{shown ? 'Edit description' : 'Add a description'}</button>
 		{/if}
 	</section>

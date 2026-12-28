@@ -5,6 +5,7 @@
 // Markdown, never rendered as HTML.
 import { graphql, type Fetch } from './api';
 import { isHtml } from './html';
+import type { TaskStatus } from './thread';
 
 export type DescriptionFormat = 'HTML' | 'MARKDOWN';
 
@@ -31,6 +32,17 @@ export function descriptionsApi(fetchFn: Fetch): DescriptionsApi {
 			(await graphql<{ editDescription: EditedDescription }>(fetchFn, EDIT_DESCRIPTION_MUTATION, { id, description }))
 				.editDescription
 	};
+}
+
+/**
+ * Whether a task without a description is offered one: only before its work
+ * started, an idle (backlog) task never planned. Once a plan was asked for
+ * (planned) or the task left the backlog (queued, run, finished), its
+ * description is the plan's or the run's input already given, so the page
+ * offers no "Add a description"; an existing description stays editable.
+ */
+export function descriptionAddable(status: TaskStatus, planned: boolean): boolean {
+	return status === 'BACKLOG' && !planned;
 }
 
 /** The text the editor opens with: Markdown (Gordon's, or an imported body holding no HTML) as it is, an HTML description converted, none empty. */
