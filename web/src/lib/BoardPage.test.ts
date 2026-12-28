@@ -400,6 +400,20 @@ describe('BoardPage', () => {
 		expect(within(dialog).queryByRole('button', { name: 'Start' })).toBeNull();
 	});
 
+	it('keeps the drawer on its snapshot once a refresh drops the task from the board', async () => {
+		const DROPPED = boardPage(board([RUNNING, DONE, REVIEW], [{ task: '2', parent: EPIC }]));
+		const { load } = renderPage({ load: loader(FULL, DROPPED) });
+		await settle();
+		await fireEvent.click(within(card('Plan it')).getByRole('button', { name: 'Task controls for Plan it' }));
+		await settle();
+		await act(() => vi.advanceTimersByTimeAsync(REFRESH));
+		expect(load).toHaveBeenCalledTimes(2);
+		expect(column('backlog').querySelector('li')).toBeNull();
+		const dialog = screen.getByRole('dialog', { name: 'Task controls for Plan it' });
+		expect(within(dialog).getByText('backlog')).toBeTruthy();
+		expect(within(dialog).getByRole('button', { name: 'Start' })).toBeTruthy();
+	});
+
 	it('reads the board again once the drawer records a command', async () => {
 		const command = vi.fn(async (c: string) => ({ task: '1', command: c, duplicate: false }));
 		const outcome = vi.fn(async () => ({ state: 'recorded' as const }));
