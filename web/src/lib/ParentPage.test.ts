@@ -320,6 +320,21 @@ describe('ParentPage', () => {
 			expect(decide).toHaveBeenCalledExactlyOnceWith('start', '10', 'k1', ['2']);
 		});
 
+		it("is not offered while the task's plan waits for its decision", async () => {
+			const decide = vi.fn();
+			render(ParentPage, {
+				id: '10',
+				load: loader({ ...withProposal(PARENT), planPending: true }),
+				now: () => NOW,
+				refreshMs: REFRESH,
+				decide,
+				newKey: () => 'k1'
+			});
+			await settle();
+			expect(startButton()).toBeNull();
+			expect(within(screen.getByRole('region', { name: 'Agent subtasks' })).getByRole('button', { name: 'Approve subtask' })).toBeTruthy();
+		});
+
 		it.each([
 			['archived', { ...PARENT, archived: true }],
 			['done', { ...PARENT, status: 'DONE' as const }],

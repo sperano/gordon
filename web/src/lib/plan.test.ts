@@ -205,7 +205,7 @@ describe('planApprovedLine', () => {
 });
 
 describe('planAwaitsDecision', () => {
-	const revision = { revision: 2 } as Parameters<typeof planAwaitsDecision>[0];
+	const revision = { revision: 2 };
 	const approved = (r: number): PlanApproval => ({
 		revision: r,
 		approvedAt: '2026-12-28T00:00:00Z',
