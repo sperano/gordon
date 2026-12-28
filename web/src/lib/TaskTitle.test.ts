@@ -52,10 +52,24 @@ describe("TaskTitle", () => {
     render(TaskTitle, { task: task(), api: { edit } });
     await fireEvent.click(screen.getByRole("button", { name: "Old title" }));
     await fireEvent.input(field(), { target: { value: "Dropped" } });
-    await fireEvent.keyDown(field(), { key: "Escape" });
+    const input = field();
+    await fireEvent.keyDown(input, { key: "Escape" });
+    await fireEvent.blur(input);
     expect(screen.queryByRole("textbox")).toBeNull();
     expect(screen.getByRole("button").textContent).toBe("Old title");
     expect(edit).not.toHaveBeenCalled();
+  });
+
+  it("sends one write while one is in flight", async () => {
+    const edit = vi.fn<TitleApi["edit"]>(() => new Promise(() => {}));
+    render(TaskTitle, { task: task(), api: { edit } });
+    await fireEvent.click(screen.getByRole("button", { name: "Old title" }));
+    await fireEvent.input(field(), { target: { value: "New" } });
+    const form = screen.getByRole("form", { name: "Edit the title" });
+    await fireEvent.submit(form);
+    await fireEvent.submit(form);
+    await fireEvent.blur(field());
+    expect(edit).toHaveBeenCalledExactlyOnceWith(task().id, "New");
   });
 
   it("writes nothing for a title left unchanged but its spaces", async () => {

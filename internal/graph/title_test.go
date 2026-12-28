@@ -57,6 +57,15 @@ func TestEditTitleAtTheLimit(t *testing.T) {
 		`{"editTitle":{"title":"`+title+`"}}`)
 }
 
+// TestEditTitleTrimsBeforeTheLimit: a title at the limit once its
+// surrounding spaces are trimmed is taken, trimmed.
+func TestEditTitleTrimsBeforeTheLimit(t *testing.T) {
+	s := descriptionStore()
+	title := strings.Repeat("a", event.MaxSubtaskTitle)
+	wantData(t, runOwner(t, s, `mutation { editTitle(id: 1, title: "  `+title+`  ") { title } }`),
+		`{"editTitle":{"title":"`+title+`"}}`)
+}
+
 // TestEditTitleStoreFailure: a failed write answers its error.
 func TestEditTitleStoreFailure(t *testing.T) {
 	s := descriptionStore()
