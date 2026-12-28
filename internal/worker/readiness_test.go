@@ -32,6 +32,9 @@ type readinessFakes struct {
 	failOn    string
 	open      []upstream.ListedPR
 	kelos     map[string][]route.KelosTask
+	// linked, when set, is the linked task served in place of one with
+	// fix suggestions on.
+	linked *store.LinkedTask
 }
 
 func (f *readinessFakes) read(what string) error {
@@ -62,9 +65,13 @@ func (f *readinessFakes) NtfyDelivered(_ context.Context, id int64, sha string) 
 	return true, f.read(fmt.Sprintf("ntfy %d@%s", id, sha))
 }
 
-// LinkedTask serves every task with fix suggestions on.
+// LinkedTask serves every task with fix suggestions on, or linked.
 func (f *readinessFakes) LinkedTask(_ context.Context, id int64, project string) (store.LinkedTask, error) {
-	return store.LinkedTask{FixSuggestions: true}, f.read(fmt.Sprintf("linked %d@%s", id, project))
+	lt := store.LinkedTask{FixSuggestions: true}
+	if f.linked != nil {
+		lt = *f.linked
+	}
+	return lt, f.read(fmt.Sprintf("linked %d@%s", id, project))
 }
 
 func (f *readinessFakes) OpenPullRequests(_ context.Context, repo string) ([]upstream.ListedPR, error) {

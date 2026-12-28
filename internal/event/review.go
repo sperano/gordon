@@ -29,6 +29,8 @@ type CheckRun struct {
 	StartedAt time.Time `json:"started_at,omitzero"`
 	// CompletedAt is zero until the run completed.
 	CompletedAt time.Time `json:"completed_at,omitzero"`
+	// URL is the run's page on GitHub (html_url), "" when unknown.
+	URL string `json:"url,omitempty"`
 }
 
 // CheckRunCompleted is GitHub's status of a finished check run.

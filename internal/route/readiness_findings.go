@@ -124,7 +124,7 @@ func (f *reviewState) announced(review int64) bool {
 }
 
 // sharedCap is review_round_cap_reached: the PR's review-bot rounds, the
-// review left out, reached followUp.maxRoundsPerPR.
+// review left out, and its CI fixes' heads reached followUp.maxRoundsPerPR.
 func (f *reviewState) sharedCap(review int64) bool {
 	limit := f.g.r.Config.Policy.MaxRoundsPerPR
 	if limit <= 0 {
@@ -132,7 +132,7 @@ func (f *reviewState) sharedCap(review int64) bool {
 	}
 	taken := f.g.r.taken(f.history, f.g.led, f.g.proj, f.pr.Number, f.byID)
 	delete(taken, review)
-	return len(taken) >= limit
+	return len(taken)+f.g.r.ciRounds(f.g.led, f.g.proj, f.pr.Number, "") >= limit
 }
 
 // hasFindings is poll_review_bot.has_findings.

@@ -1,0 +1,190 @@
+{
+  "description": "the fmt check's rerun failed again on the same head after its CI fix ran and ended: no second CI fix of that head (a new push, or the owner's request, is the next round).",
+  "delivery": {
+    "source": "github",
+    "headers": {
+      "X-GitHub-Delivery": "44444444-2222-3333-4444-000000000092",
+      "X-GitHub-Event": "check_run"
+    },
+    "body": {
+      "action": "completed",
+      "check_run": {
+        "conclusion": "failure",
+        "head_sha": "5e4d3c2b1a0f9e8d7c6b5a4f3e2d1c0b9a8f7e6d",
+        "id": 7308,
+        "name": "fmt",
+        "pull_requests": [
+          {
+            "number": 30
+          }
+        ],
+        "status": "completed"
+      },
+      "repository": {
+        "full_name": "sperano/nhl-api"
+      },
+      "sender": {
+        "login": "github-actions[bot]"
+      }
+    }
+  },
+  "state": {
+    "readiness": [
+      {
+        "pull_request": {
+          "repository": "sperano/nhl-api",
+          "number": 30,
+          "url": "https://github.com/sperano/nhl-api/pull/30",
+          "state": "open",
+          "draft": false,
+          "merged": false,
+          "author": "gordon-cole-ai[bot]",
+          "head_ref": "kelos/task-4410",
+          "head_sha": "5e4d3c2b1a0f9e8d7c6b5a4f3e2d1c0b9a8f7e6d",
+          "head_repo": "sperano/nhl-api",
+          "base_ref": "main",
+          "labels": [],
+          "files": [
+            "src/ids.rs",
+            "src/lib.rs"
+          ],
+          "mergeable": true,
+          "mergeable_state": "clean",
+          "created_at": "2026-11-22T10:00:00Z",
+          "title": "Parse game ids"
+        },
+        "check_runs": [
+          {
+            "id": 7301,
+            "name": "clippy",
+            "status": "completed",
+            "conclusion": "success",
+            "completed_at": "2026-12-27T11:55:00Z"
+          },
+          {
+            "id": 7302,
+            "name": "docs",
+            "status": "completed",
+            "conclusion": "success",
+            "completed_at": "2026-12-27T11:55:00Z"
+          },
+          {
+            "id": 7303,
+            "name": "fmt",
+            "status": "completed",
+            "conclusion": "failure",
+            "completed_at": "2026-12-27T11:55:00Z",
+            "url": "https://github.com/sperano/nhl-api/actions/runs/20001/job/7301"
+          },
+          {
+            "id": 7304,
+            "name": "msrv",
+            "status": "completed",
+            "conclusion": "success",
+            "completed_at": "2026-12-27T11:55:00Z"
+          },
+          {
+            "id": 7305,
+            "name": "test",
+            "status": "completed",
+            "conclusion": "success",
+            "completed_at": "2026-12-27T11:55:00Z"
+          },
+          {
+            "id": 7306,
+            "name": "review/pr-challenger",
+            "status": "completed",
+            "conclusion": "success",
+            "completed_at": "2026-12-27T11:55:00Z"
+          },
+          {
+            "id": 7307,
+            "name": "review/idiomatic-rust",
+            "status": "completed",
+            "conclusion": "success",
+            "completed_at": "2026-12-27T11:55:00Z"
+          },
+          {
+            "id": 7308,
+            "name": "fmt",
+            "status": "completed",
+            "conclusion": "failure",
+            "completed_at": "2026-12-27T11:58:00Z",
+            "url": "https://github.com/sperano/nhl-api/actions/runs/20002/job/7308"
+          }
+        ],
+        "reviews": [],
+        "comments": [],
+        "threads": [],
+        "tasks": [],
+        "task": {
+          "id": 4410,
+          "project_id": 52,
+          "done": false,
+          "labels": [
+            "in progress",
+            "pr open"
+          ],
+          "assignees": [
+            "claude-opus"
+          ],
+          "gordon_only": true
+        },
+        "task_comments": [
+          {
+            "entry": 900001,
+            "author": "gordon",
+            "body": "<p>PR CREATED: <a href=\"https://github.com/sperano/nhl-api/pull/30\">sperano/nhl-api#30</a>. THE AGENT'S LOCAL CHECKS PASSED; GITHUB CHECKS AND AUTOMATED REVIEWS MAY STILL BE RUNNING. I'LL SPEAK UP AGAIN WHEN IT'S READY TO MERGE.</p>",
+            "markdown": "PR CREATED: [sperano/nhl-api\\#30](https://github.com/sperano/nhl-api/pull/30). THE AGENT'S LOCAL CHECKS PASSED; GITHUB CHECKS AND AUTOMATED REVIEWS MAY STILL BE RUNNING. I'LL SPEAK UP AGAIN WHEN IT'S READY TO MERGE.",
+            "key": "post-notice:task/4410:pr-open:sperano/nhl-api#30",
+            "notice": true
+          }
+        ],
+        "read_at": "2026-12-27T12:00:00Z",
+        "pr_task": {
+          "ref": {
+            "id": 4410
+          },
+          "row": true,
+          "agent": "claude-opus"
+        }
+      }
+    ],
+    "readiness_read": true
+  },
+  "ledger": {
+    "runs": [
+      {
+        "name": "grdn-4410-nhl-api-followup-30-ci5e4d3c2b",
+        "family": "pr-followup",
+        "workspace": "nhl-api",
+        "pr": 30
+      }
+    ]
+  },
+  "expect": {
+    "outcome": "duplicate",
+    "delivery_key": "github/delivery/44444444-2222-3333-4444-000000000092",
+    "families": [
+      {
+        "family": "pr-readiness",
+        "project": "nhl-api",
+        "outcome": "ignore",
+        "reason": "checks-unacceptable"
+      },
+      {
+        "family": "pr-followup",
+        "project": "nhl-api",
+        "outcome": "duplicate",
+        "reason": "ci-fix-ran"
+      }
+    ],
+    "status_change": {
+      "task_id": 4410,
+      "status": "review",
+      "from": [
+        "ready_to_merge"
+      ]
+    }
+  }
+}

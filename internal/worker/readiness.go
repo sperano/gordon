@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -89,6 +90,12 @@ func (s StateReader) readReadiness(ctx context.Context, ev event.Event, st *rout
 		}
 		out = append(out, rd)
 	}
+	// A CI fix's run takes its account like any run on a pull request.
+	if slices.ContainsFunc(out, func(rd route.Readiness) bool { return rd.PRTask != nil }) {
+		if err := s.readOffAccounts(ctx, st); err != nil {
+			return err
+		}
+	}
 	st.Readiness, st.ReadinessRead = out, true
 	return nil
 }
@@ -145,6 +152,7 @@ func (s StateReader) readOne(ctx context.Context, repo string, number int) (rout
 		func() (err error) { rd.TaskComments, err = s.taskComments(ctx, taskID); return err },
 		func() error { return s.readKelos(ctx, &rd, taskID) },
 		func() error { return s.readReviews(ctx, &rd, taskID) },
+		func() error { return s.readCIFixTask(ctx, r, &rd) },
 		func() error { return s.readCommitted(ctx, r, &rd) },
 		func() (err error) {
 			if s.Config.Policy.Readiness.Notify {
@@ -213,6 +221,20 @@ func (s StateReader) readReviews(ctx context.Context, rd *route.Readiness, taskI
 	}
 	rd.Reviews, rd.Comments = reviews, comments
 	rd.Threads, err = s.Readiness.GitHub.ReviewThreads(ctx, pr.Repository, pr.Number)
+	return err
+}
+
+// readCIFixTask reads the pull request's linked task, which a CI fix
+// runs with, only when a configured CI check failed on the head
+// (route.Router.CIFailed).
+func (s StateReader) readCIFixTask(ctx context.Context, r route.Router, rd *route.Readiness) error {
+	pr := rd.PullRequest
+	if len(r.CIFailed(pr, rd.CheckRuns)) == 0 {
+		return nil
+	}
+	proj, _ := s.Config.PRProject(pr.Repository)
+	t, err := s.prTask(ctx, proj.Name, pr)
+	rd.PRTask = t
 	return err
 }
 

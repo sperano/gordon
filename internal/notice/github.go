@@ -10,6 +10,7 @@ import (
 const (
 	ReviewCap      = "review-cap"
 	SuggestionsCap = "suggestions-cap"
+	CICap          = "ci-cap"
 )
 
 const (
@@ -61,4 +62,21 @@ func SuggestionsCapText(maxRounds int, trigger string) string {
 		"REQUEST WITH A REQUEST STARTING WITH `%s`, FOR EXAMPLE "+
 		"`%s fix the latest review's suggestions`.",
 		suggestionsCapPhrase, maxRounds, plural, suggestionsCapConfig, trigger, trigger)
+}
+
+// ciCapPhrase opens the CI fix's cap notice.
+const ciCapPhrase = "HAS REACHED ITS FOLLOW-UP ROUND LIMIT"
+
+// CICapText is the notice of a pull request whose failed CI checks start
+// no agent: its review-bot rounds and CI fixes reached maxRounds.
+func CICapText(maxRounds int, trigger string) string {
+	plural := "S"
+	if maxRounds == 1 {
+		plural = ""
+	}
+	return fmt.Sprintf("THIS PULL REQUEST %s: REVIEWS AND FAILED CI CHECKS HAVE STARTED KELOS "+
+		"FOLLOW-UP AGENTS %d TIME%s, THE CONFIGURED MAXIMUM (`%s`). ITS FAILED CI CHECKS DO NOT START AN "+
+		"AGENT HERE ANY MORE. TO HAVE THEM FIXED, COMMENT ON THE PULL REQUEST WITH A REQUEST STARTING "+
+		"WITH `%s`, FOR EXAMPLE `%s fix the failing CI checks`.",
+		ciCapPhrase, maxRounds, plural, capConfig, trigger, trigger)
 }

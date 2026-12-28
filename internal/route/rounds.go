@@ -60,7 +60,8 @@ func (r Router) suggestionsLimit() int {
 // roundCap stops a review bot's request once the pull request has taken
 // its rounds (cap_review_rounds.check): a round is a bot review whose
 // follow-up ran, named by a start notice from a pull-request author or by
-// a run in the ledger (submitted, not announced yet). It reports whether
+// a run in the ledger (submitted, not announced yet), or a head a CI fix
+// ran on (ciRounds). It reports whether
 // the request is capped, the family then carrying the cap's write: the
 // notice, once per pull request. The suggestions cap is the pull
 // request's own: it never touches the linked task's fix-suggestions flag,
@@ -83,7 +84,7 @@ func (r Router) roundCap(fd *FamilyDecision, ev event.Event, h *PRHistory, led L
 	taken := r.taken(h, led, proj, gh.PullRequest.Number, byID)
 	delete(taken, gh.CommentID)
 	target := action.PullRequest(gh.Repository, gh.PullRequest.Number)
-	if p.MaxRoundsPerPR > 0 && len(taken) >= p.MaxRoundsPerPR {
+	if p.MaxRoundsPerPR > 0 && len(taken)+r.ciRounds(led, proj, gh.PullRequest.Number, "") >= p.MaxRoundsPerPR {
 		fd.Outcome, fd.Reason = Act, ReasonRoundCap
 		fd.Actions = append(fd.Actions, action.Notice(target, NoticeReviewCap, ""))
 		return true

@@ -339,6 +339,8 @@ func TestPullRequestFollowUpsGroupByName(t *testing.T) {
 		"pr- then notask":        {"pr-gordon-followup-7-rev3", "notask-gordon-followup-7-cmt4-retry1"},
 		"grdn- then grdn-":       {"grdn-5-gordon-followup-7-rev3", "grdn-7-gordon-followup-7-cmt4"},
 		"grdn- then pr-":         {"grdn-7-gordon-followup-7-rev3", "pr-gordon-followup-7-cmt4-retry1"},
+		"CI fix then comment":    {"grdn-5-gordon-followup-7-ci01234567", "grdn-5-gordon-followup-7-cmt4"},
+		"restarted CI fix":       {"grdn-5-gordon-followup-7-cmt3", "grdn-5-gordon-followup-7-ci89abcdef-retry1"},
 	}
 	for name, c := range cases {
 		t.Run(name, func(t *testing.T) {

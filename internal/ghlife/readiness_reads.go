@@ -58,6 +58,7 @@ type checkRunJSON struct {
 	Conclusion  *string   `json:"conclusion"`
 	StartedAt   time.Time `json:"started_at"`
 	CompletedAt time.Time `json:"completed_at"`
+	HTMLURL     string    `json:"html_url"`
 }
 
 // CheckRuns lists the check runs of commit, every page
@@ -80,7 +81,7 @@ func (r Reads) CheckRuns(ctx context.Context, repo, commit string) ([]event.Chec
 		}
 		for _, c := range answer.Runs {
 			run := event.CheckRun{ID: c.ID, Name: c.Name, Status: c.Status, StartedAt: c.StartedAt,
-				CompletedAt: c.CompletedAt}
+				CompletedAt: c.CompletedAt, URL: c.HTMLURL}
 			if c.Conclusion != nil {
 				run.Conclusion = *c.Conclusion
 			}

@@ -24,6 +24,10 @@ func TestNames(t *testing.T) {
 		{Identity{Family: PRFollowUp, Workspace: "vigie", PR: 4, CommentKind: "r", CommentID: 7, HeadRef: "renovate/go"}, "notask-vigie-followup-4-rev7", "renovate/go"},
 		{Identity{Family: PRFollowUp, Workspace: "vigie", PR: 4, CommentKind: "c", CommentID: 7, HeadRef: "kelos/task-12a"}, "notask-vigie-followup-4-cmt7", "kelos/task-12a"},
 		{Identity{Family: PRFollowUp, Workspace: "vigie", PR: 4, CommentKind: "x", CommentID: 7, HeadRef: "b"}, "notask-vigie-followup-4-x7", "b"},
+		{Identity{Family: PRFollowUp, Workspace: "vigie", PR: 4, CommentKind: CIKind, HeadSHA: "0123456789abcdef", GordonTaskID: 12, HeadRef: "kelos/task-12"},
+			"grdn-12-vigie-followup-4-ci01234567", "kelos/task-12"},
+		{Identity{Family: PRFollowUp, Workspace: "vigie", PR: 4, CommentKind: CIKind, HeadSHA: "0123456789abcdef", HeadRef: "b", Retry: 1},
+			"notask-vigie-followup-4-ci01234567-retry1", "b"},
 		// MaxNameLength exactly with the task id; -retry1 or one more digit
 		// would not fit, so those carry WorkspaceCode("maurice-web").
 		{Identity{Family: PRFollowUp, Workspace: "maurice-web", PR: 1234, CommentKind: "r", CommentID: 12345678901234567, GordonTaskID: 12345678901, HeadRef: "kelos/task-12345678901"},
