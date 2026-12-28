@@ -123,7 +123,7 @@ describe("BoardCard planning and actions", () => {
     expect(shown.container.querySelector(".chip")?.textContent).toBe("Planning · Session");
   });
 
-  it("names a Queued task's open blocker as its badge", () => {
+  it("names a Queued task's open blocker as its badge, in full in its tooltip", () => {
     const shown = render(BoardCard, {
       task: summary({ status: "QUEUED" }),
       parent: undefined,
@@ -137,6 +137,7 @@ describe("BoardCard planning and actions", () => {
       ondragend: () => {},
     });
     const badge = shown.container.querySelector(".chip.warning");
+    expect(badge?.getAttribute("title")).toBe("Blocked by Foundation");
     expect(badge?.textContent).toBe("Blocked by Foundation");
   });
 

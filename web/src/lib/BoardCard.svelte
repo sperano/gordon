@@ -112,7 +112,7 @@
 	{/if}
 	<div class="head">
 		<span class="id">{taskNumber(task)}</span>
-		{#if badge}<span class="chip" class:info={badge.tone === 'info'} class:success={badge.tone === 'success'} class:warning={badge.tone === 'warning'}>{badge.text}</span>{/if}
+		{#if badge}<span class="chip" title={badge.text} class:info={badge.tone === 'info'} class:success={badge.tone === 'success'} class:warning={badge.tone === 'warning'}>{badge.text}</span>{/if}
 		<button type="button" class="open" aria-label="Task controls for {task.title}" onclick={() => onopen(task)}>Task controls</button>
 	</div>
 	<a class="title" href={taskHref(task)} draggable="false">{task.title}</a>
@@ -226,7 +226,12 @@
 		align-items: center;
 		gap: var(--space-1) var(--space-2);
 	}
+	/* A long badge (Blocked by <title>) stays on one line, clipped to
+	   the card width with an ellipsis rather than overflowing it. */
 	.head .chip {
+		max-width: 100%;
+		overflow: hidden;
+		text-overflow: ellipsis;
 		white-space: nowrap;
 	}
 	.open {
