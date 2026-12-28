@@ -96,6 +96,9 @@ type Reads struct {
 	// Thread reads, for a merge, the task's comments into
 	// State.Comments: the ready-to-merge notice of the head it merges.
 	Thread bool
+	// Plan reads, for a plan command, the task's plan and the revision
+	// it names (that revision, 0 for none) into State.Plan.
+	Plan int
 }
 
 // ChainTask reports a fresh chain parent whose chain steps through its

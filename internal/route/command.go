@@ -87,10 +87,13 @@ func commandReads(task int64, c event.Command) Reads {
 		Thread: name == event.CommandMerge,
 		// A set-account checks its account against the agent a start would run.
 		ProjectDefaults: name == event.CommandStart || name == event.CommandSetAccount || c.Start, Steps: name == event.CommandRunSteps, RelationCycle: cycle,
-		AgentSubtasks:   subtasks && name != event.CommandWake || name == event.CommandStart || name == event.CommandRestart,
-		Wake:            name == event.CommandWake,
-		LatestRun:       name == event.CommandRestart,
-		SubtaskDefaults: name == event.CommandCreateSubtasks || name == event.CommandCreateSubtask}
+		AgentSubtasks: subtasks && name != event.CommandWake || name == event.CommandStart || name == event.CommandRestart ||
+			name == event.CommandApprovePlan,
+		Wake:      name == event.CommandWake,
+		LatestRun: name == event.CommandRestart,
+		SubtaskDefaults: name == event.CommandCreateSubtasks || name == event.CommandCreateSubtask ||
+			name == event.CommandApprovePlan,
+		Plan: c.Revision}
 }
 
 // commanded is a routed command: its family and what it asks the store
@@ -110,6 +113,8 @@ type commanded struct {
 	// notice is a wake's family posting what happened to each subtask,
 	// whatever its run's family becomes.
 	notice *FamilyDecision
+	// plan is an approve-plan's approval.
+	plan *PlanApproval
 }
 
 // command routes a /v2/ API command from the fresh task; on the global
@@ -155,6 +160,10 @@ func (r Router) commandDecision(ev event.Event, res commanded) Decision {
 	if res.subtasks != nil && res.subtasks.Decide != nil {
 		res.subtasks.Decide.By = ev.DeliveryKey
 	}
+	if res.plan != nil {
+		res.plan.By = ev.DeliveryKey
+		dec.Plan = res.plan
+	}
 	if res.requeue {
 		dec.Requeue = []Requeue{{TaskID: res.task, ProjectID: res.project, Depth: 1}}
 	}
@@ -172,7 +181,8 @@ func (r Router) runCommand(c event.Command, proj profile.Project, t event.Task, 
 		r.runArchived(fd, c, t, led)
 		return res
 	}
-	if r.runAgentCommand(fd, c, t) || r.runSubtaskCommand(&res, c, proj, t, st, led) {
+	if r.runAgentCommand(fd, c, t) || r.runSubtaskCommand(&res, c, proj, t, st, led) ||
+		r.runPlanCommand(&res, c, proj, t, st, led) {
 		return res
 	}
 	r.runTaskCommand(&res, c, proj, t, st, led)

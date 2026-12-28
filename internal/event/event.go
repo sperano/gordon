@@ -378,8 +378,9 @@ func parse(d Delivery) (Event, error) {
 // or an agent's (AgentCommandHeader) but an ask's, which sends it for
 // the owner (askAgent checks the rest of an ask's row), a comment's
 // author from any row but an agent's, a create-task's origin from any
-// row but an agent's (checkCreateTaskOrigin), and a web-only command or
-// an ops create-task from any row but the web app's (checkWebOnly).
+// row but an agent's (checkCreateTaskOrigin), a web-only command or
+// an ops create-task from any row but the web app's (checkWebOnly), and
+// a plan command from Gordon's own row or an agent's (checkPlanOrigin).
 func checkCommandOrigin(d Delivery, c Command) error {
 	synthetic, agent := d.Header(SyntheticHeader) != "", d.Header(AgentCommandHeader) != ""
 	ask := agent && d.Header(AskCommandHeader) != "" && strings.HasPrefix(c.Key, AskKeyPrefix)
@@ -394,6 +395,9 @@ func checkCommandOrigin(d Delivery, c Command) error {
 		return fmt.Errorf("%w: only an agent's comment takes an author", ErrMalformed)
 	}
 	if err := checkWebOnly(c, !synthetic && !agent && d.Header(WebCommandHeader) != "" && IsWebKey(c.Key)); err != nil {
+		return err
+	}
+	if err := checkPlanOrigin(c, synthetic, agent); err != nil {
 		return err
 	}
 	return checkCreateTaskOrigin(c, agent)

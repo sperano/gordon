@@ -1,0 +1,122 @@
+# A task's plan: revisions the project's ask Session proposes, and the
+# owner's approval of one exact revision.
+
+extend type Task {
+  "The task's latest plan revision; null when the task has no plan."
+  plan: PlanRevision
+  "Every revision of the task's plan, oldest first; empty when the task has no plan."
+  planRevisions: [PlanRevision!]!
+  "The owner's approval of one revision of the task's plan; null before one."
+  planApproval: PlanApproval
+}
+
+"How a plan is carried out."
+enum PlanShape {
+  "The task itself implements the plan: one run, with the revision's execution choices."
+  TASK
+  "The plan is split into subtasks of the task: the task gets no run of its own."
+  CHILDREN
+}
+
+"""
+Execution choices of a runnable task. In a revision, null means the
+inherited default; in an approval, each is the value approved (null only
+for cores or memory when no default is configured at all).
+"""
+type PlanChoices {
+  "The agent variant."
+  agent: String
+  "The effort."
+  effort: String
+  "The name of the cores choice."
+  cores: String
+  "The name of the memory limit choice."
+  memory: String
+}
+
+"One subtask a children plan creates."
+type PlanChild {
+  "The child's position in the plan, from 0."
+  position: Int!
+  "The child's title."
+  title: String!
+  "The child's brief (Markdown)."
+  brief: String!
+  "The child's execution choices; each null for the inherited default."
+  choices: PlanChoices!
+  "The positions of the earlier children this one waits for."
+  blockedBy: [Int!]!
+}
+
+"One immutable revision of a task's plan."
+type PlanRevision {
+  "The revision's number, from 1, per task."
+  revision: Int!
+  "The title the task adopts when the revision is approved."
+  title: String!
+  "The brief (Markdown) the task adopts when the revision is approved."
+  brief: String!
+  "The outcome the plan aims at."
+  outcome: String!
+  "What the plan covers."
+  scope: String!
+  "What the plan leaves out."
+  exclusions: [String!]!
+  "The criteria the result is accepted against."
+  acceptanceCriteria: [String!]!
+  "What the plan assumes."
+  assumptions: [String!]!
+  "The questions the plan leaves open."
+  openQuestions: [String!]!
+  "Whether the task implements the plan or splits into children."
+  shape: PlanShape!
+  "The execution choices of a one-task plan, each null for the inherited default; null for a children plan."
+  task: PlanChoices
+  "Why the plan is shaped as it is; null when empty or for a children plan."
+  rationale: String
+  "The subtasks of a children plan, in order; empty for a one-task plan."
+  children: [PlanChild!]!
+  "Who proposed the revision."
+  author: String!
+  "When the revision was proposed."
+  createdAt: Time
+}
+
+"The owner's approval of one revision of a task's plan."
+type PlanApproval {
+  "The approved revision's number."
+  revision: Int!
+  "When it was approved."
+  approvedAt: Time!
+  "The execution choices approved, defaults resolved: the task's one entry for a one-task plan, else one per child in order."
+  resolved: [PlanChoices!]!
+  "Whether the approval is applied: the task adopted the title and brief and its children were queued."
+  applied: Boolean!
+  "The task's title before the plan's replaced it; null until applied."
+  originalTitle: String
+  "The task's description before the plan's brief replaced it, as stored; null until applied or when it had none."
+  originalDescription: String
+  "How originalDescription is written; null when originalDescription is."
+  originalDescriptionFormat: DescriptionFormat
+}
+
+extend type Mutation {
+  """
+  Queues the owner's approval of exactly revision of the task's plan. It
+  adopts the revision's title and brief, resolves and stores the
+  inherited defaults, and for a one-task plan sets the task's agent,
+  effort, cores and memory, then starts it; for a children plan it
+  creates them as approved subtasks the scheduler starts as their
+  dependencies allow, the task itself getting no run. Refused with
+  plan-changed when a newer revision exists, task-done, task-archived,
+  no-plan, unknown-plan-revision, in-progress, not-do-task, and when a
+  choice is no longer configured; a duplicate of the approved revision is
+  refused as plan-approved.
+  """
+  approvePlan(id: ID!, key: String!, revision: Int!): CommandReceipt!
+  """
+  Queues keeping revision of the task's plan as an unapproved draft: it
+  changes nothing else.
+  """
+  keepPlan(id: ID!, key: String!, revision: Int!): CommandReceipt!
+}

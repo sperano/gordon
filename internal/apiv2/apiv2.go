@@ -111,6 +111,7 @@ func (a *API) Handler() http.Handler {
 	mux.HandleFunc(PathTaskTranscript, a.taskTranscript)
 	mux.HandleFunc(PathTask, a.taskStatus)
 	mux.HandleFunc(PathTaskCommands, a.taskCommand)
+	mux.HandleFunc(PathTaskPlan, a.taskPlan)
 	mux.HandleFunc(Prefix, func(w http.ResponseWriter, _ *http.Request) {
 		writeJSON(w, http.StatusNotFound, Error{Error: "not found"})
 	})

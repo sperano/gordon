@@ -29,6 +29,12 @@ const (
 type ResourceChoices struct {
 	Cores  []string
 	Memory []string
+	// DefaultCores and DefaultMemory are the dispatch configuration's
+	// default_cores and default_memory ("" for none): the last default a
+	// run of a task without a choice falls back on, which a plan's
+	// approval resolves as a run would.
+	DefaultCores  string
+	DefaultMemory string
 }
 
 // cmdSetResources sets the task row's cores and memory choices, which

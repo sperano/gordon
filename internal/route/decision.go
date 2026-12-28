@@ -66,6 +66,9 @@ type Decision struct {
 	// proposals, its wake, the owner's go or no-go); the store writes
 	// them in the decision's transaction.
 	Subtasks *SubtaskWrites `json:"subtasks,omitempty"`
+	// Plan is an approve-plan's approval; the store records it in the
+	// decision's transaction, before the subtask writes.
+	Plan *PlanApproval `json:"plan,omitempty"`
 	// Alerts are an Alertmanager notification's alerts; the store
 	// records them in the decision's transaction.
 	Alerts *AlertIntake `json:"alerts,omitempty"`
@@ -225,6 +228,9 @@ type State struct {
 	// LatestRun is the task's latest run a restart restarts, read for a
 	// restart command (Reads.LatestRun); nil unread.
 	LatestRun *LatestRun `json:"latest_run,omitempty"`
+	// Plan is the task's plan a plan command decides on (Reads.Plan):
+	// nil unread, Latest 0 for a task with no revision.
+	Plan *PlanState `json:"plan,omitempty"`
 }
 
 // PRHistory is what the review-round caps count rounds from.

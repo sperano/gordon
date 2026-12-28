@@ -111,7 +111,8 @@ func (s *Store) CompleteWith(ctx context.Context, l Lease, dec route.Decision, t
 
 // admitDecision applies to dec what the commit reads before its status
 // is changed: the scheduler's admission of a chain's starts, the
-// refusal of unapproved start runs, the subtask writes and the alerts.
+// refusal of unapproved start runs, a plan's approval, the subtask
+// writes and the alerts.
 func admitDecision(ctx context.Context, tx pgx.Tx, dec *route.Decision) error {
 	// The scheduler admits a chain's starts first: its schedule is
 	// recorded with the decision as admitted.
@@ -124,10 +125,36 @@ func admitDecision(ctx context.Context, tx pgx.Tx, dec *route.Decision) error {
 	}
 	// The subtask writes go before the status: they may refuse the
 	// decision, or change its status (decideProposals).
-	if err := recordSubtasks(ctx, tx, dec); err != nil {
+	if err := recordPlanned(ctx, tx, dec); err != nil {
 		return err
 	}
 	return recordAlerts(ctx, tx, dec.Alerts)
+}
+
+// recordPlanned records dec's plan approval, then its subtask writes:
+// a refused approval drops its children's writes, and a refusal of the
+// children (the subtask cap reached since the router read) undoes the
+// approval, in a savepoint, so an approval is never left without them.
+func recordPlanned(ctx context.Context, tx pgx.Tx, dec *route.Decision) error {
+	if dec.Plan == nil {
+		return recordSubtasks(ctx, tx, dec)
+	}
+	sp, err := tx.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	if err := recordPlan(ctx, sp, dec); err != nil {
+		return err
+	}
+	children := dec.Subtasks != nil
+	if err := recordSubtasks(ctx, sp, dec); err != nil {
+		return err
+	}
+	if dec.Plan != nil && children && dec.Subtasks == nil {
+		dec.Plan = nil
+		return sp.Rollback(ctx)
+	}
+	return sp.Commit(ctx)
 }
 
 // recordFamilies records each family's runs and actions and sets dec's

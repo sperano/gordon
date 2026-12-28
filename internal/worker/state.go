@@ -125,6 +125,9 @@ type StateReader struct {
 	// Subtasks reads a task's agent-created subtasks and fired wakes
 	// (nil: a decision that needs them is retried).
 	Subtasks AgentSubtaskReader
+	// Plans reads a task's plan for a plan command (nil: such a command
+	// is retried).
+	Plans PlanReader
 	// Builds is the image catalogue the router routes pushes against
 	// (nil: image builds off, no push's net change is read); Changes
 	// reads a push's net change for the images' file patterns (nil:
@@ -235,6 +238,9 @@ func (s StateReader) readTaskRelated(ctx context.Context, ev event.Event, need r
 	}
 	if need.LatestRun && st.Task != nil {
 		errs = append(errs, s.readLatestRun(ctx, st))
+	}
+	if need.Plan > 0 && st.Task != nil {
+		errs = append(errs, s.readPlan(ctx, need.Plan, st))
 	}
 	if need.Parents && st.Task != nil {
 		errs = append(errs, s.readParents(ctx, st))

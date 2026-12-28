@@ -31,9 +31,10 @@ type askOwnerTool struct {
 // resources, description), then the thread tools (note, retract), then
 // the relay tool (the owner's do message), then the pull
 // request tools (re-review, merge when green, run steps), then
-// the proposal tools (the owner's go and no-go).
+// the proposal tools (the owner's go and no-go), then the plan tool
+// (propose_plan).
 var askOwnerTools = slices.Concat(lifecycleTools, fieldTools, messageTools, relayTools, pullTools,
-	proposalTools)
+	proposalTools, planTools)
 
 // askOwnerToolDefs are askOwnerTools' definitions.
 func askOwnerToolDefs() []tool {

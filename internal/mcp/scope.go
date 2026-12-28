@@ -52,6 +52,9 @@ type Reads struct {
 	// Descriptions writes an ask's description edit (nil:
 	// edit_description answers unavailable).
 	Descriptions DescriptionEditor
+	// Plans records an ask's plan revisions (nil: propose_plan answers
+	// unavailable).
+	Plans PlanWriter
 	// Projects reports whether a name is a configured project's: the
 	// projects the cluster triage files in (nil: its tools answer
 	// unavailable).

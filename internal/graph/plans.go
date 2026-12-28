@@ -1,0 +1,101 @@
+package graph
+
+import (
+	"context"
+
+	"github.com/sperano/gordon/internal/route"
+	"github.com/sperano/gordon/internal/store"
+)
+
+// planOf reads task's plan.
+func (r *Resolver) planOf(ctx context.Context, task *Task) (store.TaskPlan, error) {
+	return r.Store.PlanOf(ctx, int64(task.ID))
+}
+
+// latestPlan is task's latest plan revision, nil without a plan.
+func (r *Resolver) latestPlan(ctx context.Context, task *Task) (*PlanRevision, error) {
+	p, err := r.planOf(ctx, task)
+	if err != nil || p.Latest() == nil {
+		return nil, err
+	}
+	rev := planRevision(*p.Latest())
+	return &rev, nil
+}
+
+// planRevisions are every revision of task's plan, oldest first.
+func (r *Resolver) planRevisions(ctx context.Context, task *Task) ([]PlanRevision, error) {
+	p, err := r.planOf(ctx, task)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]PlanRevision, len(p.Revisions))
+	for i, rev := range p.Revisions {
+		out[i] = planRevision(rev)
+	}
+	return out, nil
+}
+
+// planApproval is the approval of task's plan, nil before one.
+func (r *Resolver) planApproval(ctx context.Context, task *Task) (*PlanApproval, error) {
+	p, err := r.planOf(ctx, task)
+	if err != nil || p.Approval == nil {
+		return nil, err
+	}
+	return planApproval(*p.Approval), nil
+}
+
+// planRevision is the schema's view of a stored revision.
+func planRevision(s store.PlanRevisionRecord) PlanRevision {
+	at := s.CreatedAt
+	out := PlanRevision{Revision: s.Revision, Title: s.Title, Brief: s.Brief, Outcome: s.Outcome, Scope: s.Scope,
+		Exclusions: emptyIfNil(s.Exclusions), AcceptanceCriteria: emptyIfNil(s.Acceptance),
+		Assumptions: emptyIfNil(s.Assumptions), OpenQuestions: emptyIfNil(s.Questions),
+		Shape: PlanShapeTask, Children: []PlanChild{}, Author: s.Author, CreatedAt: &at}
+	if s.Shape != route.PlanShapeChildren {
+		out.Task = planChoices(s.Task)
+		out.Rationale = optional(s.Rationale)
+		return out
+	}
+	out.Shape = PlanShapeChildren
+	for i, c := range s.Children {
+		out.Children = append(out.Children, PlanChild{Position: i, Title: c.Title, Brief: c.Brief,
+			Choices: planChoices(c.PlanChoices), BlockedBy: emptyIfNil(c.BlockedBy)})
+	}
+	return out
+}
+
+// planApproval is the schema's view of a stored approval.
+func planApproval(s store.PlanApprovalRecord) *PlanApproval {
+	out := &PlanApproval{Revision: s.Revision, ApprovedAt: s.ApprovedAt, Applied: s.Applied,
+		Resolved: []PlanChoices{}}
+	if t := s.Resolved.Task; t != nil {
+		out.Resolved = append(out.Resolved, *planChoices(*t))
+	}
+	for _, c := range s.Resolved.Children {
+		out.Resolved = append(out.Resolved, *planChoices(c))
+	}
+	if !s.Applied {
+		return out
+	}
+	title := s.Original.Title
+	out.OriginalTitle = &title
+	if d := s.Original.Description; d.Set {
+		text, format := d.Text, descriptionFormatOf(d.Format)
+		out.OriginalDescription, out.OriginalDescriptionFormat = &text, &format
+	}
+	return out
+}
+
+// planChoices is the schema's view of stored choices: "" is null.
+func planChoices(c route.PlanChoices) *PlanChoices {
+	return &PlanChoices{Agent: optional(c.Agent), Effort: optional(c.Effort),
+		Cores: optional(c.Cores), Memory: optional(c.Memory)}
+}
+
+// emptyIfNil is in, or an empty slice for nil, so a list answers [] not null.
+func emptyIfNil[T any](in []T) []T {
+	if in == nil {
+		return []T{}
+	}
+	return in
+}

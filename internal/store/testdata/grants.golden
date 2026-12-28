@@ -23,6 +23,7 @@ receiver notice_posts none
 receiver notifications none
 receiver ntfy_sends none
 receiver page_views none
+receiver plan_revisions SELECT all
 receiver post_merge_steps none
 receiver project_marks none
 receiver project_settings SELECT all
@@ -48,6 +49,7 @@ receiver tags none
 receiver task_attachment_chunks none
 receiver task_attachments none
 receiver task_labels none
+receiver task_plans SELECT all
 receiver task_pull_requests none
 receiver task_relations none
 receiver task_status_changes none
@@ -92,6 +94,7 @@ web ntfy_sends none
 web page_views SELECT all
 web page_views INSERT all
 web page_views UPDATE views; not day, route
+web plan_revisions SELECT all
 web post_merge_steps none
 web project_marks SELECT all
 web project_marks INSERT archived, favorite, project, updated_by; not updated_at
@@ -127,6 +130,7 @@ web task_attachment_chunks INSERT all
 web task_attachments SELECT all
 web task_attachments INSERT author, bytes, content_type, created_at, file_name, sha256, size, task_id, upload_id; not id, imported_at, missing
 web task_labels none
+web task_plans SELECT all
 web task_pull_requests SELECT all
 web task_relations SELECT all
 web task_status_changes none
@@ -205,6 +209,8 @@ worker ntfy_sends INSERT all
 worker ntfy_sends UPDATE outcome, updated_at; not attempt, head_sha, reserved_at, task_key
 worker page_views SELECT all
 worker page_views DELETE
+worker plan_revisions SELECT all
+worker plan_revisions INSERT all
 worker post_merge_steps SELECT all
 worker post_merge_steps INSERT all
 worker post_merge_steps UPDATE bound_at, merge_sha, pr_number, repository; not after_argocd_app, args, declared_at, declared_by, id, position, recipe, task_key
@@ -266,6 +272,9 @@ worker task_labels SELECT all
 worker task_labels INSERT all
 worker task_labels UPDATE created_by; not created_at, task_id, title
 worker task_labels DELETE
+worker task_plans SELECT all
+worker task_plans INSERT all
+worker task_plans UPDATE applied_at, approved_at, approved_by, approved_revision, latest, original_description, original_format, original_title, resolved, updated_at; not task_id
 worker task_pull_requests SELECT all
 worker task_pull_requests INSERT all
 worker task_relations SELECT all

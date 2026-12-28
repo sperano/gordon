@@ -257,6 +257,8 @@ func TestCommandDetail(t *testing.T) {
 			Resources: &event.CommandResources{Memory: "16Gi"}},
 		"set-account primary":       {Name: event.CommandSetAccount, Account: new("primary")},
 		"set-account default":       {Name: event.CommandSetAccount, Account: new("")},
+		"approve-plan revision 3":   {Name: event.CommandApprovePlan, Revision: 3},
+		"keep-plan revision 1":      {Name: event.CommandKeepPlan, Revision: 1},
 		"move dummy":                {Name: event.CommandMove, Project: "dummy"},
 		"retract":                   {Name: event.CommandRetract},
 		"ask":                       {Name: event.CommandAsk, Text: "why?"},

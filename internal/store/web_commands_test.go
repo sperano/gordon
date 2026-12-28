@@ -125,13 +125,17 @@ func ownerCommands() []event.Command {
 	setMode := webCommand(event.CommandSetMode, "set-mode")
 	setMode.Mode, setMode.OpsTarget = event.SetModeOps, "aws"
 	cancelBuild := event.Command{Key: event.WebKeyPrefix + "cancel-build", Name: event.CommandCancelBuild, Build: "b-1"}
+	approvePlan := webCommand(event.CommandApprovePlan, "approve-plan")
+	approvePlan.Revision = 2
+	keepPlan := webCommand(event.CommandKeepPlan, "keep-plan")
+	keepPlan.Revision = 2
 	return []event.Command{do, note, start, webCommand(event.CommandCancel, "cancel"),
 		webCommand(event.CommandRestart, "restart"), webCommand(event.CommandClose, "close"),
 		webCommand(event.CommandComplete, "complete"),
 		webCommand(event.CommandReReview, "rr"), webCommand(event.CommandMergeWhenGreen, "mwg"),
 		webCommand(event.CommandCancelMergeWhenGreen, "cmwg"), webCommand(event.CommandMerge, "merge"), rel,
 		webCommand(event.CommandRunSteps, "steps"), retract, ask, fanOut, fix, setAgent, resources, account, webCreate("create"),
-		approve, reject, move, webCommand(event.CommandDelete, "delete"), cancelBuild, setMode}
+		approve, reject, move, webCommand(event.CommandDelete, "delete"), cancelBuild, setMode, approvePlan, keepPlan}
 }
 
 // TestWebRoleStoresEveryWebCommand: each command of event.WebCommands

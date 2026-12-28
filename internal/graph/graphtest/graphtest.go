@@ -58,6 +58,8 @@ type Store struct {
 	Asks map[string]store.AskActivity
 	// Subtasks are the agent subtasks of each parent, by Gordon id.
 	Subtasks map[int64]route.AgentSubtasks
+	// Plans are the tasks' plans, by Gordon id.
+	Plans map[int64]store.TaskPlan
 	// Attachments are the imported attachments, by Gordon task id;
 	// Content their content, by attachment id.
 	Attachments map[int64][]store.StoredAttachment

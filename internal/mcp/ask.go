@@ -15,9 +15,10 @@ import (
 // the field tools and the description edit, the owner's note and
 // retract, the owner's do message relayed in the ask's words,
 // the pull request's re-review, merge when green and go for its
-// post-merge steps, and the owner's go and no-go on an agent's
-// proposals) follow them. An ask sends any of these writes only when the
-// owner's message asks for it (askInstructions). An ask is no run of its
+// post-merge steps, the owner's go and no-go on an agent's proposals,
+// and the plan tool, propose_plan) follow them. An ask sends any of
+// these writes only when the owner's message asks for it
+// (askInstructions). An ask is no run of its
 // task: nothing wakes it, so it gets neither wait_for_subtasks nor
 // create_subtasks' wake, no post_comment (the ask's reply is its
 // comment) and no tool that declares or lists steps (only run_steps, the
@@ -124,7 +125,8 @@ const askInstructions = "Gordon's task tools for an ask on a task. Without task_
 	"merge_when_green, run_steps, approve_subtasks, reject_subtasks) send the owner's command on the asked task or the task task_id names: " +
 	"Gordon decides it as the owner's from the task's fresh state, and one that does nothing gets a notice with " +
 	"its reason in the task's transcript. edit_description replaces that task's description at once, recorded " +
-	"as your edit. submit_image_build queues a build of one of the asked task's project's own images, " +
+	"as your edit. propose_plan records a new revision of the task's plan, which only the owner approves; it " +
+	"approves and starts nothing. submit_image_build queues a build of one of the asked task's project's own images, " +
 	"only while the owner's ask is under way and only when that ask requests it; report its id and status in " +
 	"your answer. add_note records the owner's note, which starts nothing and no model reads; retract takes " +
 	"back the task's queued messages. send_do relays the owner's do message, the owner's instruction in your " +

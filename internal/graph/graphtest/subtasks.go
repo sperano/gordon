@@ -36,3 +36,13 @@ func (s *Store) ProposalOf(_ context.Context, task int64) (store.OwnProposal, er
 	}
 	return store.OwnProposal{}, nil
 }
+
+// PlanOf implements graph.Store.
+func (s *Store) PlanOf(_ context.Context, task int64) (store.TaskPlan, error) {
+	s.Lock()
+	defer s.Unlock()
+	if err := s.read("PlanOf"); err != nil {
+		return store.TaskPlan{}, err
+	}
+	return s.Plans[task], nil
+}

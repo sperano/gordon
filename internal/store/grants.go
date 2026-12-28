@@ -49,6 +49,7 @@ var workerTables = []string{
 	"image_builds",
 	"notice_posts",
 	"ntfy_sends",
+	"plan_revisions",
 	"post_merge_steps",
 	"project_settings",
 	"pull_request_drafts",
@@ -66,6 +67,7 @@ var workerTables = []string{
 	"sibling_trial_merges",
 	"subtask_wakes",
 	"task_labels",
+	"task_plans",
 	"task_pull_requests",
 	"task_relations",
 	"tasks",
@@ -134,6 +136,11 @@ var workerUpdates = map[string]string{
 	// A wake gains members and requests while pending (the backstop
 	// marks its tries), then fires or is cancelled; its parent is fixed.
 	"subtask_wakes": "state, members, requests, results, updated_at, fired_at, tried_at",
+	// A plan's head takes each revision's number, then its approval
+	// once, and once applied the task's original idea; its task is
+	// fixed. A plan revision has none: it is fixed once proposed.
+	"task_plans": "latest, approved_revision, approved_by, approved_at, resolved, original_title, " +
+		"original_description, original_format, applied_at, updated_at",
 	// A speculative resolution is settled once; its heads are fixed.
 	"sibling_resolutions": "outcome, settled_at",
 	// An ntfy send's reservation gets its outcome; its head and attempt
@@ -448,7 +455,7 @@ const receiverColumns = "source, delivery_key, request_key, kind, scope, headers
 // insert a delivery's own columns, read the new row's id (RETURNING) and
 // the delivery keys, read both tracks' schema versions (readiness,
 // /v2/health), read and edit project settings (/v2/), and read a task's
-// ids and its transcript (/v2/), nothing else:
+// ids, its transcript and its plan (/v2/), nothing else:
 // it cannot read a stored body, a decision or the outbox. The web role
 // reads the tasks, their relations, pull requests, transcripts, runs and
 // run streams (webTables, webRunColumns), the accounts' limit stops and
@@ -540,7 +547,16 @@ func receiverGrants(name, revoke, usage string) []string {
 		"GRANT SELECT (" + receiverTaskColumns + ") ON tasks TO " + role,
 		"GRANT SELECT ON transcript_entries TO " + role,
 		"GRANT SELECT ON global_chat_entries TO " + role,
+		"GRANT SELECT ON " + strings.Join(planTables, ", ") + " TO " + role,
 	}
+}
+
+// planTables are a task's plan (its revisions and its head): the worker
+// writes them (workerTables), the receiver's /v2/ API and the web role
+// read them.
+var planTables = []string{
+	"plan_revisions",
+	"task_plans",
 }
 
 // shared reports whether two role names are one login.
