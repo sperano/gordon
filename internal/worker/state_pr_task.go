@@ -22,7 +22,7 @@ type LinkedTasks interface {
 var errNoLinkedTasks = errors.New("no linked task reader")
 
 // readPRTask reads the fresh pull request's linked task for project: the
-// task row's agent, fix-suggestions flag and cores and memory choices
+// task row's agent, effort, fix-suggestions flag and cores and memory choices
 // and the project's default agent, then the task's fresh labels.
 // A task that no longer exists selects nothing by label (its row's
 // choices still apply); any other failure leaves the linked task unread,
@@ -36,7 +36,7 @@ func (s StateReader) readPRTask(ctx context.Context, project string, st *route.S
 	if err != nil {
 		return err
 	}
-	t := route.PRTask{Ref: ref, Row: lt.Project != "" || foreign, Agent: lt.Agent,
+	t := route.PRTask{Ref: ref, Row: lt.Project != "" || foreign, Agent: lt.Agent, Effort: lt.Effort,
 		DefaultAgent: lt.DefaultAgent, FixSuggestions: lt.FixSuggestions, Resources: lt.Resources}
 	if t.Row && !foreign {
 		task, err := s.Tasks.Task(ctx, ref.ID)

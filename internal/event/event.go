@@ -170,6 +170,10 @@ type Task struct {
 	// Account is the task row's subscription account choice, "" for
 	// none: set-agent refuses an agent whose runner cannot run it.
 	Account string `json:"account,omitempty"`
+	// Effort is the task row's effort, "" for none: the task's
+	// implementation runs take it instead of their variant's
+	// (profile.Request.Effort), refused when the runner no longer takes it.
+	Effort string `json:"effort,omitempty"`
 }
 
 // OriginGlobalChat is the origin of the one task holding the global chat.

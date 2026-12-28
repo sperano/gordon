@@ -146,7 +146,8 @@ func (r Router) agentStart(proj profile.Project, ev event.Event, fresh event.Tas
 	variant, _ := r.assignment(fresh)
 	id := taskLed(fresh, opsIdentity(run.Identity{Family: family, Project: proj.Name, Variant: variant,
 		TaskID: fresh.ID}, mode))
-	if rn, submit, ok := r.submit(&fd, led, id, profile.Request{Project: proj.Name, Variant: variant, Mode: mode}); ok {
+	if rn, submit, ok := r.submit(&fd, led, id, profile.Request{Project: proj.Name, Variant: variant, Mode: mode,
+		Effort: fresh.Effort}); ok {
 		r.announce(&fd, fresh, rn, submit)
 	}
 	return fd

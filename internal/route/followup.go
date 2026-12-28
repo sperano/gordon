@@ -19,7 +19,8 @@ func (r Router) followUp(fd *FamilyDecision, led Ledger, proj profile.Project, t
 	variant, _ := r.assignment(t)
 	id := taskLed(t, run.Identity{Family: fd.Family, Project: proj.Name, Variant: variant, TaskID: t.ID,
 		MessageID: req.message})
-	rn, submit, ok := r.submit(fd, led, id, profile.Request{Project: proj.Name, Variant: variant, Mode: profile.ModeFollowUp})
+	rn, submit, ok := r.submit(fd, led, id, profile.Request{Project: proj.Name, Variant: variant, Mode: profile.ModeFollowUp,
+		Effort: t.Effort})
 	if !ok {
 		return
 	}

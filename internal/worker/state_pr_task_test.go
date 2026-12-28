@@ -22,6 +22,7 @@ import (
 type fakeLinked struct {
 	projects    map[int64]string
 	agents      map[int64]string
+	efforts     map[int64]string
 	defaults    map[string]string
 	suggestions map[int64]bool
 	resources   map[int64]route.Resources
@@ -31,7 +32,7 @@ type fakeLinked struct {
 
 func (f *fakeLinked) LinkedTask(_ context.Context, id int64, project string) (store.LinkedTask, error) {
 	f.reads = append(f.reads, fmt.Sprintf("%d@%s", id, project))
-	return store.LinkedTask{Project: f.projects[id], Agent: f.agents[id], DefaultAgent: f.defaults[project],
+	return store.LinkedTask{Project: f.projects[id], Agent: f.agents[id], Effort: f.efforts[id], DefaultAgent: f.defaults[project],
 		FixSuggestions: f.suggestions[id], Resources: f.resources[id]}, f.err
 }
 
@@ -50,7 +51,7 @@ func prCommentEvent(cfg profile.Config) event.Event {
 
 // TestStateReaderReadsThePRsLinkedTask: a request on a pull request reads
 // its linked task after the fresh pull request: the task row's agent,
-// fix-suggestions flag, cores and memory choices and Gordon id, the
+// effort, fix-suggestions flag, cores and memory choices and Gordon id, the
 // project's default agent and the task's labels; a pull
 // request on another branch reads only the project's default.
 func TestStateReaderReadsThePRsLinkedTask(t *testing.T) {
@@ -60,12 +61,13 @@ func TestStateReaderReadsThePRsLinkedTask(t *testing.T) {
 	agent := fixedPRs{pr: event.PullRequest{Number: 3, Repository: cfg.Projects[0].Repository, Author: cfg.Policy.GitHubOwner, State: event.PullRequestOpen,
 		HeadRef: "kelos/task-5"}}
 	linked := &fakeLinked{projects: map[int64]string{5: proj}, agents: map[int64]string{5: "gpt-sol"},
-		defaults: map[string]string{proj: "claude-sonnet"}, suggestions: map[int64]bool{5: true},
-		resources: map[int64]route.Resources{5: {Cores: "cores:8", Memory: "memory:16"}}}
+		efforts: map[int64]string{5: "high"}, defaults: map[string]string{proj: "claude-sonnet"},
+		suggestions: map[int64]bool{5: true}, resources: map[int64]route.Resources{5: {Cores: "cores:8", Memory: "memory:16"}}}
 	st, err := StateReader{Config: cfg, PRs: agent, Linked: linked, Tasks: taskFive()}.Read(context.Background(), ev, replay.Ledger{})
-	want := route.PRTask{Ref: run.GordonRef(5), Row: true, Agent: "gpt-sol", DefaultAgent: "claude-sonnet",
+	want := route.PRTask{Ref: run.GordonRef(5), Row: true, Agent: "gpt-sol", Effort: "high", DefaultAgent: "claude-sonnet",
 		Labels: []string{"cores:4"}, FixSuggestions: true, Resources: route.Resources{Cores: "cores:8", Memory: "memory:16"}}
 	if err != nil || st.PRTask == nil || st.PRTask.Row != want.Row || st.PRTask.Ref != want.Ref || st.PRTask.Agent != want.Agent ||
+		st.PRTask.Effort != want.Effort ||
 		st.PRTask.DefaultAgent != want.DefaultAgent || !slices.Equal(st.PRTask.Labels, want.Labels) ||
 		st.PRTask.FixSuggestions != want.FixSuggestions || st.PRTask.Resources != want.Resources {
 		t.Fatalf("linked task %+v (%v), want %+v", st.PRTask, err, want)
