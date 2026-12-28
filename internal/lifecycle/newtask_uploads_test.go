@@ -28,10 +28,19 @@ type fakeUploadStore struct {
 	order []int64
 	// failCopy fails every copy.
 	failCopy error
+	// sources are the attachments with stored content CopyAttachments
+	// copies (70 and 71); copies maps each copy, by its task and source,
+	// and copyOrder lists them in order; failAttach fails every
+	// attachment copy.
+	sources    map[int64]bool
+	copies     map[[2]int64]bool
+	copyOrder  []int64
+	failAttach error
 }
 
 func newUploadStore(g *fakeGordon) *fakeUploadStore {
-	return &fakeUploadStore{g: g, uploads: map[int64]bool{7: true, 9: true}, copied: map[int64]int64{}}
+	return &fakeUploadStore{g: g, uploads: map[int64]bool{7: true, 9: true}, copied: map[int64]int64{},
+		sources: map[int64]bool{70: true, 71: true}, copies: map[[2]int64]bool{}}
 }
 
 func (s *fakeUploadStore) CopyUploads(_ context.Context, task int64, uploads []int64) ([]store.StoredAttachment, error) {

@@ -10,7 +10,8 @@ import (
 
 // Task attachments (migration v2 0013, 0028): the retired import
 // stored each attachment's metadata, and its content as chunks when it
-// could read it, or why not; an upload is copied in whole (CopyUploads). The web role reads them back (the
+// could read it, or why not; an upload is copied in whole (CopyUploads), as is another task's attachment
+// (CopyAttachments). The web role reads them back (the
 // task page's list and GET /api/attachments/{id}), the worker too (the
 // MCP server's attachment tools).
 
@@ -35,7 +36,7 @@ const NoUploadID int64 = 0
 type StoredAttachment struct {
 	ID int64
 	// UploadID is the upload it was copied from, NoUploadID for one the
-	// import copied.
+	// import copied or one copied from another attachment.
 	UploadID    int64
 	FileName    string
 	ContentType string

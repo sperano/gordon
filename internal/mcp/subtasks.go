@@ -76,6 +76,7 @@ var subtaskItemSchema = map[string]any{"type": "object", "additionalProperties":
 		"memory": choiceProperty("memory"),
 		"blocked_by": map[string]any{"type": "array", "uniqueItems": true, "description": "Positions (from 0) " +
 			"of earlier subtasks of this call it waits for.", "items": map[string]any{"type": "integer", "minimum": 0}},
+		"copy_attachments": copyAttachmentsProperty,
 	}}
 
 // subtaskTools are the agent subtask tools, after the other write tools.
@@ -115,6 +116,9 @@ func (s *Server) createSubtasks(ctx context.Context, task int64, raw json.RawMes
 	var a subtasksArgs
 	t, err := s.own(ctx, task, raw, &a)
 	if err != nil {
+		return nil, err
+	}
+	if err := s.checkCopies(ctx, t.ID, subtaskCopies(a.Subtasks)); err != nil {
 		return nil, err
 	}
 	c := event.Command{Name: event.CommandCreateSubtasks,

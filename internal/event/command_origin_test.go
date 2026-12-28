@@ -82,6 +82,7 @@ func TestCreateTaskOriginByRow(t *testing.T) {
 		{"web app's plan-now task", planNow, web, ""},
 		{"agent's uploads", triage(func(n *event.CommandNewTask) { n.Attachments = []int64{7} }), agent,
 			"an agent's create-task neither sends, branches nor attaches"},
+		{"agent's copies", triage(func(n *event.CommandNewTask) { n.CopyAttachments = []int64{7} }), agent, ""},
 		{"agent's auto-merge", triage(func(n *event.CommandNewTask) { n.AutoMerge = new(true) }), agent,
 			"an agent's create-task does not set auto-merge"},
 		{"agent's no-auto-merge", triage(func(n *event.CommandNewTask) { n.AutoMerge = new(false) }), agent,

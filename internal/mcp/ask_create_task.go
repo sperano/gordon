@@ -46,13 +46,16 @@ func (s *Server) askCreateTask(ctx context.Context, task int64, raw json.RawMess
 	if err := s.configured(project); err != nil {
 		return nil, err
 	}
+	if err := s.checkCopies(ctx, t.ID, a.CopyAttachments); err != nil {
+		return nil, err
+	}
 	mode := a.Mode
 	if mode == "" {
 		mode = event.SubtaskDo
 	}
 	c := event.Command{Name: event.CommandCreateSubtasks, Subtasks: &event.CommandSubtasks{Standalone: true,
 		Items: []event.CommandNewSubtask{{Title: a.Title, Description: a.Description, Mode: mode, Agent: a.Agent,
-			Effort: a.Effort, Project: project}}}}
+			Effort: a.Effort, Project: project, CopyAttachments: a.CopyAttachments}}}}
 	if err := s.checkProposalRoom(ctx, t, 1); err != nil {
 		return nil, err
 	}

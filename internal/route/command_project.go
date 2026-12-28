@@ -119,6 +119,10 @@ type NewTaskSpec struct {
 	// Attachments are the uploads (their ids) the executor attaches to the
 	// task once it is created, before its first message.
 	Attachments []int64 `json:"attachments,omitempty"`
+	// CopyAttachments are the existing attachments (their ids) the
+	// executor copies into the task once it is created, before its first
+	// message.
+	CopyAttachments []int64 `json:"copy_attachments,omitempty"`
 }
 
 // NewTask resolves a create-task's task in proj against the trusted
@@ -172,6 +176,7 @@ func (r Router) NewTask(proj profile.Project, d ProjectDefaults, n event.Command
 	}
 	spec.Branch = n.BranchParent()
 	spec.Attachments = n.Attachments
+	spec.CopyAttachments = n.CopyAttachments
 	return spec, ""
 }
 
