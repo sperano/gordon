@@ -83,7 +83,7 @@ func commandReads(task int64, c event.Command) Reads {
 	name := c.Name
 	subtasks := slices.Contains(event.SubtaskCommands, name) || name == event.CommandCreateSubtask
 	return Reads{Task: task, OwnerRequest: true, TaskPullRequest: name == event.CommandReReview || name == event.CommandMove ||
-		name == event.CommandDelete || name == event.CommandMerge,
+		name == event.CommandDelete || name == event.CommandMerge || name == event.CommandEdit,
 		Thread: name == event.CommandMerge,
 		// A set-account checks its account against the agent a start would run.
 		ProjectDefaults: name == event.CommandStart || name == event.CommandSetAccount || c.Start, Steps: name == event.CommandRunSteps, RelationCycle: cycle,
@@ -266,6 +266,8 @@ func (r Router) runSettingCommand(fd *FamilyDecision, c event.Command, proj prof
 		r.cmdMove(fd, c, t, st.PullRequest, led)
 	case event.CommandDelete:
 		r.cmdDelete(fd, c, t, st.PullRequest, led)
+	case event.CommandEdit:
+		r.cmdEdit(fd, c, t, st.PullRequest, led)
 	}
 }
 

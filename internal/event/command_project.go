@@ -53,6 +53,9 @@ type CommandNewTask struct {
 	Mode      string `json:"mode,omitempty"`
 	OpsTarget string `json:"ops_target,omitempty"`
 	Effort    string `json:"effort,omitempty"`
+	// Priority is one of TaskPriorities, "" for none (a new task's
+	// default).
+	Priority string `json:"priority,omitempty"`
 	// Cores and Memory name choices in the trusted dispatch configuration.
 	Cores  string `json:"cores,omitempty"`
 	Memory string `json:"memory,omitempty"`
@@ -177,6 +180,8 @@ func (n CommandNewTask) validFields() error {
 		return fmt.Errorf("%w: mode %q: a new task takes one of %v", ErrMalformed, n.Mode, NewTaskModes)
 	case n.Effort != "" && (len(n.Effort) > MaxEffortLength || !effortName.MatchString(n.Effort)):
 		return fmt.Errorf("%w: effort must be 1 to %d characters of a-z 0-9 -", ErrMalformed, MaxEffortLength)
+	case n.Priority != "" && !slices.Contains(TaskPriorities, n.Priority):
+		return errBadPriority(n.Priority)
 	case len(n.Relations) > MaxNewTaskRelations:
 		return fmt.Errorf("%w: a new task takes at most %d relations", ErrMalformed, MaxNewTaskRelations)
 	}

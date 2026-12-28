@@ -148,6 +148,12 @@ const (
 	// Value's (route.ModeValue: "do", or "ops:<target>"): the owner's
 	// set-mode command, once per command (its key ends the action's).
 	SetMode Kind = "set-mode"
+	// EditTask writes the fields of the target task's row Detail names
+	// (route.TaskEdit, JSON: its title, description, effort and
+	// priority), each unless an edit-task of the task queued after it
+	// writes that field too: an agent's edit command, once per command
+	// (its key ends the action's).
+	EditTask Kind = "edit-task"
 	// SetResources sets the target task's row's cores and memory
 	// choices to Detail's (event.CommandResources, JSON; "" for none):
 	// the owner's set-resources command, once per command (its key ends

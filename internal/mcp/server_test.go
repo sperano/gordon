@@ -184,7 +184,7 @@ func TestToolsListNamesEveryTool(t *testing.T) {
 	for _, tl := range got.Tools {
 		names = append(names, tl.Name)
 		steps := tl.Name == ToolSetPostMergeSteps
-		queued := slices.ContainsFunc(slices.Concat(writeTools, subtaskTools, []tool{moveTool, createTaskTool}),
+		queued := slices.ContainsFunc(slices.Concat(writeTools, subtaskTools, []tool{moveTool, editTaskTool, createTaskTool}),
 			func(w tool) bool { return w.Name == tl.Name })
 		write := steps || queued
 		if tl.Annotations["readOnlyHint"] != !write || (steps && tl.Annotations["idempotentHint"] != true) ||
@@ -196,8 +196,8 @@ func TestToolsListNamesEveryTool(t *testing.T) {
 	}
 	want := []string{"get_task", "read_transcript", "list_relations", "list_subtasks", "list_attachments", "get_attachment",
 		"set_post_merge_steps", "list_post_merge_steps", "post_comment", "create_subtask", "set_relation", "set_flag",
-		"create_subtasks", "wait_for_subtasks", "move_task", "create_task", "github_rate_limits", "get_request_status",
-		"list_agents"}
+		"create_subtasks", "wait_for_subtasks", "move_task", "edit_task", "create_task", "github_rate_limits",
+		"get_request_status", "list_agents"}
 	if !reflect.DeepEqual(names, want) {
 		t.Fatalf("tools %v, want %v", names, want)
 	}
@@ -208,7 +208,7 @@ func TestToolsListNamesEveryTool(t *testing.T) {
 		t.Fatalf("set_post_merge_steps required %v", req)
 	}
 	required := map[int][]any{8: {"text"}, 9: {"title"}, 10: {"kind", "other_task_id"}, 11: {"flag", "value"},
-		12: {"subtasks"}, 17: {"tool", "request_id"}}
+		12: {"subtasks"}, 18: {"tool", "request_id"}}
 	for i, want := range required {
 		if req := got.Tools[i].InputSchema["required"]; !reflect.DeepEqual(req, want) {
 			t.Errorf("%s required %v, want %v", got.Tools[i].Name, req, want)
@@ -243,11 +243,14 @@ func TestTaskTokenInitializeGivesItsInstructions(t *testing.T) {
 		"return is private: never put a Gordon task id, task link, title, description, comment or " +
 		"attachment from them in a commit, pull request, GitHub comment or review. Declare the steps to run once your " +
 		"pull request merged with set_post_merge_steps instead of an after-merge comment. The write tools " +
-		"(post_comment, create_subtasks, create_subtask, wait_for_subtasks, set_relation, set_flag, move_task) act on " +
-		"your own task only (move_task also on a subtask you created) and are queued: Gordon writes them shortly, " +
-		"and get_request_status reads what became of one. " +
+		"(post_comment, create_subtasks, create_subtask, wait_for_subtasks, set_relation, set_flag, move_task, " +
+		"edit_task) act on your own task only (move_task and edit_task also on a subtask you created) and are " +
+		"queued: Gordon writes them shortly, and get_request_status reads what became of one. " +
 		"None of them writes to GitHub. When your task was filed in the wrong project, move it yourself with " +
-		"move_task instead of asking the owner to: the move applies once your run ends. create_task files a standalone task, in any configured project, related to " +
+		"move_task instead of asking the owner to: the move applies once your run ends. edit_task changes a task's " +
+		"title, description, mode, agent, effort or priority (only the fields you give); get_task and " +
+		"list_subtasks read the priority, and create_task, create_subtask and create_subtasks take one. " +
+		"create_task files a standalone task, in any configured project, related to " +
 		"yours and left in its backlog for the owner. A do subtask you create waits for the owner's go; to continue " +
 		"once your subtasks are settled, ask for a wake (wait_for_subtasks, or wake_when_done) and end your run. " +
 		"github_rate_limits reads the GitHub App's rate limits that Gordon and every agent's GH_TOKEN share."

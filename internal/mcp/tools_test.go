@@ -47,7 +47,7 @@ func TestCallRefusesArgumentsOutsideTheSchema(t *testing.T) {
 // post_comment says where the reply goes, in the exact words agents read.
 func TestTaskToolWording(t *testing.T) {
 	for name, want := range map[string]string{
-		ToolGetTask: "A task's typed fields (status, mode, agent, effort, flags) and its description " +
+		ToolGetTask: "A task's typed fields (status, mode, agent, effort, priority, flags) and its description " +
 			"(description_format: html, an imported description, or markdown, edited in Gordon).",
 		ToolPostComment: "Post a reply on your task's thread in Gordon, as yours. Markdown (GitHub flavour); " +
 			"raw HTML is dropped. The owner and the transcript read it as your reply.",

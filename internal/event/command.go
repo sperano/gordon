@@ -113,7 +113,7 @@ var CommandNames = []CommandName{CommandStart, CommandCancel, CommandRestart, Co
 	CommandCreateSubtask,
 	CommandSetFlag, CommandCreateTask, CommandCreateSubtasks, CommandWaitSubtasks, CommandApproveSubtasks, CommandRejectSubtasks, CommandWake,
 	CommandMove, CommandDelete, CommandCancelBuild, CommandSetMode, CommandApprovePlan, CommandKeepPlan, CommandPlanNow,
-	CommandCancelPlanning}
+	CommandCancelPlanning, CommandEdit}
 
 // SubtaskCommands are the agent-created subtask commands: each takes
 // only its own argument (validSubtaskCommand).
@@ -143,7 +143,7 @@ var OwnerMessageCommands = []CommandName{CommandAsk, CommandFanOut, CommandDo, C
 // MCP server: the /v2/ API refuses them (an agent reply sent by anyone
 // else would be posted as the agent's).
 var AgentCommands = []CommandName{CommandComment, CommandCreateSubtask, CommandSetFlag, CommandCreateSubtasks,
-	CommandWaitSubtasks}
+	CommandWaitSubtasks, CommandEdit}
 
 // AgentSharedCommands are the commands an agent sends through Gordon's
 // MCP server that the owner sends too (the /v2/ API and the web app take
@@ -294,9 +294,9 @@ type Command struct {
 	Start bool `json:"start,omitempty"`
 	// Wake is the wake a wake command runs; 0 for any other command.
 	Wake int64 `json:"wake,omitempty"`
-	// Author is the agent a comment's reply is attributed to (a
-	// workstation agent's or the global chat's identity, which has no
-	// task of its own); ""
+	// Author is the agent a comment's reply, or an edit, is attributed
+	// to (a workstation agent's or the global chat's identity, which has
+	// no task of its own); ""
 	// takes the task's agent, and any other command has none. Only an
 	// agent's row (AgentCommandHeader) carries it.
 	Author string `json:"author,omitempty"`
@@ -317,6 +317,9 @@ type Command struct {
 	// Revision is the plan revision an approve-plan approves or a
 	// keep-plan keeps; 0 for any other command.
 	Revision int `json:"revision,omitempty"`
+	// Edit is an edit's patch of the task's fields; nil for any other
+	// command.
+	Edit *CommandEditFields `json:"edit,omitempty"`
 }
 
 // SyntheticKeyPrefix starts the idempotency key of every start command

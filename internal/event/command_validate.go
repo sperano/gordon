@@ -49,6 +49,12 @@ func (c Command) validNamed() error {
 	if c.Name == CommandCreateTask {
 		return c.validCreateTask()
 	}
+	if c.Name == CommandEdit {
+		return c.validEdit()
+	}
+	if c.Edit != nil {
+		return fmt.Errorf("%w: only edit takes an edit", ErrMalformed)
+	}
 	if c.Build != "" && c.Name != CommandCancelBuild {
 		return fmt.Errorf("%w: only cancel-build takes a build", ErrMalformed)
 	}
@@ -133,8 +139,8 @@ func (c Command) validAuthor() error {
 	switch {
 	case c.Author == "":
 		return nil
-	case c.Name != CommandComment:
-		return fmt.Errorf("%w: only comment takes an author", ErrMalformed)
+	case c.Name != CommandComment && c.Name != CommandEdit:
+		return fmt.Errorf("%w: only comment and edit take an author", ErrMalformed)
 	case len(c.Author) > MaxAgentLength || !agentName.MatchString(c.Author):
 		return fmt.Errorf("%w: author must be 1 to %d characters of A-Z a-z 0-9 . _ -", ErrMalformed, MaxAgentLength)
 	}

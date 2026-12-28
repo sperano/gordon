@@ -52,6 +52,9 @@ func withArguments(name event.CommandName) event.Command {
 		c.Mode, c.OpsTarget = event.SetModeOps, string(profile.TargetCluster)
 	case event.CommandApprovePlan, event.CommandKeepPlan:
 		c.Revision = 1
+	case event.CommandEdit:
+		high := event.PriorityHigh
+		c.Edit = &event.CommandEditFields{Priority: &high}
 	}
 	return c
 }
