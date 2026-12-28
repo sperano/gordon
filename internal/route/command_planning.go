@@ -75,8 +75,11 @@ func (r Router) cmdPlanNow(res *commanded, proj profile.Project, c event.Command
 // cmdCancelPlanning supersedes t's open planning request
 // (PlanningOpen): its late reply is archived as superseded, and a task
 // its answered request put in waiting on the owner goes back to the
-// backlog. Refused on a closed task (its close superseded it) and
-// without an open request (ReasonNoPlanning).
+// backlog. The supersede ends the request only in the states the
+// decision read (pending, or answered: From), so a reply that answered
+// it meanwhile is not superseded with its task left waiting on the
+// owner. Refused on a closed task (its close superseded it) and without
+// an open request (ReasonNoPlanning).
 func cmdCancelPlanning(res *commanded, t event.Task, st State) {
 	fd, p := &res.fd, st.Planning
 	switch {
@@ -86,12 +89,13 @@ func cmdCancelPlanning(res *commanded, t event.Task, st State) {
 		fd.Outcome, fd.Reason = Retry, ReasonStateUnavailable
 	case !p.In(PlanningOpen):
 		refuse(fd, ReasonNoPlanning)
+	case p.In(PlanningAnswered):
+		fd.Outcome = Act
+		res.planning = &PlanningChange{Task: t.ID, Reason: PlanningReasonCancelled, From: PlanningAnswered}
+		res.status = change(t.ID, StatusBacklog, StatusWaitingOnYou)
 	default:
 		fd.Outcome = Act
-		res.planning = &PlanningChange{Task: t.ID, Reason: PlanningReasonCancelled}
-		if p.In(PlanningAnswered) {
-			res.status = change(t.ID, StatusBacklog, StatusWaitingOnYou)
-		}
+		res.planning = &PlanningChange{Task: t.ID, Reason: PlanningReasonCancelled, From: PlanningPending}
 	}
 }
 

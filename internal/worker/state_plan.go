@@ -40,10 +40,11 @@ type PlanningReader interface {
 // errNoPlanning is a planning read with no reader configured.
 var errNoPlanning = errors.New("no planning reader")
 
-// readPlanning reads the fresh task's planning; a failure leaves it
-// unread, which a planning command answers with retry and any other
-// command reads as no open request. Without a reader, only a planning
-// command (planning) fails its read: the others decide as before.
+// readPlanning reads the fresh task's planning; a failed read is
+// returned, which retries the command (a planning command, or any other
+// that reads it: a start, a close, a complete, a delete, a plan's
+// approval). Without a reader, only a planning command (planning) fails
+// its read: the others decide as before, reading no open request.
 func (s StateReader) readPlanning(ctx context.Context, planning bool, st *route.State) error {
 	switch {
 	case s.Planning == nil && planning:

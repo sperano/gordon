@@ -3438,7 +3438,9 @@ decided as the follow-up families decide a `/gordon` comment:
 
 The worker refuses from the task row and the fresh task, and the refusal
 is the decision's reason: `task-done`, `in-progress` (a row `running`,
-in `review`, `ready_to_merge` or `waiting_on_you`), `no-agent-label`,
+in `review`, `ready_to_merge` or `waiting_on_you`; a start of a row
+its answered planning request put in `waiting_on_you`, with no run of
+the task ever recorded, is not refused), `no-agent-label`,
 `no-agent-assignee`, `other-agent-assigned`,
 `unknown-agent`, `ops-not-owner` (a start of an ops task that is not
 the owner's), `ops-target-not-covered`, `ops-target-unknown` (see "Ops
@@ -4414,13 +4416,22 @@ request is retried on the same task, and the owner's answer to
 `needs_answer` (or a request for changes to `plan_ready`) is a `plan-now`
 with its text. A request is posted only while it is the task's latest
 and pending (`PlanningPostable`): one superseded before it was posted is
-done with nothing sent. A reply is current only while its request is the
+done with nothing sent. The check is a read before the post, not a lock
+across it: one superseded between the two is still sent, and its reply
+archived as below. A request found in the Session's journal is marked
+`planning` too, so a mark that failed after the post is made on the
+retry. A reply is current only while its request is the
 latest and pending and its task open in `backlog`, neither archived nor
 deleted; any other is recorded with detail `ask superseded`, changes no
 status, notifies nothing and never revives the task, and a request still
 pending is then superseded with it. `propose_plan` under a planning
 token is refused once its request is no longer pending, and on any task
-but its own.
+but its own. A decision's planning write (a request or a supersede)
+locks the task row first, as a reply does: the two never interleave. A
+`cancel-planning` supersedes the request only in the state it read
+(pending, or answered), so a reply that answered it first is left, its
+task waiting on the owner; and a reply whose request is superseded
+before its answer is written changes no status and notifies nothing.
 
 A start supersedes the open request (Start Now: the task starts from its
 current idea and settings), and a task its answered request holds in

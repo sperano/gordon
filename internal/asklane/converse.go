@@ -67,13 +67,17 @@ func (e *Executor) converse(ctx context.Context, target string, q ask, s kelos.S
 // post finds the message in the runtime's journal, or posts it when the
 // Session (its pod pod) has no other turn under way or waiting, after
 // its refresh command when it has one; a planning request only while it
-// is pending (planPostable), marked planning once posted.
+// is pending (planPostable), marked planning once posted or found (a
+// mark that failed after the post is made on the retry). The pending
+// check is a read before the post, not a lock across it: a request
+// superseded in between is still sent, and its reply archived as
+// superseded (store.Store.RecordPlanReply).
 func (e *Executor) post(ctx, waitCtx context.Context, rt *runtime, q ask, pod string) (*turn, error) {
 	if err := rt.replay(); err != nil {
 		return nil, err
 	}
 	if t := rt.conv.byRequest(q.id); t != nil {
-		return t, nil
+		return t, e.markPlanning(ctx, q)
 	}
 	if b := rt.conv.blocker(); b != nil {
 		return nil, held(outcome.Deferred(reasonError{errBusy, b.describe()}, LimitSession, e.BusyDelay),

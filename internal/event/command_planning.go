@@ -16,10 +16,10 @@ const (
 	// change in the plan): a new planning request, which supersedes none
 	// (the router refuses one while another is pending).
 	CommandPlanNow CommandName = "plan-now"
-	// CommandCancelPlanning supersedes the task's pending planning
-	// request: its late reply is archived as superseded, and the task is
-	// kept as it is (back in the backlog when the request had put it in
-	// waiting on the owner).
+	// CommandCancelPlanning supersedes the task's open planning request
+	// (pending or answered): its late reply is archived as superseded,
+	// and the task is kept as it is (back in the backlog when the
+	// answered request had put it in waiting on the owner).
 	CommandCancelPlanning CommandName = "cancel-planning"
 )
 

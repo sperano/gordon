@@ -147,21 +147,24 @@ func finishedRun() route.RunRecord {
 }
 
 // TestCancelPlanning: a cancel-planning supersedes the open request as
-// cancelled, queuing nothing; an answered request's task goes back to
-// the backlog, a pending one's stays.
+// cancelled, only in the states it read (From), queuing nothing; an
+// answered request's task goes back to the backlog, a pending one's
+// stays.
 func TestCancelPlanning(t *testing.T) {
 	for _, c := range []struct {
 		state, status string
+		from          []string
 		change        *route.StatusChange
 	}{
-		{route.PlanningWaiting, route.StatusBacklog, nil}, {route.PlanningActive, route.StatusBacklog, nil},
-		{route.PlanningNeedsAnswer, route.StatusWaitingOnYou, backToBacklog},
-		{route.PlanningReady, route.StatusWaitingOnYou, backToBacklog},
+		{route.PlanningWaiting, route.StatusBacklog, route.PlanningPending, nil},
+		{route.PlanningActive, route.StatusBacklog, route.PlanningPending, nil},
+		{route.PlanningNeedsAnswer, route.StatusWaitingOnYou, route.PlanningAnswered, backToBacklog},
+		{route.PlanningReady, route.StatusWaitingOnYou, route.PlanningAnswered, backToBacklog},
 	} {
 		t.Run(c.state, func(t *testing.T) {
 			d, fd := decideCmd(t, planningRouter(), cancelPlanning, planningState(c.state), rowStatus(c.status))
 			expectFamily(t, fd, run.TaskCommand, route.Act, "")
-			want := &route.PlanningChange{Task: 5, Reason: route.PlanningReasonCancelled}
+			want := &route.PlanningChange{Task: 5, Reason: route.PlanningReasonCancelled, From: c.from}
 			if len(fd.Actions) != 0 || !reflect.DeepEqual(d.Planning, want) {
 				t.Errorf("actions %v, planning %+v; want none, %+v", keys(fd.Actions), d.Planning, want)
 			}

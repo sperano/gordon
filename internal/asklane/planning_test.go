@@ -141,7 +141,8 @@ func TestPlanRequestNoLongerPending(t *testing.T) {
 }
 
 // TestPlanRequestPostedThenSuperseded: a request already posted (found
-// in the journal) is not sent again even once superseded: its reply is
+// in the journal) is not sent again even once superseded, and is marked
+// planning (the store leaves a request no longer waiting): its reply is
 // still recorded, for the store to archive as superseded.
 func TestPlanRequestPostedThenSuperseded(t *testing.T) {
 	rt := &fakeRuntime{journal: answer("turn-3", StatusCompleted)(request{RequestID: requestID}),
@@ -150,6 +151,9 @@ func TestPlanRequestPostedThenSuperseded(t *testing.T) {
 	h.store.plan.pending = nil
 	if err := h.ex.Execute(context.Background(), planAction(t, "")); err != nil {
 		t.Fatal(err)
+	}
+	if want := []string{planRequest}; !reflect.DeepEqual(h.store.plan.marked, want) {
+		t.Errorf("marked %v, want %v", h.store.plan.marked, want)
 	}
 	want := []fakePlanReply{{entry: reply("ask", "First.\n\nSecond."), request: planRequest, completed: true}}
 	if !reflect.DeepEqual(h.store.plan.replies, want) {

@@ -9,7 +9,7 @@
 --   planning      posted to the Session, its turn under way;
 --   needs_answer  answered without a new plan revision: the Session
 --                 asks the owner;
---   plan_ready    answered with a new plan revision (one past
+--   plan_ready    answered with a new plan revision (later than
 --                 base_revision, task_plans.latest when the request was
 --                 made);
 --   superseded    ended by the owner (cancel-planning, a start, a close,

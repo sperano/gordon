@@ -124,7 +124,7 @@ func TestPlanningCommandsAreOwnersAlone(t *testing.T) {
 
 // TestCreateTaskPlanNow: a plan-now task is a do task that sends its own
 // planning request: refused with send, with ask_first and with another
-// mode; an agent's create-task takes none.
+// mode (an agent's create-task takes none: TestCreateTaskOriginByRow).
 func TestCreateTaskPlanNow(t *testing.T) {
 	for _, c := range []struct {
 		name string

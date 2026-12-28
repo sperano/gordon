@@ -63,11 +63,16 @@ func planningOf(ctx context.Context, tx pgx.Tx, task int64) (*PlanningRecord, er
 // in its transaction, once the decision acts: a new request replaces the
 // task's row, waiting, its base the plan's latest revision; a supersede
 // ends the open request (route.PlanningOpen, or c.From) for its reason.
+// The task row is locked first, as RecordPlanReply takes it: a reply
+// being recorded is committed before the write, or sees it.
 func recordPlanning(ctx context.Context, tx pgx.Tx, dec route.Decision) error {
 	c := dec.Planning
 	if c == nil || len(dec.Families) == 0 ||
 		(dec.Families[0].Outcome != route.Act && dec.Families[0].Outcome != route.Dispatch) {
 		return nil
+	}
+	if err := lockTaskRow(ctx, tx, c.Task); err != nil {
+		return err
 	}
 	if c.Request != "" {
 		_, err := tx.Exec(ctx, `INSERT INTO task_planning (task_id, request, state, base_revision)
@@ -89,18 +94,21 @@ func supersedePlanning(ctx context.Context, tx pgx.Tx, task int64, from []string
 	if len(from) == 0 {
 		from = route.PlanningOpen
 	}
-	return setPlanning(ctx, tx, task, "", from, route.PlanningSuperseded, reason)
+	_, err := setPlanning(ctx, tx, task, "", from, route.PlanningSuperseded, reason)
+	return err
 }
 
 // setPlanning moves task's planning to state for reason when it is in
-// one of from, and its request is request ("" for any).
-func setPlanning(ctx context.Context, tx pgx.Tx, task int64, request string, from []string, state, reason string) error {
-	_, err := tx.Exec(ctx, `UPDATE task_planning SET state = $3, reason = $4, updated_at = now()
+// one of from, and its request is request ("" for any), reporting
+// whether it moved.
+func setPlanning(ctx context.Context, tx pgx.Tx, task int64, request string, from []string,
+	state, reason string) (bool, error) {
+	tag, err := tx.Exec(ctx, `UPDATE task_planning SET state = $3, reason = $4, updated_at = now()
 		WHERE task_id = $1 AND ($2 = '' OR request = $2) AND state = ANY($5)`, task, request, state, reason, from)
 	if err != nil {
-		return fmt.Errorf("setting task %d's planning %s: %w", task, state, err)
+		return false, fmt.Errorf("setting task %d's planning %s: %w", task, state, err)
 	}
-	return nil
+	return tag.RowsAffected() > 0, nil
 }
 
 // PlanningPostable reports whether task's planning request request may
@@ -116,7 +124,8 @@ func (s *Store) PlanningPostable(ctx context.Context, task int64, request string
 // Session: waiting becomes planning. Any other state is left.
 func (s *Store) MarkPlanning(ctx context.Context, task int64, request string) error {
 	return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
-		return setPlanning(ctx, tx, task, request, []string{route.PlanningWaiting}, route.PlanningActive, "")
+		_, err := setPlanning(ctx, tx, task, request, []string{route.PlanningWaiting}, route.PlanningActive, "")
+		return err
 	})
 }
 
@@ -157,7 +166,8 @@ func (s *Store) RecordPlanReply(ctx context.Context, e TranscriptEntry, request 
 			if r.closed {
 				reason = route.PlanningReasonClosed
 			}
-			return setPlanning(ctx, tx, e.TaskID, request, route.PlanningPending, route.PlanningSuperseded, reason)
+			_, err := setPlanning(ctx, tx, e.TaskID, request, route.PlanningPending, route.PlanningSuperseded, reason)
+			return err
 		}
 		return answerPlanning(ctx, tx, e.TaskID, request, r.revised, completed)
 	})
@@ -187,11 +197,13 @@ func planReplyCurrent(ctx context.Context, tx pgx.Tx, task int64, request string
 // answerPlanning settles task's current request request from its reply:
 // failed when its turn did not complete (the owner notified, the task
 // left in the backlog), else plan_ready (revised) or needs_answer, the
-// task then waiting on the owner.
+// task then waiting on the owner. A request no longer pending when its
+// state is written (superseded meanwhile) changes nothing else.
 func answerPlanning(ctx context.Context, tx pgx.Tx, task int64, request string, revised, completed bool) error {
 	if !completed {
-		if err := setPlanning(ctx, tx, task, request, route.PlanningPending, route.PlanningFailed,
-			route.PlanningReasonTurnEnded); err != nil {
+		moved, err := setPlanning(ctx, tx, task, request, route.PlanningPending, route.PlanningFailed,
+			route.PlanningReasonTurnEnded)
+		if err != nil || !moved {
 			return err
 		}
 		return notifyAnswer(ctx, tx, task, []TaskStatus{StatusBacklog})
@@ -200,10 +212,11 @@ func answerPlanning(ctx context.Context, tx pgx.Tx, task int64, request string, 
 	if revised {
 		state = route.PlanningReady
 	}
-	if err := setPlanning(ctx, tx, task, request, route.PlanningPending, state, ""); err != nil {
+	moved, err := setPlanning(ctx, tx, task, request, route.PlanningPending, state, "")
+	if err != nil || !moved {
 		return err
 	}
-	_, err := changeStatus(ctx, tx, route.Decision{StatusChange: &route.StatusChange{TaskID: task,
+	_, err = changeStatus(ctx, tx, route.Decision{StatusChange: &route.StatusChange{TaskID: task,
 		Status: route.StatusWaitingOnYou, From: []string{route.StatusBacklog}}})
 	return err
 }
@@ -227,8 +240,9 @@ func settleFailedPlanning(ctx context.Context, tx pgx.Tx, u unmade) error {
 	if err := lockTaskRow(ctx, tx, task); err != nil {
 		return err
 	}
-	return setPlanning(ctx, tx, task, request, route.PlanningPending, route.PlanningFailed,
+	_, err = setPlanning(ctx, tx, task, request, route.PlanningPending, route.PlanningFailed,
 		route.PlanningReasonUnavailable)
+	return err
 }
 
 // pendingPlanRequest refuses a plan proposed for task's planning request

@@ -177,32 +177,49 @@ func TestCancelledPlanningArchivesTheLateReply(t *testing.T) {
 	}
 }
 
-// TestClosedTaskArchivesTheLateReply: a task closed while its request
-// is pending (the close superseding it, or not) archives the late reply
-// as superseded and never reopens: its status stays, and a request still
-// pending is superseded as closed.
+// TestClosedTaskArchivesTheLateReply: a task closed, archived or
+// deleted while its request is pending (the close superseding it, or
+// not) archives the late reply as superseded and never reopens: its
+// status stays, and a request still pending is superseded as closed.
 func TestClosedTaskArchivesTheLateReply(t *testing.T) {
-	for _, status := range []store.TaskStatus{store.StatusDone, store.StatusWontDo} {
-		t.Run(string(status), func(t *testing.T) {
+	for _, c := range []struct {
+		name, close string
+		status      store.TaskStatus
+	}{
+		{"done", `UPDATE tasks SET status = 'done' WHERE id = $1`, store.StatusDone},
+		{"wont_do", `UPDATE tasks SET status = 'wont_do' WHERE id = $1`, store.StatusWontDo},
+		{"archived", `UPDATE tasks SET archived_at = now() WHERE id = $1`, store.StatusBacklog},
+		{"deleted", `UPDATE tasks SET deleted_at = now() WHERE id = $1`, store.StatusBacklog},
+	} {
+		t.Run(c.name, func(t *testing.T) {
 			owner, ws, dbURL := planningWorld(t)
 			requestPlan(t, owner, "r1")
 			if err := ws.MarkPlanning(ctx, transcriptTask, "r1"); err != nil {
 				t.Fatal(err)
 			}
-			storetest.Exec(t, dbURL, `UPDATE tasks SET status = $2 WHERE id = $1`, int64(transcriptTask), string(status))
+			storetest.Exec(t, dbURL, c.close, int64(transcriptTask))
 			planReply(t, ws, "r1", true)
 			if got := replyDetail(t, dbURL, planReplyKey("r1")); got != store.SupersededDetail {
 				t.Errorf("reply detail %q, want %q", got, store.SupersededDetail)
 			}
 			expectPlanning(t, ws, "r1", route.PlanningSuperseded, route.PlanningReasonClosed)
-			if got := statusOf(t, ws); got != status {
-				t.Errorf("status %q, want %q", got, status)
+			if got := rowStatus(t, dbURL); got != c.status {
+				t.Errorf("status %q, want %q", got, c.status)
 			}
 			if got := notificationsAfter(t, dbURL, 0); len(got) != 0 {
 				t.Errorf("notifications %v, want none", got)
 			}
 		})
 	}
+}
+
+// rowStatus is the transcript task row's status, whether or not it is
+// archived or deleted.
+func rowStatus(t *testing.T, dbURL string) store.TaskStatus {
+	t.Helper()
+	var status string
+	storetest.QueryRow(t, dbURL, `SELECT status FROM tasks WHERE id = $1`, []any{int64(transcriptTask)}, &status)
+	return store.TaskStatus(status)
 }
 
 // TestStartedTaskArchivesTheLateReply: a task started while its request
@@ -237,6 +254,57 @@ func TestSupersedeEndsOnlyAnOpenRequest(t *testing.T) {
 	complete(t, owner, "c1", planningDecision("c1", route.Act,
 		&route.PlanningChange{Task: transcriptTask, Reason: route.PlanningReasonClosed}))
 	expectPlanning(t, ws, "r1", route.PlanningSuperseded, route.PlanningReasonStarted)
+}
+
+// TestSupersedeOfAPendingRequest: an approval (From pending) and a close
+// each supersede a pending request for their own reason, and a pending
+// cancel (From pending) leaves an answered one.
+func TestSupersedeOfAPendingRequest(t *testing.T) {
+	for _, c := range []struct {
+		name, reason string
+		from         []string
+	}{
+		{"approved", route.PlanningReasonApproved, route.PlanningPending},
+		{"closed", route.PlanningReasonClosed, nil},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			owner, ws, _ := planningWorld(t)
+			requestPlan(t, owner, "r1")
+			complete(t, owner, "e1", planningDecision("e1", route.Act,
+				&route.PlanningChange{Task: transcriptTask, Reason: c.reason, From: c.from}))
+			expectPlanning(t, ws, "r1", route.PlanningSuperseded, c.reason)
+		})
+	}
+	t.Run("answered before a pending cancel", func(t *testing.T) {
+		owner, ws, _ := planningWorld(t)
+		requestPlan(t, owner, "r1")
+		planReply(t, ws, "r1", true)
+		complete(t, owner, "c1", planningDecision("c1", route.Act, &route.PlanningChange{Task: transcriptTask,
+			Reason: route.PlanningReasonCancelled, From: route.PlanningPending}))
+		expectPlanning(t, ws, "r1", route.PlanningNeedsAnswer, "")
+	})
+}
+
+// TestProposePlanRefusedOnceNoLongerPending: a plan proposed under a
+// request answered, failed or replaced by a newer one is refused.
+func TestProposePlanRefusedOnceNoLongerPending(t *testing.T) {
+	for name, end := range map[string]func(t *testing.T, owner, ws *store.Store){
+		"answered": func(t *testing.T, _, ws *store.Store) { planReply(t, ws, "r1", true) },
+		"failed":   func(t *testing.T, _, ws *store.Store) { planReply(t, ws, "r1", false) },
+		// The store replaces even a pending request (the router refuses
+		// that plan-now): r1's plan is refused for its request alone.
+		"replaced": func(t *testing.T, owner, _ *store.Store) { requestPlan(t, owner, "r2") },
+	} {
+		t.Run(name, func(t *testing.T) {
+			owner, ws, _ := planningWorld(t)
+			requestPlan(t, owner, "r1")
+			end(t, owner, ws)
+			if _, err := ws.ProposePlan(ctx, transcriptTask, taskRevision("Late"), planAuthor, "r1"); !errors.Is(err,
+				store.ErrPlanningSuperseded) {
+				t.Errorf("ProposePlan = %v, want ErrPlanningSuperseded", err)
+			}
+		})
+	}
 }
 
 // TestSessionUnavailableFailsTheRequest: a planning request's ask
