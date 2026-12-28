@@ -9,7 +9,9 @@ import (
 // EditTaskDescription implements graph.Store as the store does: the
 // view's description becomes text in Markdown unless it already is,
 // store.ErrNoTask for a task no view has, store.ErrTaskArchived for an
-// archived one. Editors records who made each change, in order.
+// archived one, store.ErrDescriptionLocked for one out of the backlog or
+// with a plan or planning in Plans. Editors records who made each change,
+// in order.
 func (s *Store) EditTaskDescription(_ context.Context, id int64, text, by string) (bool, error) {
 	s.Lock()
 	defer s.Unlock()
@@ -23,6 +25,8 @@ func (s *Store) EditTaskDescription(_ context.Context, id int64, text, by string
 		switch {
 		case v.Archived:
 			return false, store.ErrTaskArchived
+		case v.Row.Status != store.StatusBacklog || len(s.Plans[id].Revisions) > 0 || s.Plans[id].Planning != nil:
+			return false, store.ErrDescriptionLocked
 		case v.Description != nil && *v.Description == text && v.DescriptionFormat == store.FormatMarkdown:
 			return false, nil
 		}

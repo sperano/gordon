@@ -35,13 +35,13 @@ export function descriptionsApi(fetchFn: Fetch): DescriptionsApi {
 }
 
 /**
- * Whether a task without a description is offered one: only before its work
- * started, an idle (backlog) task never planned. Once a plan was asked for
- * (planned) or the task left the backlog (queued, run, finished), its
- * description is the plan's or the run's input already given, so the page
- * offers no "Add a description"; an existing description stays editable.
+ * Whether a task's description may be written (added or edited): only
+ * before its work started, an idle (backlog) task never planned. Once a
+ * plan was asked for (planned) or the task left the backlog (queued, run,
+ * finished), its description is the plan's or the run's input already
+ * given, so the page shows it read-only; the API refuses the edit too.
  */
-export function descriptionAddable(status: TaskStatus, planned: boolean): boolean {
+export function descriptionEditable(status: TaskStatus, planned: boolean): boolean {
 	return status === 'BACKLOG' && !planned;
 }
 

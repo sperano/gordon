@@ -13,14 +13,22 @@ import (
 )
 
 // descriptionStore holds task 1 with an imported HTML description, task 2
-// with none, and task 3 archived.
+// with none, task 3 archived, task 4 running, task 5 with a plan revision
+// and task 6 with a plan asked for (both in the backlog).
 func descriptionStore() *graphtest.Store {
 	v := view(1, store.StatusBacklog, 0)
 	html := "<p>imported</p>"
 	v.Description, v.DescriptionFormat = &html, store.FormatHTML
 	archived := view(3, store.StatusDone, 0)
 	archived.Archived = true
-	return &graphtest.Store{Views: []store.TaskView{v, view(2, store.StatusBacklog, 0), archived}}
+	return &graphtest.Store{
+		Views: []store.TaskView{v, view(2, store.StatusBacklog, 0), archived, view(4, store.StatusRunning, 0),
+			view(5, store.StatusBacklog, 0), view(6, store.StatusBacklog, 0)},
+		Plans: map[int64]store.TaskPlan{
+			5: {Revisions: make([]store.PlanRevisionRecord, 1)},
+			6: {Planning: &store.PlanningRecord{State: "failed"}},
+		},
+	}
 }
 
 // runOwner executes query with a resolver whose owner is eric.
@@ -54,12 +62,16 @@ func TestEditDescription(t *testing.T) {
 }
 
 // TestEditDescriptionRefusals: an edit of no task, of an archived one, of
+// one started or planned, of
 // a bad id or with a text a command's description would refuse writes
 // nothing.
 func TestEditDescriptionRefusals(t *testing.T) {
 	cases := []struct{ name, args, msg string }{
 		{"no task", `id: 9, description: "x"`, graph.ErrNoTask.Error()},
 		{"archived", `id: 3, description: "x"`, graph.ErrDescriptionArchived.Error()},
+		{"started", `id: 4, description: "x"`, graph.ErrDescriptionLocked.Error()},
+		{"plan proposed", `id: 5, description: "x"`, graph.ErrDescriptionLocked.Error()},
+		{"plan asked for", `id: 6, description: "x"`, graph.ErrDescriptionLocked.Error()},
 		{"bad id", `id: 0, description: "x"`, graph.ErrBadID.Error()},
 		{"too long", `id: 1, description: "` + strings.Repeat("a", event.MaxSubtaskDescText+1) + `"`,
 			"bad command: malformed delivery: description is over 16384 bytes"},

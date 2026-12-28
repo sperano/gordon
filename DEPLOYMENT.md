@@ -3038,6 +3038,11 @@ and run prompts (`.Title`, `.description`, `.Body`) read it there.
   trigger as its owner (on the transcript keyed by the task id); an edit
   to the same text records nothing. An
   archived task is refused (`the task is archived: it is read-only`).
+  A task planned or started (out of the backlog, with a plan revision,
+  or a planning request in any state) is refused too (`the task is
+  planned or started: its description is locked`), checked on the
+  task row it locks first, so a task started, archived or planned
+  while the edit waits for that lock is refused, never edited.
 - **Prompts**: `.description_format` is `HTML` or `Markdown`. While the
   row has no description, or its read fails, a run quotes the fresh
   task's title and description (`HTML`).
@@ -4112,7 +4117,9 @@ the description at once (`store.EditTaskDescription`, the worker's
 It answers `{task_id, changed}` (`changed` false when the description
 already was that text), takes no `request_id` (the edit is idempotent),
 refuses an archived task (`refused`, `task <id> is archived (read-only):
-its description is not edited`) and keeps the same scope and token rule
+its description is not edited`) and a planned or started one, as
+`editDescription` does (`refused`, `task <id> is planned or started: its
+description is locked`), and keeps the same scope and token rule
 as the command tools; the text the task already has answers `changed`
 false.
 `initialize`'s `instructions` tell the Session to read
