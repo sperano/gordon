@@ -99,6 +99,20 @@ describe('PlanningPanel', () => {
 		expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Cancel planning' }).disabled).toBe(true);
 	});
 
+	it.each<PlanningActivity['state']>(['WAITING_FOR_SESSION', 'PLANNING', 'NEEDS_YOUR_ANSWER'])(
+		'offers Cancel planning while %s',
+		(state) => {
+			render(PlanningPanel, base({ planning: activity({ state }), cancelPlanning: vi.fn() }));
+			expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Cancel planning' }).disabled).toBe(false);
+		}
+	);
+
+	it('hides Cancel planning once the plan is ready', () => {
+		render(PlanningPanel, base({ planning: activity({ state: 'PLAN_READY' }), cancelPlanning: vi.fn() }));
+		expect(screen.queryByRole('button', { name: 'Cancel planning' })).toBeNull();
+		expect(screen.getAllByRole('listitem').map((li) => li.textContent)).toContain('Plan ready');
+	});
+
 	it('shows why a request failed, with Retry, Keep for later and Start Now, each explained', () => {
 		render(PlanningPanel, base({ planning: activity({ state: 'FAILED', reason: 'session-unavailable' }) }));
 		expect(screen.getByRole('alert').textContent).toBe('The project Session is unavailable.');

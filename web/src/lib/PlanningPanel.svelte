@@ -1,7 +1,8 @@
 <script lang="ts">
 	// The task's planning activity, above the thread and its plan review
 	// (PlanPanel): the owner's open request for a plan from the project's
-	// Session, as a compact step line (PLANNING_STEPS) with Cancel planning,
+	// Session, as a compact step line (PLANNING_STEPS) with Cancel planning
+	// until the plan is ready (planningCancellable),
 	// or, once the request has failed, why (planningFailedText) and the
 	// owner's three ways on: Retry (the same request again, a fresh
 	// planNow), Keep for later (nothing sent: the saved task and its idea
@@ -155,9 +156,9 @@
 					<li class:current={i === currentStep} aria-current={i === currentStep ? 'step' : undefined}>{step.label}</li>
 				{/each}
 			</ol>
-			{#if !tracker.sent}
+			{#if !tracker.sent && planningCancellable(planning.state)}
 				<p class="actions">
-					<button type="button" disabled={busy || !cancelPlanning || !planningCancellable(planning.state)} onclick={cancel}>
+					<button type="button" disabled={busy || !cancelPlanning} onclick={cancel}>
 						Cancel planning
 					</button>
 				</p>
