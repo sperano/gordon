@@ -68,3 +68,22 @@ func TestNewTaskAccountDisabled(t *testing.T) {
 		}
 	}
 }
+
+// TestDefaultAccountChosenWhileOff: the runner's default account, which
+// the account choices offer even when the settings name it off, is
+// accepted by a set-account and a create-task all the same.
+func TestDefaultAccountChosenWhileOff(t *testing.T) {
+	r := accountsRouter()
+	off := []string{"primary"}
+	st := route.State{Task: openTask(nil, "claude-opus"), OffAccounts: off}
+	_, fd := decideCmd(t, r, setAccount("primary"), st, replay.Ledger{})
+	expectFamily(t, fd, run.TaskCommand, route.Act, "")
+	if want := accountAction(cmdKey, "primary"); !slices.Equal(fd.Actions, want) {
+		t.Errorf("set-account actions %+v, want %+v", fd.Actions, want)
+	}
+	sillage, _ := r.Config.ProjectNamed("sillage")
+	d := route.ProjectDefaults{OffAccounts: off}
+	if _, reason := r.NewTask(sillage, d, event.CommandNewTask{Title: "T", Agent: "claude-opus", Account: "primary"}); reason != "" {
+		t.Errorf("create-task reason %q, want none", reason)
+	}
+}

@@ -761,14 +761,20 @@ task page's and the new task form's choices (`accountChoices`,
 change can make the default after the edit turned it off: its runs take
 it all the same, so it stays in its runner's choices and limits;
 `set-account` (an ask's `set_account` included) and a
-create task naming it are rejected `account-disabled`, while an account
+create task naming it are rejected `account-disabled`, but for the
+default account of the runner of the task's agent, which they accept as
+its choices offer it, while an account
 no runner lists stays `unknown-account`. A run whose task row (or linked
 task's row) still names it is not refused: it runs on its runner's
 default account (its `credential_secret` without one), and its profile
 records the choice it replaced (`account_off`, beside `account`), so a
-task pinned to an account does not stick on its end date. A limit
-restart copies the stopped Task and its Secret as before, whatever the
-setting.
+task pinned to an account does not stick on its end date. A restart
+(a limit restart, or a `restart` command) moves its copy of the stopped
+Task off an account not offered the same way: the copy's account label
+and `spec.worker.credentials.secretRef` become the default account's
+(the label dropped and `credential_secret` without a default), and its
+profile records `account_off`; a limit restart whose read of the
+settings fails waits for the next pass.
 
 ### Run names, branches and the task's branch
 
