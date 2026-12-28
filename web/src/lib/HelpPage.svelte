@@ -75,7 +75,7 @@
 			ready for review is never approved sight unseen by a drag. In the new-task form, <kbd>Ctrl</kbd>+<kbd>Enter</kbd>
 			is Plan Now, which asks the project's session about the idea without starting anything; <kbd>Enter</kbd> only
 			adds a line to the idea field, and starting at once (an ask task is asked) takes an explicit click on the
-			form's own Start/Ask button, with no shortcut.
+			form's own mode-named send button (<strong>Ask now</strong> or <strong>Do now</strong>), with no shortcut.
 		</li>
 		<li><strong>Cancel</strong> stops a running or queued agent; its work so far stays on the branch.</li>
 		<li>
