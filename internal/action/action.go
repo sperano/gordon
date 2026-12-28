@@ -153,6 +153,13 @@ const (
 	// the owner's set-resources command, once per command (its key ends
 	// the action's).
 	SetResources Kind = "set-resources"
+	// ApplyPlan applies the target task's approved plan revision Value:
+	// the task adopts its title and brief (the ones it held kept in its
+	// plan's record), and for a one-task plan its row takes the resolved
+	// agent, effort, cores and memory, then Gordon's own start of it is
+	// queued; Detail is the plan's (route.PlanApply, JSON). Once per
+	// approved revision: a task has one.
+	ApplyPlan Kind = "apply-plan"
 	// SetAccount sets the target task's row's subscription account
 	// choice to Value ("" for none): the owner's set-account command,
 	// once per command (its key ends the action's).

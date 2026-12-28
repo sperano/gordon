@@ -50,6 +50,8 @@ func withArguments(name event.CommandName) event.Command {
 		c.Account = &none
 	case event.CommandSetMode:
 		c.Mode, c.OpsTarget = event.SetModeOps, string(profile.TargetCluster)
+	case event.CommandApprovePlan, event.CommandKeepPlan:
+		c.Revision = 1
 	}
 	return c
 }

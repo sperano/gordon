@@ -622,6 +622,86 @@ type PendingWake struct {
 	Members []ID `json:"members"`
 }
 
+// The owner's approval of one revision of a task's plan.
+type PlanApproval struct {
+	// The approved revision's number.
+	Revision int `json:"revision"`
+	// When it was approved.
+	ApprovedAt time.Time `json:"approvedAt"`
+	// The execution choices approved, defaults resolved: the task's one entry for a one-task plan, else one per child in order.
+	Resolved []PlanChoices `json:"resolved"`
+	// Whether the approval is applied: the task adopted the title and brief and its children were queued.
+	Applied bool `json:"applied"`
+	// The task's title before the plan's replaced it; null until applied.
+	OriginalTitle *string `json:"originalTitle,omitempty"`
+	// The task's description before the plan's brief replaced it, as stored; null until applied or when it had none.
+	OriginalDescription *string `json:"originalDescription,omitempty"`
+	// How originalDescription is written; null when originalDescription is.
+	OriginalDescriptionFormat *DescriptionFormat `json:"originalDescriptionFormat,omitempty"`
+}
+
+// One subtask a children plan creates.
+type PlanChild struct {
+	// The child's position in the plan, from 0.
+	Position int `json:"position"`
+	// The child's title.
+	Title string `json:"title"`
+	// The child's brief (Markdown).
+	Brief string `json:"brief"`
+	// The child's execution choices; each null for the inherited default.
+	Choices *PlanChoices `json:"choices"`
+	// The positions of the earlier children this one waits for.
+	BlockedBy []int `json:"blockedBy"`
+}
+
+// Execution choices of a runnable task. In a revision, null means the
+// inherited default; in an approval, each is the value approved (null only
+// for cores or memory when no default is configured at all).
+type PlanChoices struct {
+	// The agent variant.
+	Agent *string `json:"agent,omitempty"`
+	// The effort.
+	Effort *string `json:"effort,omitempty"`
+	// The name of the cores choice.
+	Cores *string `json:"cores,omitempty"`
+	// The name of the memory limit choice.
+	Memory *string `json:"memory,omitempty"`
+}
+
+// One immutable revision of a task's plan.
+type PlanRevision struct {
+	// The revision's number, from 1, per task.
+	Revision int `json:"revision"`
+	// The title the task adopts when the revision is approved.
+	Title string `json:"title"`
+	// The brief (Markdown) the task adopts when the revision is approved.
+	Brief string `json:"brief"`
+	// The outcome the plan aims at.
+	Outcome string `json:"outcome"`
+	// What the plan covers.
+	Scope string `json:"scope"`
+	// What the plan leaves out.
+	Exclusions []string `json:"exclusions"`
+	// The criteria the result is accepted against.
+	AcceptanceCriteria []string `json:"acceptanceCriteria"`
+	// What the plan assumes.
+	Assumptions []string `json:"assumptions"`
+	// The questions the plan leaves open.
+	OpenQuestions []string `json:"openQuestions"`
+	// Whether the task implements the plan or splits into children.
+	Shape PlanShape `json:"shape"`
+	// The execution choices of a one-task plan, each null for the inherited default; null for a children plan.
+	Task *PlanChoices `json:"task,omitempty"`
+	// Why the plan is shaped as it is; null when empty or for a children plan.
+	Rationale *string `json:"rationale,omitempty"`
+	// The subtasks of a children plan, in order; empty for a one-task plan.
+	Children []PlanChild `json:"children"`
+	// Who proposed the revision.
+	Author string `json:"author"`
+	// When the revision was proposed.
+	CreatedAt *time.Time `json:"createdAt,omitempty"`
+}
+
 type Pod struct {
 	Name string  `json:"name"`
 	Kind PodKind `json:"kind"`
@@ -1593,6 +1673,64 @@ func (e *OpsTarget) UnmarshalJSON(b []byte) error {
 }
 
 func (e OpsTarget) MarshalJSON() ([]byte, error) {
+	var buf bytes.Buffer
+	e.MarshalGQL(&buf)
+	return buf.Bytes(), nil
+}
+
+// How a plan is carried out.
+type PlanShape string
+
+const (
+	// The task itself implements the plan: one run, with the revision's execution choices.
+	PlanShapeTask PlanShape = "TASK"
+	// The plan is split into subtasks of the task: the task gets no run of its own.
+	PlanShapeChildren PlanShape = "CHILDREN"
+)
+
+var AllPlanShape = []PlanShape{
+	PlanShapeTask,
+	PlanShapeChildren,
+}
+
+func (e PlanShape) IsValid() bool {
+	switch e {
+	case PlanShapeTask, PlanShapeChildren:
+		return true
+	}
+	return false
+}
+
+func (e PlanShape) String() string {
+	return string(e)
+}
+
+func (e *PlanShape) UnmarshalGQL(v any) error {
+	str, ok := v.(string)
+	if !ok {
+		return fmt.Errorf("enums must be strings")
+	}
+
+	*e = PlanShape(str)
+	if !e.IsValid() {
+		return fmt.Errorf("%s is not a valid PlanShape", str)
+	}
+	return nil
+}
+
+func (e PlanShape) MarshalGQL(w io.Writer) {
+	_, _ = fmt.Fprint(w, strconv.Quote(e.String()))
+}
+
+func (e *PlanShape) UnmarshalJSON(b []byte) error {
+	s, err := strconv.Unquote(string(b))
+	if err != nil {
+		return err
+	}
+	return e.UnmarshalGQL(s)
+}
+
+func (e PlanShape) MarshalJSON() ([]byte, error) {
 	var buf bytes.Buffer
 	e.MarshalGQL(&buf)
 	return buf.Bytes(), nil

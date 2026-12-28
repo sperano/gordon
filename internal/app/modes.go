@@ -107,7 +107,7 @@ func Receiver(ctx context.Context, cfg config.Receiver, log *slog.Logger, onList
 // workerReads is the MCP server's readers, all from the worker's store;
 // argoCD reports whether post-merge steps may wait for an ArgoCD sync.
 func workerReads(cfg config.Worker, s *store.Store, argoCD bool) mcp.Reads {
-	return mcp.Reads{Store: s, Steps: s, Commands: s, Descriptions: s, Subtasks: s, RateLimits: s, Requests: s, Usage: s,
+	return mcp.Reads{Store: s, Steps: s, Commands: s, Descriptions: s, Plans: s, Subtasks: s, RateLimits: s, Requests: s, Usage: s,
 		StepRules:   mcp.StepRules{Allowlist: cfg.Routing.PostMergeSteps, ArgoCD: argoCD},
 		Projects:    func(name string) bool { _, ok := cfg.Routing.ProjectNamed(name); return ok },
 		ImageBuilds: askImageBuilds(cfg, s), Roster: agentRoster(cfg, s)}
@@ -339,7 +339,7 @@ func processor(cfg config.Worker, s *store.Store, m *metrics.Metrics, log *slog.
 			PRs: github, History: github,
 			Thread:   transcript.Thread{Store: s, Service: cfg.Routing.Policy.ServiceUser},
 			Branches: github, Reviews: github, TaskPRs: s, Defaults: s, Linked: s, Relations: s, Steps: s,
-			PRFiles: s, Log: log, Drafts: s, Subtasks: s, Resources: s, Latest: s, Accounts: s},
+			PRFiles: s, Log: log, Drafts: s, Subtasks: s, Resources: s, Latest: s, Accounts: s, Plans: s},
 		Owner: cfg.ID, Concurrency: cfg.Concurrency, LeaseTTL: cfg.LeaseTTL,
 		MaxAttempts: cfg.MaxAttempts, Backoff: cfg.Backoff, Projects: projects,
 		DeferDelay: cfg.DeferDelay, Metrics: m, Log: log,
@@ -432,5 +432,5 @@ func resourceChoices(cfg config.Worker) route.ResourceChoices {
 	}
 	d := cfg.Kelos.Dispatch
 	return route.ResourceChoices{Cores: slices.Sorted(maps.Keys(d.CoreChoices)),
-		Memory: slices.Sorted(maps.Keys(d.MemoryChoices))}
+		Memory: slices.Sorted(maps.Keys(d.MemoryChoices)), DefaultCores: d.DefaultCores, DefaultMemory: d.DefaultMemory}
 }

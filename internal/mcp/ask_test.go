@@ -36,7 +36,7 @@ func TestAskTokenListsItsTools(t *testing.T) {
 	writes := []string{"create_subtask", "set_relation", "set_flag", "create_subtasks", "move_task", "create_task",
 		"start_task", "cancel_task", "restart_task", "close_task", "complete_task", "delete_task", "set_agent", "set_fix_suggestions",
 		"set_resources", "set_account", "edit_description", "add_note", "retract", "send_do", "rereview",
-		"merge_when_green", "run_steps", "approve_subtasks", "reject_subtasks", "submit_image_build"}
+		"merge_when_green", "run_steps", "approve_subtasks", "reject_subtasks", "propose_plan", "submit_image_build"}
 	var names []string
 	for _, tl := range got.Tools {
 		names = append(names, tl.Name)
@@ -68,7 +68,7 @@ func TestAskTokenListsItsTools(t *testing.T) {
 		"get_request_status", "list_agents",
 		"search_tasks", "usage_report", "start_task", "cancel_task", "restart_task", "close_task", "complete_task", "delete_task", "set_agent", "set_fix_suggestions",
 		"set_resources", "set_account", "edit_description", "add_note", "retract", "send_do", "rereview",
-		"merge_when_green", "run_steps", "approve_subtasks", "reject_subtasks", "submit_image_build"}
+		"merge_when_green", "run_steps", "approve_subtasks", "reject_subtasks", "propose_plan", "submit_image_build"}
 	if !reflect.DeepEqual(names, want) {
 		t.Fatalf("tools %v, want %v", names, want)
 	}
@@ -107,7 +107,8 @@ func TestAskTokenInitializeGivesItsInstructions(t *testing.T) {
 		"merge_when_green, run_steps, approve_subtasks, reject_subtasks) send the owner's command on the asked task or the task task_id names: " +
 		"Gordon decides it as the owner's from the task's fresh state, and one that does nothing gets a notice with " +
 		"its reason in the task's transcript. edit_description replaces that task's description at once, recorded " +
-		"as your edit. submit_image_build queues a build of one of the asked task's project's own images, only " +
+		"as your edit. propose_plan records a new revision of the task's plan, which only the owner approves; it " +
+		"approves and starts nothing. submit_image_build queues a build of one of the asked task's project's own images, only " +
 		"while the owner's ask is under way and only when that ask requests it; report its id and status in your " +
 		"answer. add_note records the owner's note, which starts nothing and no model reads; retract takes " +
 		"back the task's queued messages. send_do relays the owner's do message, the owner's instruction in your " +

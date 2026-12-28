@@ -124,7 +124,8 @@ const askInstructions = "Gordon's task tools for an ask on a task. Without task_
 	"merge_when_green, run_steps, approve_subtasks, reject_subtasks) send the owner's command on the asked task or the task task_id names: " +
 	"Gordon decides it as the owner's from the task's fresh state, and one that does nothing gets a notice with " +
 	"its reason in the task's transcript. edit_description replaces that task's description at once, recorded " +
-	"as your edit. submit_image_build queues a build of one of the asked task's project's own images, " +
+	"as your edit. propose_plan records a new revision of the task's plan, which only the owner approves; it " +
+	"approves and starts nothing. submit_image_build queues a build of one of the asked task's project's own images, " +
 	"only while the owner's ask is under way and only when that ask requests it; report its id and status in " +
 	"your answer. add_note records the owner's note, which starts nothing and no model reads; retract takes " +
 	"back the task's queued messages. send_do relays the owner's do message, the owner's instruction in your " +

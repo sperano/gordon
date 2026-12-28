@@ -112,7 +112,7 @@ var CommandNames = []CommandName{CommandStart, CommandCancel, CommandRestart, Co
 	CommandNote, CommandSetFixSuggestions, CommandSetAgent, CommandSetResources, CommandSetAccount, CommandComment,
 	CommandCreateSubtask,
 	CommandSetFlag, CommandCreateTask, CommandCreateSubtasks, CommandWaitSubtasks, CommandApproveSubtasks, CommandRejectSubtasks, CommandWake,
-	CommandMove, CommandDelete, CommandCancelBuild, CommandSetMode}
+	CommandMove, CommandDelete, CommandCancelBuild, CommandSetMode, CommandApprovePlan, CommandKeepPlan}
 
 // SubtaskCommands are the agent-created subtask commands: each takes
 // only its own argument (validSubtaskCommand).
@@ -168,7 +168,8 @@ var WebCommands = []CommandName{CommandStart, CommandCancel, CommandRestart, Com
 	CommandDo,
 	CommandNote, CommandSetFixSuggestions, CommandSetAgent, CommandSetResources, CommandSetAccount, CommandCreateTask,
 	CommandApproveSubtasks,
-	CommandRejectSubtasks, CommandMove, CommandDelete, CommandCancelBuild, CommandSetMode}
+	CommandRejectSubtasks, CommandMove, CommandDelete, CommandCancelBuild, CommandSetMode, CommandApprovePlan,
+	CommandKeepPlan}
 
 // WebCommandHeader marks an inbox row of a command the web app stored.
 const WebCommandHeader = "X-Gordon-Web-Command"
@@ -312,6 +313,9 @@ type Command struct {
 	// "" for any other command.
 	Mode      string `json:"mode,omitempty"`
 	OpsTarget string `json:"ops_target,omitempty"`
+	// Revision is the plan revision an approve-plan approves or a
+	// keep-plan keeps; 0 for any other command.
+	Revision int `json:"revision,omitempty"`
 }
 
 // SyntheticKeyPrefix starts the idempotency key of every start command

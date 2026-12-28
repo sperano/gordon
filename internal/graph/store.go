@@ -124,6 +124,9 @@ type Store interface {
 	// ProposalOf is the proposal task (its Gordon id) was created for,
 	// ID 0 when it is no agent's subtask.
 	ProposalOf(ctx context.Context, task int64) (store.OwnProposal, error)
+	// PlanOf is the plan of task (its Gordon id): its revisions, oldest
+	// first, and its approval.
+	PlanOf(ctx context.Context, task int64) (store.TaskPlan, error)
 	// TaskAttachments are a task's attachments.
 	TaskAttachments(ctx context.Context, id int64) ([]store.StoredAttachment, error)
 	// UploadStore attaches uploads to an existing task.

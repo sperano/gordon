@@ -20,6 +20,15 @@ import (
 type fakeTasks struct {
 	readErr, acceptErr error
 	accepted           []store.Delivery
+	plan               store.TaskPlan
+	planErr            error
+}
+
+func (f *fakeTasks) PlanOf(_ context.Context, task int64) (store.TaskPlan, error) {
+	if task != testTaskID || f.planErr != nil {
+		return store.TaskPlan{}, f.planErr
+	}
+	return f.plan, nil
 }
 
 var testRow = store.TaskRow{ID: testTaskID, Project: "gordon", Title: "M1.4", Status: store.StatusRunning,

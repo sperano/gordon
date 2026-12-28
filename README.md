@@ -232,6 +232,10 @@ labels, ntfy and auto-merge.
   worker's dispatch file lists, checked by the router),
   a set-account's own `set-account` action, which `internal/taskflag`
   writes to the task's row's account choice,
+  an approve-plan's own `apply-plan` action, which `internal/taskflag`
+  writes to the task's row (the approved revision's title, brief and
+  resolved choices, then Gordon's own start of a one-task plan), its
+  children a children plan's create-tasks of approved subtasks,
   a move's own
   `move-task` action, which it writes to the task's row once no run
   of the task is live), and an ask is the `ask-session`
@@ -255,6 +259,10 @@ labels, ntfy and auto-merge.
   `do` command (`command_do.go`) is the owner's message owned by Gordon:
   decided as a `/gordon` comment on the task is, its inbox row's id naming
   the run; a `retract` takes back a message's queued follow-up.
+  The plan commands (`command_plan.go`, `plan_choices.go`, `plan.go`)
+  approve one exact revision of a task's plan, its inherited choices
+  resolved at approval and a choice no longer configured refused, or
+  keep it for later (DEPLOYMENT.md "Plan revisions").
   The commit's admission of a decision (`admit.go`) is pure: `store`
   reads the ledger under the project's scheduler lock (busy subtasks,
   free slots, unapproved proposals) and route applies it to the starts,
@@ -359,7 +367,9 @@ labels, ntfy and auto-merge.
   `GET`/`PUT /v2/projects/{name}/settings` (an edit records its caller),
   `GET`/`PUT /v2/settings` (the global settings: auto merge),
   `GET /v2/tasks/{id}/transcript` (a task's transcript, paged), `GET
-  /v2/tasks/{id}` (a task's status row), `POST /v2/tasks/{id}/commands`
+  /v2/tasks/{id}` (a task's status row),
+  `GET /v2/tasks/{id}/plan` (a task's plan revisions and approval),
+  `POST /v2/tasks/{id}/commands`
   (a model-free command, stored in the inbox under its idempotency key for
   the worker to decide).
 - `internal/intake`: The receiver: method, declared length against the
@@ -388,7 +398,10 @@ labels, ntfy and auto-merge.
   without a row left unchanged), the
   synthetic deliveries a decision asks for (requeues, re-reviews, and
   Gordon's own start commands, keyed `gordon-<digest of the deciding
-  delivery>`), project settings (`project_settings`: the defaults a new task
+  delivery>`), a task's plan (`plan_revisions`, immutable, and its head
+  `task_plans`: the latest revision, the approval recorded in the
+  approve-plan's decision and the original idea its `apply-plan` keeps;
+  `plans.go`, `plans_read.go`), project settings (`project_settings`: the defaults a new task
   inherits), the global settings (`global_settings`: the auto-merge
   and the cores and memory defaults of a project that sets none, and the
   subscription accounts' settings, `AccountSettings`), the
@@ -700,6 +713,10 @@ labels, ntfy and auto-merge.
   `set_agent`, `set_fix_suggestions`, `set_resources` and `set_account`
   (`ask_fields.go`) send `set-agent`, `set-fix-suggestions`,
   `set-resources` and `set-account` the same way, each refusing an archived task at once.
+  `propose_plan` (`ask_plan.go`, `ask_plan_choices.go`) writes a new
+  revision of the task's plan at once (`store.ProposePlan`) through the
+  worker's `Reads.Plans`, its choices checked against the trusted
+  configuration; it approves and starts nothing.
   `edit_description` writes the task's description at once, as the web
   app's `editDescription` (`store.EditAskDescription`, its editor and
   transcript author the ask's agent), through the worker's
@@ -793,6 +810,8 @@ labels, ntfy and auto-merge.
   `accounts.graphqls` (a task's account choice and the accounts it may
   choose, `setAccount`, each agent's accounts in `newTaskOptions`, a run's
   account and the header's account names),
+  `plans.graphqls` (a task's plan: `plan`, `planRevisions`,
+  `planApproval`, `approvePlan`, `keepPlan`),
   `notifications.graphqls` and `pods.graphqls`
   (`pods`: the agents' live pods through `internal/pods`; status `OFF`
   without one), gqlgen; `go generate

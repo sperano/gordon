@@ -15,6 +15,10 @@ const (
 	InboxRows = 4 * InboxLimit
 )
 
+// PlanRows weighs a task's plan, plan revisions and plan approval: each
+// reads the plan's revisions and its approval.
+const PlanRows = store.MaxPlanRevisionsPerTask + 1
+
 // ReadyPullRequestRows weighs the inbox's readyToMergePullRequests: a
 // pull request per ready task, as most have one.
 const ReadyPullRequestRows = InboxLimit
@@ -70,6 +74,8 @@ func NewConfig(r *Resolver) Config {
 	c.Complexity.Task.Cost = func(child int) int { return 1 + child + CostRows }
 	c.Complexity.Task.AgentSubtasks = func(child int) int { return 1 + child + AgentSubtaskRows }
 	c.Complexity.Task.OwnProposal = func(child int) int { return 1 + child + OwnProposalRows }
+	planRead := func(child int) int { return 1 + child + PlanRows }
+	c.Complexity.Task.Plan, c.Complexity.Task.PlanRevisions, c.Complexity.Task.PlanApproval = planRead, planRead, planRead
 	c.Complexity.Query.RunEvents = func(child int, _ string, _ *ID, limit *int) int {
 		return 1 + child + RunEventRows(limit)
 	}
@@ -113,6 +119,8 @@ func weighMutations(c *Config) {
 	m.RevokeAPIToken = func(child int, _ ID) int { return child + CommandCost }
 	m.CancelBuild = func(child int, _, _ string) int { return child + CommandCost }
 	m.ApproveSubtasks = func(child int, _ ID, _ string, _ []ID, _ *bool) int { return child + CommandCost }
+	plan := func(child int, _ ID, _ string, _ int) int { return child + CommandCost }
+	m.ApprovePlan, m.KeepPlan = plan, plan
 	m.RejectSubtasks = func(child int, _ ID, _ string, _ []ID) int { return child + CommandCost }
 	mark := func(child int, _ string, _ bool) int { return child + CommandCost }
 	m.SetProjectFavorite, m.SetProjectArchived = mark, mark

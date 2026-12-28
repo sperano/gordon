@@ -222,7 +222,8 @@ var flagValues = map[bool]string{true: "on", false: "off"}
 // arguments, "start claude-opus", "set-relation blocked_by 12",
 // "set-relation remove related 12", "set-flag local on",
 // "set-fix-suggestions off", "move dummy", "set-resources cores 4-cores
-// memory default", "set-account primary", "set-account default", a chain step's
+// memory default", "set-account primary", "set-account default",
+// "approve-plan revision 3", a chain step's
 // "start claude-opus chain 12", "retract message 12", "ask", "do". A
 // comment's, an ask's or a do's text and a subtask's title stay out: the
 // reply is its own entry, the subtask its subtask event.
@@ -257,6 +258,9 @@ func CommandDetail(c event.Command) string {
 	}
 	if c.Account != nil {
 		parts = append(parts, choiceDetail(*c.Account))
+	}
+	if c.Revision != 0 {
+		parts = append(parts, "revision", strconv.Itoa(c.Revision))
 	}
 	return strings.Join(parts, " ")
 }

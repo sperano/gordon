@@ -186,6 +186,9 @@ func commandStatus(c event.Command, t event.Task, res commanded) *StatusChange {
 		s.Delete = true
 	case c.Name == event.CommandRunSteps && res.steps != nil:
 		s = change(t.ID, StatusRunning)
+	case c.Name == event.CommandApprovePlan:
+		// Out of waiting on the owner: its start (or its children's) moves it on.
+		s = change(t.ID, StatusBacklog, StatusWaitingOnYou)
 	default:
 		return nil
 	}

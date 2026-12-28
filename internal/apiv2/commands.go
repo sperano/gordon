@@ -62,6 +62,7 @@ const (
 type TaskStore interface {
 	TaskByID(ctx context.Context, id int64) (store.TaskRow, error)
 	Accept(ctx context.Context, d store.Delivery) (int64, bool, error)
+	PlanOf(ctx context.Context, task int64) (store.TaskPlan, error)
 }
 
 // TasksConfig enables the task routes: the store they read and write.
@@ -96,6 +97,9 @@ type commandBody struct {
 	Resources *event.CommandResources `json:"resources"`
 	// Account is a set-account's account choice ("" for none).
 	Account *string `json:"account"`
+	// Revision is the plan revision an approve-plan or a keep-plan
+	// names.
+	Revision int `json:"revision"`
 }
 
 // CommandAccepted is the body of an accepted command: the worker decides
@@ -200,7 +204,7 @@ func (a *API) taskCommand(w http.ResponseWriter, r *http.Request) {
 	c := event.Command{Key: key, Task: row.ID, Name: body.Command, Agent: body.Agent, Relation: body.Relation,
 		Message: body.Message, Text: body.Text, Proposals: body.Proposals,
 		FixSuggestions: body.FixSuggestions, Project: body.Project, Resources: body.Resources,
-		Account: body.Account}
+		Account: body.Account, Revision: body.Revision}
 	if err := event.AdmitClientCommand(c); err != nil {
 		writeJSON(w, http.StatusBadRequest, Error{Error: event.Reason(err)})
 		return

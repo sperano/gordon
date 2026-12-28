@@ -30,6 +30,7 @@ var ActionKinds = []string{string(action.SubmitTask), string(action.React), stri
 	string(action.CreateSubtask), string(action.AskSession), string(action.ChatSession), string(action.CreateTask),
 	string(action.SetFixSuggestions), string(action.SetAgent), string(action.SetResources), string(action.SetAccount),
 	string(action.SetMode),
+	string(action.ApplyPlan),
 	string(action.MoveTask),
 	string(action.ClosePullRequest),
 	string(action.TrialMerge), string(action.UpdateBranch),

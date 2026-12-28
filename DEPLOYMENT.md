@@ -37,6 +37,8 @@ so that two changes granting different tables edit different lines.
   `/v2/` transcript, status and commands)
 - `SELECT` on `transcript_entries` (the `/v2/` transcript)
 - `SELECT` on `global_chat_entries` (until a later migration drops it)
+- `SELECT` on `plan_revisions` and `task_plans` (the `/v2/` plan read:
+  "Plan revisions")
 - a `/v2/` command is an `inbox` row of source `command`
 
 `gordon worker`, as worker:
@@ -121,6 +123,14 @@ so that two changes granting different tables edit different lines.
   - `global_session` (the global chat's Session: "Global conversation";
     `UPDATE` of `running_template`, `running_revision`, `running_uid` and
     `running_at` only, never the owner's choice; nothing deleted)
+  - `plan_revisions` (a task's plan revisions, an ask's `propose_plan`:
+    "Plan revisions"; never updated or deleted, which a trigger refuses
+    even to the schema owner)
+  - `task_plans` (a planned task's head: `UPDATE` of its `latest`
+    revision, its approval (`approved_revision`, `approved_by`,
+    `approved_at`, `resolved`), the original idea its `apply-plan` keeps
+    (`original_title`, `original_description`, `original_format`,
+    `applied_at`) and `updated_at`, never `task_id`; nothing deleted)
 
   and `UPDATE` of their mutable columns only (a request's outcome and
   `executed`, a run's state, rerun fields, built Task and observed Task
@@ -227,6 +237,8 @@ so that two changes granting different tables edit different lines.
   - `task_attachments` and `task_attachment_chunks`
   - `github_rate_limits` (the GitHub App's rate limits the worker read:
     `githubRateLimits`)
+  - `plan_revisions` and `task_plans` (a task's plan: `Task.plan`,
+    `planRevisions`, `planApproval`)
 
   and `SELECT` of `name`, `family`, `project`, `identity`, `state`, `phase`,
   `generation`, `created_at`, `updated_at` and `inbox_id` on `runs`,
@@ -3413,6 +3425,8 @@ decided as the follow-up families decide a `/gordon` comment:
 | `move` (owner, and agents through `move_task`) | the task moved to `project` (a configured project's name): a `move-task` action on `task/<id>`, value the project's configured `id`, detail its name, its key ending in the command's, that writes the task row's `project` on the task lock's transaction; an action a move of the task queued after it supersedes changes nothing. Rejected with `unknown-project`; refused with `run-active` while an implementation run of the task is live (the owner's move only: an agent's, keyed `mcp-`, is not), `pr-open` while it is in `review` or `ready_to_merge` or its latest linked agent pull request (read fresh) is open, and `task-archived`; a move to the task's own project is the duplicate `same-project`. The action is deferred (no attempt counted) while a run of the task (implementation, follow-up, wake or alert triage) is live, and cancelled when the task is in `review` or `ready_to_merge` by then: so the agent of a misfiled task moves it from its own run, and the move applies once that run ended (`get_request_status` answers `applying` until then). Its runs, branch and transcript keep their names (they are keyed by the task's ids, not its project) | the task's next runs take the new project's Workspace, repository and settings |
 | `delete` (owner only) | a task filed by mistake: its live implementation runs cancelled, its latest linked agent pull request (read fresh), when open, closed unmerged (a `close-pull-request` action, after the cancel), an open task closed as `close` closes it (the `Won't Do` label, then done; keys ending in the command's), the row `wont_do` (a closed row keeps its status), and `tasks.deleted_at` set in the decision's transaction: the board, the list and the inbox (`Tasks`) leave the task out, its page, transcript and runs stay. A task deleted already is the duplicate `task-deleted`; refused with `task-archived` | — |
 | `cancel-build` (web app: `cancelBuild`) | the cancel of image build `build` (a request id: its own row, or the branch-head row that merged it), read fresh: a `cancel-image-build` action on the build's queue (`image-build/<image>/<environment>`, key ending in the command's) cancels it as `policy.owner`, deleting its Task when it runs; a build finished meanwhile is left as it is. Refused with `image-builds-off` without a catalogue, `build-not-found` or `build-finished`; it waits (`retry`) while the build cannot be read. A command on no task: inbox kind `command/global`, delivery `command/global/<key>`; its row notes the action's end (`created`, or `failed <why>`), which `cancelBuildOutcome` reads (see "Builds") | — |
+| `approve-plan` (owner only: the web app's `approvePlan`, the `/v2/` API) | the owner's approval of plan revision `revision` of the task, the latest (see "Plan revisions"): its execution choices resolved now and recorded with the approval (`task_plans`, in the decision's transaction, only while `revision` is still the latest and none is approved), the row back in `backlog` from `waiting_on_you`, and an `apply-plan` action on `task/<id>` (value the revision) that keeps the task's title and description in `task_plans`, then gives the task the revision's title and brief (an `edit-description` transcript entry by `policy.owner`). A one-task plan's `apply-plan` also writes the resolved agent, effort, cores and memory to the task row and, in the same transaction, queues Gordon's own `start` of the task (`gordon-plan-start`), decided as any start; a children plan creates each child as an approved subtask of the task through `create-subtasks`' path (batch `t<id>.plan`, each create after the one before it, its blockers its `blocked_by`), which the agent subtask scheduler starts as their blockers allow: the parent gets no run of its own. A child whose create fails is recorded failed with why ("Agent subtasks"), the ones created stay. Refused with `task-done`, `task-archived`, `not-do-task`, `no-plan`, `unknown-plan-revision`, `plan-changed` (a newer revision exists, `stale`), `in-progress` (the row `queued`, `running`, `review` or `ready_to_merge`, or a run of the task ever recorded), `no-agent-label`, `proposal-not-approved`, a choice no longer configured (`unknown-agent`, `unknown-effort`, `unknown-cores-choice`, `unknown-memory-choice`, `unknown-account`; never replaced by a default), `no-default-agent`, and for a children plan `subtask-depth` and `subtask-cap`; the approved revision again is the duplicate `plan-approved`, whatever its key | the start's run, or the children's runs, the start notice each |
+| `keep-plan` (owner only: the web app's `keepPlan`, the `/v2/` API) | nothing but the command's transcript entry: plan revision `revision`, the latest, stays an unapproved draft and nothing else changes. Refused with `task-done`, `task-archived`, `not-do-task`, `no-plan`, `unknown-plan-revision`, `plan-changed` (`stale`) and `plan-approved` (the approved revision is no draft) | — |
 
 The worker refuses from the task row and the fresh task, and the refusal
 is the decision's reason: `task-done`, `in-progress` (a row `running`,
@@ -3428,13 +3442,14 @@ runs"), `mode-not-settable`, `no-live-agent`, `pr-open`,
 `wake-no-run`, `proposal-not-approved` (a start of an agent's subtask the owner has not approved), and the duplicates `run-active`, `run-exists`,
 `auto-merge-set`, `auto-merge-unset`, `relation-set`, `flag-set` and `proposals-decided`; a `set-relation` also `relation-cycle`; a `move` also `unknown-project`
 and the duplicate `same-project`; a `delete` the duplicate `task-deleted`; a `set-resources`
-`unknown-cores-choice` and `unknown-memory-choice`; a `set-account` `unknown-account`. A start that dispatched is the
+`unknown-cores-choice` and `unknown-memory-choice`; a `set-account` `unknown-account`; a plan command `not-do-task`,
+`no-plan`, `unknown-plan-revision`, `plan-changed` and the duplicate `plan-approved`. A start that dispatched is the
 decision's `dispatch`, one waiting for its blockers `act` with reason
 `blocked`; a cancel that dropped a waiting start is `act` with reason
 `blocked`.
 
 `POST /v2/tasks/{id}/commands` (the Gordon task id) takes
-`{"command","agent","relation":{"kind","other_task","remove"},"message","text","proposals","fix_suggestions","project","resources":{"cores","memory"},"account"}` (at most
+`{"command","agent","relation":{"kind","other_task","remove"},"message","text","proposals","fix_suggestions","project","resources":{"cores","memory"},"account","revision"}` (at most
 128 KiB, nothing else; `agent` only with `start` and always with `set-agent`, 1 to 64 of
 `A-Z a-z 0-9 . _ -`; `message` only with `retract`, a positive Gordon message id
 (the `message/<id>` ref of a `do`'s transcript entry); `text` only and always with `ask`, `fan-out`, `do` and `note`, Markdown of at most
@@ -3443,6 +3458,7 @@ decision's `dispatch`, one waiting for its blockers `act` with reason
 only and always with `set-fix-suggestions`; `resources` only and always with `set-resources`, both names,
 each `""` or at most 64 bytes of printable UTF-8;
 `account` only and always with `set-account`, `""` or at most 64 bytes of printable UTF-8;
+`revision` only and always with `approve-plan` and `keep-plan`, a positive plan revision;
 `project` only and always with `move`, 1 to 64 of
 `A-Z a-z 0-9 . _ -`; `relation` only and always with `set-relation`, its
 `other_task` a Gordon id; the agent commands are
@@ -3461,7 +3477,16 @@ the first command sent with it is the one decided, and the repeated body
 is not checked against it (a `do` sent again under its key is the same
 message: the same inbox row, the same id, the same run). `GET /v2/tasks/{id}` is the status read:
 `{"task_id","project","title","status","mode","agent",
-"effort","local","manual_steps","fix_suggestions"}`. Both need the owner's identity ("The
+"effort","local","manual_steps","fix_suggestions"}`.
+`GET /v2/tasks/{id}/plan` is the plan read (see "Plan revisions"):
+`{"task_id","latest","revisions","approval"}`, `latest` the latest
+revision (null without a plan), `revisions` every one oldest first, each
+`{"revision","title","brief","outcome","scope","exclusions","acceptance",
+"assumptions","questions","shape","task","rationale","children",
+"author","created_at"}`, and `approval` null before one, else
+`{"revision","approved_at","resolved","applied","original_title",
+"original_description","original_format"}` (the `original_*` null until
+its `apply-plan` ran). Both need the owner's identity ("The
 /v2/ listener"); refusals are `{"error"}`: 400 a bad id, key or body, 401
 or 403 the identity, 404 an unknown task, 405 another method (with
 `Allow`), 413 a larger body, 503 when the routes are off, the database
@@ -3995,6 +4020,15 @@ token without its agent never sends one: the tools are unknown to the
 first ones and refuse the last (`only an ask, for the owner, sends the
 owner's commands`); the router refuses such a row from any other origin
 (`malformed`).
+`propose_plan` (`title` and `brief` required; `outcome`, `scope`,
+`exclusions`, `acceptance_criteria`, `assumptions`, `open_questions`, and
+exactly one of `task` and `children`; `task_id` optional) is no command
+either: the worker's MCP server writes the revision at once
+(`store.ProposePlan`, its author the ask's agent) and answers
+`{task_id, revision}`; it approves and starts nothing (see "Plan
+revisions"). A choice that is not configured is refused (`invalid`),
+and so are a revision on an archived, closed or non-do task, after the
+approval and past the cap (`refused`).
 `edit_description` (`description`, required, Markdown, at most 16 KiB,
 UTF-8 without NUL; `task_id` optional) is no command: like the web app's
 `editDescription` ("Task descriptions"), the worker's MCP server writes
@@ -4279,6 +4313,47 @@ What a deployment adds:
   > owner, not created, blocked). Read a subtask's transcript before relying on its
   > result; for a rejected, cancelled or blocked one, decide whether the
   > task can finish without it and say so in your reply.
+
+## Plan revisions
+
+A task's plan is what the project's ask Session proposes before any
+implementation: each `propose_plan` (see "Ask token") is a new revision
+of the task's plan, numbered per task from 1 in its head's own update
+(`task_plans.latest`, so two proposals never share one) and immutable
+once written (`plan_revisions`: no runtime role may update or delete it,
+and a trigger refuses either even to the schema owner). There is no plan
+task mode: the task stays a do task, and only a do task takes a plan.
+
+A revision holds the proposed title and brief (Markdown), the outcome,
+the scope and its exclusions, the acceptance criteria, the assumptions
+and the open questions, and one of two shapes: one task (`task`: agent,
+effort, cores, memory and the rationale) or children (each with its
+title, brief, agent, effort, cores, memory and `blocked_by`, the positions
+of earlier children). Each choice is a name of the trusted configuration
+(what `list_agents` lists), `""` for the inherited default: the MCP
+server refuses any other, and approval checks them again. At most
+`store.MaxPlanRevisionsPerTask` (32) revisions per task, and none once
+one is approved.
+
+The owner approves one exact revision (`approve-plan`, see "Task
+commands"), or keeps it for later (`keep-plan`). Approval resolves every
+choice the revision leaves to the defaults and stores what it resolved
+(`task_plans.resolved`), so a later default change does not alter what
+was approved: the agent the revision's, else the task's one agent (a
+one-task plan), else the project's `default_agent`, else its
+`auto_assign_variant`, else `default_variant`; the effort the revision's,
+else the project's `default_effort` for its default agent, else the
+agent's own; the cores and memory the revision's, else the task row's (a
+one-task plan), else the project's default, else the global one, else the
+dispatch's `default_cores` / `default_memory`, a default no longer listed
+skipped as a run skips it, none when no level has one. A choice the
+revision or the row names that the configuration no longer lists is
+refused, never replaced. The resolved effort is written to the task row
+as a create-task writes its own; a run's effort is still its agent
+variant's, as for any task (dispatch reads no row effort).
+
+The plan is read by the web app (`Task.plan`, `planRevisions`,
+`planApproval`) and the `/v2/` API (`GET /v2/tasks/{id}/plan`).
 
 ## Agent session store
 
