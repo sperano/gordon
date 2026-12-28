@@ -9,7 +9,7 @@ import (
 )
 
 // TestLinkedTaskReadsTheRowAndTheProjectDefault: a pull request's linked
-// task is its row's agent and fix-suggestions flag with its project's
+// task is its row's agent, effort and fix-suggestions flag with its project's
 // default agent; a missing row, a row naming no agent, no task (0) or a
 // project without settings read as empty, never as an error. A new row
 // takes its project's fix-suggestions setting (off for gordon here), on
@@ -20,7 +20,8 @@ func TestLinkedTaskReadsTheRowAndTheProjectDefault(t *testing.T) {
 		t.Fatal(err)
 	}
 	rows := []store.TaskRow{
-		{ID: 10, Project: "gordon", Title: "a", Status: store.StatusReview, Mode: store.ModeDo, Agent: "gpt-sol"},
+		{ID: 10, Project: "gordon", Title: "a", Status: store.StatusReview, Mode: store.ModeDo, Agent: "gpt-sol",
+			Effort: "high"},
 		{ID: 11, Project: "vigie", Title: "b", Status: store.StatusReview, Mode: store.ModeDo},
 	}
 	if _, err := s.SeedTasks(ctx, rows, nil); err != nil {
@@ -32,11 +33,12 @@ func TestLinkedTaskReadsTheRowAndTheProjectDefault(t *testing.T) {
 		project string
 		want    store.LinkedTask
 	}{
-		{"task and settings", 10, "gordon", store.LinkedTask{Project: "gordon", Agent: "gpt-sol", DefaultAgent: "claude-fable"}},
+		{"task and settings", 10, "gordon", store.LinkedTask{Project: "gordon", Agent: "gpt-sol", Effort: "high",
+			DefaultAgent: "claude-fable"}},
 		{"no task", 0, "gordon", store.LinkedTask{DefaultAgent: "claude-fable"}},
 		{"no row yet", 99, "gordon", store.LinkedTask{DefaultAgent: "claude-fable"}},
 		{"row naming no agent, no settings", 11, "vigie", store.LinkedTask{Project: "vigie", FixSuggestions: true}},
-		{"another project's row", 10, "vigie", store.LinkedTask{Project: "gordon", Agent: "gpt-sol"}},
+		{"another project's row", 10, "vigie", store.LinkedTask{Project: "gordon", Agent: "gpt-sol", Effort: "high"}},
 		{"no row, no settings", 99, "vigie", store.LinkedTask{FixSuggestions: true}},
 	}
 	for _, c := range cases {

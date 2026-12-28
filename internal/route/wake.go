@@ -53,7 +53,7 @@ func (r Router) cmdWake(res *commanded, proj profile.Project, t event.Task, st S
 	variant, _ := r.assignment(t)
 	id := taskLed(t, run.Identity{Family: family, Project: proj.Name, Variant: variant, TaskID: t.ID,
 		Wake: st.Wake.ID})
-	rn, submit, ok := r.submit(fd, led, id, profile.Request{Project: proj.Name, Variant: variant, Mode: mode})
+	rn, submit, ok := r.submit(fd, led, id, profile.Request{Project: proj.Name, Variant: variant, Mode: mode, Effort: t.Effort})
 	if !ok {
 		res.status = unwokenStatus(t, led)
 		return

@@ -87,7 +87,7 @@ func (r Router) siblingResolve(ev event.Event, st State, led Ledger) Decision {
 		Sibling: res.Sibling, SiblingHead: res.SiblingHead,
 		SideBranch:   SideBranch(pr.Number, pr.HeadSHA, res.Sibling, res.SiblingHead),
 		GordonTaskID: prGordonID(st)}
-	req := profile.Request{Project: proj.Name, Variant: variant, Mode: profile.ModeFollowUp}
+	req := profile.Request{Project: proj.Name, Variant: variant, Mode: profile.ModeFollowUp, Effort: st.PRTask.Effort}
 	r.submit(&fd, led, id, req)
 	return Decision{Families: []FamilyDecision{fd}}
 }

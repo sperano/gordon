@@ -110,7 +110,8 @@ func (r Router) prFollowUp(ev event.Event, st State, led Ledger, proj profile.Pr
 			return Decision{Families: []FamilyDecision{fd}}
 		}
 	}
-	if rn, _, ok := r.submit(&fd, led, id, profile.Request{Project: proj.Name, Variant: variant, Mode: profile.ModeFollowUp}); ok {
+	if rn, _, ok := r.submit(&fd, led, id, profile.Request{Project: proj.Name, Variant: variant, Mode: profile.ModeFollowUp,
+		Effort: st.PRTask.Effort}); ok {
 		r.followUpWrites(&fd, owner, gh, pr, rn.Name)
 	} else if fd.Outcome == Duplicate {
 		r.recoverWrites(&fd, owner, gh, pr, dupName)

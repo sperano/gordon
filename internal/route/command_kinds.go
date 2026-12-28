@@ -115,7 +115,7 @@ func (r Router) startRun(fd *FamilyDecision, proj profile.Project, t event.Task,
 	family, mode, _ := r.startMode(proj, t)
 	id := taskLed(t, opsIdentity(run.Identity{Family: family, Project: proj.Name, Variant: variant,
 		TaskID: t.ID}, mode))
-	rn, submit, ok := r.submit(fd, led, id, profile.Request{Project: proj.Name, Variant: variant, Mode: mode})
+	rn, submit, ok := r.submit(fd, led, id, profile.Request{Project: proj.Name, Variant: variant, Mode: mode, Effort: t.Effort})
 	if !ok {
 		fd.Actions = nil
 		return

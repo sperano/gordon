@@ -17,7 +17,10 @@ import (
 // but not the task's account choice (ReasonUnknownAccount): its runs
 // would be refused at dispatch until the owner reset the choice, so
 // set-account comes first. A runner without accounts ignores the
-// choice and is taken. A command naming the task's current agent
+// choice and is taken. Likewise a row effort the new agent's runner
+// does not take (ReasonUnknownEffort) is rejected, since every run of
+// the task would be refused unsupported-effort; with no row effort the
+// variant's applies and any agent is taken. A command naming the task's current agent
 // acts too: an earlier set-agent may still be queued, and the action's
 // applied check, not the assignees read here, makes it a no-op, so the
 // owner's last choice wins.
@@ -28,6 +31,8 @@ func (r Router) cmdSetAgent(fd *FamilyDecision, c event.Command, t event.Task, l
 		fd.Outcome, fd.Reason = Reject, ReasonUnknownAgent
 	case !r.runsAccount(c.Agent, t.Account):
 		fd.Outcome, fd.Reason = Reject, ReasonUnknownAccount
+	case !r.runsEffort(c.Agent, t.Effort):
+		fd.Outcome, fd.Reason = Reject, ReasonUnknownEffort
 	case t.Done:
 		refuse(fd, ReasonTaskDone)
 	case p.NoAgentLabel != "" && t.HasLabel(p.NoAgentLabel):
@@ -47,4 +52,12 @@ func (r Router) cmdSetAgent(fd *FamilyDecision, c event.Command, t event.Task, l
 func (r Router) runsAccount(agent, account string) bool {
 	runner, ok := r.Config.RunnerOf(agent)
 	return account == "" || !ok || len(runner.Accounts) == 0 || slices.Contains(runner.AccountNames(), account)
+}
+
+// runsEffort reports whether a run of agent can take the task row's
+// effort: no row effort (the variant's applies), or one the agent's
+// runner lists. An agent without a runner is the dispatch's to refuse.
+func (r Router) runsEffort(agent, effort string) bool {
+	runner, ok := r.Config.RunnerOf(agent)
+	return effort == "" || !ok || slices.Contains(runner.Efforts, effort)
 }

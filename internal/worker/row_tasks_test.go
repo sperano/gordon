@@ -120,7 +120,7 @@ func TestRowTasksReadFailure(t *testing.T) {
 
 // TestRowTasksReadsTheStore: through the real store, a task reads by its
 // Gordon id as its id and index, its creator from its created_by column,
-// its account choice from its account column, its labels as SetTaskLabel
+// its account choice and effort from their columns, its labels as SetTaskLabel
 // wrote them and its relations by Gordon id.
 func TestRowTasksReadsTheStore(t *testing.T) {
 	e := newEnv(t)
@@ -128,7 +128,7 @@ func TestRowTasksReadsTheStore(t *testing.T) {
 	seedTask(t, e, parent, "gordon", "P", store.StatusBacklog)
 	seedTask(t, e, child, "gordon", "C", store.StatusDone)
 	seedRelation(t, e, child, store.RelationParent, parent)
-	storetest.Exec(t, e.dbURL, `UPDATE tasks SET created_by = 'eric', account = 'primary' WHERE id = $1`, parent)
+	storetest.Exec(t, e.dbURL, `UPDATE tasks SET created_by = 'eric', account = 'primary', effort = 'high' WHERE id = $1`, parent)
 	if err := e.store.SetTaskLabel(ctx, parent, "auto-merge", "eric", true, true); err != nil {
 		t.Fatal(err)
 	}
@@ -139,7 +139,7 @@ func TestRowTasksReadsTheStore(t *testing.T) {
 	want := event.Task{ID: parent, GordonOnly: true, ProjectID: 12, Title: "P",
 		Labels: []string{"auto-merge"}, Assignees: []string{}, Index: parent,
 		CreatedBy: "eric", LabelCreators: map[string][]string{"auto-merge": {"eric"}}, Mode: string(store.ModeDo),
-		Account: "primary", Relations: event.Relations{Subtasks: []event.Related{{ID: child, ProjectID: 12, Title: "C",
+		Account: "primary", Effort: "high", Relations: event.Relations{Subtasks: []event.Related{{ID: child, ProjectID: 12, Title: "C",
 			Index: child, Done: true}}}}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("task %+v\nwant %+v", got, want)
