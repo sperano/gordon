@@ -25,7 +25,7 @@ const TaskGrace = 10 * time.Minute
 const maxDeadlineSeconds = float64((math.MaxInt64 - TaskGrace) / time.Second)
 
 // ErrTemplate refuses a Task template.
-var ErrTemplate = errors.New("invalid image build task template")
+var ErrTemplate = errors.New("invalid build task template")
 
 // Fields are what a template may use: {{.Request}}, {{.Image}},
 // {{.Environment}}, {{.Ref}} and {{.Attempt}}. The strings are escaped

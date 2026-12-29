@@ -941,7 +941,7 @@ labels, ntfy and auto-merge.
   and logs every change of state ("Builder probes" in DEPLOYMENT.md).
 - `internal/buildcatalog`: The image catalogue Hollingsworth renders
   (`helm/kelos` `catalog.json`), the scheduling fields only (repository,
-  environment, branches, platforms, `onPush`), validated at load with the
+  environment, artifact, branches, platforms, `onPush`), validated at load with the
   `onPush` defaults filled; a lookup refuses an unknown image or another
   environment.
   An entry's `artifact` is an `image` (the default) or a `testflight`

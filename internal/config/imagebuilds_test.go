@@ -81,18 +81,18 @@ func TestImageBuildsRefusals(t *testing.T) {
 		"template unreadable": {map[string]string{ImageBuildTaskTemplateVar: missing},
 			"GORDON_IMAGE_BUILD_TASK_TEMPLATE_FILE: open " + missing},
 		"template invalid": {map[string]string{ImageBuildTaskTemplateVar: "TEMPLATE:" + `{"apiVersion": "v1", "kind": "Pod"}`},
-			"GORDON_IMAGE_BUILD_TASK_TEMPLATE_FILE: invalid image build task template: it renders a v1 Pod"},
+			"GORDON_IMAGE_BUILD_TASK_TEMPLATE_FILE: invalid build task template: it renders a v1 Pod"},
 		"template in another namespace": {map[string]string{ImageBuildTaskTemplateVar: "TEMPLATE:" +
 			strings.Replace(testBuildTemplate, `"labels"`, `"namespace": "other", "labels"`, 1)},
-			`GORDON_IMAGE_BUILD_TASK_TEMPLATE_FILE: invalid image build task template: its namespace "other" is not "kelos-agents"`},
+			`GORDON_IMAGE_BUILD_TASK_TEMPLATE_FILE: invalid build task template: its namespace "other" is not "kelos-agents"`},
 		"testflight template unreadable": {map[string]string{TestFlightTaskTemplateVar: missing},
 			"GORDON_TESTFLIGHT_TASK_TEMPLATE_FILE: open " + missing},
 		"testflight template invalid": {map[string]string{TestFlightTaskTemplateVar: "TEMPLATE:" + `{"apiVersion": "v1", "kind": "Pod"}`},
-			"GORDON_TESTFLIGHT_TASK_TEMPLATE_FILE: invalid image build task template: it renders a v1 Pod"},
+			"GORDON_TESTFLIGHT_TASK_TEMPLATE_FILE: invalid build task template: it renders a v1 Pod"},
 		"testflight template not admitted": {map[string]string{TestFlightTaskTemplateVar: "TEMPLATE:" + testBuildTemplate},
-			`GORDON_TESTFLIGHT_TASK_TEMPLATE_FILE: image build task template not admitted: label kelos.spe.quebec/profile "image-build-runner" names no routing profile`},
+			`GORDON_TESTFLIGHT_TASK_TEMPLATE_FILE: build task template not admitted: label kelos.spe.quebec/profile "image-build-runner" names no routing profile`},
 		"template not admitted": {map[string]string{ImageBuildTaskTemplateVar: "TEMPLATE:" + testBuildTemplate},
-			`GORDON_IMAGE_BUILD_TASK_TEMPLATE_FILE: image build task template not admitted: label kelos.spe.quebec/profile "image-build-runner" names no routing profile`},
+			`GORDON_IMAGE_BUILD_TASK_TEMPLATE_FILE: build task template not admitted: label kelos.spe.quebec/profile "image-build-runner" names no routing profile`},
 	}
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -180,7 +180,7 @@ func TestTestFlightTaskTemplateNeedsItsSecretsGranted(t *testing.T) {
 	runnerConfigs(t, env, "other")
 	env[TestFlightTaskTemplateVar] = file(t, "testflight.json", testFlightTemplate)
 	_, err := LoadWorker(envOf(env))
-	want := `GORDON_TESTFLIGHT_TASK_TEMPLATE_FILE: image build task template not admitted: ` +
+	want := `GORDON_TESTFLIGHT_TASK_TEMPLATE_FILE: build task template not admitted: ` +
 		`secret-not-granted: profile "image-build-runner" does not grant [registry]`
 	if err == nil || !strings.Contains(err.Error(), want) {
 		t.Fatalf("LoadWorker = %v, want %q", err, want)
@@ -194,7 +194,7 @@ func TestImageBuildTaskTemplateNeedsItsSecretsGranted(t *testing.T) {
 	runnerConfigs(t, env, "other")
 	env[ImageBuildTaskTemplateVar] = file(t, "task.json", testBuildTemplate)
 	_, err := LoadWorker(envOf(env))
-	want := `GORDON_IMAGE_BUILD_TASK_TEMPLATE_FILE: image build task template not admitted: ` +
+	want := `GORDON_IMAGE_BUILD_TASK_TEMPLATE_FILE: build task template not admitted: ` +
 		`secret-not-granted: profile "image-build-runner" does not grant [registry]`
 	if err == nil || !strings.Contains(err.Error(), want) {
 		t.Fatalf("LoadWorker = %v, want %q", err, want)

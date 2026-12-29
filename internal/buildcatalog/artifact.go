@@ -34,7 +34,8 @@ func DefaultMaxAttemptsOf(a Artifact) int {
 }
 
 // validateArtifact checks the artifact and the platforms it needs: an
-// image has at least one linux platform, a TestFlight upload none.
+// image has at least one linux platform, a TestFlight upload none (an
+// empty list is none, like a missing one).
 func (img Image) validateArtifact() error {
 	switch img.Artifact {
 	case ArtifactImage:

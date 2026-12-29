@@ -77,3 +77,10 @@ func TestDefaultMaxAttemptsOf(t *testing.T) {
 		}
 	}
 }
+
+func TestLoadAcceptsATestFlightEntryWithAnEmptyPlatformsList(t *testing.T) {
+	img := lookupSample(t, testFlight(map[string]any{"platforms": []any{}}))
+	if img.Artifact != ArtifactTestFlight || len(img.Platforms) != 0 {
+		t.Fatalf("artifact %q, platforms %q; want %q, none", img.Artifact, img.Platforms, ArtifactTestFlight)
+	}
+}

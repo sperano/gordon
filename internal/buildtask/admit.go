@@ -11,7 +11,7 @@ import (
 )
 
 // ErrNotAdmitted refuses a template whose Task admission would refuse.
-var ErrNotAdmitted = errors.New("image build task template not admitted")
+var ErrNotAdmitted = errors.New("build task template not admitted")
 
 // Admit refuses a template whose Task Hollingsworth's execution-profile
 // admission would refuse, as far as Gordon's configurations tell: its
