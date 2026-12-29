@@ -1,6 +1,7 @@
 <script lang="ts">
 	// The task header's snooze: for five days, until a chosen date (its
-	// button shows once a date is picked) or until
+	// button shows once a date is picked, and focus goes back to the date
+	// once its snooze clears the date and takes the button away) or until
 	// the blockers settle, and its end (the header shows the snooze in
 	// force). A snooze only takes the task out of the inbox; its status
 	// stays.
@@ -12,6 +13,7 @@
 		type SnoozeChoice,
 		type SnoozeState
 	} from './snooze';
+	import { tick } from 'svelte';
 	import type { TaskSummary } from './thread';
 
 	interface Props {
@@ -24,26 +26,38 @@
 	let { task, api, onchange }: Props = $props();
 
 	let date = $state('');
+	let dateField = $state<HTMLInputElement | undefined>();
 	let busy = $state(false);
 	let error = $state<string | undefined>();
 
 	const label = $derived(snoozeLabel(task));
 	const until = $derived(dateStart(date));
 
-	async function write(send: () => Promise<SnoozeState>) {
+	/** Sends a write; true once its answer is passed on. */
+	async function write(send: () => Promise<SnoozeState>): Promise<boolean> {
 		busy = true;
 		error = undefined;
 		try {
 			onchange(await send());
 			date = '';
+			return true;
 		} catch (e) {
 			error = e instanceof Error ? e.message : String(e);
+			return false;
 		} finally {
 			busy = false;
 		}
 	}
 
 	const snooze = (choice: SnoozeChoice) => write(() => api.snooze(task.id, choice));
+
+	// The button that was clicked is gone once the date clears, so focus
+	// goes to the date field (enabled again once the update lands).
+	async function snoozeUntil(until: string) {
+		if (!(await snooze({ until }))) return;
+		await tick();
+		dateField?.focus();
+	}
 </script>
 
 <div class="snooze" role="group" aria-label="Snooze">
@@ -55,10 +69,10 @@
 	>
 	<label>
 		<span class="visually-hidden">Snooze until</span>
-		<input type="date" bind:value={date} disabled={busy} />
+		<input type="date" bind:this={dateField} bind:value={date} disabled={busy} />
 	</label>
 	{#if until}
-		<button type="button" disabled={busy} onclick={() => until && snooze({ until })}>Snooze until</button>
+		<button type="button" disabled={busy} onclick={() => until && snoozeUntil(until)}>Snooze until</button>
 	{/if}
 	{#if (task.openBlockers ?? 0) > 0 && !task.snoozedUntilUnblocked}
 		<button type="button" disabled={busy} onclick={() => snooze({ untilUnblocked: true })}>Snooze until unblocked</button>

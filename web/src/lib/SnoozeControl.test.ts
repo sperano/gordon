@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/svelte';
+import { fireEvent, render, screen, waitFor } from '@testing-library/svelte';
 import { describe, expect, it } from 'vitest';
 import SnoozeControl from './SnoozeControl.svelte';
 import { DEFAULT_SNOOZE_DAYS, type SnoozeApi, type SnoozeChoice, type SnoozeState } from './snooze';
@@ -44,6 +44,30 @@ describe('SnoozeControl', () => {
 		await fireEvent.input(screen.getByLabelText('Snooze until'), { target: { value: '2027-01-04' } });
 		await fireEvent.click(screen.getByRole('button', { name: 'Snooze until' }));
 		expect(calls).toEqual([['snooze', '1', { until: new Date(2027, 0, 4).toISOString() }]]);
+	});
+
+	it('moves focus to the date field once a dated snooze clears it', async () => {
+		setup();
+		const field = screen.getByLabelText('Snooze until') as HTMLInputElement;
+		await fireEvent.input(field, { target: { value: '2027-01-04' } });
+		const button = screen.getByRole('button', { name: 'Snooze until' });
+		button.focus();
+		await fireEvent.click(button);
+		await waitFor(() => expect(document.activeElement).toBe(field));
+		expect(field.value).toBe('');
+		expect(screen.queryByRole('button', { name: 'Snooze until' })).toBeNull();
+	});
+
+	it('keeps the dated snooze and its focus when the snooze is refused', async () => {
+		setup({}, 'a snooze must end in the future');
+		const field = screen.getByLabelText('Snooze until') as HTMLInputElement;
+		await fireEvent.input(field, { target: { value: '2027-01-04' } });
+		const button = screen.getByRole('button', { name: 'Snooze until' });
+		button.focus();
+		await fireEvent.click(button);
+		expect((await screen.findByRole('alert')).textContent).toBe('a snooze must end in the future');
+		expect(field.value).toBe('2027-01-04');
+		expect(document.activeElement).toBe(button);
 	});
 
 	it('takes the dated snooze away again once the date is cleared', async () => {
