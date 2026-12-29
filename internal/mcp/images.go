@@ -171,22 +171,26 @@ func (a imageArgs) content() (string, []byte, *toolError) {
 	case !slices.Contains(imageTypes, a.Mime):
 		return "", nil, invalid("mime must be one of %s", strings.Join(imageTypes, ", "))
 	}
-	if n := base64.StdEncoding.DecodedLen(len(*a.Data)); n > store.MaxUploadBytes+base64Slack {
+	if n := decodedSize(*a.Data); n > store.MaxUploadBytes {
 		return "", nil, tooLarge(n)
 	}
 	content, err := base64.StdEncoding.DecodeString(*a.Data)
 	if err != nil {
 		return "", nil, invalid("data must be base64 (standard alphabet, padded)")
 	}
-	if len(content) > store.MaxUploadBytes {
-		return "", nil, tooLarge(len(content))
-	}
 	return a.Mime, content, nil
 }
 
-// base64Slack is DecodedLen's overcount of a padded encoding: it counts
-// the padding as data.
-const base64Slack = 2
+// maxBase64Padding is the most '=' a padded base64 encoding ends with.
+const maxBase64Padding = 2
+
+// decodedSize is the size of data's bytes once decoded, read from its
+// length without decoding it: DecodedLen counts the padding as data.
+func decodedSize(data string) int {
+	n := base64.StdEncoding.DecodedLen(len(data))
+	tail := data[max(len(data)-maxBase64Padding, 0):]
+	return n - strings.Count(tail, "=")
+}
 
 func tooLarge(n int) *toolError {
 	return fail(ResultInvalid, "the image is %d bytes, over the %d byte limit", n, store.MaxUploadBytes)

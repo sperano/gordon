@@ -3747,7 +3747,7 @@ never an agent), 405 another method than `POST`, 413 a body over 64 KiB
 plus the base64 of a 10 MiB image (`attach_image`'s cap), 503 with eight
 requests in flight, or three of the same token's (so one
 run holding slow bodies cannot take every slot), or with two bodies over
-64 KiB already held (each holds an image while it is answered). Each request's reads
+64 KiB already held, or one of the same token's (each holds an image while it is answered). Each request's reads
 are bounded to 30 s.
 
 A token other than an ask's (see "Ask token") reads its own task and

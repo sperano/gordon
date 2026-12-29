@@ -163,12 +163,16 @@ func TestAttachImageRefusesUnsafeSVG(t *testing.T) {
 			"svg refused: an href must be a #fragment or a data:image/ URL"},
 		"javascript xlink": {`<svg xmlns:xlink="http://www.w3.org/1999/xlink"><a xlink:href="javascript:x"/></svg>`,
 			"svg refused: an href must be a #fragment or a data:image/ URL"},
-		"doctype":    {`<!DOCTYPE svg [<!ENTITY x "y">]><svg/>`, "svg refused: no DOCTYPE or other directive"},
-		"stylesheet": {`<?xml-stylesheet href="x.css"?><svg/>`, `svg refused: no processing instruction "xml-stylesheet"`},
-		"html root":  {`<html/>`, "svg refused: the document's one root element must be svg"},
-		"two roots":  {`<svg/><svg/>`, "svg refused: the document's one root element must be svg"},
-		"no element": {`plain text`, "svg refused: no svg element"},
-		"not xml":    {`<svg>`, "svg refused: not XML: XML syntax error on line 1: unexpected EOF"},
+		"doctype":        {`<!DOCTYPE svg [<!ENTITY x "y">]><svg/>`, "svg refused: no DOCTYPE or other directive"},
+		"stylesheet":     {`<?xml-stylesheet href="x.css"?><svg/>`, `svg refused: no processing instruction "xml-stylesheet"`},
+		"html root":      {`<html/>`, "svg refused: the document's one root element must be svg"},
+		"two roots":      {`<svg/><svg/>`, "svg refused: the document's one root element must be svg"},
+		"no element":     {`plain text`, "svg refused: no svg element"},
+		"not xml":        {`<svg>`, "svg refused: not XML: XML syntax error on line 1: unexpected EOF"},
+		"iframe":         {`<svg><iframe/></svg>`, "svg refused: no iframe element"},
+		"embed":          {`<svg><embed/></svg>`, "svg refused: no embed element"},
+		"object":         {`<svg><object/></svg>`, "svg refused: no object element"},
+		"uppercase name": {`<svg><SCRIPT/></svg>`, "svg refused: no SCRIPT element"},
 	} {
 		if msg := f.callError(ToolAttachImage, svgArgs("a.svg", c.markup)); msg != c.want {
 			t.Errorf("%s: %q, want %q", name, msg, c.want)
@@ -180,16 +184,30 @@ func TestAttachImageRefusesUnsafeSVG(t *testing.T) {
 }
 
 // TestAttachImageRefusesAnOversizedImage: an image over the upload cap,
-// in base64 or as SVG markup, is refused before it is stored.
+// in base64 or as SVG markup, is refused before it is decoded or stored,
+// with its own size whatever its padding; one at the cap is stored, its
+// call's body (over maxBody) read through the handler.
 func TestAttachImageRefusesAnOversizedImage(t *testing.T) {
 	f := newFixture(t)
 	images := withImages(f)
-	big := make([]byte, store.MaxUploadBytes+1)
+	big := make([]byte, store.MaxUploadBytes+3)
 	copy(big, pngHeader)
-	want := fmt.Sprintf("the image is %d bytes, over the %d byte limit", store.MaxUploadBytes+1, store.MaxUploadBytes)
-	if msg := f.callError(ToolAttachImage, dataArgs("a.png", "image/png", big)); msg != want {
-		t.Errorf("png: %q, want %q", msg, want)
+	for _, size := range []int{store.MaxUploadBytes + 1, store.MaxUploadBytes + 2, store.MaxUploadBytes + 3} {
+		want := fmt.Sprintf("the image is %d bytes, over the %d byte limit", size, store.MaxUploadBytes)
+		if msg := f.callError(ToolAttachImage, dataArgs("a.png", "image/png", big[:size])); msg != want {
+			t.Errorf("png of %d bytes: %q, want %q", size, msg, want)
+		}
 	}
+	// Far over the cap, past the body limit too, and not even base64:
+	// refused on its length alone, without decoding it.
+	huge := strings.Repeat("A", 2*store.MaxUploadBytes) + "!"
+	wantHuge := fmt.Sprintf("the image is %d bytes, over the %d byte limit",
+		base64.StdEncoding.DecodedLen(len(huge)), store.MaxUploadBytes)
+	args := imageArgs{Name: "a.png", Mime: "image/png", Data: &huge}
+	if _, _, err := args.content(); err == nil || err.Error() != wantHuge {
+		t.Errorf("huge data: %v, want %q", err, wantHuge)
+	}
+	want := fmt.Sprintf("the image is %d bytes, over the %d byte limit", store.MaxUploadBytes+1, store.MaxUploadBytes)
 	markup := "<svg>" + strings.Repeat(" ", store.MaxUploadBytes-len("<svg></svg>")+1) + "</svg>"
 	if msg := f.callError(ToolAttachImage, svgArgs("a.svg", markup)); msg != want {
 		t.Errorf("svg: %q, want %q", msg, want)

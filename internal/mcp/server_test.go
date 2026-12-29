@@ -87,12 +87,17 @@ func TestServedRequestsFreeTheirSlot(t *testing.T) {
 	}
 }
 
-// TestRefusesLargeBody: a body over maxImageBody is refused.
+// TestRefusesLargeBody: a body over maxImageBody is refused, and frees
+// the large slot it took past maxBody.
 func TestRefusesLargeBody(t *testing.T) {
-	status, body := newFixture(t).post(`{"jsonrpc":"2.0","id":1,"method":"ping","params":{"x":"` +
+	f := newFixture(t)
+	status, body := f.post(`{"jsonrpc":"2.0","id":1,"method":"ping","params":{"x":"` +
 		strings.Repeat("a", maxImageBody) + `"}}`)
 	if status != http.StatusRequestEntityTooLarge || strings.TrimSpace(string(body)) != errTooLarge {
 		t.Fatalf("%d %q", status, body)
+	}
+	if len(f.server.largeSlots) != 0 || len(f.server.largeInFlight) != 0 {
+		t.Fatalf("large slot not freed: %d shared, %v per token", len(f.server.largeSlots), f.server.largeInFlight)
 	}
 }
 
@@ -374,5 +379,60 @@ func TestBearerSchemeIsCaseInsensitiveAndSingle(t *testing.T) {
 		if tc.status == http.StatusUnauthorized && strings.TrimSpace(rec.Body.String()) != errAuth {
 			t.Errorf("%s: body %q, want %q", name, rec.Body, errAuth)
 		}
+	}
+}
+
+// largeHeldBody is a body over maxBody whose end is held until release.
+type largeHeldBody struct {
+	head    *strings.Reader
+	started chan struct{}
+	release chan struct{}
+	once    sync.Once
+}
+
+func newLargeHeldBody(release chan struct{}) *largeHeldBody {
+	return &largeHeldBody{head: strings.NewReader(strings.Repeat(" ", maxBody+1)),
+		started: make(chan struct{}), release: release}
+}
+
+func (b *largeHeldBody) Read(p []byte) (int, error) {
+	if b.head.Len() > 0 {
+		return b.head.Read(p)
+	}
+	b.once.Do(func() { close(b.started) })
+	<-b.release
+	return 0, io.EOF
+}
+
+// TestOneTokenCannotTakeEveryLargeSlot: a token reading a large body is
+// refused busy on a second one, while another token's is served.
+func TestOneTokenCannotTakeEveryLargeSlot(t *testing.T) {
+	f := newFixture(t)
+	release := make(chan struct{})
+	held := newLargeHeldBody(release)
+	statuses := make(chan int, 1)
+	go func() {
+		status, _ := f.postAs(f.token, held)
+		statuses <- status
+	}()
+	<-held.started
+	large := `{"jsonrpc":"2.0","id":1,"method":"ping","params":{"x":"` + strings.Repeat("a", maxBody) + `"}}`
+	if status, body := f.postAs(f.token, strings.NewReader(large)); status != http.StatusServiceUnavailable ||
+		body != errBusy {
+		t.Fatalf("same token's second large body: %d %q", status, body)
+	}
+	if got := len(f.server.largeSlots); got != maxLargeBodiesPerToken {
+		t.Fatalf("refused large body holds a large slot: %d held", got)
+	}
+	if status, body := f.postAs(keyring(t).Mint(10), strings.NewReader(large)); status != http.StatusOK {
+		t.Fatalf("other token's large body: %d %q", status, body)
+	}
+	close(release)
+	// The held body is only spaces: it answers a parse error.
+	if status := <-statuses; status != http.StatusBadRequest {
+		t.Fatalf("held request: %d", status)
+	}
+	if len(f.server.largeSlots) != 0 || len(f.server.largeInFlight) != 0 {
+		t.Fatalf("large slots not freed: %d shared, %v per token", len(f.server.largeSlots), f.server.largeInFlight)
 	}
 }
