@@ -147,6 +147,8 @@
 	--space-6: 1.5rem;
 	--space-8: 2rem;
 	--radius-sm: 4px;
+	/* A compact control's height: the task header's row of edits. */
+	--control-height-sm: 1.75rem;
 	--radius: 0.5rem;
 	--radius-pill: 999px;
 	--focus-ring: 2px solid var(--color-focus);

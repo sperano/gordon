@@ -63,6 +63,21 @@
 </script>
 
 <section class="relations" aria-label="Relations">
+	{#if edits}
+		{#if adding}
+			<RelationAdder
+				kinds={EDIT_KINDS}
+				search={edits.search}
+				problem={(kind, t) => relationProblem(task, relations, kind, t.id)}
+				onadd={add}
+				oncancel={close}
+			/>
+		{:else}
+			<button type="button" class="add" bind:this={opener} onclick={() => (adding = true)}>
+				{groups.length > 0 ? 'Relate another task' : 'Relate a task'}
+			</button>
+		{/if}
+	{/if}
 	{#if groups.length > 0}
 		<dl>
 			{#each groups as { kind, tasks } (kind)}
@@ -89,19 +104,6 @@
 		</dl>
 	{/if}
 	{#if edits}
-		{#if adding}
-			<RelationAdder
-				kinds={EDIT_KINDS}
-				search={edits.search}
-				problem={(kind, t) => relationProblem(task, relations, kind, t.id)}
-				onadd={add}
-				oncancel={close}
-			/>
-		{:else}
-			<button type="button" class="add" bind:this={opener} onclick={() => (adding = true)}>
-				{groups.length > 0 ? 'Relate another task' : 'Relate a task'}
-			</button>
-		{/if}
 		<RelationChanges
 			changes={edits.changes}
 			onretry={edits.onretry}
@@ -112,16 +114,17 @@
 </section>
 
 <style>
+	/* Its opener sits at the end of the header's row; the adder, the
+	   relation list and the changes each take a line of their own under
+	   it, after the row's errors. */
 	.relations {
-		display: flex;
-		flex-direction: column;
-		align-items: flex-start;
-		gap: var(--space-2);
-		margin-top: var(--space-3);
-		font-size: var(--font-size-sm);
+		display: contents;
 	}
-	.relations > :global(.adder) {
-		align-self: stretch;
+	.relations > :global(.adder),
+	.relations > :global(.changes),
+	dl {
+		flex-basis: 100%;
+		order: 2;
 	}
 	dl {
 		display: flex;

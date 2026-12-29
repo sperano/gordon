@@ -1,5 +1,6 @@
 <script lang="ts">
-	// The task header's snooze: for five days, until a chosen date or until
+	// The task header's snooze: for five days, until a chosen date (its
+	// button shows once a date is picked) or until
 	// the blockers settle, and its end (the header shows the snooze in
 	// force). A snooze only takes the task out of the inbox; its status
 	// stays.
@@ -56,7 +57,9 @@
 		<span class="visually-hidden">Snooze until</span>
 		<input type="date" bind:value={date} disabled={busy} />
 	</label>
-	<button type="button" disabled={busy || !until} onclick={() => until && snooze({ until })}>Snooze until date</button>
+	{#if until}
+		<button type="button" disabled={busy} onclick={() => until && snooze({ until })}>Snooze until</button>
+	{/if}
 	{#if (task.openBlockers ?? 0) > 0 && !task.snoozedUntilUnblocked}
 		<button type="button" disabled={busy} onclick={() => snooze({ untilUnblocked: true })}>Snooze until unblocked</button>
 	{/if}
@@ -64,15 +67,14 @@
 </div>
 
 <style>
+	/* Its pieces lay out in the header's row. */
 	.snooze {
-		display: flex;
-		flex-wrap: wrap;
-		align-items: center;
-		gap: var(--space-2);
-		margin: var(--space-3) 0 0;
+		display: contents;
 	}
+	/* Under the header's row, on a line of its own. */
 	.error {
 		flex-basis: 100%;
+		order: 1;
 		margin: 0;
 		color: var(--color-danger);
 	}

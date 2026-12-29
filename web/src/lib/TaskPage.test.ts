@@ -174,7 +174,7 @@ describe('TaskPage', () => {
 		await settle();
 		const header = screen.getByRole('banner');
 		expect(within(header).getByRole('heading', { level: 2 }).textContent).toBe('Add retry');
-		expect([...header.querySelectorAll('.fields > *')].map((c) => c.textContent)).toEqual([
+		expect([...header.querySelectorAll('.fields > :not(.dates)')].map((c) => c.textContent)).toEqual([
 			'do',
 			'claude-opus',
 			'effort high',

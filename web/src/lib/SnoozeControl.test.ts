@@ -38,14 +38,21 @@ describe('SnoozeControl', () => {
 		expect(changes).toEqual([answer]);
 	});
 
-	it('snoozes until the chosen date, which it needs first', async () => {
+	it('offers a dated snooze only once a date is picked, and snoozes until it', async () => {
 		const { calls } = setup();
-		const button = screen.getByRole('button', { name: 'Snooze until date' }) as HTMLButtonElement;
-		expect(button.disabled).toBe(true);
+		expect(screen.queryByRole('button', { name: 'Snooze until' })).toBeNull();
 		await fireEvent.input(screen.getByLabelText('Snooze until'), { target: { value: '2027-01-04' } });
-		expect(button.disabled).toBe(false);
-		await fireEvent.click(button);
+		await fireEvent.click(screen.getByRole('button', { name: 'Snooze until' }));
 		expect(calls).toEqual([['snooze', '1', { until: new Date(2027, 0, 4).toISOString() }]]);
+	});
+
+	it('takes the dated snooze away again once the date is cleared', async () => {
+		setup();
+		const field = screen.getByLabelText('Snooze until');
+		await fireEvent.input(field, { target: { value: '2027-01-04' } });
+		expect(screen.getByRole('button', { name: 'Snooze until' })).toBeTruthy();
+		await fireEvent.input(field, { target: { value: '' } });
+		expect(screen.queryByRole('button', { name: 'Snooze until' })).toBeNull();
 	});
 
 	it('offers until unblocked only while an open task blocks it and no such snooze holds', async () => {

@@ -2,7 +2,8 @@
 	// The thread's header: the task's typed fields, its pull requests and
 	// the image builds their merges started (each linked on the builds
 	// page), who has the ball, and the tasks related to it
-	// (RelationEditor), and when it was created and last updated. The shell
+	// (RelationEditor), and when it was created and last updated. Its edit
+	// controls share one compact row. The shell
 	// masthead identifies and links the project.
 	import { formatTime } from '../run/lib/format';
 	import type { TaskBuild } from './builds';
@@ -121,21 +122,26 @@
 		{#if !tags || task.archived}
 			{#each task.tags ?? [] as tag (tag.name)}<TagChip {tag} />{/each}
 		{/if}
+		<span class="dates">
+			created <time datetime={task.createdAt} title={formatTime(task.createdAt)}>{age(task.createdAt, now)}</time>
+			· updated <time datetime={task.updatedAt} title={formatTime(task.updatedAt)}>{age(task.updatedAt, now)}</time>
+		</span>
 	</p>
-	{#if tags && !task.archived}
-		<TagEditor {task} api={tags} onchange={ontags} />
-	{/if}
-	<p class="dates">
-		created <time datetime={task.createdAt} title={formatTime(task.createdAt)}>{age(task.createdAt, now)}</time>
-		· updated <time datetime={task.updatedAt} title={formatTime(task.updatedAt)}>{age(task.updatedAt, now)}</time>
-	</p>
-	{#if priority && !task.archived}
-		<PriorityControl {task} api={priority} onchange={onpriority} />
-	{/if}
-	{#if snooze && snoozable(task)}
-		<SnoozeControl {task} api={snooze} onchange={onsnooze} />
-	{/if}
-	<RelationEditor task={task.id} {relations} {edits} />
+	<!-- One wrapping row: each control's group lays its pieces out in it
+	     (display: contents); their errors, the relation list and the
+	     relation adder each take a line of their own under it. -->
+	<div class="task-toolbar">
+		{#if tags && !task.archived}
+			<TagEditor {task} api={tags} onchange={ontags} />
+		{/if}
+		{#if priority && !task.archived}
+			<PriorityControl {task} api={priority} onchange={onpriority} />
+		{/if}
+		{#if snooze && snoozable(task)}
+			<SnoozeControl {task} api={snooze} onchange={onsnooze} />
+		{/if}
+		<RelationEditor task={task.id} {relations} {edits} />
+	</div>
 </header>
 
 <style>
@@ -158,8 +164,25 @@
 		margin: var(--space-3) 0 0;
 	}
 	.dates {
-		margin: var(--space-2) 0 0;
+		margin-left: auto;
 		color: var(--color-muted);
+		font-size: var(--font-size-sm);
+	}
+	.task-toolbar {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: var(--space-2);
+		margin: var(--space-3) 0 0;
+		font-size: var(--font-size-sm);
+	}
+	/* Every button, select and field of the row at one compact size.
+	   :where keeps it below each control's own rules and leaves the
+	   remove × buttons as they are. */
+	:global(.task-toolbar :where(button:not(.remove), input, select)) {
+		box-sizing: border-box;
+		height: var(--control-height-sm);
+		padding: 0 var(--space-2);
 		font-size: var(--font-size-sm);
 	}
 	.fields a.chip {
