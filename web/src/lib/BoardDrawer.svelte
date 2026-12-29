@@ -25,6 +25,8 @@
 		pullRequests: PullRequest[];
 		planning: PlanningActivity | undefined;
 		blocker: BoardParentTask | undefined;
+		/** The task is in the board's blocked lane. */
+		blocked?: boolean;
 		defaults: Map<string, ProjectDefaults>;
 		api: CommandsApi;
 		newKey: () => string;
@@ -33,7 +35,7 @@
 		onclose: () => void;
 	}
 
-	let { task, parent, pullRequests, planning, blocker, defaults, api, newKey, onrecorded, onclose }: Props = $props();
+	let { task, parent, pullRequests, planning, blocker, blocked = false, defaults, api, newKey, onrecorded, onclose }: Props = $props();
 
 	// The drawer is recreated for a fresh task (BoardPage keys it by id), so
 	// newKey is read once for its one outbox, as BoardReader reads its load.
@@ -41,7 +43,7 @@
 	const outbox = new Outbox(newKey);
 	onDestroy(() => outbox.stopFading());
 
-	const badge = $derived(cardBadge(task, planning, blocker));
+	const badge = $derived(cardBadge(task, planning, blocker, blocked));
 	const resolved = $derived(resolvedSummary(resolvedChoices(task, defaults)));
 	const actions = $derived(cardActions(task, planning, blocker, pullRequests, parent, defaults.get(task.project)?.askLane ?? false));
 	/** Start is withheld while a plan is ready for review: the owner reviews it on the task page first, never an unseen approval by drag. */

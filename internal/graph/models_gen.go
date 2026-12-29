@@ -190,19 +190,27 @@ type AttemptCost struct {
 
 type Board struct {
 	Project *string `json:"project,omitempty"`
-	// One column per status, in TaskStatus order, without the tasks of needsApproval.
+	// One column per status, in TaskStatus order, without the tasks of needsApproval and blocked.
 	Columns []BoardColumn `json:"columns"`
-	// The open tasks waiting for the owner's go (awaitingApproval), whatever their status.
+	// The open tasks waiting for the owner's go, whatever their status: an
+	// agent's proposed subtask (awaitingApproval) or a task whose plan waits
+	// (planAwaitingApproval), as in the inbox.
 	NeedsApproval *BoardLane `json:"needsApproval"`
-	// The parent of each task of the columns and needsApproval that has one (the lowest id when it has several), ordered by task id.
+	// The Backlog, Queued and Waiting on you tasks waiting on another task:
+	// an open task blocks them (openBlockers) or they are snoozed until no
+	// open task does (snoozedUntilUnblocked). A task of needsApproval is not
+	// in it. A Queued one starts once its blockers settle; the others still
+	// wait for the owner's go.
+	Blocked *BoardLane `json:"blocked"`
+	// The parent of each task of the columns, needsApproval and blocked that has one (the lowest id when it has several), ordered by task id.
 	Parents []BoardParent `json:"parents"`
-	// The agent pull requests of the tasks of the columns and needsApproval,
-	// what the board's cards and the list's rows link: an entry per task with
-	// any, ordered by task id, each task's highest number first.
+	// The agent pull requests of the tasks of the columns, needsApproval and
+	// blocked, what the board's cards and the list's rows link: an entry per
+	// task with any, ordered by task id, each task's highest number first.
 	PullRequests []TaskPullRequests `json:"pullRequests"`
-	// The open blocker of each Queued task of the columns that has one (the
-	// lowest id when it has several), ordered by task id: the kanban board's
-	// exact wait reason for that column, the only one Gordon records (a
+	// The open blocker of each task of the Queued column and of blocked that
+	// has one (the lowest id when it has several), ordered by task id: the
+	// kanban board's exact wait reason, the only one Gordon records (a
 	// capacity hold is never written to the task row, so a Queued task with
 	// none here waits for an execution slot, not a prerequisite).
 	QueueBlockers []TaskBlocker `json:"queueBlockers"`
@@ -1185,7 +1193,7 @@ type Tag struct {
 	Tasks int `json:"tasks"`
 }
 
-// The open task blocking a Queued board task from starting.
+// The open task blocking a board task (Queued, or of the blocked lane).
 type TaskBlocker struct {
 	Task    ID           `json:"task"`
 	Blocker *TaskSummary `json:"blocker"`

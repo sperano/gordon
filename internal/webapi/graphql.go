@@ -35,9 +35,10 @@ const (
 	// with its pull requests, queue blockers and planning badges
 	// (graph.BoardRows, graph.BoardPullRequestRows, graph.BoardQueueBlockerRows,
 	// graph.BoardPlanningRows) or a few full transcript pages, not for
-	// dozens. Raised from 6000 (itself raised from 5000 for pull request
-	// links) for the kanban board's queueBlockers and planning fields.
-	MaxComplexity = 6600
+	// dozens. Raised from 6600 (itself raised from 6000 for the kanban
+	// board's queueBlockers and planning fields, and from 5000 for pull
+	// request links) for the board's blocked lane.
+	MaxComplexity = 7600
 )
 
 // newGraphQL serves the schema over POST with a JSON body only (no GET,

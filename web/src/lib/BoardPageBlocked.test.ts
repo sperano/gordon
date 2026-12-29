@@ -1,0 +1,89 @@
+import { act, fireEvent, render, screen, within } from '@testing-library/svelte';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import BoardPage from './BoardPage.svelte';
+import type { BoardPage as Page } from './board';
+import { board, boardPage, summary } from './board.fixture';
+import { snoozedUntilText } from './boardaction';
+import type { CommandsApi } from './commands';
+
+const SNOOZE_END = '2026-12-31T12:00:00Z';
+const BLOCKER = { id: '9', title: 'Migrate first' };
+const WAITING = summary({ id: '1', title: 'Answer it', status: 'WAITING_ON_YOU' });
+const WAITING_BLOCKED = summary({ id: '2', title: 'Review later', status: 'WAITING_ON_YOU', openBlockers: 1 });
+const QUEUED_BLOCKED = summary({ id: '3', title: 'Wire it', status: 'QUEUED', openBlockers: 1 });
+const SNOOZED_UNBLOCKED = summary({ id: '4', title: 'Park it', status: 'BACKLOG', openBlockers: 1, snoozedUntilUnblocked: true });
+const SNOOZED = summary({ id: '5', title: 'Later', status: 'WAITING_ON_YOU', snoozedUntil: SNOOZE_END });
+const PAGE = boardPage(
+	board([WAITING, WAITING_BLOCKED, QUEUED_BLOCKED, SNOOZED_UNBLOCKED, SNOOZED], [], 'gordon', [], [], [
+		{ task: '3', blocker: BLOCKER }
+	])
+);
+
+beforeEach(() => {
+	vi.useFakeTimers();
+	Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'visible' });
+});
+
+afterEach(() => {
+	vi.useRealTimers();
+});
+
+async function renderPage(page: Page) {
+	render(BoardPage, {
+		project: 'gordon',
+		load: vi.fn(async () => page),
+		send: vi.fn(),
+		mark: vi.fn(),
+		loadOptions: vi.fn(async () => []),
+		commands: {} as CommandsApi,
+		now: () => 0,
+		refreshMs: 60_000
+	});
+	await act(() => vi.advanceTimersByTimeAsync(0));
+}
+
+function lane(name: string) {
+	return screen.getByRole('region', { name });
+}
+
+function card(title: string) {
+	return screen.getByRole('link', { name: title }).closest('li')!;
+}
+
+describe('BoardPage blocked lane', () => {
+	it('lists the blocked tasks first, out of their columns, each saying what its blocker settling does', async () => {
+		await renderPage(PAGE);
+		const headings = screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent?.replace(/\s+/g, ' ').trim());
+		expect(headings).toEqual(['blocked 3', 'backlog 0', 'queued 0', 'running 0', 'waiting on you 2', 'review 0', 'ready to merge 0']);
+		const badges = within(lane('blocked'))
+			.getAllByRole('listitem')
+			.map((li) => [li.querySelector('.title')?.textContent, li.querySelector('.chip')?.textContent]);
+		expect(badges).toEqual([
+			['Review later', 'Needs your go once unblocked'],
+			['Wire it', 'Starts when unblocked: Migrate first'],
+			['Park it', 'Needs your go once unblocked']
+		]);
+	});
+
+	it('never drags a blocked card', async () => {
+		await renderPage(PAGE);
+		expect(card('Wire it').getAttribute('draggable')).toBe('false');
+		expect(card('Answer it').getAttribute('draggable')).toBe('true');
+	});
+
+	it('keeps a timed snooze in Waiting on you, badged with its end', async () => {
+		await renderPage(PAGE);
+		const waiting = within(lane('waiting on you'));
+		expect(waiting.getAllByRole('link', { name: /Answer it|Later/ }).map((a) => a.textContent)).toEqual(['Answer it', 'Later']);
+		expect(card('Later').querySelector('.chip')?.textContent).toBe(snoozedUntilText(SNOOZE_END));
+		expect(card('Answer it').querySelector('.chip')).toBeNull();
+	});
+
+	it("shows a blocked card's badge in its drawer too", async () => {
+		await renderPage(PAGE);
+		await fireEvent.click(within(card('Review later')).getByRole('button', { name: 'Task controls for Review later' }));
+		await act(() => vi.advanceTimersByTimeAsync(0));
+		const drawer = screen.getByRole('dialog');
+		expect(within(drawer).getByText('Needs your go once unblocked')).toBeTruthy();
+	});
+});

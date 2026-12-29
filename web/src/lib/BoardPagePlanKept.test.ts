@@ -10,9 +10,11 @@ const AT = { requestedAt: '2026-12-06T10:00:00Z', updatedAt: '2026-12-06T11:00:0
 const READY: PlanningActivity = { state: 'PLAN_READY', reason: null, ...AT };
 const KEPT: PlanningActivity = { state: 'SUPERSEDED', reason: 'kept', ...AT };
 
-/** The board with task 1, its plan ready (waiting on the owner) or kept for later (back in the backlog). */
+/** The board with task 1, its plan ready (waiting on the owner's go,
+ * so in needsApproval) or kept for later (back in the backlog, where the
+ * server's board leaves it). */
 function planned(kept: boolean): Page {
-	const task = summary({ id: '1', title: 'Add Italian', status: kept ? 'BACKLOG' : 'WAITING_ON_YOU' });
+	const task = summary({ id: '1', title: 'Add Italian', status: kept ? 'BACKLOG' : 'WAITING_ON_YOU', planAwaitingApproval: !kept });
 	return boardPage(board([task], [], 'gordon', [], [{ task: '1', planning: kept ? KEPT : READY }]));
 }
 
@@ -48,15 +50,16 @@ function cardIn(lane: string) {
 }
 
 describe('BoardPage, a kept plan', () => {
-	it('counts a ready plan in Waiting on you, badged Plan ready', async () => {
+	it('counts a ready plan under Needs approval, out of Waiting on you, badged Plan ready', async () => {
 		await renderBoard(planned(false));
-		expect(counts()).toEqual(['backlog 0', 'queued 0', 'running 0', 'waiting on you 1', 'review 0', 'ready to merge 0']);
-		expect(cardIn('waiting on you').querySelector('.chip')?.textContent).toBe('Plan ready');
+		expect(counts()).toEqual(['blocked 0', 'backlog 0', 'queued 0', 'running 0', 'waiting on you 0', 'review 0', 'ready to merge 0']);
+		await act(() => screen.getByRole('button', { name: 'Needs approval · 1' }).click());
+		expect(cardIn('Needs approval').querySelector('.chip')?.textContent).toBe('Plan ready');
 	});
 
 	it('places a kept plan in Backlog, badged Plan kept with Review plan, out of Waiting on you', async () => {
 		await renderBoard(planned(true));
-		expect(counts()).toEqual(['backlog 1', 'queued 0', 'running 0', 'waiting on you 0', 'review 0', 'ready to merge 0']);
+		expect(counts()).toEqual(['blocked 0', 'backlog 1', 'queued 0', 'running 0', 'waiting on you 0', 'review 0', 'ready to merge 0']);
 		const card = cardIn('backlog');
 		expect(card.querySelector('.chip')?.textContent).toBe('Plan kept');
 		expect(within(card).getByRole('link', { name: 'Review plan' }).getAttribute('href')).toBe('/tasks/1');

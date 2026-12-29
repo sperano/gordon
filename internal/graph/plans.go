@@ -108,19 +108,20 @@ func emptyIfNil[T any](in []T) []T {
 var boardPlanningColumns = []TaskStatus{TaskStatusBacklog, TaskStatusWaitingOnYou}
 
 // boardPlanning reads the planning activity of each task of b's Backlog
-// and Waiting on you columns that has one, in one store read, like
-// boardPullRequests.
+// and Waiting on you columns, and of its lanes' tasks of those statuses,
+// that has one, in one store read, like boardPullRequests.
 func (r *Resolver) boardPlanning(ctx context.Context, b *Board) ([]TaskPlanning, error) {
 	out := []TaskPlanning{}
 	var ids []int64
 	for _, c := range b.Columns {
-		if !slices.Contains(boardPlanningColumns, c.Status) {
-			continue
-		}
-		for _, t := range c.Tasks {
-			ids = append(ids, int64(t.ID))
+		if slices.Contains(boardPlanningColumns, c.Status) {
+			ids = appendIDs(ids, c.Tasks, nil)
 		}
 	}
+	for _, lane := range []*BoardLane{b.NeedsApproval, b.Blocked} {
+		ids = appendIDs(ids, lane.Tasks, boardPlanningColumns)
+	}
+	slices.Sort(ids)
 	if len(ids) == 0 {
 		return out, nil
 	}
@@ -134,6 +135,17 @@ func (r *Resolver) boardPlanning(ctx context.Context, b *Board) ([]TaskPlanning,
 		}})
 	}
 	return out, nil
+}
+
+// appendIDs appends to ids the ids of tasks whose status is one of
+// statuses (every task's for nil).
+func appendIDs(ids []int64, tasks []TaskSummary, statuses []TaskStatus) []int64 {
+	for _, t := range tasks {
+		if statuses == nil || slices.Contains(statuses, t.Status) {
+			ids = append(ids, int64(t.ID))
+		}
+	}
+	return ids
 }
 
 // planningStates are the schema's planning states by the stored ones.

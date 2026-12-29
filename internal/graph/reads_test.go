@@ -115,19 +115,23 @@ func TestBoardReadsNoPullRequestUnlessSelected(t *testing.T) {
 
 const boardQueueBlockersQuery = `{ board { queueBlockers { task blocker { id } } } }`
 
-// TestBoardQueueBlockersNamesTheLowestIDOpenBlockerOfEachQueuedTask: task
-// 2 (Queued) is blocked by 1 (open: its lowest id) and 4 (done, so not
-// its blocker); task 3 (Queued) blocks on nothing open, so it has no
-// entry; task 5 has an open blocker but is not Queued, so it is left out
-// too (its column, not its relations, decides whether it is asked for).
-func TestBoardQueueBlockersNamesTheLowestIDOpenBlockerOfEachQueuedTask(t *testing.T) {
-	s := &graphtest.Store{Views: []store.TaskView{view(1, store.StatusBacklog, 1), view(2, store.StatusQueued, 2),
-		view(3, store.StatusQueued, 3), view(4, store.StatusDone, 4), view(5, store.StatusBacklog, 5)},
+// TestBoardQueueBlockersNamesTheLowestIDOpenBlockerOfEachBlockedTask:
+// task 2 (Queued, so in the blocked lane) is blocked by 1 (open: its
+// lowest id) and 4 (done, so not its blocker); task 3 (Queued) blocks on
+// nothing open, so it has no entry; task 5 (Backlog) is in the blocked
+// lane too and has its entry; task 6 is Running with an open blocker:
+// its column, not its relations, leaves it out.
+func TestBoardQueueBlockersNamesTheLowestIDOpenBlockerOfEachBlockedTask(t *testing.T) {
+	s := &graphtest.Store{Views: []store.TaskView{view(1, store.StatusBacklog, 1), blockedView(2, store.StatusQueued, 2),
+		view(3, store.StatusQueued, 3), view(4, store.StatusDone, 4), blockedView(5, store.StatusBacklog, 5),
+		blockedView(6, store.StatusRunning, 6)},
 		Relations: []store.TaskRelation{{Task: 2, Kind: store.RelationBlockedBy, Other: 4},
-			{Task: 2, Kind: store.RelationBlockedBy, Other: 1}, {Task: 5, Kind: store.RelationBlockedBy, Other: 1}}}
-	wantData(t, run(t, s, boardQueueBlockersQuery), `{"board":{"queueBlockers":[{"task":"2","blocker":{"id":"1"}}]}}`)
+			{Task: 2, Kind: store.RelationBlockedBy, Other: 1}, {Task: 5, Kind: store.RelationBlockedBy, Other: 1},
+			{Task: 6, Kind: store.RelationBlockedBy, Other: 1}}}
+	wantData(t, run(t, s, boardQueueBlockersQuery),
+		`{"board":{"queueBlockers":[{"task":"2","blocker":{"id":"1"}},{"task":"5","blocker":{"id":"1"}}]}}`)
 	if n := s.Reads["FirstOpenBlockers"]; n != 1 {
-		t.Errorf("FirstOpenBlockers read %d times, want once for every Queued task", n)
+		t.Errorf("FirstOpenBlockers read %d times, want once for every Queued and blocked task", n)
 	}
 }
 

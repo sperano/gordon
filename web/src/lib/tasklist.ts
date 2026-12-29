@@ -1,6 +1,6 @@
 // The list page's data: the board's tasks as one table, with the owner's
 // choice of columns, sort and closed tasks kept in localStorage.
-import { parentsByTask, pullRequestsByTask, type Board, type BoardParentTask } from './board';
+import { boardTasks, parentsByTask, pullRequestsByTask, type Board, type BoardParentTask } from './board';
 import { modeLabel } from './inbox';
 import { taskNumber } from './tasknumber';
 import type { PullRequest, TaskStatus, TaskSummary } from './thread';
@@ -91,7 +91,7 @@ export interface ListRow {
 export function rowsOf(board: Board): ListRow[] {
 	const parents = parentsByTask(board);
 	const pullRequests = pullRequestsByTask(board);
-	return [...board.needsApproval.tasks, ...board.columns.flatMap((c) => c.tasks)].map((task) => ({
+	return boardTasks(board).map((task) => ({
 		task,
 		parent: parents.get(task.id),
 		pullRequests: pullRequests.get(task.id) ?? []
@@ -179,7 +179,10 @@ export function nextSort(sort: ListSort, column: SortColumn): ListSort {
 export function unlisted(board: Board, showClosed: boolean): number {
 	return board.columns
 		.filter((c) => showClosed || !CLOSED.includes(c.status))
-		.reduce((n, c) => n + c.total - c.tasks.length, board.needsApproval.total - board.needsApproval.tasks.length);
+		.reduce(
+			(n, c) => n + c.total - c.tasks.length,
+			[board.needsApproval, board.blocked].reduce((n, lane) => n + lane.total - lane.tasks.length, 0)
+		);
 }
 
 /** columns with column shown or hidden, in LIST_COLUMNS order; title stays. */

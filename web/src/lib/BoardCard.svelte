@@ -35,8 +35,10 @@
 		sending: boolean;
 		/** The task's planning activity; undefined for a task never planned (or whose column the board does not ask planning for). */
 		planning?: PlanningActivity;
-		/** A Queued task's open blocker; undefined otherwise, or while it waits for an execution slot instead. */
+		/** A Queued or blocked task's open blocker; undefined otherwise, or while a Queued one waits for an execution slot instead. */
 		blocker?: BoardParentTask;
+		/** The card is in the board's blocked lane: its badge says what its blocker settling does, and it never drags. */
+		blocked?: boolean;
 		/** Every configured project's execution defaults, by name (boardcard.ts's projectDefaults). */
 		defaults?: Map<string, ProjectDefaults>;
 		ondragstart: (task: TaskSummary) => void;
@@ -59,6 +61,7 @@
 		sending,
 		planning,
 		blocker,
+		blocked = false,
 		defaults = new Map(),
 		ondragstart,
 		ondragend,
@@ -67,8 +70,8 @@
 		onstart = () => {}
 	}: Props = $props();
 
-	const canDrag = $derived(draggable(task) && !sending);
-	const badge = $derived(cardBadge(task, planning, blocker));
+	const canDrag = $derived(draggable(task) && !blocked && !sending);
+	const badge = $derived(cardBadge(task, planning, blocker, blocked));
 	const resolved = $derived(resolvedSummary(resolvedChoices(task, defaults)));
 	const actions = $derived(cardActions(task, planning, blocker, pullRequests, parent, defaults.get(task.project)?.askLane ?? false));
 

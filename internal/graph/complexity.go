@@ -32,23 +32,27 @@ const AccountLimitRows = 20
 // worker reads (ghrate.Resources), with room to spare.
 const GitHubRateLimitRows = 4
 
-// BoardRows is the most rows board reads: one column per status, the
-// lane of the tasks awaiting approval, and a parent for each of their
-// tasks.
-var BoardRows = 2 * BoardColumnLimit * (len(AllTaskStatus) + 1)
+// BoardLanes are the board's lanes besides its status columns:
+// needsApproval and blocked.
+const BoardLanes = 2
+
+// BoardRows is the most rows board reads: one column per status, its
+// lanes, and a parent for each of their tasks.
+var BoardRows = 2 * BoardColumnLimit * (len(AllTaskStatus) + BoardLanes)
 
 // BoardPullRequestRows weighs the board's pullRequests: a pull request
-// per task of its columns and its lane, as most tasks that reach review
+// per task of its columns and its lanes, as most tasks that reach review
 // have one.
-var BoardPullRequestRows = BoardColumnLimit * (len(AllTaskStatus) + 1)
+var BoardPullRequestRows = BoardColumnLimit * (len(AllTaskStatus) + BoardLanes)
 
 // BoardQueueBlockerRows weighs the board's queueBlockers: at most one row
-// per task of its Queued column.
-const BoardQueueBlockerRows = BoardColumnLimit
+// per task of its Queued column and of its blocked lane.
+const BoardQueueBlockerRows = 2 * BoardColumnLimit
 
 // BoardPlanningRows weighs the board's planning: at most one row per task
-// of its Backlog and Waiting on you columns (boardPlanningColumns).
-const BoardPlanningRows = 2 * BoardColumnLimit
+// of its Backlog and Waiting on you columns (boardPlanningColumns) and of
+// its lanes.
+var BoardPlanningRows = (len(boardPlanningColumns) + BoardLanes) * BoardColumnLimit
 
 // CostRows is the most rows a task's cost reads, as weighed: its streams
 // and a usage row for each (most runs have one attempt).

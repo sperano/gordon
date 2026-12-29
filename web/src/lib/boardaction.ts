@@ -2,11 +2,13 @@
 // "Plan kept" for a Backlog task whose plan was kept for later),
 // its resolved agent, effort and resources (the task's own choice, else
 // its project's default from newTaskOptions), and its one contextual
-// primary action, by status. A Queued card's exact wait reason is its blocker
-// (board.ts's queueBlockers) when it has one; Gordon records no other
-// reason (a capacity hold is never written to the task row), so a Queued
-// card without one waits for an execution slot, read as such rather than
-// invented detail.
+// primary action, by status. A card of the blocked lane (board.ts's
+// Board.blocked) says what its blocker settling does: a Queued one starts by itself, any
+// other still needs the owner's go; its blocker (board.ts's queueBlockers)
+// is its exact wait reason. Gordon records no other reason (a capacity
+// hold is never written to the task row), so a Queued card without one
+// waits for an execution slot, read as such rather than invented detail.
+// A card snoozed until a time, out of the inbox, says until when.
 import type { BoardParentTask } from './board';
 import { taskHref } from './inbox';
 import { askFirstOffered, type NewTaskProject } from './newtask';
@@ -53,13 +55,28 @@ function planningBadge(planning: PlanningActivity | undefined): CardBadge | unde
 	return { text, tone };
 }
 
+/** A blocked Queued card's badge: Gordon starts it once its blockers settle. */
+export const STARTS_WHEN_UNBLOCKED = 'Starts when unblocked';
+/** Any other blocked card's badge: its blockers settling starts nothing. */
+export const NEEDS_GO_ONCE_UNBLOCKED = 'Needs your go once unblocked';
+
+/** The badge of a card of the blocked lane, given its open blocker. */
+function blockedBadge(task: Pick<TaskSummary, 'status'>, blocker: BoardParentTask | undefined): CardBadge {
+	if (task.status !== 'QUEUED') {
+		return { text: NEEDS_GO_ONCE_UNBLOCKED, tone: 'warning' };
+	}
+	return { text: blocker ? `${STARTS_WHEN_UNBLOCKED}: ${blocker.title}` : STARTS_WHEN_UNBLOCKED, tone: 'warning' };
+}
+
 /** The badge of task's card, given its planning activity (board.ts's
- * planningByTask) and, for a Queued task, its open blocker
- * (blockerByTask); undefined for a status with nothing to flag. */
+ * planningByTask), its open blocker (blockerByTask) and whether the board
+ * holds it in its blocked lane; undefined for a status with nothing to
+ * flag. */
 export function cardBadge(
-	task: Pick<TaskSummary, 'status'>,
+	task: Pick<TaskSummary, 'status' | 'snoozedUntil'>,
 	planning: PlanningActivity | undefined,
-	blocker: BoardParentTask | undefined
+	blocker: BoardParentTask | undefined,
+	blocked = false
 ): CardBadge | undefined {
 	if (task.status === 'BACKLOG' && planKept(planning)) {
 		return { text: PLAN_KEPT_BADGE_TEXT, tone: 'info' };
@@ -67,6 +84,12 @@ export function cardBadge(
 	const planned = planningBadge(planning);
 	if (planned) {
 		return planned;
+	}
+	if (blocked) {
+		return blockedBadge(task, blocker);
+	}
+	if (task.snoozedUntil) {
+		return { text: snoozedUntilText(task.snoozedUntil), tone: 'neutral' };
 	}
 	switch (task.status) {
 		case 'QUEUED':
@@ -147,6 +170,11 @@ export function resolvedSummary(r: ResolvedChoices): string {
 		parts.push(r.memory.memory);
 	}
 	return parts.join(' · ');
+}
+
+/** A timed snooze's badge: the day it ends, as the task page says it. */
+export function snoozedUntilText(until: string): string {
+	return `Snoozed until ${new Date(until).toLocaleDateString(undefined, { dateStyle: 'medium' })}`;
 }
 
 /** task's card's one contextual primary action (two for a saved idea:

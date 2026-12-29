@@ -41,8 +41,11 @@ type TaskView struct {
 	AwaitingApproval bool
 	// PlanAwaitingApproval is a task whose plan waits for the owner's
 	// go (planAwaitingApproval): kept apart from AwaitingApproval, which
-	// gates subtask approvals and the board's needs-approval lane.
+	// gates subtask approvals.
 	PlanAwaitingApproval bool
+	// PlanKept is a task whose latest plan revision the owner kept for
+	// later (latestPlanKept): back in the backlog until the owner returns to it.
+	PlanKept bool
 	// Tags are the owner's tags on the task, by name.
 	Tags []TaskTag
 }
@@ -82,34 +85,45 @@ type TaskQuery struct {
 	// (TaskView.PlanAwaitingApproval) as awaiting approval too, in the
 	// approval lane and in ApprovalAnyStatus's selection (the inbox's).
 	PlanApproval bool
-}
-
-// AwaitsApproval reports whether q counts v as awaiting the owner's go:
-// a proposed subtask, or, with PlanApproval, a task whose plan waits.
-func (q TaskQuery) AwaitsApproval(v TaskView) bool {
-	return v.AwaitingApproval || (q.PlanApproval && v.PlanAwaitingApproval)
+	// LeaveKeptPlans leaves a plan kept for later (TaskView.PlanKept) out
+	// of PlanApproval's count: its task stays in its status's lane (the
+	// board's Backlog, badged Plan kept).
+	LeaveKeptPlans bool
+	// SplitBlocked limits and counts the tasks waiting on another task
+	// (TaskQuery.Blocked) as one lane of their own (BlockedLane), apart
+	// from their status's (the board's). A task SplitApproval puts in the
+	// approval lane stays there.
+	SplitBlocked bool
 }
 
 // LaneOf is the lane of task v in q's read: ApprovalLane when q splits
-// them (SplitApproval) and v awaits approval (AwaitsApproval), else its
-// status's.
+// them (SplitApproval) and v awaits approval (AwaitsApproval),
+// BlockedLane when q splits those (Blocked), else its status's.
 func (q TaskQuery) LaneOf(v TaskView) TaskLane {
 	if q.SplitApproval && q.AwaitsApproval(v) {
 		return ApprovalLane
+	}
+	if q.Blocked(v) {
+		return BlockedLane
 	}
 	return TaskLane{Status: v.Row.Status}
 }
 
 // TaskLane is a group of tasks Tasks limits and counts: a status's, or,
-// when the query splits them (TaskQuery.SplitApproval), the one of the
-// tasks awaiting approval, whose Status is empty.
+// when the query splits them, the one of the tasks awaiting approval
+// (TaskQuery.SplitApproval) or of the blocked ones (SplitBlocked), whose
+// Status is empty.
 type TaskLane struct {
 	Status           TaskStatus
 	AwaitingApproval bool
+	Blocked          bool
 }
 
 // ApprovalLane is the lane of the tasks awaiting approval.
 var ApprovalLane = TaskLane{AwaitingApproval: true}
+
+// BlockedLane is the lane of the tasks waiting on another task.
+var BlockedLane = TaskLane{Blocked: true}
 
 // BlockedByEdge is a blocked-by relation by Gordon ids: Task is blocked
 // by BlockedBy.
@@ -132,8 +146,12 @@ var taskViewColumns = `t.id, t.id, t.project, t.title, t.status, t.mode, coalesc
 	coalesce(t.memory, ''), coalesce(t.account, ''), t.flag_auto_merge, coalesce(t.origin, ''), t.created_at, t.updated_at,
 	t.archived_at IS NOT NULL, t.deleted_at IS NOT NULL,
 	CASE WHEN t.snoozed_until > now() THEN t.snoozed_until END, t.snoozed_for_blockers, ` + openBlockers + `,
-	coalesce(t.priority, ''), ` + awaitingApproval + `, ` + planAwaitingApproval + `, ` + taskTagNames + `, ` +
-	taskTagColors
+	coalesce(t.priority, ''), ` + awaitingApproval + `, ` + planAwaitingApproval + `, ` + latestPlanKept + `, ` +
+	taskTagNames + `, ` + taskTagColors
+
+// latestPlanKept is SQL true for a task t whose latest plan revision the owner
+// kept for later.
+const latestPlanKept = `EXISTS (SELECT 1 FROM task_plans pk_p WHERE pk_p.task_id = t.id AND pk_p.kept_revision = pk_p.latest)`
 
 // openBlockers is SQL counting the open tasks blocking task t: neither
 // done nor won't do.
@@ -160,7 +178,7 @@ func scanTaskView(row pgx.Row, leading ...any) (TaskView, error) {
 		&v.Row.Agent, &v.Row.Effort, &v.Row.Local, &v.Row.ManualSteps, &v.Row.FixSuggestions, &v.Row.Cores,
 		&v.Row.Memory, &v.Row.Account, &v.Row.AutoMerge, &origin, &v.CreatedAt,
 		&v.UpdatedAt, &v.Archived, &v.Deleted, &v.Snooze.Until, &v.Snooze.ForBlockers, &v.OpenBlockers, &priority,
-		&v.AwaitingApproval, &v.PlanAwaitingApproval, &tagNames, &tagColors)
+		&v.AwaitingApproval, &v.PlanAwaitingApproval, &v.PlanKept, &tagNames, &tagColors)
 	err := row.Scan(dest...)
 	v.Tags = taskTags(tagNames, tagColors)
 	v.Row.Status, v.Row.Mode, v.Row.Origin, v.Priority = TaskStatus(status), TaskMode(mode), TaskOrigin(origin),
@@ -192,7 +210,7 @@ func (s *Store) Tasks(ctx context.Context, q TaskQuery) ([]TaskView, map[TaskLan
 		statuses[i] = string(st)
 	}
 	rows, err := s.pool.Query(ctx, tasksQuery, statuses, q.Project, q.Limit, q.HideArchived, q.Actionable,
-		q.SplitApproval, q.ApprovalAnyStatus, q.PlanApproval)
+		q.SplitApproval, q.ApprovalAnyStatus, q.PlanApproval, q.SplitBlocked, q.LeaveKeptPlans)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -211,8 +229,9 @@ func (s *Store) Tasks(ctx context.Context, q TaskQuery) ([]TaskView, map[TaskLan
 const proposedAwaiting = `(t.status NOT IN ('done', 'wont_do') AND t.id IN (SELECT subtask FROM proposed))`
 
 // laneAwaiting is SQL true for a task t that Tasks counts as awaiting
-// approval (TaskQuery.AwaitsApproval; $8 PlanApproval).
-var laneAwaiting = `(` + proposedAwaiting + ` OR ($8 AND ` + planAwaitingApproval + `))`
+// approval (TaskQuery.AwaitsApproval; $8 PlanApproval, $10
+// LeaveKeptPlans).
+var laneAwaiting = `(` + proposedAwaiting + ` OR ($8 AND ` + planAwaitingApproval + ` AND NOT ($10 AND ` + latestPlanKept + `)))`
 
 // selectedTask is SQL true for a task t that Tasks' parameters select
 // ($1 statuses, $2 project, $4 to $8 TaskQuery's flags).
@@ -223,26 +242,37 @@ var selectedTask = `(t.status = ANY($1) OR ($7 AND ` + laneAwaiting + `)) AND ($
 
 // tasksQuery is Tasks' read, in one snapshot: each lane's count of the
 // selected tasks (a GROUP BY), then, per lane, its $3 most recently
-// changed ones, a status lane's read in order from tasks_lane_order and
-// the approval lane's from the proposals and, with $8, the unapproved
-// plans; taskViewColumns, the awaitingApproval EXISTS included, are
-// computed for those rows alone.
+// changed ones, a status lane's read in order from tasks_lane_order, the
+// approval lane's from the proposals and, with $8, the unapproved plans,
+// and, with $9, the blocked lane's; taskViewColumns, the
+// awaitingApproval EXISTS included, are computed for those rows alone.
+// The approval lane wins over the blocked one.
 var tasksQuery = `WITH proposed AS MATERIALIZED (
 		SELECT subtask FROM agent_subtasks WHERE state = 'proposed' AND subtask IS NOT NULL
+	), blocked AS MATERIALIZED (
+		SELECT DISTINCT b_r.task_id FROM task_relations b_r JOIN tasks b_t ON b_t.id = b_r.other_id
+		WHERE $9 AND b_r.kind = 'blocked_by' AND b_t.status NOT IN ('done', 'wont_do')
 	), totals AS (
-		SELECT CASE WHEN $6 AND ` + laneAwaiting + ` THEN '' ELSE t.status END AS lane, count(*) AS total
+		SELECT CASE WHEN $6 AND ` + laneAwaiting + ` THEN '' WHEN ` + laneBlocked + ` THEN '` + blockedLaneKey + `'
+			ELSE t.status END AS lane, count(*) AS total
 		FROM tasks t WHERE ` + selectedTask + ` GROUP BY 1
 	)
 	SELECT l.total, ` + taskViewColumns + `
 	FROM totals l CROSS JOIN LATERAL (
 		(SELECT t.id, t.updated_at FROM tasks t
-			WHERE l.lane <> '' AND t.status = l.lane AND NOT ($6 AND ` + laneAwaiting + `) AND ` + selectedTask + `
+			WHERE t.status = l.lane AND NOT ($6 AND ` + laneAwaiting + `) AND NOT ` + laneBlocked + `
+				AND ` + selectedTask + `
 			ORDER BY t.updated_at DESC, t.id DESC LIMIT $3)
 		UNION ALL
 		(SELECT t.id, t.updated_at FROM (SELECT subtask AS id FROM proposed
 				UNION SELECT task_id FROM task_plans WHERE $8 AND approved_revision IS NULL) a
 			JOIN tasks t ON t.id = a.id
 			WHERE l.lane = '' AND ` + laneAwaiting + ` AND ` + selectedTask + `
+			ORDER BY t.updated_at DESC, t.id DESC LIMIT $3)
+		UNION ALL
+		(SELECT t.id, t.updated_at FROM tasks t
+			WHERE l.lane = '` + blockedLaneKey + `' AND ` + laneBlocked + ` AND NOT ($6 AND ` + laneAwaiting + `)
+				AND ` + selectedTask + `
 			ORDER BY t.updated_at DESC, t.id DESC LIMIT $3)
 	) r JOIN tasks t ON t.id = r.id
 	ORDER BY t.status, t.updated_at DESC, t.id DESC`

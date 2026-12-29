@@ -145,6 +145,7 @@ type ComplexityRoot struct {
 	}
 
 	Board struct {
+		Blocked       func(childComplexity int) int
 		Columns       func(childComplexity int) int
 		NeedsApproval func(childComplexity int) int
 		Parents       func(childComplexity int) int
@@ -1455,6 +1456,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 
 		return e.ComplexityRoot.AttemptCost.Tokens(childComplexity), true
 
+	case "Board.blocked":
+		if e.ComplexityRoot.Board.Blocked == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Board.Blocked(childComplexity), true
 	case "Board.columns":
 		if e.ComplexityRoot.Board.Columns == nil {
 			break
@@ -5517,6 +5524,8 @@ func (ec *executionContext) childFields_Board(ctx context.Context, field graphql
 		return ec.fieldContext_Board_columns(ctx, field)
 	case "needsApproval":
 		return ec.fieldContext_Board_needsApproval(ctx, field)
+	case "blocked":
+		return ec.fieldContext_Board_blocked(ctx, field)
 	case "parents":
 		return ec.fieldContext_Board_parents(ctx, field)
 	case "pullRequests":
@@ -10231,6 +10240,38 @@ func (ec *executionContext) _Board_needsApproval(ctx context.Context, field grap
 	)
 }
 func (ec *executionContext) fieldContext_Board_needsApproval(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Board",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_BoardLane(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _Board_blocked(ctx context.Context, field graphql.CollectedField, obj *Board) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Board_blocked(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Blocked, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *BoardLane) graphql.Marshaler {
+			return ec.marshalNBoardLane2ᚖgithubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐBoardLane(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Board_blocked(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	fc = &graphql.FieldContext{
 		Object:     "Board",
 		Field:      field,
@@ -27803,6 +27844,11 @@ func (ec *executionContext) _Board(ctx context.Context, sel ast.SelectionSet, ob
 			}
 		case "needsApproval":
 			out.Values[i] = ec._Board_needsApproval(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				atomic.AddUint32(&out.Invalids, 1)
+			}
+		case "blocked":
+			out.Values[i] = ec._Board_blocked(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
 				atomic.AddUint32(&out.Invalids, 1)
 			}

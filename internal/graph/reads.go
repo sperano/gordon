@@ -1,7 +1,6 @@
 package graph
 
 import (
-	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -129,110 +128,12 @@ func (r *Resolver) inbox(ctx context.Context) (*Inbox, error) {
 			*section = append(*section, s)
 		}
 	}
-	lane, err := approvalLane(q, views, totals)
+	lane, err := boardLane(views, totals, q, store.ApprovalLane)
 	if err != nil {
 		return nil, err
 	}
 	in.AwaitingApproval = lane.Tasks
 	return in, nil
-}
-
-// board reads project's tasks (every project's but the archived ones'
-// when nil), one column per status in AllTaskStatus order, and the open
-// tasks awaiting the owner's go in their own lane, out of their
-// status's column. An empty project is refused: the store reads "" as
-// every project, which would answer a mislabelled board.
-func (r *Resolver) board(ctx context.Context, project *string) (*Board, error) {
-	q := store.TaskQuery{Limit: BoardColumnLimit, HideArchived: project == nil, SplitApproval: true}
-	if project != nil {
-		if *project == "" {
-			return nil, ErrBadProject
-		}
-		q.Project = *project
-	}
-	columns := make([]BoardColumn, len(AllTaskStatus))
-	index := map[store.TaskStatus]int{}
-	for i, st := range AllTaskStatus {
-		columns[i] = BoardColumn{Status: st, Tasks: []TaskSummary{}}
-		index[storeStatus(st)] = i
-		q.Statuses = append(q.Statuses, storeStatus(st))
-	}
-	views, totals, err := r.Store.Tasks(ctx, q)
-	if err != nil {
-		return nil, err
-	}
-	approval, err := approvalLane(q, views, totals)
-	if err != nil {
-		return nil, err
-	}
-	for lane, total := range totals {
-		if i, ok := index[lane.Status]; ok {
-			columns[i].Total = total
-		}
-	}
-	ids := make([]int64, 0, len(views))
-	for _, v := range views {
-		ids = append(ids, v.ID)
-		if q.AwaitsApproval(v) {
-			continue
-		}
-		s, err := Summary(v)
-		if err != nil {
-			return nil, err
-		}
-		i := index[v.Row.Status]
-		columns[i].Tasks = append(columns[i].Tasks, s)
-	}
-	parents, err := r.boardParents(ctx, ids)
-	if err != nil {
-		return nil, err
-	}
-	return &Board{Project: project, Columns: columns, NeedsApproval: approval, Parents: parents}, nil
-}
-
-// approvalLane is the lane of the tasks awaiting the owner's go
-// (q.AwaitsApproval) among views (read with q, whose SplitApproval
-// limits them as one lane): the most recently changed first, and their
-// count.
-func approvalLane(q store.TaskQuery, views []store.TaskView, totals map[store.TaskLane]int) (*BoardLane, error) {
-	lane := &BoardLane{Total: totals[store.ApprovalLane], Tasks: []TaskSummary{}}
-	var awaiting []store.TaskView
-	for _, v := range views {
-		if q.AwaitsApproval(v) {
-			awaiting = append(awaiting, v)
-		}
-	}
-	slices.SortStableFunc(awaiting, func(a, b store.TaskView) int {
-		return cmp.Or(b.UpdatedAt.Compare(a.UpdatedAt), cmp.Compare(b.ID, a.ID))
-	})
-	for _, v := range awaiting {
-		s, err := Summary(v)
-		if err != nil {
-			return nil, err
-		}
-		lane.Tasks = append(lane.Tasks, s)
-	}
-	return lane, nil
-}
-
-// boardParents reads the first parent of each of the tasks ids.
-func (r *Resolver) boardParents(ctx context.Context, ids []int64) ([]BoardParent, error) {
-	out := []BoardParent{}
-	if len(ids) == 0 {
-		return out, nil
-	}
-	parents, err := r.Store.FirstParents(ctx, ids)
-	if err != nil {
-		return nil, err
-	}
-	for _, p := range parents {
-		s, err := Summary(p.Parent)
-		if err != nil {
-			return nil, err
-		}
-		out = append(out, BoardParent{Task: ID(p.Task), Parent: &s})
-	}
-	return out, nil
 }
 
 // taskGraph reads task id, its subtasks, the blocked-by edges between
@@ -360,18 +261,6 @@ func (r *Resolver) pullRequests(ctx context.Context, taskID int64) ([]PullReques
 	return out, nil
 }
 
-// boardPullRequests reads the agent pull requests of b's tasks, those
-// of its columns and of needsApproval, in one store read: an entry per
-// task with any, ordered by task id.
-func (r *Resolver) boardPullRequests(ctx context.Context, b *Board) ([]TaskPullRequests, error) {
-	tasks := slices.Clone(b.NeedsApproval.Tasks)
-	for _, c := range b.Columns {
-		tasks = append(tasks, c.Tasks...)
-	}
-	slices.SortFunc(tasks, func(a, b TaskSummary) int { return cmp.Compare(a.ID, b.ID) })
-	return r.tasksPullRequests(ctx, tasks)
-}
-
 // tasksPullRequests reads the agent pull requests of tasks in one
 // store read: an entry per task with any, in tasks' order.
 func (r *Resolver) tasksPullRequests(ctx context.Context, tasks []TaskSummary) ([]TaskPullRequests, error) {
@@ -395,37 +284,6 @@ func (r *Resolver) tasksPullRequests(ctx context.Context, tasks []TaskSummary) (
 		if prs := byTask[int64(t.ID)]; len(prs) > 0 {
 			out = append(out, TaskPullRequests{Task: t.ID, PullRequests: prs})
 		}
-	}
-	return out, nil
-}
-
-// boardQueueBlockers reads the open blocker of each Queued task of b's
-// columns that has one: the board's exact wait reason for that column, in
-// one store read.
-func (r *Resolver) boardQueueBlockers(ctx context.Context, b *Board) ([]TaskBlocker, error) {
-	out := []TaskBlocker{}
-	var ids []int64
-	for _, c := range b.Columns {
-		if c.Status != TaskStatusQueued {
-			continue
-		}
-		for _, t := range c.Tasks {
-			ids = append(ids, int64(t.ID))
-		}
-	}
-	if len(ids) == 0 {
-		return out, nil
-	}
-	blockers, err := r.Store.FirstOpenBlockers(ctx, ids)
-	if err != nil {
-		return nil, err
-	}
-	for _, blocked := range blockers {
-		s, err := Summary(blocked.Blocker)
-		if err != nil {
-			return nil, err
-		}
-		out = append(out, TaskBlocker{Task: ID(blocked.Task), Blocker: &s})
 	}
 	return out, nil
 }

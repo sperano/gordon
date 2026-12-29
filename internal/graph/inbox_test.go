@@ -103,12 +103,16 @@ func TestInboxListsTasksWhosePlanWaitsUnderAwaitingApproval(t *testing.T) {
 		{"id":"3","awaitingApproval":false,"planAwaitingApproval":true}]}}`)
 }
 
-func TestBoardKeepsTasksWhosePlanWaitsInTheirColumn(t *testing.T) {
+func TestBoardListsTasksWhosePlanWaitsUnderNeedsApproval(t *testing.T) {
+	// As in the inbox: a task whose plan waits for the owner's go leaves
+	// its status's column for needsApproval, beside an agent's proposal.
 	s := &graphtest.Store{Views: []store.TaskView{planWaits(1, store.StatusBacklog, 0), awaiting(2, store.StatusBacklog, 1)}}
-	wantData(t, run(t, s, `{ board(project: "gordon") { columns { status tasks { id planAwaitingApproval } }
-		needsApproval { total tasks { id } } } }`),
-		`{"board":{"columns":[{"status":"BACKLOG","tasks":[{"id":"1","planAwaitingApproval":true}]},
-		{"status":"QUEUED","tasks":[]},{"status":"RUNNING","tasks":[]},{"status":"WAITING_ON_YOU","tasks":[]},
-		{"status":"REVIEW","tasks":[]},{"status":"READY_TO_MERGE","tasks":[]},{"status":"DONE","tasks":[]},
-		{"status":"WONT_DO","tasks":[]}],"needsApproval":{"total":1,"tasks":[{"id":"2"}]}}}`)
+	wantData(t, run(t, s, `{ board(project: "gordon") { columns { status total tasks { id } }
+		needsApproval { total tasks { id planAwaitingApproval } } } }`),
+		`{"board":{"columns":[{"status":"BACKLOG","total":0,"tasks":[]},
+		{"status":"QUEUED","total":0,"tasks":[]},{"status":"RUNNING","total":0,"tasks":[]},
+		{"status":"WAITING_ON_YOU","total":0,"tasks":[]},{"status":"REVIEW","total":0,"tasks":[]},
+		{"status":"READY_TO_MERGE","total":0,"tasks":[]},{"status":"DONE","total":0,"tasks":[]},
+		{"status":"WONT_DO","total":0,"tasks":[]}],
+		"needsApproval":{"total":2,"tasks":[{"id":"2","planAwaitingApproval":false},{"id":"1","planAwaitingApproval":true}]}}}`)
 }

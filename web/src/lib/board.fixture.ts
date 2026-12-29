@@ -31,8 +31,17 @@ const STATUSES: TaskStatus[] = [
 	'WONT_DO'
 ];
 
-/** A board with tasks in their status's column, or the lane awaiting
- * approval for those awaiting it (totals their count). */
+/** Whether the server's board puts task in its blocked lane (the
+ * store's TaskQuery.Blocked): a Backlog, Queued or Waiting on you task an
+ * open task blocks, or snoozed until none does. */
+export function blockedOnTask(task: TaskSummary): boolean {
+	const open = ['BACKLOG', 'QUEUED', 'WAITING_ON_YOU'].includes(task.status);
+	return open && ((task.openBlockers ?? 0) > 0 || task.snoozedUntilUnblocked === true);
+}
+
+/** A board with tasks in their status's column, or the lane they belong
+ * to as the server sorts them: awaiting approval (a proposal or a plan
+ * waiting) first, then blocked (blockedOnTask); totals their count. */
 export function board(
 	tasks: TaskSummary[],
 	parents: Board['parents'] = [],
@@ -41,15 +50,17 @@ export function board(
 	planning: Board['planning'] = [],
 	queueBlockers: Board['queueBlockers'] = []
 ): Board {
-	const awaiting = tasks.filter((t) => t.awaitingApproval);
+	const awaiting = tasks.filter((t) => t.awaitingApproval || t.planAwaitingApproval);
+	const blocked = tasks.filter((t) => !awaiting.includes(t) && blockedOnTask(t));
 	const columns: BoardColumn[] = STATUSES.map((status) => {
-		const of = tasks.filter((t) => t.status === status && !t.awaitingApproval);
+		const of = tasks.filter((t) => t.status === status && !awaiting.includes(t) && !blocked.includes(t));
 		return { status, total: of.length, tasks: of };
 	});
 	return {
 		project,
 		columns,
 		needsApproval: { total: awaiting.length, tasks: awaiting },
+		blocked: { total: blocked.length, tasks: blocked },
 		parents,
 		pullRequests,
 		planning,

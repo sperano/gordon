@@ -58,6 +58,10 @@ describe('BOARD_QUERY', () => {
 		'updatedAt',
 		'priority',
 		'awaitingApproval',
+		'planAwaitingApproval',
+		'snoozedUntil',
+		'snoozedUntilUnblocked',
+		'openBlockers',
 		'autoMerge',
 		'tags'
 	] as const satisfies readonly (keyof TaskSummary)[];
@@ -74,6 +78,11 @@ describe('BOARD_QUERY', () => {
 
 	it('selects the pull request fields the links read', () => {
 		expect(BOARD_QUERY).toMatch(/\bpullRequests\s*\{\s*task pullRequests \{ repository number url \}\s*\}/);
+	});
+
+	it('selects both lanes with every card field', () => {
+		expect(BOARD_QUERY).toContain('needsApproval { total tasks { ...BoardTask } }');
+		expect(BOARD_QUERY).toContain('blocked { total tasks { ...BoardTask } }');
 	});
 
 	it('selects the planning badge and the Queued wait reason', () => {
@@ -272,6 +281,12 @@ describe('taskCount', () => {
 		b.needsApproval.total = 7;
 		expect(taskCount(b)).toBe(8);
 	});
+
+	it('counts the blocked tasks', () => {
+		const b = board([summary({ id: '1' }), summary({ id: '2', status: 'QUEUED', openBlockers: 1 })]);
+		b.blocked.total = 4;
+		expect(taskCount(b)).toBe(5);
+	});
 });
 
 describe('statusOf', () => {
@@ -285,6 +300,12 @@ describe('statusOf', () => {
 	it('gives the status of a task awaiting approval', () => {
 		const b = board([summary({ id: '1', status: 'QUEUED', awaitingApproval: true })]);
 		expect(statusOf(b, '1')).toBe('QUEUED');
+	});
+
+	it('gives the status of a blocked task', () => {
+		const b = board([summary({ id: '1', status: 'WAITING_ON_YOU', openBlockers: 2 })]);
+		expect(b.blocked.tasks.map((t) => t.id)).toEqual(['1']);
+		expect(statusOf(b, '1')).toBe('WAITING_ON_YOU');
 	});
 });
 
