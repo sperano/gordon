@@ -1,7 +1,8 @@
 <script lang="ts">
 	// The task header's snooze: for five days, until a chosen date (its
 	// button shows once a date is picked, and focus goes back to the date
-	// once its snooze clears the date and takes the button away) or until
+	// once its snooze clears the date and takes the button away, unless the
+	// user moved focus out of the control meanwhile) or until
 	// the blockers settle, and its end (the header shows the snooze in
 	// force). A snooze only takes the task out of the inbox; its status
 	// stays.
@@ -27,6 +28,7 @@
 
 	let date = $state('');
 	let dateField = $state<HTMLInputElement | undefined>();
+	let group = $state<HTMLDivElement | undefined>();
 	let busy = $state(false);
 	let error = $state<string | undefined>();
 
@@ -51,16 +53,23 @@
 
 	const snooze = (choice: SnoozeChoice) => write(() => api.snooze(task.id, choice));
 
+	/** Whether focus is still on the control (or lost to the page) rather than moved elsewhere. */
+	function focusStayed(): boolean {
+		const active = document.activeElement;
+		return !active || active === document.body || (group?.contains(active) ?? false);
+	}
+
 	// The button that was clicked is gone once the date clears, so focus
-	// goes to the date field (enabled again once the update lands).
+	// goes to the date field (enabled again once the update lands), unless
+	// the user moved it elsewhere while the snooze was under way.
 	async function snoozeUntil(until: string) {
-		if (!(await snooze({ until }))) return;
+		if (!(await snooze({ until })) || !focusStayed()) return;
 		await tick();
 		dateField?.focus();
 	}
 </script>
 
-<div class="snooze" role="group" aria-label="Snooze">
+<div class="snooze" bind:this={group} role="group" aria-label="Snooze">
 	{#if label}
 		<button type="button" disabled={busy} onclick={() => write(() => api.unsnooze(task.id))}>Unsnooze</button>
 	{/if}

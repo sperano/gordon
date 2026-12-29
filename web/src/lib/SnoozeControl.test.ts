@@ -1,4 +1,5 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/svelte';
+import { tick } from 'svelte';
 import { describe, expect, it } from 'vitest';
 import SnoozeControl from './SnoozeControl.svelte';
 import { DEFAULT_SNOOZE_DAYS, type SnoozeApi, type SnoozeChoice, type SnoozeState } from './snooze';
@@ -56,6 +57,35 @@ describe('SnoozeControl', () => {
 		await waitFor(() => expect(document.activeElement).toBe(field));
 		expect(field.value).toBe('');
 		expect(screen.queryByRole('button', { name: 'Snooze until' })).toBeNull();
+	});
+
+	it('leaves focus where the user moved it while a dated snooze was under way', async () => {
+		let resolve: (s: SnoozeState) => void = () => {};
+		const changes: SnoozeState[] = [];
+		const slow: SnoozeApi = {
+			snooze: () => new Promise((r) => (resolve = r)),
+			unsnooze: async () => answer
+		};
+		const task = { ...thread().task, status: 'WAITING_ON_YOU' as const };
+		render(SnoozeControl, { task, api: slow, onchange: (s: SnoozeState) => changes.push(s) });
+		const outside = document.createElement('button');
+		document.body.append(outside);
+		try {
+			const field = screen.getByLabelText('Snooze until') as HTMLInputElement;
+			await fireEvent.input(field, { target: { value: '2027-01-04' } });
+			const button = screen.getByRole('button', { name: 'Snooze until' });
+			button.focus();
+			await fireEvent.click(button);
+			outside.focus();
+			resolve(answer);
+			await waitFor(() => expect(screen.queryByRole('button', { name: 'Snooze until' })).toBeNull());
+			await tick();
+			expect(changes).toEqual([answer]);
+			expect(field.value).toBe('');
+			expect(document.activeElement).toBe(outside);
+		} finally {
+			outside.remove();
+		}
 	});
 
 	it('keeps the dated snooze and its focus when the snooze is refused', async () => {
