@@ -2,15 +2,16 @@
 	// The task's planning activity, above the thread and its plan review
 	// (PlanPanel): the owner's open request for a plan from the project's
 	// Session, as a compact step line (PLANNING_STEPS) with Cancel planning
-	// until the plan is ready (planningCancellable),
+	// while the plan is still being drafted (planningCancellable),
 	// or, once the request has failed, why (planningFailedText) and the
 	// owner's three ways on: Retry (the same request again, a fresh
 	// planNow), Keep for later (cancelPlanning, which ends the failed
 	// request: the task stays in the backlog as a saved idea, to plan or
 	// start whenever), or an explicit Start Now
-	// (startTask). Nothing here moves the task optimistically: each
-	// action's own line shows what Gordon said once it answers
-	// (commandOutcome), sending or waiting until then.
+	// (startTask). Once the plan is ready for review (PLAN_READY), this
+	// panel hides itself: PlanPanel takes over. Nothing here moves the task
+	// optimistically: each action's own line shows what Gordon said once it
+	// answers (commandOutcome), sending or waiting until then.
 	import { onDestroy } from 'svelte';
 	import type { Receipt } from './commands';
 	import { planningCancellable, planningFailedText, planningOutcomeText, PLANNING_STEPS, type PlanningActivity } from './planning';
@@ -132,7 +133,7 @@
 		return { text: 'Sending…', tone: 'info' } as const;
 	});
 
-	const visible = $derived(!!planning && planning.state !== 'SUPERSEDED');
+	const visible = $derived(!!planning && planning.state !== 'SUPERSEDED' && planning.state !== 'PLAN_READY');
 	const failed = $derived(planning?.state === 'FAILED');
 	const currentStep = $derived(
 		planning && planning.state !== 'FAILED' ? PLANNING_STEPS.findIndex((s) => s.state === planning.state) : -1
