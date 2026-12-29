@@ -43,14 +43,12 @@ const (
 	KindCommand TranscriptKind = "command"
 )
 
-// DetailNote is the detail of the owner_message entry of the owner's
-// note (event.CommandNote): a message for the record, which no model
-// reads (TranscriptRecord.Note).
+// DetailNote is the detail of the owner_message entry of a note
+// (event.CommandNote): a message that starts nothing. Run prompts and
+// agents' reads quote the owner's note as the owner's, and a note an ask
+// recorded for the owner (ref transcript.RefAskForOwner) as the ask's
+// (TranscriptRecord.Note).
 const DetailNote = "note"
-
-// noteCondition is SQL true for a note's entry (TranscriptRecord.Note) of
-// transcript_entries e.
-const noteCondition = "(e.kind = '" + string(KindOwnerMessage) + "' AND e.detail = '" + DetailNote + "')"
 
 // PRLink ties an agent pull request to its task, so a later
 // comment on it, whose delivery names no head branch, finds the task.
@@ -314,8 +312,8 @@ type RecentTranscript struct {
 
 // RecentTranscript reads the newest limit entries of task
 // taskID's transcript (the last in transcriptOrder), leaving out the entries whose key is in
-// exclude (the delivery being decided, recorded by an earlier attempt)
-// and the owner's notes, which no model reads. Started looks at every
+// exclude (the delivery being decided, recorded by an earlier attempt);
+// the owner's notes are kept, as the owner's. Started looks at every
 // entry, the excluded ones included.
 func (s *Store) RecentTranscript(ctx context.Context, taskID int64, exclude []string, limit int) (RecentTranscript, error) {
 	var out RecentTranscript
@@ -324,7 +322,7 @@ func (s *Store) RecentTranscript(ctx context.Context, taskID int64, exclude []st
 	}
 	rows, err := s.pool.Query(ctx, `SELECT `+transcriptColumns+`
 		FROM transcript_entries e `+reviewJoin+`
-		WHERE e.task_key = $1 AND (e.key IS NULL OR NOT e.key = ANY($2)) AND NOT `+noteCondition+`
+		WHERE e.task_key = $1 AND (e.key IS NULL OR NOT e.key = ANY($2))
 		ORDER BY `+transcriptOrderDesc("e.")+` LIMIT $3`, taskID, exclude, limit+1)
 	if err != nil {
 		return out, err
@@ -343,8 +341,8 @@ func (s *Store) RecentTranscript(ctx context.Context, taskID int64, exclude []st
 	return out, err
 }
 
-// Note reports the entry of the owner's note: the thread shows it, run
-// prompts and agents' reads leave it out.
+// Note reports the entry of the owner's note: it starts nothing, and the
+// thread, run prompts and agents' reads show it marked as a note.
 func (e TranscriptRecord) Note() bool { return e.Kind == KindOwnerMessage && e.Detail == DetailNote }
 
 func scanTranscriptRecord(r pgx.CollectableRow) (TranscriptRecord, error) {

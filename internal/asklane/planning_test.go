@@ -23,8 +23,8 @@ const planRequest = "k1"
 
 // planNowWant is the instructions a planning request carries between its
 // header lines and the owner's text.
-const planNowWant = "The owner asked you for this task's plan (Plan Now). Read the task, its transcript and its " +
-	"attachments, and the repository and project context the plan needs. Then propose the plan with " +
+const planNowWant = "The owner asked you for this task's plan (Plan Now). Read the task, its transcript (the " +
+	"owner's notes included: where one contradicts the description, the later wins) and its attachments, and the repository and project context the plan needs. Then propose the plan with " +
 	"propose_plan: its title, brief, outcome, scope and exclusions, acceptance criteria and how to verify them, " +
 	"assumptions, and only the open questions whose answer would materially change the work. Prefer one task " +
 	"(task) when one coherent pull request can deliver and verify the outcome: several steps do not make several " +

@@ -168,9 +168,6 @@ func (s *Server) readTranscript(ctx context.Context, own int64, raw json.RawMess
 	}
 	out := Transcript{TaskID: t.ID, Entries: make([]TranscriptEntry, 0, len(records))}
 	for _, e := range records {
-		if e.Note() {
-			continue // the owner's note is for the record: no model reads it
-		}
 		out.Entries = append(out.Entries, transcriptEntry(e))
 	}
 	if len(records) == limit {
@@ -178,6 +175,14 @@ func (s *Server) readTranscript(ctx context.Context, own int64, raw json.RawMess
 	}
 	return structured(out), nil
 }
+
+// notesRule is how an agent reads the owner's notes: the server
+// instructions of every token that plans or answers, and read_transcript's
+// description, say it.
+const notesRule = "The owner's notes (read_transcript's owner_message entries with detail note) are the " +
+	"owner's messages that started nothing: read them before planning or answering; where one contradicts " +
+	"the task's description, the later of the two wins. A note whose author is an agent is an ask's, recorded " +
+	"for the owner in its own words."
 
 // transcriptEntry is e as read_transcript answers it: an untrusted
 // entry's body is left out, as in a run's prompt.

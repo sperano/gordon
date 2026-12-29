@@ -82,7 +82,8 @@ func positiveIDProperty(description string) map[string]any {
 var messageTools = []askOwnerTool{
 	fieldTool(ToolAddNote, "Add note", "For the owner: record the owner's note on the task, text in Markdown. "+
 		"It joins the task's transcript as a note, recorded as yours for the owner, and starts nothing: no run, "+
-		"no ask, and no model reads it (read_transcript leaves notes out). It is not your answer: your reply is "+
+		"no ask; agents read it as the owner's (read_transcript and run prompts quote notes). It is not your "+
+		"answer: your reply is "+
 		"the ask's, which Gordon records from your turn's text."+archivedNote+ownerCommandNote,
 		map[string]any{"text": map[string]any{"type": "string", "minLength": 1, "maxLength": event.MaxAskText,
 			"description": "The note, Markdown, as the owner wants it recorded."}},

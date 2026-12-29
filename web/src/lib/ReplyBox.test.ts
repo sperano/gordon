@@ -48,10 +48,11 @@ describe('ReplyBox', () => {
 		expect(onsend.mock.calls).toEqual([['DO', 'wrap the call']]);
 	});
 
-	it('sends as a note once note is chosen, and says no model reads it', async () => {
+	it('sends as a note once note is chosen, and says it starts nothing and agents read it', async () => {
 		const { onsend, box, radio } = setup(['ASK', 'DO', 'NOTE']);
 		expect(radio('note').checked).toBe(false);
 		await fireEvent.click(radio('note'));
+		expect(NOTE_HINT).toBe('Note: recorded in the thread; it starts nothing, and agents read it as yours.');
 		expect(screen.getByText(NOTE_HINT, { exact: false })).toBeTruthy();
 		await fireEvent.input(box(), { target: { value: 'tried X, it failed' } });
 		await fireEvent.click(screen.getByRole('button', { name: 'Send' }));

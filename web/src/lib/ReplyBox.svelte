@@ -4,7 +4,7 @@
 	// do is work on the task, as a `/gordon` comment is: on a started task
 	// a follow-up run of its agent; a task that takes none (not started or
 	// closed) does not list it at all, where chat and note stay listed;
-	// note only records the text in the thread, and no model reads it.
+	// note only records the text in the thread, which agents read.
 	// Without a choice (the global chat, which only asks), the modes are
 	// not listed and the message goes to the default one.
 	// A sent message stays listed here until the transcript holds it; once

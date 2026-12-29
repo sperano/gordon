@@ -184,7 +184,7 @@ labels, ntfy and auto-merge.
   stored relations: `Store.RelationReaches`), run steps, retract queued
   messages, ask, fan-out, do (a follow-up on a started task, refused
   `task-not-started` on a task not started, `command_do.go`), note (the owner's text recorded in the transcript,
-  which no model reads), set the task's fix-suggestions flag, set the task's
+  which starts nothing and agents read), set the task's fix-suggestions flag, set the task's
   agent, set the task's cores and memory choices,
   set the task's subscription account (`set-account`, an account its agent's runner lists;
   the web app, the `/v2/` API and the ask tool `set_account` alone, no one-word comment),

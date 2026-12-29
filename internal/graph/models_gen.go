@@ -1615,9 +1615,9 @@ const (
 	// refused on a task not started (task-not-started: startTask starts it)
 	// and on a closed task (done or won't do): ask, or file a new task.
 	MessageModeDo MessageMode = "DO"
-	// No responder: the owner's note, for the record. It joins the
-	// transcript as the owner's message and nothing else happens; no model
-	// reads it (run prompts and agents' read_transcript leave it out).
+	// No responder: the owner's note. It joins the transcript as the
+	// owner's message and nothing else happens; agents read it (run prompts
+	// and agents' read_transcript quote it, marked as a note).
 	MessageModeNote MessageMode = "NOTE"
 )
 
