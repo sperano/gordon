@@ -160,7 +160,7 @@
 	--toast-width: 24rem;
 	--toasts-top: 0px;
 	/* The sidebar's 8-bit portrait, drawn far smaller than its source. */
-	--brand-portrait: 6rem;
+	--brand-portrait: 5rem;
 	--page-wide: 120rem;
 	--board-column-width: 16rem;
 	/* The most a run's output takes in the thread before it scrolls. */
