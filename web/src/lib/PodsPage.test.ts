@@ -49,7 +49,7 @@ const run = pod();
 const session = pod({
 	name: 'session-example-0',
 	kind: 'SESSION',
-	description: 'example ask chat bot with claude-opus',
+	description: 'example chat bot with claude-opus',
 	detail: null,
 	taskId: null,
 	node: 'node-b',
@@ -96,7 +96,7 @@ it('lists the pods with their stats, nodes and agents, linking a run to its task
 		],
 		[
 			'session-example-0',
-			'example ask chat bot with claude-opus',
+			'example chat bot with claude-opus',
 			'Running',
 			'node-b',
 			'1h ago',

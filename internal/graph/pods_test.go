@@ -58,7 +58,7 @@ func TestPodsAnswersTheSnapshot(t *testing.T) {
 			Description: pods.Description{Kind: pods.KindRun, Text: "implementation of x task 7 with claude-opus",
 				Detail: `implementation of x task "Fix X" with claude-opus`, TaskID: 7, Project: "x", Agent: "claude-opus"}},
 		{Name: "session-x-0", Phase: "Pending", Created: created,
-			Description: pods.Description{Kind: pods.KindSession, Text: "x ask chat bot", Project: "x"}},
+			Description: pods.Description{Kind: pods.KindSession, Text: "x chat bot", Project: "x"}},
 		{Name: "w", Phase: "Unknown", Created: created, Description: pods.Description{Kind: pods.KindOther}},
 	}}
 	a := runResolver(t, podsResolver(fakePods{snap: snap}), `{ pods { `+podsFields+` } }`)
@@ -69,7 +69,7 @@ func TestPodsAnswersTheSnapshot(t *testing.T) {
 		 "startedAt":"2026-12-01T10:01:00Z","ready":1,"containers":2,"restarts":3,
 		 "requests":{"cpuMillis":2000,"memoryBytes":2147483648},"limits":{"cpuMillis":0,"memoryBytes":8589934592},
 		 "usage":{"cpuMillis":1500,"memoryBytes":209715200}},
-		{"name":"session-x-0","kind":"SESSION","description":"x ask chat bot","detail":null,"taskId":null,"project":"x","agent":null,
+		{"name":"session-x-0","kind":"SESSION","description":"x chat bot","detail":null,"taskId":null,"project":"x","agent":null,
 		 "phase":"Pending","node":"","createdAt":"2026-12-01T10:00:00Z","startedAt":null,"ready":0,"containers":0,
 		 "restarts":0,"requests":{"cpuMillis":0,"memoryBytes":0},"limits":{"cpuMillis":0,"memoryBytes":0},"usage":null},
 		{"name":"w","kind":"OTHER","description":"","detail":null,"taskId":null,"project":null,"agent":null,

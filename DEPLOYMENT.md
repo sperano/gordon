@@ -3074,7 +3074,7 @@ the page asks (no cache, no watch; the page reads again every 10 s).
   the branch also beside a ref equal to it;
   otherwise named "run <name>"); a warm
   ask Session's (label `kelos.dev/session`) by the routing project
-  naming it (`SESSION`, "gordon ask chat bot with <variant>"); any
+  naming it (`SESSION`, "gordon chat bot with <variant>"); any
   other by its `app.kubernetes.io/name` (`OTHER`). Weighs 1000 (a pod
   and its run's row each).
 - **`Run.pod`** (a task's `runs`): the name of each run's live pod while
