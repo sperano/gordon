@@ -185,9 +185,12 @@ func (a imageArgs) content() (string, []byte, *toolError) {
 const maxBase64Padding = 2
 
 // decodedSize is the size of data's bytes once decoded, read from its
-// length without decoding it: DecodedLen counts the padding as data.
+// length without decoding it: DecodedLen counts the padding as data, and
+// the line breaks the decoder skips are not counted at all.
 func decodedSize(data string) int {
-	n := base64.StdEncoding.DecodedLen(len(data))
+	encoded := len(data) - strings.Count(data, "\r") - strings.Count(data, "\n")
+	n := base64.StdEncoding.DecodedLen(encoded)
+	data = strings.TrimRight(data, "\r\n")
 	tail := data[max(len(data)-maxBase64Padding, 0):]
 	return n - strings.Count(tail, "=")
 }

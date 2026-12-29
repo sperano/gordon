@@ -221,6 +221,41 @@ func TestAttachImageRefusesAnOversizedImage(t *testing.T) {
 	}
 }
 
+// mimeLineLength is the line length of MIME's wrapped base64 (RFC 2045).
+const mimeLineLength = 76
+
+// wrapped is content's base64 in CRLF-ended lines of mimeLineLength,
+// the last line, padding included, ended too.
+func wrapped(content []byte) string {
+	encoded := base64.StdEncoding.EncodeToString(content)
+	var b strings.Builder
+	for len(encoded) > 0 {
+		n := min(mimeLineLength, len(encoded))
+		b.WriteString(encoded[:n] + "\r\n")
+		encoded = encoded[n:]
+	}
+	return b.String()
+}
+
+// TestAttachImageMeasuresWrappedBase64: line breaks, which the decoder
+// skips, are not counted: wrapped data at the cap is decoded whole, and
+// one over it is refused with its own size.
+func TestAttachImageMeasuresWrappedBase64(t *testing.T) {
+	big := make([]byte, store.MaxUploadBytes+1)
+	copy(big, pngHeader)
+	exact := wrapped(big[:store.MaxUploadBytes])
+	args := imageArgs{Name: "a.png", Mime: "image/png", Data: &exact}
+	if _, content, err := args.content(); err != nil || len(content) != store.MaxUploadBytes {
+		t.Fatalf("wrapped image at the cap: %d bytes, %v", len(content), err)
+	}
+	over := wrapped(big)
+	args.Data = &over
+	want := fmt.Sprintf("the image is %d bytes, over the %d byte limit", store.MaxUploadBytes+1, store.MaxUploadBytes)
+	if _, _, err := args.content(); err == nil || err.Error() != want {
+		t.Errorf("wrapped image over the cap: %v, want %q", err, want)
+	}
+}
+
 // TestAttachImageStoresOnTheTokensOwnTask: another task's token stores
 // the image on that task, by its agent, never on the first task.
 func TestAttachImageStoresOnTheTokensOwnTask(t *testing.T) {

@@ -409,6 +409,8 @@ func (b *largeHeldBody) Read(p []byte) (int, error) {
 func TestOneTokenCannotTakeEveryLargeSlot(t *testing.T) {
 	f := newFixture(t)
 	release := make(chan struct{})
+	free := sync.OnceFunc(func() { close(release) })
+	t.Cleanup(free) // a failed check must not leave the held request blocked
 	held := newLargeHeldBody(release)
 	statuses := make(chan int, 1)
 	go func() {
@@ -427,7 +429,7 @@ func TestOneTokenCannotTakeEveryLargeSlot(t *testing.T) {
 	if status, body := f.postAs(keyring(t).Mint(10), strings.NewReader(large)); status != http.StatusOK {
 		t.Fatalf("other token's large body: %d %q", status, body)
 	}
-	close(release)
+	free()
 	// The held body is only spaces: it answers a parse error.
 	if status := <-statuses; status != http.StatusBadRequest {
 		t.Fatalf("held request: %d", status)
