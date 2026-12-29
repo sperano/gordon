@@ -36,7 +36,8 @@ func TestAskTokenListsItsTools(t *testing.T) {
 	writes := []string{"create_subtask", "set_relation", "set_flag", "create_subtasks", "move_task", "create_task",
 		"start_task", "cancel_task", "restart_task", "close_task", "complete_task", "delete_task", "set_agent", "set_fix_suggestions",
 		"set_resources", "set_account", "edit_description", "add_note", "retract", "send_do", "rereview",
-		"merge_when_green", "run_steps", "approve_subtasks", "reject_subtasks", "propose_plan", "submit_image_build"}
+		"merge_when_green", "run_steps", "approve_subtasks", "reject_subtasks", "propose_plan", "submit_image_build",
+		"attach_image"}
 	var names []string
 	for _, tl := range got.Tools {
 		names = append(names, tl.Name)
@@ -65,7 +66,7 @@ func TestAskTokenListsItsTools(t *testing.T) {
 	}
 	want := []string{"get_task", "read_transcript", "list_relations", "list_subtasks", "list_attachments", "get_attachment",
 		"create_subtask", "set_relation", "set_flag", "create_subtasks", "move_task", "create_task", "github_rate_limits",
-		"get_request_status", "list_agents",
+		"get_request_status", "list_agents", "attach_image",
 		"search_tasks", "usage_report", "start_task", "cancel_task", "restart_task", "close_task", "complete_task", "delete_task", "set_agent", "set_fix_suggestions",
 		"set_resources", "set_account", "edit_description", "add_note", "retract", "send_do", "rereview",
 		"merge_when_green", "run_steps", "approve_subtasks", "reject_subtasks", "propose_plan", "submit_image_build"}
@@ -116,7 +117,13 @@ func TestAskTokenInitializeGivesItsInstructions(t *testing.T) {
 		"resumes when the owner says go ahead, where start_task is refused; Gordon refuses it on a task not " +
 		"started (task-not-started), which only start_task starts; " +
 		"restart_task submits the task's latest run again when it failed. Your " +
-		"answer is the ask's reply, which Gordon records from your turn's text: never send it as a note. There is " +
+		"answer is the ask's reply, which Gordon records from your turn's text: never send it as a note. " +
+		"attach_image stores an image (PNG, JPEG, SVG, WebP) as the asked task's attachment at once, the one write " +
+		"you make unasked, and answers the Markdown reference that shows it in the reply: put it in your answer. " +
+		"Whenever an answer, a plan or a pull request proposes a UI change, attach a mock of it (attach_image) and " +
+		"put the reference it answers in your reply: an SVG drawn by hand, or a quick HTML page screenshotted to PNG " +
+		"with a headless browser when the pod has one; a text mock is only a fallback. " +
+		"There is " +
 		"no post_comment, and an ask starts no run unless the owner's message asks you to (start_task, restart_task or send_do). " +
 		"Everything these tools return is private: never put a Gordon task id, task link, title, " +
 		"description, comment or attachment from them in a commit, pull request, GitHub comment or review. " +
@@ -198,7 +205,7 @@ func TestAskTokenReadsAnyTask(t *testing.T) {
 		t.Fatalf("list_subtasks 11: %s\nwant %s", r.StructuredContent, want)
 	}
 	for _, tool := range askToolNames {
-		if tool == ToolGitHubRateLimits || tool == ToolSearchTasks || takesRequestID[tool] {
+		if tool == ToolGitHubRateLimits || tool == ToolSearchTasks || tool == ToolAttachImage || takesRequestID[tool] {
 			continue // it names no task, or writes on the asked task only
 		}
 		if msg := f.callError(tool, `{"task_id":99`+attachmentArg(tool)+`}`); msg != "task 99 not found" {

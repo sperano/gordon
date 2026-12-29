@@ -696,7 +696,10 @@ labels, ntfy and auto-merge.
   `get_request_status` reads what became of one (queued, applying, done,
   refused or unchanged with the reason, failed) from its inbox row and
   actions; not of a run's `create_task`, whose request is keyed by its
-  project, not a task. An
+  project, not a task.
+  `attach_image` stores an agent's PNG, JPEG, SVG or WebP (checked, at
+  most the upload cap) into its own task's attachments at once and
+  answers the Markdown reference the thread shows as the image. An
   identity token (`gordon mcp-token cluster-triage`) is the cluster
   triage's, an agent without a task: it finds the triage tasks of a
   fingerprint and files a task of origin `cluster-triage` in a configured

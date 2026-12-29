@@ -110,7 +110,7 @@ func workerReads(cfg config.Worker, s *store.Store, argoCD bool) mcp.Reads {
 	return mcp.Reads{Store: s, Steps: s, Commands: s, Descriptions: s, Plans: s, Subtasks: s, RateLimits: s, Requests: s, Usage: s,
 		StepRules:   mcp.StepRules{Allowlist: cfg.Routing.PostMergeSteps, ArgoCD: argoCD},
 		Projects:    func(name string) bool { _, ok := cfg.Routing.ProjectNamed(name); return ok },
-		ImageBuilds: askImageBuilds(cfg, s), Roster: agentRoster(cfg, s)}
+		ImageBuilds: askImageBuilds(cfg, s), Roster: agentRoster(cfg, s), Images: s}
 }
 
 // agentRoster is list_agents' configuration: the routing file, the

@@ -15,7 +15,9 @@ import (
 // in the web app is stored as it is picked (StoreUpload, the web role),
 // before a new task exists, then copied into the task's attachments
 // (CopyUploads): by the worker for a task it creates, by the web role for
-// an existing one.
+// an existing one. An agent's image (the MCP server's attach_image) is
+// stored and copied into its own task's attachments at once
+// (StoreTaskUpload, the worker).
 
 // MaxUploadBytes bounds one upload's content: a screenshot, not an
 // archive. The whole content is held in memory while it is stored.
@@ -56,32 +58,78 @@ var (
 // StoreUpload stores content under name and contentType, by author, in
 // AttachmentChunkBytes chunks, in one transaction.
 func (s *Store) StoreUpload(ctx context.Context, name, contentType, author string, content []byte) (Upload, error) {
-	switch {
-	case name == "" || len(name) > MaxUploadNameBytes:
-		return Upload{}, fmt.Errorf("%w: file name must be 1 to %d bytes", ErrBadUpload, MaxUploadNameBytes)
-	case len(content) == 0 || len(content) > MaxUploadBytes:
-		return Upload{}, fmt.Errorf("%w: content must be 1 to %d bytes", ErrBadUpload, MaxUploadBytes)
+	if err := checkUpload(name, content); err != nil {
+		return Upload{}, err
 	}
-	sum := sha256.Sum256(content)
 	var u Upload
 	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
-		err := tx.QueryRow(ctx, `INSERT INTO uploads (file_name, content_type, bytes, sha256, author)
-			VALUES ($1, $2, $3, $4, $5) RETURNING id, file_name, content_type, bytes, created_at, author`,
-			name, contentType, len(content), sum[:], author).Scan(&u.ID, &u.FileName, &u.ContentType, &u.Bytes,
-			&u.CreatedAt, &u.Author)
-		if err != nil {
-			return err
-		}
-		for n := 0; n*AttachmentChunkBytes < len(content); n++ {
-			chunk := content[n*AttachmentChunkBytes : min((n+1)*AttachmentChunkBytes, len(content))]
-			if _, err := tx.Exec(ctx, `INSERT INTO upload_chunks (upload_id, n, data) VALUES ($1, $2, $3)`,
-				u.ID, n, chunk); err != nil {
-				return err
-			}
-		}
-		return nil
+		var err error
+		u, err = insertUpload(ctx, tx, name, contentType, author, content)
+		return err
 	})
 	return u, err
+}
+
+// StoreTaskUpload stores content as StoreUpload does and copies it into
+// the attachments of Gordon task task, in one transaction: an agent's
+// image, attached to its own task as it is stored. A task with no row is
+// refused (ErrUploadTask), as is an archived one (ErrUploadArchived):
+// nothing is stored then.
+func (s *Store) StoreTaskUpload(ctx context.Context, task int64, name, contentType, author string,
+	content []byte) (Upload, StoredAttachment, error) {
+	if err := checkUpload(name, content); err != nil {
+		return Upload{}, StoredAttachment{}, err
+	}
+	var u Upload
+	var a StoredAttachment
+	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		if err := lockTaskForCopy(ctx, tx, task, true); err != nil {
+			return err
+		}
+		var err error
+		if u, err = insertUpload(ctx, tx, name, contentType, author, content); err != nil {
+			return err
+		}
+		a, err = copyUpload(ctx, tx, task, u.ID)
+		return err
+	})
+	if err != nil {
+		return Upload{}, StoredAttachment{}, err
+	}
+	return u, a, nil
+}
+
+// checkUpload refuses an upload with an empty or too long name, or with
+// no content or too much (ErrBadUpload).
+func checkUpload(name string, content []byte) error {
+	switch {
+	case name == "" || len(name) > MaxUploadNameBytes:
+		return fmt.Errorf("%w: file name must be 1 to %d bytes", ErrBadUpload, MaxUploadNameBytes)
+	case len(content) == 0 || len(content) > MaxUploadBytes:
+		return fmt.Errorf("%w: content must be 1 to %d bytes", ErrBadUpload, MaxUploadBytes)
+	}
+	return nil
+}
+
+// insertUpload inserts one upload and its chunks in tx.
+func insertUpload(ctx context.Context, tx pgx.Tx, name, contentType, author string, content []byte) (Upload, error) {
+	sum := sha256.Sum256(content)
+	var u Upload
+	err := tx.QueryRow(ctx, `INSERT INTO uploads (file_name, content_type, bytes, sha256, author)
+		VALUES ($1, $2, $3, $4, $5) RETURNING id, file_name, content_type, bytes, created_at, author`,
+		name, contentType, len(content), sum[:], author).Scan(&u.ID, &u.FileName, &u.ContentType, &u.Bytes,
+		&u.CreatedAt, &u.Author)
+	if err != nil {
+		return u, err
+	}
+	for n := 0; n*AttachmentChunkBytes < len(content); n++ {
+		chunk := content[n*AttachmentChunkBytes : min((n+1)*AttachmentChunkBytes, len(content))]
+		if _, err := tx.Exec(ctx, `INSERT INTO upload_chunks (upload_id, n, data) VALUES ($1, $2, $3)`,
+			u.ID, n, chunk); err != nil {
+			return u, err
+		}
+	}
+	return u, nil
 }
 
 // MissingUploads are the ids among ids with no stored upload, in ids'
@@ -147,15 +195,8 @@ func (s *Store) CopyUploadsUnarchived(ctx context.Context, task int64, uploads [
 func (s *Store) copyUploads(ctx context.Context, task int64, uploads []int64, refuseArchived bool) ([]StoredAttachment, error) {
 	out := make([]StoredAttachment, 0, len(uploads))
 	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
-		var archived bool
-		err := tx.QueryRow(ctx, `SELECT archived_at IS NOT NULL FROM tasks WHERE id = $1 FOR SHARE`, task).Scan(&archived)
-		switch {
-		case errors.Is(err, pgx.ErrNoRows):
-			return fmt.Errorf("task %d: %w", task, ErrUploadTask)
-		case err != nil:
+		if err := lockTaskForCopy(ctx, tx, task, refuseArchived); err != nil {
 			return err
-		case archived && refuseArchived:
-			return fmt.Errorf("task %d: %w", task, ErrUploadArchived)
 		}
 		for _, id := range uploads {
 			a, err := copyUpload(ctx, tx, task, id)
@@ -170,6 +211,23 @@ func (s *Store) copyUploads(ctx context.Context, task int64, uploads []int64, re
 		return nil, err
 	}
 	return out, nil
+}
+
+// lockTaskForCopy locks Gordon task task's row against an archive
+// (FOR SHARE) for a copy into its attachments: ErrUploadTask without a
+// row, ErrUploadArchived for an archived one when refuseArchived.
+func lockTaskForCopy(ctx context.Context, tx pgx.Tx, task int64, refuseArchived bool) error {
+	var archived bool
+	err := tx.QueryRow(ctx, `SELECT archived_at IS NOT NULL FROM tasks WHERE id = $1 FOR SHARE`, task).Scan(&archived)
+	switch {
+	case errors.Is(err, pgx.ErrNoRows):
+		return fmt.Errorf("task %d: %w", task, ErrUploadTask)
+	case err != nil:
+		return err
+	case archived && refuseArchived:
+		return fmt.Errorf("task %d: %w", task, ErrUploadArchived)
+	}
+	return nil
 }
 
 // copyUpload copies upload id into task's attachments unless it is

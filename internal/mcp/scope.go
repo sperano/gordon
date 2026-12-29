@@ -84,6 +84,8 @@ type Reads struct {
 	// ImageBuilds are an ask's image builds (nil: image builds are off,
 	// and submit_image_build answers unavailable).
 	ImageBuilds *ImageBuilds
+	// Images stores attach_image's images (nil: it answers unavailable).
+	Images ImageStore
 }
 
 // scoped is a task a call may read: its Gordon id and row.

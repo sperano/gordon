@@ -34,11 +34,18 @@ func TestAttachmentServesItsContent(t *testing.T) {
 			t.Errorf("image %s = %q, want %q", k, got, want)
 		}
 	}
-	for id, name := range map[string]string{"8": `attachment; filename="page \"x\".html"`, "9": "attachment; filename=logo.svg"} {
-		rec := serve(h, http.MethodGet, "/api/attachments/"+id, owner, "")
-		if rec.Header().Get("Content-Type") != octetStream || rec.Header().Get("Content-Disposition") != name {
-			t.Errorf("attachment %s served as %q, %q; want a download", id, rec.Header().Get("Content-Type"),
-				rec.Header().Get("Content-Disposition"))
+	html := serve(h, http.MethodGet, "/api/attachments/8", owner, "")
+	if html.Header().Get("Content-Type") != octetStream ||
+		html.Header().Get("Content-Disposition") != `attachment; filename="page \"x\".html"` {
+		t.Errorf("HTML served as %q, %q; want a download", html.Header().Get("Content-Type"),
+			html.Header().Get("Content-Disposition"))
+	}
+	svg := serve(h, http.MethodGet, "/api/attachments/9", owner, "")
+	for k, want := range map[string]string{"Content-Type": "image/svg+xml", "Content-Disposition": "inline; filename=logo.svg",
+		"Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; sandbox",
+		"X-Content-Type-Options":  "nosniff"} {
+		if got := svg.Header().Get(k); got != want {
+			t.Errorf("svg %s = %q, want %q", k, got, want)
 		}
 	}
 	if rec := serve(h, http.MethodHead, "/api/attachments/7", owner, ""); rec.Code != http.StatusOK || rec.Body.Len() != 0 {

@@ -185,11 +185,13 @@ so that two changes granting different tables edit different lines.
   session store")
 - `SELECT, INSERT` on `run_deliveries` (the messages delivered into a live
   run, never updated or deleted; "Messages into a live run")
-- `SELECT` on `uploads` and `upload_chunks` and `SELECT, INSERT` on
+- `SELECT, INSERT` on `uploads` and `upload_chunks` and `SELECT, INSERT` on
   `task_attachments` and `task_attachment_chunks` (a new task's uploads,
   copied into its attachments; the attachments an agent's new task
   copies (`copy_attachments`); the MCP server's
-  `list_attachments` and `get_attachment`; nothing updated or deleted)
+  `list_attachments` and `get_attachment`;
+  `attach_image`'s image, stored and copied into its task's attachments;
+  nothing updated or deleted)
 - `SELECT` on `tags` and `task_tags` (a task's tags, which the MCP
   server's task search reads with the task; nothing written)
 - `SELECT` on `task_status_changes` (every task's status changes, which
@@ -2917,11 +2919,12 @@ server do not change.
   sequential scan of that column.
 - **`GET /api/attachments/{id}`** (and `HEAD`): a stored attachment's
   content (imported or uploaded), streamed from its chunks with its `Content-Length`. A PNG,
-  JPEG, GIF or WebP is served inline under its type (a body's embedded
+  JPEG, GIF, WebP or SVG is served inline under its type (a body's embedded
   image); anything else as `application/octet-stream` with
-  `Content-Disposition: attachment`, whatever its stored name (no SVG
-  inline). A served attachment carries `Content-Security-Policy:
-  default-src 'none'; sandbox` and `Cache-Control: private,
+  `Content-Disposition: attachment`, whatever its stored name. A served
+  attachment carries `Content-Security-Policy: default-src 'none';
+  sandbox` (an SVG `default-src 'none'; style-src 'unsafe-inline';
+  sandbox`: its own styles apply, no script runs, nothing loads) and `Cache-Control: private,
   max-age=86400, immutable` (stored content never changes). 400 a bad
   id, 404 no stored content, 405 another method, 503 when the read fails
   or eight API requests are in flight; these errors carry `Cache-Control:
@@ -3740,9 +3743,11 @@ Secret. A token is deterministic (a rebuilt Task renders the same
 spec), names one task and never expires; rotating the key revokes them
 all. Refusals are plain text: 401 without a valid token (with
 `WWW-Authenticate: Bearer`), 403 with an `Origin` header (a browser page,
-never an agent), 405 another method than `POST`, 413 a body over 64 KiB,
-503 with eight requests in flight, or three of the same token's (so one
-run holding slow bodies cannot take every slot). Each request's reads
+never an agent), 405 another method than `POST`, 413 a body over 64 KiB
+plus the base64 of a 10 MiB image (`attach_image`'s cap), 503 with eight
+requests in flight, or three of the same token's (so one
+run holding slow bodies cannot take every slot), or with two bodies over
+64 KiB already held, or one of the same token's (each holds an image while it is answered). Each request's reads
 are bounded to 30 s.
 
 A token other than an ask's (see "Ask token") reads its own task and
@@ -3778,6 +3783,7 @@ read-only and names a write's `request_id`):
 | `create_task` | `title` (required, at most 250 bytes), `mode` (optional, `do` its only value), `project` (a configured project's name, another refused not found; omitted: the token's task's), `description` (Markdown, at most 16 KiB), `agent`, `effort`, `priority` (as `create_subtasks`'), `copy_attachments` (at most 10 attachment ids of `list_attachments`, each of the token's task or a task directly related to it, any task for an ask token; one out of that scope or unknown refused alike, one without stored content not found; the worker copies them into the new task once it is created): a standalone task (no subtask), a `create-task` command on the project (`command/project/<project>/mcp-create_task-<task id>-<request id>`, the token's task's key, so one task's request id is no duplicate of another's) without an `origin`, related (`related`) to the token's task and never sent: nothing starts it but the owner; answered `{"project","request_id","duplicate","note"}`. An ask token's is the same, related to the asked task (see "Ask token"). |
 | `edit_task` | at least one of `title` (at most 250 bytes, not blank), `description` (Markdown, at most 16 KiB, rendered to HTML with its raw HTML dropped as a `create_task`'s; `""` empties it), `mode` (`do` its only value: an ops task back to do), `agent`, `effort` (`""`: none, the agent's own), `priority` (`low`, `normal`, `high` or `urgent`; another, `none` included, refused invalid, naming them: a priority is never cleared), each omitted left as it is (a call with none is invalid), and `task_id` (as `move_task`'s: a subtask the token's task's agent created; omitted: the token's own task): an `edit` command on that task, its `author` the token's task's agent (see "Task commands"). `title`, `description` and `priority` are written whatever the task's state but archived (`task-archived`); an edit of `mode`, `agent` or `effort` is refused while an agent run of the task is live (the caller's own included) or its pull request is open, and on a done task |
 | `list_agents` | `project` (a configured project's name, another refused not found; omitted: the `task_id` task's): `{"project","default_agent","default_effort","agents":[{"name","runner","model","effort","efforts","purpose"}],"cores":{"choices":[{"name","cores"}],"default"},"memory":{"choices":[{"name","limit"}],"default"}}`, from trusted configuration and settings only: every routing `variants` entry by name with its `runner`, `model`, own `effort` and the `efforts` its runner accepts, and the dispatch configuration's `purpose` (left out without one); `default_agent` the agent a `create_task` or a subtask naming none takes in the project (its settings' `default_agent`, else (no settings row) the global implementation agent when configured, else its `auto_assign_variant`, else `default_variant`) and `default_effort` its settings' when those settings name the `default_agent` (left out otherwise: a fallback agent takes its own effort); the dispatch configuration's `core_choices` and `memory_choices` by name, each `default` the one a run of the project's tasks takes without a choice (the project settings', else the global settings', else `default_cores` / `default_memory`, each skipped when unlisted; left out without one). A worker without a dispatch configuration lists no purpose and no choice. Task and ask tokens read it, and the workstation and `global-chat` identities with their required `task_id` |
+| `attach_image` | `name` (required, a file name, any directory dropped: 1 to 255 bytes, no control character), `svg` (SVG markup) or `data` (base64, standard alphabet) with `mime` (`image/png`, `image/jpeg` or `image/webp`; `image/svg+xml` or omitted with `svg`; any other refused), exactly one of `svg` and `data`, at most 10 MiB decoded (`store.MaxUploadBytes`, the web app's upload cap); no `task_id`: the token's own task only (an ask's: the asked task). A raster must sniff as its `mime` (`http.DetectContentType`); an SVG must be one UTF-8 XML document whose root is `svg`, without a `script`, `foreignObject`, `iframe`, `embed` or `object` element, an `on*` attribute, an `href` but a `#fragment` or a `data:image/` URL, a DOCTYPE or a processing instruction but `<?xml?>`. Stored at once, not queued (`store.StoreTaskUpload`: an upload, by the ask's or the task's agent, copied into the task's attachments in one transaction; an archived task refused, `refused`): `{"task_id","upload_id","attachment_id","name","mime","size","markdown"}`, `markdown` the reference `![<name>](/api/uploads/<upload id>)` (the alt text escaped as the web app's) that the task page's thread and description show as the image. Its content is never logged. Its description and the task and ask tokens' instructions tell the agent to attach a mock whenever it proposes a UI change. Task and ask tokens, and the workstation identities with their required `task_id` |
 | `get_request_status` | `tool` (required, the write tool called, 1 to 64 of `a-z _`), `request_id` (required, the write's answer's), `task_id` (the task the write was answered for, in the token's read scope): `{"task_id","tool","request_id","status","reason"}`, what became of the write stored as `command/task/<task id>/mcp-<tool>-<request id>` or, an ask's or a workstation agent's command for the owner, `command/task/<task id>/mcp-ask-<tool>-<request id>` (`store.CommandProgress`, the worker role's reads of `inbox` and `actions`): `queued` (not decided yet), `applying` (decided, an action it queued not made yet), `done`, `refused` or `unchanged` with the decision's reason (the verdict noted on the command's inbox row: see "Task commands"), or `failed` with why (the row or one of its actions dead-lettered, or an action cancelled; at most 300 characters, `dead-lettered` when none is recorded). A request never stored on that task is not found. `create_task`, a command on a project, is not covered, for a run's and an ask's alike |
 
 The write tools act on the token's own task only (`move_task` and
@@ -4097,6 +4103,9 @@ task: `create_subtask`, `create_subtasks`, `set_relation`, `set_flag`,
 refusals); its `create_task` files a backlog task related to the asked
 task, with no go to wait for, and `get_request_status` does not read
 it, as a task token's.
+It attaches images to the asked task with `attach_image` (see "Agent MCP
+server"), the one write it makes without the owner's message asking for
+it: a mock it proposes.
 Its `set_relation` also takes `task_id`, so it relates any two tasks,
 in any projects, neither necessarily the asked one; the command is the task's it starts
 from.
