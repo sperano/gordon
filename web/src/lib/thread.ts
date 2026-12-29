@@ -20,7 +20,7 @@ export const PAGE_LIMIT = 1000;
 const SUMMARY =
 	'id kind project title status mode opsTarget agent effort cores memory account local manualSteps fixSuggestions origin autoMerge archived ' +
 	'deleted createdAt updatedAt ' +
-	'snoozedUntil snoozedUntilUnblocked openBlockers priority awaitingApproval planAwaitingApproval ' +
+	'snoozedUntil snoozedUntilUnblocked openBlockers priority awaitingApproval ' +
 	TASK_TAG_FIELDS;
 
 /** An attachment's fields, as the task query and attachUploads read them. */

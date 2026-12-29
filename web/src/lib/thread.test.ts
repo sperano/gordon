@@ -31,6 +31,9 @@ function api(...answers: unknown[]): { fetchFn: Fetch; requests: { query: string
 	return { fetchFn, requests };
 }
 
+/** TaskSummary fields the board and inbox queries select on TaskSummary, which Task lacks. */
+type BoardOnlyField = 'planAwaitingApproval';
+
 /** A build a task's merge started. */
 const TASK_BUILD = { id: 'push-0123456789ab-a1b2c3', image: 'gordon', environment: 'hollingsworth', state: 'succeeded', result: null };
 
@@ -79,8 +82,10 @@ describe('task field list', () => {
 	// selection in both queries the page reads, so a dropped or misspelt
 	// one (origin's chip) fails here rather than rendering blank. Keyed by
 	// TaskSummary, so a field added to the type and left out of this list
-	// fails svelte-check.
-	const SUMMARY_FIELDS: Record<keyof TaskSummary, true> = {
+	// fails svelte-check. planAwaitingApproval is left out: the board and
+	// inbox select it on TaskSummary, but Task has no such field, so
+	// selecting it fails the whole task query.
+	const SUMMARY_FIELDS: Record<keyof Omit<TaskSummary, BoardOnlyField>, true> = {
 		id: true,
 		
 		kind: true,
@@ -108,7 +113,6 @@ describe('task field list', () => {
 		deleted: true,
 		priority: true,
 		awaitingApproval: true,
-		planAwaitingApproval: true,
 		tags: true
 	};
 
