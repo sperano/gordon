@@ -33,6 +33,8 @@ const (
 	pinSecret      = "codex-oauth"
 	pinArch        = "arm64"
 	pinOtherArch   = "amd64"
+	archKey        = "kubernetes.io/arch"
+	zoneKey        = "topology.kubernetes.io/zone"
 	newPinCredType = "api-key"
 	pinEffort      = "high"
 	otherEnv       = `{"name":"A","value":"1"}`
@@ -136,9 +138,23 @@ func raws(in []json.RawMessage) []string {
 func archAffinity(terms ...[]string) json.RawMessage {
 	out := []map[string]any{}
 	for _, values := range terms {
-		out = append(out, map[string]any{"matchExpressions": []map[string]any{
-			{"key": "kubernetes.io/arch", "operator": "In", "values": values}}})
+		out = append(out, requirementTerm(archKey, "In", values))
 	}
+	return nodeAffinity(out)
+}
+
+// requirementAffinity is a required node affinity of one term with one
+// requirement: key, operator and values.
+func requirementAffinity(key, operator string, values []string) json.RawMessage {
+	return nodeAffinity([]map[string]any{requirementTerm(key, operator, values)})
+}
+
+func requirementTerm(key, operator string, values []string) map[string]any {
+	return map[string]any{"matchExpressions": []map[string]any{
+		{"key": key, "operator": operator, "values": values}}}
+}
+
+func nodeAffinity(out []map[string]any) json.RawMessage {
 	b, err := json.Marshal(map[string]any{"nodeAffinity": map[string]any{
 		"requiredDuringSchedulingIgnoredDuringExecution": map[string]any{"nodeSelectorTerms": out}}})
 	if err != nil {
@@ -150,9 +166,9 @@ func archAffinity(terms ...[]string) json.RawMessage {
 // TestRepinnedImage: a Task on its runner's arch image takes the current
 // arch image, found by the stopped run's arch images or the runner's;
 // a pod pinned to one arch is matched on that arch alone, an unpinned
-// one (no, several or conflicting arch values, or an unreadable
-// affinity), of arches sharing the image, on the first by name; any
-// other, and one on an arch routing dropped, takes the runner's image.
+// one (no, several or conflicting arch values, only other keys or
+// operators, or an unreadable affinity), of arches sharing the image,
+// on the first by name; any other, and one on an arch routing dropped, takes the runner's image.
 func TestRepinnedImage(t *testing.T) {
 	noArch := pinnedProf()
 	noArch.ArchImages = nil
@@ -190,6 +206,10 @@ func TestRepinnedImage(t *testing.T) {
 		{"conflicting arch terms", oldPinArmImage, archAffinity([]string{pinArch}, []string{pinOtherArch}),
 			shared, bothArches, newPinAmdImage},
 		{"unreadable affinity", oldPinArmImage, json.RawMessage(`[]`), shared, bothArches, newPinAmdImage},
+		{"single-valued other requirement", oldPinArmImage, requirementAffinity(zoneKey, "In", []string{pinArch}),
+			shared, bothArches, newPinAmdImage},
+		{"arch NotIn requirement", oldPinArmImage, requirementAffinity(archKey, "NotIn", []string{pinArch}),
+			shared, bothArches, newPinAmdImage},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
