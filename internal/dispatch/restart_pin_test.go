@@ -131,10 +131,28 @@ func raws(in []json.RawMessage) []string {
 	return out
 }
 
+// archAffinity is a required node affinity whose terms each require
+// kubernetes.io/arch In the term's values.
+func archAffinity(terms ...[]string) json.RawMessage {
+	out := []map[string]any{}
+	for _, values := range terms {
+		out = append(out, map[string]any{"matchExpressions": []map[string]any{
+			{"key": "kubernetes.io/arch", "operator": "In", "values": values}}})
+	}
+	b, err := json.Marshal(map[string]any{"nodeAffinity": map[string]any{
+		"requiredDuringSchedulingIgnoredDuringExecution": map[string]any{"nodeSelectorTerms": out}}})
+	if err != nil {
+		panic(err)
+	}
+	return b
+}
+
 // TestRepinnedImage: a Task on its runner's arch image takes the current
-// arch image, found by the stopped run's arch images or the runner's
-// (of arches sharing the image, the first by name); any other, and one
-// on an arch routing dropped, takes the runner's image.
+// arch image, found by the stopped run's arch images or the runner's;
+// a pod pinned to one arch is matched on that arch alone, an unpinned
+// one (no, several or conflicting arch values, or an unreadable
+// affinity), of arches sharing the image, on the first by name; any
+// other, and one on an arch routing dropped, takes the runner's image.
 func TestRepinnedImage(t *testing.T) {
 	noArch := pinnedProf()
 	noArch.ArchImages = nil
@@ -150,20 +168,34 @@ func TestRepinnedImage(t *testing.T) {
 	armDropped.Runners[pinRunner] = r
 	cases := []struct {
 		name, image string
+		affinity    json.RawMessage
 		prof        profile.Resolved
 		routing     profile.Config
 		want        string
 	}{
-		{"old arch image", oldPinArmImage, pinnedProf(), pinRouting(), newPinArmImage},
-		{"current arch image", newPinArmImage, noArch, pinRouting(), newPinArmImage},
-		{"old arch image, unrecorded", oldPinArmImage, noArch, pinRouting(), newPinImage},
-		{"default image", oldPinImage, pinnedProf(), pinRouting(), newPinImage},
-		{"arch dropped from routing", oldPinArmImage, pinnedProf(), armDropped, newPinImage},
-		{"arches sharing the image", oldPinArmImage, shared, bothArches, newPinAmdImage},
+		{"old arch image", oldPinArmImage, nil, pinnedProf(), pinRouting(), newPinArmImage},
+		{"current arch image", newPinArmImage, nil, noArch, pinRouting(), newPinArmImage},
+		{"old arch image, unrecorded", oldPinArmImage, nil, noArch, pinRouting(), newPinImage},
+		{"default image", oldPinImage, nil, pinnedProf(), pinRouting(), newPinImage},
+		{"arch dropped from routing", oldPinArmImage, nil, pinnedProf(), armDropped, newPinImage},
+		{"arches sharing the image", oldPinArmImage, nil, shared, bothArches, newPinAmdImage},
+		{"shared image, pinned arch", oldPinArmImage, archAffinity([]string{pinArch}, []string{pinArch}),
+			shared, bothArches, newPinArmImage},
+		{"shared image, other pinned arch", oldPinArmImage, archAffinity([]string{pinOtherArch}),
+			shared, bothArches, newPinAmdImage},
+		{"pinned arch not the image's", oldPinArmImage, archAffinity([]string{pinOtherArch}),
+			pinnedProf(), bothArches, newPinImage},
+		{"several arch values", oldPinArmImage, archAffinity([]string{pinArch, pinOtherArch}),
+			shared, bothArches, newPinAmdImage},
+		{"conflicting arch terms", oldPinArmImage, archAffinity([]string{pinArch}, []string{pinOtherArch}),
+			shared, bothArches, newPinAmdImage},
+		{"unreadable affinity", oldPinArmImage, json.RawMessage(`[]`), shared, bothArches, newPinAmdImage},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			got, p := dispatch.Repinned(pinnedTask(tc.image), tc.prof, tc.routing)
+			task := pinnedTask(tc.image)
+			task.Spec.Worker.PodOverrides.Affinity = tc.affinity
+			got, p := dispatch.Repinned(task, tc.prof, tc.routing)
 			if got.Spec.Worker.Image != tc.want || p.Image != tc.want {
 				t.Errorf("image %q, profile %q, want %q", got.Spec.Worker.Image, p.Image, tc.want)
 			}
