@@ -1,12 +1,13 @@
 <script lang="ts">
-	// The task's description under its header, in its format: an imported
+	// The task's description (its idea) in a box headed Idea, like the
+	// Plan's below it, under the task's header, in its format: an imported
 	// one's (HTML made safe, or Markdown when it holds no HTML: EntryBody) or the Markdown of an edit in Gordon. With an editor
 	// (onsave), Edit opens it as Markdown (an HTML one converted) and Save
 	// writes it at once, Gordon's from then on. A Markdown description shows the
 	// task's attached images it names (descriptionimages); a screenshot
 	// pasted into the editor is attached to the task at once and named
 	// where it was pasted.
-		import { byteLength } from './commands';
+	import { byteLength } from './commands';
 	import { editableText, MAX_DESCRIPTION_BYTES, type DescriptionFormat } from './description';
 	import DescriptionBody from './DescriptionBody.svelte';
 	import { PastedFiles, type PasteTarget } from './pasteattach.svelte';
@@ -90,56 +91,65 @@
 	}
 </script>
 
-{#if editing}
-	<form
-		class="description"
-		aria-label="Edit the description"
-		onsubmit={(e) => {
-			e.preventDefault();
-			void save();
-		}}
-	>
-		<textarea
-			aria-label="Description (Markdown)"
-			rows="8"
-			bind:value={text}
-			onkeydown={keydown}
-			onpaste={(e) => files.paste(e, paste)}
-			disabled={saving}
-		></textarea>
-		<div class="foot">
-			<span class="hint"
-				>Markdown. Saved in Gordon.{paste
-					? ' Paste a screenshot to attach it and show it here.'
-					: ''}{files.pasting > 0 ? ' Attaching…' : ''}</span
+{#if editing || shown || editable}
+	<section class="surface idea" aria-labelledby="idea-heading">
+		<h3 id="idea-heading">Idea</h3>
+		{#if editing}
+			<form
+				class="description"
+				aria-label="Edit the description"
+				onsubmit={(e) => {
+					e.preventDefault();
+					void save();
+				}}
 			>
-			<button type="button" onclick={() => (editing = false)} disabled={saving}>Cancel</button>
-			<button type="submit" class="primary" disabled={saving} aria-keyshortcuts="Control+Enter Meta+Enter">
-				{saving ? 'Saving…' : 'Save'}
-			</button>
-		</div>
-		{#if problem}
-			<p class="problem" role="alert">{problem}</p>
-		{/if}
-	</form>
-{:else if shown || editable}
-	<section class="description" aria-label="Description">
-		{#if shown && description !== null}
-			<DescriptionBody text={description} {format} {attachments} />
-		{/if}
-		{#if editable}
-			<button type="button" class="edit" onclick={open}>{shown ? 'Edit description' : 'Add a description'}</button>
+				<textarea
+					aria-label="Description (Markdown)"
+					rows="8"
+					bind:value={text}
+					onkeydown={keydown}
+					onpaste={(e) => files.paste(e, paste)}
+					disabled={saving}
+				></textarea>
+				<div class="foot">
+					<span class="hint"
+						>Markdown. Saved in Gordon.{paste
+							? ' Paste a screenshot to attach it and show it here.'
+							: ''}{files.pasting > 0 ? ' Attaching…' : ''}</span
+					>
+					<button type="button" onclick={() => (editing = false)} disabled={saving}>Cancel</button>
+					<button type="submit" class="primary" disabled={saving} aria-keyshortcuts="Control+Enter Meta+Enter">
+						{saving ? 'Saving…' : 'Save'}
+					</button>
+				</div>
+				{#if problem}
+					<p class="problem" role="alert">{problem}</p>
+				{/if}
+			</form>
+		{:else}
+			<div class="description">
+				{#if shown && description !== null}
+					<DescriptionBody text={description} {format} {attachments} />
+				{/if}
+				{#if editable}
+					<button type="button" class="edit" onclick={open}>{shown ? 'Edit description' : 'Add a description'}</button>
+				{/if}
+			</div>
 		{/if}
 	</section>
 {/if}
 
 <style>
+	.idea {
+		padding: var(--space-4);
+	}
+	h3 {
+		margin: 0 0 var(--space-3);
+	}
 	.description {
 		display: flex;
 		flex-direction: column;
 		gap: var(--space-2);
-		padding-top: var(--space-3);
-		border-top: 1px solid var(--color-border);
 	}
 	.edit {
 		align-self: flex-start;

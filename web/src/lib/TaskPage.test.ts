@@ -96,7 +96,7 @@ describe('TaskPage', () => {
 		});
 		await settle();
 		expect(screen.getByRole('note').textContent).toContain('Archived: read-only');
-		const description = screen.getByRole('region', { name: 'Description' });
+		const description = screen.getByRole('region', { name: 'Idea' });
 		expect(description.textContent).toContain('Imported');
 		expect(description.querySelector('img')?.getAttribute('src')).toBe('/api/attachments/3');
 		const files = screen.getByRole('region', { name: 'Attachments' });
@@ -117,14 +117,14 @@ describe('TaskPage', () => {
 		await fireEvent.click(screen.getByRole('button', { name: 'Save' }));
 		await settle();
 		expect(edit).toHaveBeenCalledWith('1', 'Now *Markdown*');
-		expect(screen.getByRole('region', { name: 'Description' }).querySelector('em')?.textContent).toBe('Markdown');
+		expect(screen.getByRole('region', { name: 'Idea' }).querySelector('em')?.textContent).toBe('Markdown');
 	});
 
 	it('offers no edit of an archived task', async () => {
 		const t = thread({ description: '<p>old</p>' });
 		setup({ thread: { ...t, task: { ...t.task, archived: true } }, descriptions: { edit: vi.fn() } });
 		await settle();
-		expect(screen.getByRole('region', { name: 'Description' }).textContent).toContain('old');
+		expect(screen.getByRole('region', { name: 'Idea' }).textContent).toContain('old');
 		expect(screen.queryByRole('button', { name: 'Edit description' })).toBeNull();
 	});
 
@@ -145,14 +145,14 @@ describe('TaskPage', () => {
 		loadSide.mockImplementationOnce(() => new Promise(() => {}));
 		await act(() => release());
 		await settle();
-		expect(screen.getByRole('region', { name: 'Description' }).textContent).toContain('Saved');
+		expect(screen.getByRole('region', { name: 'Idea' }).textContent).toContain('Saved');
 		expect(loadSide).toHaveBeenCalledTimes(2);
 	});
 
 	it('renders a description written as Markdown', async () => {
 		setup({ thread: thread({ description: '## Plan\n\n- render `it`' }) });
 		await settle();
-		const description = screen.getByRole('region', { name: 'Description' });
+		const description = screen.getByRole('region', { name: 'Idea' });
 		expect(description.querySelector('.md-heading')?.textContent).toBe('Plan');
 		expect(description.querySelector('li code')?.textContent).toBe('it');
 		expect(description.textContent).not.toContain('##');

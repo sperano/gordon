@@ -99,7 +99,7 @@ describe('TaskPage description', () => {
 		async (status) => {
 			await show(withStatus(status));
 			expect(add()).toBeNull();
-			expect(screen.queryByRole('region', { name: 'Description' })).toBeNull();
+			expect(screen.queryByRole('region', { name: 'Idea' })).toBeNull();
 		}
 	);
 
@@ -110,7 +110,7 @@ describe('TaskPage description', () => {
 
 	it('offers no edit once planning was asked for', async () => {
 		await show(withStatus('BACKLOG', { ...MD, planning: PLANNING }));
-		expect(screen.getByRole('region', { name: 'Description' }).textContent).toContain('Do it');
+		expect(screen.getByRole('region', { name: 'Idea' }).textContent).toContain('Do it');
 		expect(edit()).toBeNull();
 	});
 
@@ -123,7 +123,7 @@ describe('TaskPage description', () => {
 		'shows the description read-only on a task out of the backlog (%s)',
 		async (status) => {
 			await show(withStatus(status, MD));
-			expect(screen.getByRole('region', { name: 'Description' }).textContent).toContain('Do it');
+			expect(screen.getByRole('region', { name: 'Idea' }).textContent).toContain('Do it');
 			expect(edit()).toBeNull();
 		}
 	);
