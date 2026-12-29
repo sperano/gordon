@@ -6,12 +6,32 @@ import { act, cleanup, fireEvent, render, screen } from '@testing-library/svelte
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { CommandsApi, Receipt } from './commands';
 import type { PlanningActivity } from './planning';
+import type { PlanRevision } from './plan';
 import TaskPage from './TaskPage.svelte';
 import { FakeSource } from './taskstream.fake';
 import type { Thread } from './thread';
 import { thread } from './thread.fixture';
 
 const receipt = (command: string): Receipt => ({ task: '1', command, duplicate: false });
+
+const PLAN: PlanRevision = {
+	revision: 1,
+	title: 'Add retry with backoff',
+	brief: 'Retry a failed call with exponential backoff.',
+	outcome: 'Transient failures recover without owner intervention.',
+	scope: 'The client library.',
+	exclusions: [],
+	acceptanceCriteria: ['A failed call is retried up to 3 times.'],
+	assumptions: [],
+	openQuestions: [],
+	shape: 'TASK',
+	task: { agent: null, effort: null, cores: null, memory: null },
+	rationale: null,
+	children: [],
+	author: 'session',
+	createdAt: '2026-12-28T00:00:00Z',
+	keptAt: null
+};
 
 function activity(over: Partial<PlanningActivity> = {}): PlanningActivity {
 	return {
@@ -98,6 +118,14 @@ describe('TaskPage planning', () => {
 		setup(withPlanning({ state: 'SUPERSEDED', reason: 'approved' }));
 		await settle();
 		expect(screen.queryByRole('heading', { name: 'Planning' })).toBeNull();
+	});
+
+	it('shows the plan panel instead of the Planning box once the plan is ready', async () => {
+		setup(thread({ planning: activity({ state: 'PLAN_READY' }), plan: PLAN }));
+		await settle();
+		expect(screen.queryByRole('heading', { name: 'Planning' })).toBeNull();
+		expect(screen.getByRole('heading', { name: 'Plan' })).toBeTruthy();
+		expect(screen.getByText(PLAN.title)).toBeTruthy();
 	});
 
 	it('retries a failed request with planNow and no text', async () => {

@@ -47,8 +47,7 @@ describe('PlanningPanel', () => {
 	it.each<[PlanningActivity['state'], string]>([
 		['WAITING_FOR_SESSION', 'Waiting for project Session'],
 		['PLANNING', 'Planning'],
-		['NEEDS_YOUR_ANSWER', 'Needs your answer'],
-		['PLAN_READY', 'Plan ready']
+		['NEEDS_YOUR_ANSWER', 'Needs your answer']
 	])('highlights %s as the current step', (state, label) => {
 		render(PlanningPanel, base({ planning: activity({ state }) }));
 		const steps = screen.getAllByRole('listitem');
@@ -65,6 +64,11 @@ describe('PlanningPanel', () => {
 			'Needs your answer',
 			'Plan ready'
 		]);
+	});
+
+	it('renders nothing once the plan is ready for review', () => {
+		const { container } = render(PlanningPanel, base({ planning: activity({ state: 'PLAN_READY' }) }));
+		expect(container.querySelector('.surface')).toBeNull();
 	});
 
 	it('cancels planning and shows the recorded outcome', async () => {
@@ -106,12 +110,6 @@ describe('PlanningPanel', () => {
 			expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Cancel planning' }).disabled).toBe(false);
 		}
 	);
-
-	it('hides Cancel planning once the plan is ready', () => {
-		render(PlanningPanel, base({ planning: activity({ state: 'PLAN_READY' }), cancelPlanning: vi.fn() }));
-		expect(screen.queryByRole('button', { name: 'Cancel planning' })).toBeNull();
-		expect(screen.getAllByRole('listitem').map((li) => li.textContent)).toContain('Plan ready');
-	});
 
 	it('shows why a request failed, with Retry, Keep for later and Start Now, each explained', () => {
 		render(PlanningPanel, base({ planning: activity({ state: 'FAILED', reason: 'session-unavailable' }) }));

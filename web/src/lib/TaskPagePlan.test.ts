@@ -167,7 +167,7 @@ describe('TaskPage plan', () => {
 		expect(screen.getByRole('button', { name: 'Approve all and start' })).toBeTruthy();
 	});
 
-	it('shows the description above the planning and plan sections, which do not repeat it', async () => {
+	it('shows the description above the plan section, which does not repeat it, and no Planning box once the plan is ready', async () => {
 		setup(
 			withPlan({
 				description: 'Let’s use **bold** text.',
@@ -177,14 +177,13 @@ describe('TaskPage plan', () => {
 		);
 		await settle();
 		const description = screen.getByRole('region', { name: 'Description' });
-		const planning = screen.getByRole('region', { name: 'Planning' });
 		const plan = screen.getByRole('region', { name: 'Plan' });
-		expect(description.compareDocumentPosition(planning) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-		expect(planning.compareDocumentPosition(plan) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+		expect(description.compareDocumentPosition(plan) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
 		expect(within(description).getByText('bold').tagName).toBe('STRONG');
 		expect(within(plan).queryByText('bold')).toBeNull();
 		expect(screen.getAllByText('bold')).toHaveLength(1);
 		expect(screen.queryByText('Original idea')).toBeNull();
+		expect(screen.queryByRole('region', { name: 'Planning' })).toBeNull();
 	});
 
 	it('shows no original idea once the plan is applied, only the task’s current description', async () => {
