@@ -1,7 +1,7 @@
 import { render, screen } from '@testing-library/svelte';
 import { describe, expect, it, vi } from 'vitest';
 import TaskHeader from './TaskHeader.svelte';
-import { thread } from './thread.fixture';
+import { related, thread } from './thread.fixture';
 
 describe('TaskHeader', () => {
 	it('shows the flags and the default agent, and no relations when there are none', () => {
@@ -16,7 +16,8 @@ describe('TaskHeader', () => {
 			'local',
 			'manual steps',
 			'fix suggestions',
-			'ball: you'
+			'ball: you',
+			expect.stringMatching(/^\s*created .* ago\s+· updated .* ago\s*$/)
 		]);
 		expect(container.querySelector('.title .status')?.textContent).toBe('waiting on you');
 		expect(container.querySelector('.title .status')?.className).toContain('large');
@@ -216,9 +217,45 @@ describe('TaskHeader ops mode', () => {
 		const task = { ...t.task, createdAt: '2026-12-03T12:00:00Z', updatedAt: '2026-12-06T09:30:00Z' };
 		const now = Date.parse('2026-12-06T12:00:00Z');
 		const { container } = render(TaskHeader, { task, relations: t.relations, pullRequests: [], now });
-		expect(container.querySelector('.dates')?.textContent?.replace(/\s+/g, ' ').trim()).toBe('created 3d ago · updated 2h ago');
+		expect(container.querySelector('.fields > .dates:last-child')?.textContent?.replace(/\s+/g, ' ').trim()).toBe('created 3d ago · updated 2h ago');
 		const times = [...container.querySelectorAll('.dates time')];
 		expect(times.map((e) => e.getAttribute('datetime'))).toEqual(['2026-12-03T12:00:00Z', '2026-12-06T09:30:00Z']);
 		expect(times.map((e) => e.getAttribute('title'))).toEqual(['Dec 3, 2026, 12:00 UTC', 'Dec 6, 2026, 09:30 UTC']);
+	});
+});
+
+describe('TaskHeader edit row', () => {
+	it('puts the tag, priority, snooze and relate controls in one row, with the relation list under it', () => {
+		const t = thread();
+		const task = { ...t.task, status: 'WAITING_ON_YOU' as const };
+		const relations = { ...t.relations, related: [related('6', 'Cousin task')] };
+		const { container } = render(TaskHeader, {
+			task,
+			relations,
+			pullRequests: [],
+			tags: { list: async () => [], set: async () => ({ id: '1', tags: [] }), update: vi.fn(), remove: vi.fn() },
+			priority: { set: async () => ({ id: '1', priority: 'NORMAL' as const }) },
+			snooze: { snooze: async () => ({ id: '1' }), unsnooze: async () => ({ id: '1' }) },
+			edits: { changes: [], search: async () => [], onset: vi.fn(), onretry: vi.fn(), ondismiss: vi.fn() }
+		});
+		const row = container.querySelector('.task-toolbar')!;
+		const controls = [
+			screen.getByRole('combobox', { name: 'Add a tag' }),
+			screen.getByRole('combobox', { name: 'Priority' }),
+			screen.getByRole('button', { name: 'Snooze 5 days' }),
+			screen.getByRole('button', { name: 'Relate another task' })
+		];
+		expect(controls.map((c) => row.contains(c))).toEqual([true, true, true, true]);
+		expect([...row.querySelectorAll('[role="group"], section')].map((g) => g.getAttribute('aria-label'))).toEqual([
+			'Tags',
+			'Priority',
+			'Snooze',
+			'Relations'
+		]);
+		const list = row.querySelector('dl')!;
+		expect(list.textContent).toContain('Cousin task');
+		// The opener comes before the list it adds to, as the row shows them.
+		expect(controls[3].compareDocumentPosition(list) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+		expect(screen.queryByRole('button', { name: 'Snooze until' })).toBeNull();
 	});
 });

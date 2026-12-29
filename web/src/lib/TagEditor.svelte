@@ -111,13 +111,9 @@
 </div>
 
 <style>
+	/* Its pieces lay out in the header's row. */
 	.tags {
-		display: flex;
-		flex-wrap: wrap;
-		align-items: center;
-		gap: var(--space-2);
-		margin: var(--space-3) 0 0;
-		font-size: var(--font-size-sm);
+		display: contents;
 	}
 	.tag {
 		display: inline-flex;
@@ -137,8 +133,10 @@
 	input {
 		width: 10rem;
 	}
+	/* Under the header's row, on a line of its own. */
 	.error {
 		flex-basis: 100%;
+		order: 1;
 		margin: 0;
 		color: var(--color-danger);
 	}
