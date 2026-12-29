@@ -171,8 +171,8 @@ export function dropCommand(from: TaskStatus, to: TaskStatus): 'start' | null {
 
 /** Whether task can be dragged: an open one that is neither archived
  * (read-only) nor awaiting the owner's go (approved on its page, it
- * starts in its turn). A card of the blocked lane never drags either
- * (BoardCard's blocked). */
+ * starts in its turn). A card of the blocked lane or of Needs approval
+ * never drags either (BoardCard's blocked and fixed). */
 export function draggable(task: Pick<TaskSummary, 'status' | 'archived' | 'awaitingApproval'>): boolean {
 	return !task.archived && !task.awaitingApproval && !CLOSED.includes(task.status);
 }

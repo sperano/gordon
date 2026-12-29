@@ -194,7 +194,9 @@ type Board struct {
 	Columns []BoardColumn `json:"columns"`
 	// The open tasks waiting for the owner's go, whatever their status: an
 	// agent's proposed subtask (awaitingApproval) or a task whose plan waits
-	// (planAwaitingApproval), as in the inbox.
+	// (planAwaitingApproval), as in the inbox, but a plan kept for later:
+	// unlike the inbox's approval section, the board leaves that one in
+	// its status's column.
 	NeedsApproval *BoardLane `json:"needsApproval"`
 	// The Backlog, Queued and Waiting on you tasks waiting on another task:
 	// an open task blocks them (openBlockers) or they are snoozed until no

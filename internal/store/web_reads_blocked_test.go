@@ -107,21 +107,25 @@ func TestWebTasksBlockedLaneLimit(t *testing.T) {
 }
 
 // TestWebTasksBlockedLaneEndsWithTheBlocker: once the blocker is done,
-// its tasks are back in their status lanes, the snooze until unblocked
-// ended by its trigger.
+// or won't be done, its tasks are back in their status lanes, the snooze
+// until unblocked ended by its trigger.
 func TestWebTasksBlockedLaneEndsWithTheBlocker(t *testing.T) {
-	web, dbURL := blockedLaneTasks(t)
-	setStatus(t, dbURL, 102, store.StatusDone)
-	views, totals, err := web.Tasks(ctx, boardQuery)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if got := laneIDs(boardQuery, views)[store.BlockedLane]; got != nil || totals[store.BlockedLane] != 0 {
-		t.Errorf("blocked lane = %v (total %d), want none", got, totals[store.BlockedLane])
-	}
-	backlog := store.TaskLane{Status: store.StatusBacklog}
-	if got := laneIDs(boardQuery, views)[backlog]; !reflect.DeepEqual(got, []int64{104, 107}) {
-		t.Errorf("backlog = %v, want [104 107]", got)
+	for _, settled := range []store.TaskStatus{store.StatusDone, store.StatusWontDo} {
+		t.Run(string(settled), func(t *testing.T) {
+			web, dbURL := blockedLaneTasks(t)
+			setStatus(t, dbURL, 102, settled)
+			views, totals, err := web.Tasks(ctx, boardQuery)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := laneIDs(boardQuery, views)[store.BlockedLane]; got != nil || totals[store.BlockedLane] != 0 {
+				t.Errorf("blocked lane = %v (total %d), want none", got, totals[store.BlockedLane])
+			}
+			backlog := store.TaskLane{Status: store.StatusBacklog}
+			if got := laneIDs(boardQuery, views)[backlog]; !reflect.DeepEqual(got, []int64{104, 107}) {
+				t.Errorf("backlog = %v, want [104 107]", got)
+			}
+		})
 	}
 }
 

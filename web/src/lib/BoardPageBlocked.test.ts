@@ -79,6 +79,25 @@ describe('BoardPage blocked lane', () => {
 		expect(card('Answer it').querySelector('.chip')).toBeNull();
 	});
 
+	it('says when the lane holds fewer tasks than its total', async () => {
+		const b = board([WAITING_BLOCKED]);
+		b.blocked.total = 250;
+		await renderPage(boardPage(b));
+		expect(within(lane('blocked')).getByText('The 1 most recent of 250.')).toBeTruthy();
+	});
+
+	it('says nothing more while the lane holds all its tasks', async () => {
+		await renderPage(PAGE);
+		expect(within(lane('blocked')).queryByText(/most recent of/)).toBeNull();
+	});
+
+	it("badges a blocked Backlog card with its planning, which wins over the blocked badge", async () => {
+		const planning = { state: 'PLANNING' as const, reason: null, requestedAt: '2026-12-06T10:00:00Z', updatedAt: '2026-12-06T10:00:00Z' };
+		await renderPage(boardPage(board([SNOOZED_UNBLOCKED], [], 'gordon', [], [{ task: '4', planning }])));
+		expect(within(lane('blocked')).getByRole('link', { name: 'Park it' })).toBeTruthy();
+		expect(card('Park it').querySelector('.chip')?.textContent).toBe('Planning · Session');
+	});
+
 	it("shows a blocked card's badge in its drawer too", async () => {
 		await renderPage(PAGE);
 		await fireEvent.click(within(card('Review later')).getByRole('button', { name: 'Task controls for Review later' }));

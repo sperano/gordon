@@ -61,9 +61,10 @@
 
 	<h2 id="start">{SECTIONS[1].title}</h2>
 	<p>
-		The board shows six active lanes (backlog, queued, running, waiting on you, review, ready to merge); needs
-		approval, done and won't do are counted views above them, each a button naming how many it holds, not lanes of
-		their own. Clicking a card, or its own <strong>Task controls</strong> button, opens a task drawer with the same
+		The board shows six active lanes (backlog, queued, running, waiting on you, review, ready to merge), after a
+		<em>blocked</em> lane: the backlog, queued and waiting tasks another open task blocks, each badge saying what
+		happens once the blocker settles (a queued task starts by itself, any other needs your go). Needs approval, done
+		and won't do are counted views above them, each a button naming how many it holds, not lanes of their own. Clicking a card, or its own <strong>Task controls</strong> button, opens a task drawer with the same
 		controls as the task page: its resolved agent, effort and resources, Cancel when it applies, and both close
 		buttons.
 	</p>

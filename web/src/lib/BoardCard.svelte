@@ -39,6 +39,8 @@
 		blocker?: BoardParentTask;
 		/** The card is in the board's blocked lane: its badge says what its blocker settling does, and it never drags. */
 		blocked?: boolean;
+		/** The card is in a panel whose cards never drag (BoardNeedsApproval), whatever the task. */
+		fixed?: boolean;
 		/** Every configured project's execution defaults, by name (boardcard.ts's projectDefaults). */
 		defaults?: Map<string, ProjectDefaults>;
 		ondragstart: (task: TaskSummary) => void;
@@ -62,6 +64,7 @@
 		planning,
 		blocker,
 		blocked = false,
+		fixed = false,
 		defaults = new Map(),
 		ondragstart,
 		ondragend,
@@ -70,7 +73,7 @@
 		onstart = () => {}
 	}: Props = $props();
 
-	const canDrag = $derived(draggable(task) && !blocked && !sending);
+	const canDrag = $derived(draggable(task) && !blocked && !fixed && !sending);
 	const badge = $derived(cardBadge(task, planning, blocker, blocked));
 	const resolved = $derived(resolvedSummary(resolvedChoices(task, defaults)));
 	const actions = $derived(cardActions(task, planning, blocker, pullRequests, parent, defaults.get(task.project)?.askLane ?? false));

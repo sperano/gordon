@@ -4,7 +4,8 @@
 	// parent plan, counting its proposed children once; the standalone
 	// proposals (an ask's create_task, no parent) and the tasks whose own
 	// plan waits each have their own card and flow. Its cards take no
-	// drop and never drag (its drag handlers do nothing).
+	// drop and never drag (BoardCard's fixed: no card starts a drag, and
+	// its drag handlers do nothing).
 	import BoardCard from './BoardCard.svelte';
 	import type { BoardLane, BoardParentTask } from './board';
 	import type { ProjectDefaults } from './boardaction';
@@ -88,6 +89,7 @@
 				{showProject}
 				{now}
 				sending={false}
+				fixed
 				ondragstart={noop}
 				ondragend={noop}
 				{onopen}

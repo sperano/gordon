@@ -97,6 +97,15 @@ describe('BoardPage needs approval', () => {
 		expect(own.querySelector('.parent')?.textContent).toBe('subtask of Epic');
 	});
 
+	it('does not let a card whose plan waits be dragged', async () => {
+		const plan = summary({ id: '5', title: 'Draft it', status: 'BACKLOG', planAwaitingApproval: true });
+		renderPage(boardPage(board([plan])));
+		await settle();
+		await openApproval();
+		expect(within(column('Needs approval')).getByRole('link', { name: 'Draft it' })).toBeTruthy();
+		expect(card('Draft it').getAttribute('draggable')).toBe('false');
+	});
+
 	it('draws an empty panel without a parent group or a standalone card', async () => {
 		renderPage(boardPage(board([PLAN])));
 		await settle();

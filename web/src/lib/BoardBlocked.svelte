@@ -1,7 +1,8 @@
 <script lang="ts">
 	// The board's lane of the tasks waiting on another task (board.ts's
 	// Board.blocked): the Backlog, Queued and Waiting on you tasks an open
-	// task blocks, out of their status's column, so Waiting on you holds
+	// task blocks, or that are snoozed until unblocked, out of their
+	// status's column, so Waiting on you holds
 	// what the inbox lists. Each card's badge says what its blocker
 	// settling does (boardaction.ts's cardBadge): a Queued task starts by
 	// itself, any other still needs the owner's go. The lane takes no drop

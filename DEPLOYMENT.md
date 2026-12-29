@@ -2663,7 +2663,10 @@ server do not change.
   without the tasks of its two lanes,
   `needsApproval`: the open tasks waiting for the owner's go, whatever
   their status (the inbox's `awaitingApproval` rule, unapproved plans
-  included), with its `total` and its 200 most recently changed,
+  included),
+  but a plan kept for later, which stays in its status's column while
+  the inbox still lists it,
+  with its `total` and its 200 most recently changed,
   `blocked`: the Backlog, Queued and Waiting on you tasks an open task
   blocks or snoozed until none does, but those of `needsApproval`, with
   its `total` and its 200 most recently changed,
