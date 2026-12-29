@@ -147,7 +147,7 @@ func TestReadDescribesLivePodsWithTheirUsage(t *testing.T) {
 		{Name: sessionPod, Phase: "Pending", Node: "node-a", Created: created, Containers: 1,
 			Requests:    Resources{CPUMillis: 1000, MemoryBytes: 1 << 30},
 			Limits:      Resources{MemoryBytes: 8 << 30},
-			Description: Description{Kind: KindSession, Text: "example ask chat bot with claude-opus", Project: "example", Agent: "claude-opus"}},
+			Description: Description{Kind: KindSession, Text: "example chat bot with claude-opus", Project: "example", Agent: "claude-opus"}},
 		{Name: unknownPod, Phase: "Unknown", Node: "node-a", Created: created, Description: Description{Kind: KindOther}},
 		{Name: otherPod, Phase: "Running", Node: "node-a", Created: created,
 			Usage:       &Resources{CPUMillis: 4, MemoryBytes: 32 << 20},

@@ -63,16 +63,16 @@ func TestDescribeRun(t *testing.T) {
 	}
 }
 
-// TestDescribeSession: a Session the routing names is its project's ask
-// chat bot; another is named.
+// TestDescribeSession: a Session the routing names is its project's chat
+// bot; another is named.
 func TestDescribeSession(t *testing.T) {
 	sessions := map[string]Session{
 		"session-gordon": {Project: "gordon", Variant: "claude-opus"},
 		"session-bare":   {Project: "bare"},
 	}
 	cases := map[string]Description{
-		"session-gordon": {Kind: KindSession, Text: "gordon ask chat bot with claude-opus", Project: "gordon", Agent: "claude-opus"},
-		"session-bare":   {Kind: KindSession, Text: "bare ask chat bot", Project: "bare"},
+		"session-gordon": {Kind: KindSession, Text: "gordon chat bot with claude-opus", Project: "gordon", Agent: "claude-opus"},
+		"session-bare":   {Kind: KindSession, Text: "bare chat bot", Project: "bare"},
 		"session-other":  {Kind: KindSession, Text: "ask session session-other"},
 	}
 	for name, want := range cases {

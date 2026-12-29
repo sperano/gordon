@@ -143,7 +143,7 @@ func describeSession(name string, sessions map[string]Session) Description {
 	if !ok {
 		return Description{Kind: KindSession, Text: "ask session " + name}
 	}
-	d := Description{Kind: KindSession, Project: s.Project, Agent: s.Variant, Text: s.Project + " ask chat bot"}
+	d := Description{Kind: KindSession, Project: s.Project, Agent: s.Variant, Text: s.Project + " chat bot"}
 	if s.Variant != "" {
 		d.Text += " with " + s.Variant
 	}
