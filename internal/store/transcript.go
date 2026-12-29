@@ -43,9 +43,11 @@ const (
 	KindCommand TranscriptKind = "command"
 )
 
-// DetailNote is the detail of the owner_message entry of the owner's
-// note (event.CommandNote): a message that starts nothing, which run
-// prompts and agents' reads quote as the owner's (TranscriptRecord.Note).
+// DetailNote is the detail of the owner_message entry of a note
+// (event.CommandNote): a message that starts nothing. Run prompts and
+// agents' reads quote the owner's note as the owner's, and a note an ask
+// recorded for the owner (ref transcript.RefAskForOwner) as the ask's
+// (TranscriptRecord.Note).
 const DetailNote = "note"
 
 // PRLink ties an agent pull request to its task, so a later
