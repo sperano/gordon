@@ -198,7 +198,7 @@ worker global_session UPDATE running_at, running_revision, running_template, run
 worker global_settings SELECT all
 worker image_builds SELECT all
 worker image_builds INSERT all
-worker image_builds UPDATE attempt, branch, cancelled_by, finished_at, first_seen_at, merged_ids, not_before, reason, ref, result, sha, started_at, state, task_name, task_uid; not created_at, environment, id, image, kind, requested_by, source
+worker image_builds UPDATE attempt, branch, cancelled_by, finished_at, first_seen_at, merged_ids, not_before, reason, ref, result, sha, started_at, state, task_name, task_uid; not artifact, created_at, environment, id, image, kind, requested_by, source
 worker inbox SELECT all
 worker inbox INSERT body, delivery_key, headers, kind, request_key, scope, source; not attempts, body_digest, finished_at, id, last_error, lease_owner, lease_token, lease_until, next_attempt_at, received_at, state
 worker inbox UPDATE attempts, body, finished_at, last_error, lease_owner, lease_token, lease_until, next_attempt_at, state; not body_digest, delivery_key, headers, id, kind, received_at, request_key, scope, source

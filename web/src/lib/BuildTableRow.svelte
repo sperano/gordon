@@ -10,6 +10,7 @@
 	import type { BuildPlace } from './buildslist';
 	import type { Build } from './builds';
 	import {
+		artifactText,
 		attemptText,
 		buildHref,
 		type CancelControls,
@@ -56,7 +57,7 @@
 	const pin = $derived(parseResult(build.result).pinPullRequest);
 	const failure = $derived(failureText(build));
 	const facts = $derived(
-		[requestText(build), dueText(build, now), durationText(build), attemptText(build), mergedText(build)].filter(
+		[artifactText(build), requestText(build), dueText(build, now), durationText(build), attemptText(build), mergedText(build)].filter(
 			(f) => f !== ''
 		)
 	);

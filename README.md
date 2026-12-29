@@ -941,9 +941,12 @@ labels, ntfy and auto-merge.
   and logs every change of state ("Builder probes" in DEPLOYMENT.md).
 - `internal/buildcatalog`: The image catalogue Hollingsworth renders
   (`helm/kelos` `catalog.json`), the scheduling fields only (repository,
-  environment, branches, platforms, `onPush`), validated at load with the
+  environment, artifact, branches, platforms, `onPush`), validated at load with the
   `onPush` defaults filled; a lookup refuses an unknown image or another
   environment.
+  An entry's `artifact` is an `image` (the default) or a `testflight`
+  upload, which has no platforms and one attempt by default
+  (`artifact.go`).
 - `internal/buildqueue`: The image build scheduler, in the
   worker: one FIFO queue per `(image, environment)` over `image_builds`,
   branch-head requests coalesced, quiet window only behind another build,
@@ -973,12 +976,14 @@ labels, ntfy and auto-merge.
   the scheduler's Runner queues an attempt's `create-build-task` and
   `delete-build-task` actions (keyed by build id and attempt), their
   executors create the Task from the template while the build runs that
-  attempt and delete it once the build moved on, and the Observer reports
+  attempt and delete it once the build moved on (each from its artifact's
+  template; a start of an artifact without one is refused), and the Observer reports
   each Task's end, deadline or loss to the scheduler from the worker's
   Task list ("Image build queue" in DEPLOYMENT.md);
   `LiveTasks` lists the Tasks not ended for the scheduler's tick.
-- `internal/buildtask`: The image build Task: the template
-  (`GORDON_IMAGE_BUILD_TASK_TEMPLATE_FILE`) and its checks, rendered with
+- `internal/buildtask`: The image build Task: the templates by artifact
+  (`GORDON_IMAGE_BUILD_TASK_TEMPLATE_FILE`, `GORDON_TESTFLIGHT_TASK_TEMPLATE_FILE`:
+  `templates.go`) and their checks, rendered with
   the five request fields JSON-escaped; the Task names; the
   `gordon.spe.quebec/image-build` and `-attempt` labels; the runner's
   result JSON read back; and the admission check against the dispatch and

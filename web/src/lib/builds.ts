@@ -11,11 +11,13 @@ export type TaskBuild = Pick<Build, 'id' | 'image' | 'environment' | 'state' | '
 /** The fields of Task.builds the task page reads. */
 export const TASK_BUILD_FIELDS = 'id image environment state result';
 
-/** One build request; state, kind and source are the store's strings as sent. */
+/** One build request; state, artifact, kind and source are the store's strings as sent. */
 export interface Build {
 	id: string;
 	image: string;
 	environment: string;
+	/** image (a container image) or testflight (an iOS app uploaded to TestFlight). */
+	artifact: string;
 	/** manual or branch-head. */
 	kind: string;
 	ref: string;
@@ -78,7 +80,7 @@ export interface Builds {
 	snapshot: BuildSnapshot;
 }
 
-const BUILD_FIELDS = `id image environment kind ref branch sha state reason requestedBy source
+const BUILD_FIELDS = `id image environment artifact kind ref branch sha state reason requestedBy source
       attempt taskName createdAt notBefore startedAt finishedAt cancelledBy mergedIds result node`;
 
 const BUILDS_FIELDS = `snapshot {

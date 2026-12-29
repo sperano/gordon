@@ -159,8 +159,8 @@ var workerUpdates = map[string]string{
 	// resource; the resource is fixed.
 	"github_rate_limits": `"limit", remaining, used, resets_at, read_at`,
 	// An image build's queue state, Task and outcome follow the
-	// scheduler; its key, kind, requester, source and creation time are
-	// fixed.
+	// scheduler; its key, artifact, kind, requester, source and creation
+	// time are fixed.
 	"image_builds": "ref, branch, sha, state, not_before, started_at, finished_at, task_name, task_uid, " +
 		"attempt, result, reason, first_seen_at, merged_ids, cancelled_by",
 	// An alert cause's counts, pending events, queue and cooldown follow

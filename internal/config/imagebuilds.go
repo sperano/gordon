@@ -24,10 +24,12 @@ type ImageBuilds struct {
 	MaxRunning int
 	// ReconcileInterval paces the reconcile ticker's branch head reads.
 	ReconcileInterval time.Duration
-	// Template is the build Task template; nil when
-	// GORDON_IMAGE_BUILD_TASK_TEMPLATE_FILE is unset: no build Task is
-	// created, the claimed builds go back to queued.
-	Template *buildtask.Template
+	// Templates are the build Task templates: Image from
+	// GORDON_IMAGE_BUILD_TASK_TEMPLATE_FILE, TestFlight from
+	// GORDON_TESTFLIGHT_TASK_TEMPLATE_FILE, each nil when its variable
+	// is unset: no Task is created for that artifact's builds, which go
+	// back to queued once claimed.
+	Templates buildtask.Templates
 }
 
 // The image build settings, named after fonderie's.
@@ -39,6 +41,9 @@ const (
 	ImageBuildMaxRunningVar     = "GORDON_IMAGE_BUILD_MAX_RUNNING"
 	ImageBuildReconcileVar      = "GORDON_IMAGE_BUILD_RECONCILE_INTERVAL"
 	ImageBuildTaskTemplateVar   = "GORDON_IMAGE_BUILD_TASK_TEMPLATE_FILE"
+	// TestFlightTaskTemplateVar is the Task template of the catalogue's
+	// testflight entries' builds.
+	TestFlightTaskTemplateVar = "GORDON_TESTFLIGHT_TASK_TEMPLATE_FILE"
 )
 
 // DefaultImageBuildTickInterval is fonderie's FONDERIE_TICK_INTERVAL
@@ -67,24 +72,42 @@ func (r *reader) imageBuilds() ImageBuilds {
 		}
 		c.Catalog = cat
 	}
-	if path := r.str(ImageBuildTaskTemplateVar, ""); path != "" {
-		tmpl, err := buildtask.LoadTemplate(path, route.KelosNamespace)
-		if err != nil {
-			r.fail("%s: %v", ImageBuildTaskTemplateVar, err)
-		}
-		c.Template = tmpl
-	}
+	c.Templates.Image = r.taskTemplate(ImageBuildTaskTemplateVar)
+	c.Templates.TestFlight = r.taskTemplate(TestFlightTaskTemplateVar)
 	return c
+}
+
+// taskTemplate loads the build Task template the variable name points
+// at; nil when it is unset.
+func (r *reader) taskTemplate(name string) *buildtask.Template {
+	path := r.str(name, "")
+	if path == "" {
+		return nil
+	}
+	tmpl, err := buildtask.LoadTemplate(path, route.KelosNamespace)
+	if err != nil {
+		r.fail("%s: %v", name, err)
+	}
+	return tmpl
 }
 
 // checkImageBuildTemplate refuses a build Task template admission would
 // refuse (buildtask.Template.Admit) under the dispatch and routing
 // configurations.
 func (r *reader) checkImageBuildTemplate(c Worker) {
-	if c.ImageBuilds.Template == nil || c.Kelos == nil {
+	if c.Kelos == nil {
 		return
 	}
-	if err := c.ImageBuilds.Template.Admit(c.Kelos.Dispatch, c.Routing.Profiles); err != nil {
-		r.fail("%s: %v", ImageBuildTaskTemplateVar, err)
+	for _, t := range []struct {
+		name string
+		tmpl *buildtask.Template
+	}{{ImageBuildTaskTemplateVar, c.ImageBuilds.Templates.Image},
+		{TestFlightTaskTemplateVar, c.ImageBuilds.Templates.TestFlight}} {
+		if t.tmpl == nil {
+			continue
+		}
+		if err := t.tmpl.Admit(c.Kelos.Dispatch, c.Routing.Profiles); err != nil {
+			r.fail("%s: %v", t.name, err)
+		}
 	}
 }

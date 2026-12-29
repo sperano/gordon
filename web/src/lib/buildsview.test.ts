@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { build, queue } from './builds.fixture';
 import {
+	artifactText,
 	attemptText,
 	buildHref,
 	buildTarget,
@@ -120,11 +121,17 @@ describe('parseResult', () => {
 	it('reads the fields the page shows', () => {
 		expect(
 			parseResult('{"status":"published","step":"push","error":"denied","pinPullRequest":"https://github.com/o/r/pull/7","other":1}')
-		).toEqual({ status: 'published', step: 'push', error: 'denied', pinPullRequest: 'https://github.com/o/r/pull/7' });
+		).toEqual({
+			status: 'published',
+			step: 'push',
+			error: 'denied',
+			pinPullRequest: 'https://github.com/o/r/pull/7',
+			testflightBuild: ''
+		});
 	});
 
 	it.each([null, '', 'not json', '[1]', '"text"', 'null'])('reads %o as no result', (result) => {
-		expect(parseResult(result)).toEqual({ status: '', step: '', error: '', pinPullRequest: '' });
+		expect(parseResult(result)).toEqual({ status: '', step: '', error: '', pinPullRequest: '', testflightBuild: '' });
 	});
 
 	it.each(['javascript:alert(1)', 'not a url', '42'])('drops the pin link %s', (link) => {
@@ -132,8 +139,22 @@ describe('parseResult', () => {
 			status: '',
 			step: '',
 			error: '',
-			pinPullRequest: ''
+			pinPullRequest: '',
+			testflightBuild: ''
 		});
+	});
+
+	it.each([
+		['"10003"', '10003'],
+		['10003', '10003'],
+		['0', '0'],
+		['-1', ''],
+		['1.5', ''],
+		['"10003a"', ''],
+		['""', ''],
+		['true', '']
+	])('reads the TestFlight build number %s as %o', (value, want) => {
+		expect(parseResult(`{"status":"succeeded","testflightBuild":${value}}`).testflightBuild).toBe(want);
 	});
 
 	it("labels a succeeded build already pinned by the runner's status", () => {
@@ -202,5 +223,18 @@ describe('buildHref and buildTarget', () => {
 
 	it.each(['', '#', '#build-', '#other-1', '#build-%E0%A4%A'])('names no build for the hash %j', (hash) => {
 		expect(buildTarget(hash)).toBeUndefined();
+	});
+});
+
+describe('artifactText', () => {
+	it('names a TestFlight upload, with its build number once known', () => {
+		expect(artifactText({ artifact: 'testflight', result: null })).toBe('TestFlight');
+		expect(artifactText({ artifact: 'testflight', result: '{"status":"succeeded","testflightBuild":"10003"}' })).toBe(
+			'TestFlight build 10003'
+		);
+	});
+
+	it('says nothing of an image', () => {
+		expect(artifactText({ artifact: 'image', result: '{"testflightBuild":"10003"}' })).toBe('');
 	});
 });

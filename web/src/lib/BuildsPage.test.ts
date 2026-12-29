@@ -136,6 +136,27 @@ describe('BuildsPage', () => {
 		expect(within(card('sillage hollingsworth')).queryByText(/^Recent/)).toBeNull();
 	});
 
+	it('names a TestFlight upload and its build number in its facts', async () => {
+		const upload = build({ id: 'tf-1', image: 'gordon-swift', artifact: 'testflight', taskName: null });
+		const uploaded = build({
+			id: 'tf-0',
+			image: 'gordon-swift',
+			artifact: 'testflight',
+			state: 'succeeded',
+			startedAt: '2026-12-09T09:00:00Z',
+			finishedAt: '2026-12-09T09:09:00Z',
+			result: '{"status":"succeeded","testflightBuild":"10003"}'
+		});
+		await show(builds({ snapshot: snapshot({ queues: [queue({ image: 'gordon-swift', running: upload, finished: [uploaded] })] }) }));
+		const ios = card('gordon-swift hollingsworth');
+		expect(rows(within(ios).getByRole('list', { name: 'Running' }))).toEqual([
+			'running tf-1 0123456 started 5m ago TestFlight · api · eric Cancel'
+		]);
+		expect(rows(within(ios).getByRole('list', { name: 'Recent' }))).toEqual([
+			'succeeded tf-0 0123456 finished 2h ago TestFlight build 10003 · api · eric · took 9m'
+		]);
+	});
+
 	it('says when no queue holds a build', async () => {
 		await show(builds({ snapshot: snapshot({ queues: [] }) }));
 		expect(screen.getByText('No build is queued, running or recent.')).toBeTruthy();

@@ -69,24 +69,25 @@ type wallClock struct{}
 func (wallClock) Now() time.Time { return time.Now() }
 
 // buildTasksOn reports whether the worker creates build Tasks: image
-// builds on, a Task template and the Kelos API.
+// builds on, a Task template of some artifact and the Kelos API. A build
+// of an artifact without a template is refused by the Runner's Start.
 func buildTasksOn(cfg config.Worker, k *kelos.Client) bool {
-	return cfg.ImageBuilds.Catalog != nil && cfg.ImageBuilds.Template != nil && k != nil
+	return cfg.ImageBuilds.Catalog != nil && cfg.ImageBuilds.Templates.Any() && k != nil
 }
 
 // unwiredReason is why buildTasksOn is false with a catalogue: no Task
 // template, or no Kelos API.
 func unwiredReason(cfg config.Worker) error {
-	if cfg.ImageBuilds.Template == nil {
+	if !cfg.ImageBuilds.Templates.Any() {
 		return errNoTaskTemplate
 	}
 	return errNoKelosAPI
 }
 
 // buildRunner is the scheduler's Runner: the outbox's, in the Tasks'
-// namespace.
-func buildRunner(s *store.Store) buildrun.Runner {
-	return buildrun.Runner{Queue: s, Namespace: route.KelosNamespace}
+// namespace, starting the builds of the artifacts with a template.
+func buildRunner(cfg config.Worker, s *store.Store) buildrun.Runner {
+	return buildrun.Runner{Queue: s, Namespace: route.KelosNamespace, Templates: cfg.ImageBuilds.Templates}
 }
 
 // imageBuildScheduler is the image build scheduler over s, under the
@@ -104,7 +105,7 @@ func imageBuildScheduler(cfg config.Worker, s *store.Store, k *kelos.Client,
 	opts := []buildqueue.Option{buildqueue.WithBackoff(ib.Backoff), buildqueue.WithMaxRunning(ib.MaxRunning),
 		buildqueue.WithLease(buildqueue.Lease{Owner: cfg.ID, TTL: cfg.LeaseTTL})}
 	if buildTasksOn(cfg, k) {
-		runner = buildRunner(s)
+		runner = buildRunner(cfg, s)
 		opts = append(opts, buildqueue.WithLiveTasks(buildrun.LiveTasks{Kelos: k}))
 	}
 	return buildqueue.New(buildqueue.PG{Store: s}, runner, buildChecks{checks}, ib.Catalog, wallClock{}, opts...)
@@ -134,8 +135,8 @@ func buildObserver(cfg config.Worker, s *store.Store, k *kelos.Client, sched *bu
 	if sched == nil || !buildTasksOn(cfg, k) {
 		return nil
 	}
-	return &buildrun.Observer{Builds: s.ImageBuilds(), Actions: s, Kelos: k, Completer: sched, Runner: buildRunner(s),
-		Deadline: cfg.ImageBuilds.Template.Deadline, Now: time.Now, Log: log}
+	return &buildrun.Observer{Builds: s.ImageBuilds(), Actions: s, Kelos: k, Completer: sched,
+		Runner: buildRunner(cfg, s), Deadlines: cfg.ImageBuilds.Templates.Deadlines(), Now: time.Now, Log: log}
 }
 
 // buildExecutors adds the build Task writers to out when buildTasksOn.
@@ -145,7 +146,7 @@ func buildExecutors(out map[action.Kind]worker.Executor, cfg config.Worker, s *s
 	}
 	delay := cfg.ImageBuilds.TickInterval
 	out[action.CreateBuildTask] = buildrun.Creator{Builds: s.ImageBuilds(), Kelos: k,
-		Template: cfg.ImageBuilds.Template, Delay: delay}
+		Templates: cfg.ImageBuilds.Templates, Delay: delay}
 	out[action.DeleteBuildTask] = buildrun.Deleter{Builds: s.ImageBuilds(), Kelos: k, Delay: delay}
 }
 

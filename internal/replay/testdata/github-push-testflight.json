@@ -1,0 +1,90 @@
+{
+  "description": "A merge to gordon-swift's main queues its TestFlight upload, a testflight entry built like an image: a branch-head request on the same queue, its id the same scheme; another repository's image is not queued.",
+  "delivery": {
+    "source": "github",
+    "headers": {
+      "X-GitHub-Delivery": "push-testflight-1",
+      "X-GitHub-Event": "push"
+    },
+    "body": {
+      "ref": "refs/heads/main",
+      "before": "0d1c2b3a4f5e6d7c8b9a0f1e2d3c4b5a69788796",
+      "after": "7c1e5a9d3b2f4e6a8c0d1e2f3a4b5c6d7e8f9a0b",
+      "created": false,
+      "deleted": false,
+      "repository": {
+        "full_name": "sperano/gordon-swift"
+      },
+      "pusher": {
+        "name": "sperano"
+      },
+      "sender": {
+        "login": "sperano"
+      },
+      "commits": [
+        {
+          "id": "7c1e5a9d3b2f4e6a8c0d1e2f3a4b5c6d7e8f9a0b",
+          "added": [],
+          "removed": [],
+          "modified": [
+            "Sources/Gordon/App.swift"
+          ]
+        }
+      ]
+    }
+  },
+  "state": {},
+  "ledger": {},
+  "image_catalog": {
+    "gordon-swift": {
+      "repository": "sperano/gordon-swift",
+      "environment": "hollingsworth",
+      "artifact": "testflight",
+      "branches": [
+        "main"
+      ],
+      "onPush": {
+        "branches": [
+          "main"
+        ],
+        "requiredChecks": [
+          "test"
+        ]
+      }
+    },
+    "vigie": {
+      "repository": "sperano/vigie",
+      "environment": "hollingsworth",
+      "branches": [
+        "main"
+      ],
+      "platforms": [
+        "linux/arm64"
+      ],
+      "onPush": {
+        "branches": [
+          "main"
+        ]
+      }
+    }
+  },
+  "expect": {
+    "outcome": "act",
+    "delivery_key": "github/delivery/push-testflight-1",
+    "families": [
+      {
+        "family": "image-build-push",
+        "outcome": "act",
+        "actions": [
+          {
+            "key": "queue-image-build:image-build/gordon-swift/hollingsworth:push-7c1e5a9d3b2f-1e8262",
+            "kind": "queue-image-build",
+            "target": "image-build/gordon-swift/hollingsworth",
+            "value": "push-7c1e5a9d3b2f-1e8262",
+            "detail": "{\"id\":\"push-7c1e5a9d3b2f-1e8262\",\"image\":\"gordon-swift\",\"environment\":\"hollingsworth\",\"kind\":\"branch-head\",\"branch\":\"main\",\"sha\":\"7c1e5a9d3b2f4e6a8c0d1e2f3a4b5c6d7e8f9a0b\",\"requested_by\":\"github:sperano\",\"source\":\"push\"}"
+          }
+        ]
+      }
+    ]
+  }
+}

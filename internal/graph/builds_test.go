@@ -33,7 +33,8 @@ var (
 // builders.
 func fullBuilds() *graphtest.Store {
 	started := buildAt.Add(time.Minute)
-	running := store.ImageBuild{ID: "b-1", Image: "puckdb", Environment: "hollingsworth", Kind: store.BuildBranchHead,
+	running := store.ImageBuild{ID: "b-1", Image: "puckdb", Environment: "hollingsworth",
+		Artifact: store.BuildArtifactTestFlight, Kind: store.BuildBranchHead,
 		Ref: "main", Branch: "main", SHA: "abc", State: store.BuildRunning, Reason: "quiet window", RequestedBy: "eric",
 		Source: store.BuildSourcePush, Attempt: 2, TaskName: "img-puckdb-b-1", CreatedAt: buildAt, NotBefore: &started,
 		FirstSeenAt: &buildAt, StartedAt: &started, FinishedAt: &started, CancelledBy: "eric",
@@ -53,13 +54,14 @@ func fullBuilds() *graphtest.Store {
 }
 
 const (
-	buildFields = `id image environment kind ref branch sha state reason requestedBy source attempt taskName
+	buildFields = `id image environment artifact kind ref branch sha state reason requestedBy source attempt taskName
 		createdAt notBefore firstSeenAt startedAt finishedAt cancelledBy mergedIds result`
 	buildsFields = `snapshot { generatedAt
 		builders { platform address state workers checkedAt since error }
 		queues { image environment running { ` + buildFields + ` } pending { id branch mergedIds result }
 		finished { id } } }`
-	fullRunning = `{"id":"b-1","image":"puckdb","environment":"hollingsworth","kind":"branch-head","ref":"main",
+	fullRunning = `{"id":"b-1","image":"puckdb","environment":"hollingsworth","artifact":"testflight",
+		"kind":"branch-head","ref":"main",
 		"branch":"main","sha":"abc","state":"running","reason":"quiet window","requestedBy":"eric","source":"push",
 		"attempt":2,"taskName":"img-puckdb-b-1","createdAt":"2026-12-09T08:00:00Z","notBefore":"2026-12-09T08:01:00Z",
 		"firstSeenAt":"2026-12-09T08:00:00Z","startedAt":"2026-12-09T08:01:00Z","finishedAt":"2026-12-09T08:01:00Z",

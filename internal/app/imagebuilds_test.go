@@ -29,7 +29,8 @@ import (
 
 const testBuildCatalog = `{
   "tool": {"repository": "sperano/tool", "environment": "lab", "branches": ["main"],
-    "platforms": ["linux/arm64"]}
+    "platforms": ["linux/arm64"]},
+  "ios": {"repository": "sperano/ios", "environment": "lab", "artifact": "testflight", "branches": ["main"]}
 }`
 
 func TestImageBuildSchedulerOffWithoutCatalogue(t *testing.T) {
@@ -60,7 +61,7 @@ func tickUnwired(t *testing.T, template bool, missing string) {
 	s, dbURL := storetest.Open(t)
 	cfg := buildTasksConfig(t)
 	if !template {
-		cfg.ImageBuilds.Template = nil
+		cfg.ImageBuilds.Templates = buildtask.Templates{}
 	}
 	sched := imageBuildScheduler(cfg, s, nil, nil)
 	ctx := context.Background()
@@ -187,7 +188,8 @@ func (failingHeads) BranchHead(context.Context, string, string) (string, error) 
 // TestUnwiredReasonNamesWhatIsMissing: the template first, then the
 // Kelos API.
 func TestUnwiredReasonNamesWhatIsMissing(t *testing.T) {
-	withTemplate := config.Worker{ImageBuilds: config.ImageBuilds{Template: &buildtask.Template{}}}
+	withTemplate := config.Worker{ImageBuilds: config.ImageBuilds{
+		Templates: buildtask.Templates{TestFlight: &buildtask.Template{}}}}
 	for name, tc := range map[string]struct {
 		cfg  config.Worker
 		want string
@@ -218,7 +220,8 @@ func buildTasksConfig(t *testing.T) config.Worker {
 		t.Fatal(err)
 	}
 	return config.Worker{ID: "worker-7", LeaseTTL: time.Hour, Routing: profiletest.Defaults(), Kelos: &config.Kelos{},
-		ImageBuilds: config.ImageBuilds{Catalog: cat, Template: tmpl, TickInterval: time.Second, MaxRunning: 1}}
+		ImageBuilds: config.ImageBuilds{Catalog: cat, Templates: buildtask.Templates{Image: tmpl},
+			TickInterval: time.Second, MaxRunning: 1}}
 }
 
 // TestBuildTasksNeedTheTemplateAndKelos: without either, no build Task
@@ -229,7 +232,9 @@ func TestBuildTasksNeedTheTemplateAndKelos(t *testing.T) {
 	// Neither the writers nor the observer read it until they run.
 	s := &store.Store{}
 	noTemplate := cfg
-	noTemplate.ImageBuilds.Template = nil
+	noTemplate.ImageBuilds.Templates = buildtask.Templates{}
+	testFlightOnly := cfg
+	testFlightOnly.ImageBuilds.Templates = buildtask.Templates{TestFlight: cfg.ImageBuilds.Templates.Image}
 	noCatalog := cfg
 	noCatalog.ImageBuilds.Catalog = nil
 	for name, tc := range map[string]struct {
@@ -237,7 +242,8 @@ func TestBuildTasksNeedTheTemplateAndKelos(t *testing.T) {
 		k   *kelos.Client
 		on  bool
 	}{
-		"on": {cfg, k, true}, "no template": {noTemplate, k, false}, "no Kelos": {cfg, nil, false},
+		"on": {cfg, k, true}, "testflight template only": {testFlightOnly, k, true},
+		"no template": {noTemplate, k, false}, "no Kelos": {cfg, nil, false},
 		"no catalogue": {noCatalog, k, false},
 	} {
 		if got := buildTasksOn(tc.cfg, tc.k); got != tc.on {

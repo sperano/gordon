@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/sperano/gordon/internal/action"
+	"github.com/sperano/gordon/internal/buildtask"
 	"github.com/sperano/gordon/internal/store"
 )
 
@@ -19,9 +20,13 @@ func runningBuild(id string, attempt int) store.ImageBuild {
 		State: store.BuildRunning, Attempt: attempt}
 }
 
+// imageTemplates has a template for the images only: For checks only
+// that there is one.
+var imageTemplates = buildtask.Templates{Image: &buildtask.Template{}}
+
 func TestStartQueuesTheCreation(t *testing.T) {
 	q := &fakeQueue{}
-	task, err := Runner{Queue: q, Namespace: testNamespace}.Start(context.Background(), runningBuild("m1", 1))
+	task, err := Runner{Queue: q, Namespace: testNamespace, Templates: imageTemplates}.Start(context.Background(), runningBuild("m1", 1))
 	if err != nil || task.Name != testName || task.UID != "" {
 		t.Fatalf("Start = %+v, %v; want %s and no UID", task, err, testName)
 	}
@@ -34,12 +39,12 @@ func TestStartRefusals(t *testing.T) {
 	q := &fakeQueue{}
 	b := runningBuild("m1", 1)
 	b.Image = "my_app"
-	if _, err := (Runner{Queue: q, Namespace: testNamespace}).Start(context.Background(), b); err == nil ||
+	if _, err := (Runner{Queue: q, Namespace: testNamespace, Templates: imageTemplates}).Start(context.Background(), b); err == nil ||
 		err.Error() != `task name "img-my_app-m1-be86c8e9" is not a DNS label` {
 		t.Fatalf("Start = %v", err)
 	}
 	q.err = errBoom
-	_, err := Runner{Queue: q, Namespace: testNamespace}.Start(context.Background(), runningBuild("m1", 1))
+	_, err := Runner{Queue: q, Namespace: testNamespace, Templates: imageTemplates}.Start(context.Background(), runningBuild("m1", 1))
 	if !errors.Is(err, errBoom) || err.Error() != "queue the creation of "+testName+": boom" {
 		t.Fatalf("Start = %v", err)
 	}
@@ -48,11 +53,33 @@ func TestStartRefusals(t *testing.T) {
 	}
 }
 
+// TestStartRefusesAnArtifactWithoutTemplate: the scheduler then puts the
+// build back to queued with the error as its reason, and nothing is
+// queued.
+func TestStartRefusesAnArtifactWithoutTemplate(t *testing.T) {
+	q := &fakeQueue{}
+	b := runningBuild("m1", 1)
+	b.Artifact = store.BuildArtifactTestFlight
+	_, err := Runner{Queue: q, Namespace: testNamespace, Templates: imageTemplates}.Start(context.Background(), b)
+	if !errors.Is(err, buildtask.ErrNoTemplate) || err.Error() != "no build task template for testflight builds" {
+		t.Fatalf("Start = %v, want ErrNoTemplate for testflight", err)
+	}
+	if len(q.keys()) != 0 {
+		t.Fatalf("queued %v", q.keys())
+	}
+	b.Artifact = ""
+	_, err = Runner{Queue: q, Namespace: testNamespace,
+		Templates: buildtask.Templates{TestFlight: &buildtask.Template{}}}.Start(context.Background(), b)
+	if err == nil || err.Error() != "no build task template for image builds" {
+		t.Fatalf("Start of an image = %v, want ErrNoTemplate for image", err)
+	}
+}
+
 // TestStopQueuesTheDeletionAfterTheCreation: the deletion waits for the
 // attempt's creation, so a Task never comes back after it.
 func TestStopQueuesTheDeletionAfterTheCreation(t *testing.T) {
 	q := &fakeQueue{}
-	r := Runner{Queue: q, Namespace: testNamespace}
+	r := Runner{Queue: q, Namespace: testNamespace, Templates: imageTemplates}
 	if err := r.Stop(context.Background(), runningBuild("m1", 1), testName); err != nil {
 		t.Fatal(err)
 	}

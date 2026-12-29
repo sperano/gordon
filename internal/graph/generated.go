@@ -172,6 +172,7 @@ type ComplexityRoot struct {
 	}
 
 	Build struct {
+		Artifact    func(childComplexity int) int
 		Attempt     func(childComplexity int) int
 		Branch      func(childComplexity int) int
 		CancelledBy func(childComplexity int) int
@@ -1550,6 +1551,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 
 		return e.ComplexityRoot.BoardParent.Task(childComplexity), true
 
+	case "Build.artifact":
+		if e.ComplexityRoot.Build.Artifact == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Build.Artifact(childComplexity), true
 	case "Build.attempt":
 		if e.ComplexityRoot.Build.Attempt == nil {
 			break
@@ -5578,6 +5585,8 @@ func (ec *executionContext) childFields_Build(ctx context.Context, field graphql
 		return ec.fieldContext_Build_image(ctx, field)
 	case "environment":
 		return ec.fieldContext_Build_environment(ctx, field)
+	case "artifact":
+		return ec.fieldContext_Build_artifact(ctx, field)
 	case "kind":
 		return ec.fieldContext_Build_kind(ctx, field)
 	case "ref":
@@ -10666,6 +10675,29 @@ func (ec *executionContext) _Build_environment(ctx context.Context, field graphq
 	)
 }
 func (ec *executionContext) fieldContext_Build_environment(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("Build", field, false, false, "String")
+}
+
+func (ec *executionContext) _Build_artifact(ctx context.Context, field graphql.CollectedField, obj *Build) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Build_artifact(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Artifact, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Build_artifact(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("Build", field, false, false, "String")
 }
 
@@ -28034,6 +28066,11 @@ func (ec *executionContext) _Build(ctx context.Context, sel ast.SelectionSet, ob
 			}
 		case "environment":
 			out.Values[i] = ec._Build_environment(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "artifact":
+			out.Values[i] = ec._Build_artifact(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}

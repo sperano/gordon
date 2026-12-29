@@ -2,7 +2,7 @@
 // chart's `imageBuilds.images` as JSON (helm/kelos `catalog.json`, the file
 // the runner image_build.py reads). The image build scheduler
 // (internal/buildqueue) reads only what scheduling needs (image,
-// repository, environment, branches, platforms, onPush); the build
+// repository, environment, artifact, branches, platforms, onPush); the build
 // fields (pins, bake, buildArgs, ...) are the runner's and are ignored
 // here. A request naming an image or environment the catalogue
 // lacks is refused through Lookup.
@@ -71,11 +71,14 @@ type OnPush struct {
 
 // Image is one catalogue entry.
 type Image struct {
-	Name        string   `json:"-"`
-	Repository  string   `json:"repository"`
-	Environment string   `json:"environment"`
-	Branches    []string `json:"branches"`
-	Platforms   []string `json:"platforms"`
+	Name        string `json:"-"`
+	Repository  string `json:"repository"`
+	Environment string `json:"environment"`
+	// Artifact is what the build makes; Load sets ArtifactImage when the
+	// entry leaves it out.
+	Artifact  Artifact `json:"artifact"`
+	Branches  []string `json:"branches"`
+	Platforms []string `json:"platforms"`
 	// Nil when the image is built on request only.
 	OnPush *OnPush `json:"onPush"`
 }
@@ -131,11 +134,14 @@ func loadImage(name string, body json.RawMessage) (Image, error) {
 		return Image{}, err
 	}
 	img.Name = name
+	if img.Artifact == "" {
+		img.Artifact = ArtifactImage
+	}
 	if err := img.validate(); err != nil {
 		return Image{}, err
 	}
 	if img.OnPush != nil {
-		img.OnPush.applyDefaults()
+		img.OnPush.applyDefaults(img.Artifact)
 	}
 	return img, nil
 }
@@ -155,13 +161,8 @@ func (img Image) validate() error {
 			return fmt.Errorf("branch %q is not a valid branch name", b)
 		}
 	}
-	if len(img.Platforms) == 0 {
-		return errors.New("platforms is empty")
-	}
-	for _, p := range img.Platforms {
-		if !platformPattern.MatchString(p) {
-			return fmt.Errorf("platform %q is neither linux/amd64 nor linux/arm64", p)
-		}
+	if err := img.validateArtifact(); err != nil {
+		return err
 	}
 	if img.OnPush != nil {
 		return img.OnPush.validate(img.Branches)
@@ -235,7 +236,9 @@ func (o *OnPush) validateTimings() error {
 	return nil
 }
 
-func (o *OnPush) applyDefaults() {
+// applyDefaults fills the timings left out, the attempts per SHA by
+// the entry's artifact (DefaultMaxAttemptsOf).
+func (o *OnPush) applyDefaults(a Artifact) {
 	if o.QuietSeconds == 0 {
 		o.QuietSeconds = DefaultQuietSeconds
 	}
@@ -243,7 +246,7 @@ func (o *OnPush) applyDefaults() {
 		o.MaxWaitSeconds = DefaultMaxWaitSeconds
 	}
 	if o.MaxAttempts == 0 {
-		o.MaxAttempts = DefaultMaxAttempts
+		o.MaxAttempts = DefaultMaxAttemptsOf(a)
 	}
 }
 

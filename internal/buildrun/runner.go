@@ -30,11 +30,18 @@ type Queue interface {
 type Runner struct {
 	Queue     Queue
 	Namespace string
+	// Templates are the Creator's: Start refuses a build whose artifact
+	// has none, so the scheduler leaves it queued with that reason.
+	Templates buildtask.Templates
 }
 
 // Start queues the creation of b's Task and returns its name (no UID:
-// the Task is not created yet).
+// the Task is not created yet); buildtask.ErrNoTemplate when b's
+// artifact has no template.
 func (r Runner) Start(ctx context.Context, b store.ImageBuild) (buildqueue.Task, error) {
+	if _, err := r.Templates.For(b.Artifact); err != nil {
+		return buildqueue.Task{}, err
+	}
 	name, err := buildtask.TaskName(b)
 	if err != nil {
 		return buildqueue.Task{}, err

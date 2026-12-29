@@ -105,8 +105,8 @@ so that two changes granting different tables edit different lines.
     trusted add takes over an untrusted label, and `DELETE`)
   - `image_builds` (the image build queue: "Image build queue"; `UPDATE` of
     a build's queue state, Task and outcome, never its `id`, `image`,
-    `environment`, `kind`, `requested_by`, `source` or `created_at`;
-    nothing deleted)
+    `environment`, `artifact`, `kind`, `requested_by`, `source` or
+    `created_at`; nothing deleted)
   - `builder_probes` (the BuildKit builders' latest probes: "Builder
     probes"; `UPDATE` of every column but `platform`, and `DELETE` of the
     platforms no longer probed)
@@ -528,9 +528,10 @@ at start (`ignoring removed settings`, `config.RemovedReceiverVars`).
 | `GORDON_IMAGE_BUILD_TICK_INTERVAL` | `10s` | pace of the image build scheduler's tick (positive); keep it well below `GORDON_LEASE_TTL`, which the tick renews its lease for |
 | `GORDON_IMAGE_BUILD_RETRY_BASE_DELAY` | `1m` | how long a failed branch-head build waits before its second attempt; each later attempt waits twice the one before (positive) |
 | `GORDON_IMAGE_BUILD_RETRY_MAX_DELAY` | `30m` | the longest wait before a retry, a registry's requested delay included; a GitHub rate limit's reset may be waited for longer, up to 1 h 5 min (positive, not below `GORDON_IMAGE_BUILD_RETRY_BASE_DELAY`) |
-| `GORDON_IMAGE_BUILD_MAX_RUNNING` | `3` | how many image builds run at once across every image and environment (at least 1); the others stay queued |
+| `GORDON_IMAGE_BUILD_MAX_RUNNING` | `3` | how many builds (images and TestFlight uploads) run at once across every image and environment (at least 1); the others stay queued |
 | `GORDON_IMAGE_BUILD_RECONCILE_INTERVAL` | `15m` | pace of the reconcile ticker's branch head reads (positive): one GitHub read per `onPush` branch of each coalescing image ("Image builds on push") |
-| `GORDON_IMAGE_BUILD_TASK_TEMPLATE_FILE` | empty (none) | the build Task template (`helm/kelos`' `task.json`): a Go text/template of a `kelos.dev/v1alpha2` Task, read, checked and checked against admission once at start (an unreadable, invalid or unadmitted one refuses the worker). Unset, no build Task is created ("Image build queue") |
+| `GORDON_IMAGE_BUILD_TASK_TEMPLATE_FILE` | empty (none) | the build Task template (`helm/kelos`' `task.json`): a Go text/template of a `kelos.dev/v1alpha2` Task, read, checked and checked against admission once at start (an unreadable, invalid or unadmitted one refuses the worker). Unset, no build Task is created for an image ("Image build queue") |
+| `GORDON_TESTFLIGHT_TASK_TEMPLATE_FILE` | empty (none) | the Task template of the TestFlight uploads (the catalogue's `testflight` entries): the same fields and the same checks as `GORDON_IMAGE_BUILD_TASK_TEMPLATE_FILE`. Unset, no TestFlight upload's Task is created ("Image build queue") |
 | `GORDON_BUILDKIT_SERVERS` | empty (off) | the BuildKit builders to probe: a JSON object of platform (`linux/amd64`, `linux/arm64`) to `tcp://host:port`, set together with `GORDON_BUILDKIT_CERT_DIR` (one without the other, an unknown platform or another address refuses the worker). Unset, no probe runs and the worker clears `builder_probes` at start ("Builder probes") |
 | `GORDON_BUILDKIT_CERT_DIR` | empty (off) | the directory holding the publish pool's client certificate, `ca.crt`, `tls.crt` and `tls.key` (each a non-empty regular file, checked at start; read again at every probe, so a rotated Secret applies without a restart) |
 | `GORDON_BUILDER_PROBE_INTERVAL` | `1m` | pace of the builder probe rounds (positive) |
@@ -929,6 +930,16 @@ and a signed request `image-builds-off`.
   build of the branch: it catches a lost push delivery and the head that
   moved while a build ran. It does not apply file patterns. A branch's
   failed read is logged and the others go on.
+- **TestFlight.** A catalogue entry with `"artifact": "testflight"` (the
+  default, `image`, is a container image) is an iOS app uploaded to
+  TestFlight by mactest's `testflight` target: it sets no `platforms`
+  (an image needs at least one), and its pushes, signed requests, request
+  ids, reconcile and required checks are an image's, on the same queue
+  and the same `GORDON_IMAGE_BUILD_MAX_RUNNING` cap. Its `onPush.maxAttempts`
+  defaults to 1: an upload is not idempotent (each attempt takes a new
+  build number), so a failed one is not repeated. With `onPush.coalesce`,
+  the reconcile ticker's own request id makes one more attempt at a head
+  whose push build failed, as it does for an image; leave it off.
 - **Required checks.** A due branch-head build waits until its image's
   `onPush.requiredChecks` passed on its SHA, read with the GitHub App
   (one page of 100 check runs; the highest check-run id per name, so a
@@ -946,7 +957,11 @@ worker (`internal/buildqueue`, `internal/buildcatalog`,
 (with a Task template), then ticks the scheduler:
 
 - **Store.** `image_builds` holds one row per build request, both the
-  queues and their history. Partial unique indexes keep at most one `running` row per
+  queues and their history.
+  Its `artifact` (`image` or `testflight`, migration
+  `202612292243_image_build_artifact`) is the catalogue entry's when the
+  row is inserted, and never changes; a row inserted before, or by an
+  older pod, is an `image`. Partial unique indexes keep at most one `running` row per
   key `(image, environment)` and one pending (`queued` or `waiting`)
   branch-head row per key and branch, whatever writes the row.
 - **Lock and lease.** Every scheduler read and write of `image_builds`
@@ -989,6 +1004,8 @@ worker (`internal/buildqueue`, `internal/buildcatalog`,
   `onPush`) only when the runner classified the failure
   `registry-rate-limited`, `github-rate-limited` or `github-unreachable`;
   any other manual failure is final.
+  An entry without `onPush`, or no longer in the catalogue, takes its
+  artifact's default: 3 attempts for an image, 1 for a TestFlight upload.
 - **Start failures.** A build whose Task fails to start goes back to
   `queued` with `start failed: <error>`, due again after
   `GORDON_IMAGE_BUILD_RETRY_BASE_DELAY`. When a start's outcome cannot be
@@ -1003,7 +1020,8 @@ worker (`internal/buildqueue`, `internal/buildcatalog`,
   one has its Task's deletion queued first. The owner's cancel is the
   `cancel-build` command (`cancelBuild`, "Builds"), carried out by a
   `cancel-image-build` action.
-- **Tasks.** With `GORDON_IMAGE_BUILD_TASK_TEMPLATE_FILE` (and the Kelos
+- **Tasks.** With `GORDON_IMAGE_BUILD_TASK_TEMPLATE_FILE` or
+  `GORDON_TESTFLIGHT_TASK_TEMPLATE_FILE` (and the Kelos
   API), a start queues a `create-build-task` action and a stop a
   `delete-build-task` one, through the outbox like every other write,
   keyed by the Task, the build id and the attempt, on one inbox row the
@@ -1020,7 +1038,14 @@ worker (`internal/buildqueue`, `internal/buildcatalog`,
   profile's (the golden Task: `internal/dispatch/testdata/image-build/`).
   Task names are the ones `image_build_cli.py` computes:
   `img-<image>-<build id>-<8 hex of sha256(image NUL id NUL attempt)>`,
-  the image cut so the name fits 63 characters. Gordon labels each Task
+  the image cut so the name fits 63 characters.
+  A build's Task is rendered from its artifact's template; a start of a
+  build whose artifact has none is refused (`start failed: no build task
+  template for testflight builds`, or `image builds`), so it goes back to
+  `queued` and is claimed again once its retry delay passed.
+  A TestFlight runner reports as an image's does (`status`, `error`,
+  `failureClass`), and adds the build number it uploaded as
+  `testflightBuild` (digits), which the Builds page shows. Gordon labels each Task
   `gordon.spe.quebec/image-build` (the build id) and
   `gordon.spe.quebec/image-build-attempt`; a Task of that name already
   there is adopted only with both labels equal. A creation runs only
@@ -1033,7 +1058,8 @@ worker (`internal/buildqueue`, `internal/buildcatalog`,
   creations): an ended Task reports the runner's result JSON
   (`status.results.result`; `no result` when it
   is missing or still `running`); one running past its creation plus
-  `activeDeadlineSeconds` plus 10 minutes fails its build (`deadline`)
+  its artifact's template's `activeDeadlineSeconds` (none once that
+  template is gone) plus 10 minutes fails its build (`deadline`)
   and is deleted; a running build whose Task is gone while its creation
   is settled (done, dead-lettered or cancelled), or which has no Task
   name and no creation two minutes after its start, fails as `task
@@ -1041,7 +1067,7 @@ worker (`internal/buildqueue`, `internal/buildcatalog`,
   (cancelled while its Task was created) is deleted. The run streams
   follow these Tasks ("Run events").
 
-Without a Task template, a claimed build goes back to `queued` with the
+Without any Task template, a claimed build goes back to `queued` with the
 reason `start failed: image build Tasks are not wired: no task template`
 (or `no Kelos API` in place of `no task template` with a template and no
 Kelos API; claimed again once its retry delay passed). The intake ("Image
@@ -3005,6 +3031,9 @@ only reads those tables.
   that never built has no queue. `result` is the runner's JSON as text,
   `state`, `kind` and `source` the store's strings. An API token may read
   it.
+  `artifact` is the build's (`image` or `testflight`): the page names a
+  TestFlight upload, with its `testflightBuild` number once the result has
+  one.
 - **`builds`** (subscription, see "GraphQL streams"): the builds at once,
   then again whenever they changed: the worker, another pod, signals
   nothing, so the stream reads the store again every 5 s

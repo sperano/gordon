@@ -38,8 +38,9 @@ func TestImageBuildInsertAndGetEveryField(t *testing.T) {
 		return &v
 	}
 	want := store.ImageBuild{
-		ID: "req-42", Image: "puckdb", Environment: "hollingsworth", Kind: store.BuildBranchHead,
-		Ref: "main", Branch: "main", SHA: strings.Repeat("a", 40), State: store.BuildFailed,
+		ID: "req-42", Image: "puckdb", Environment: "hollingsworth", Artifact: store.BuildArtifactTestFlight,
+		Kind: store.BuildBranchHead,
+		Ref:  "main", Branch: "main", SHA: strings.Repeat("a", 40), State: store.BuildFailed,
 		RequestedBy: "push", Source: store.BuildSourcePush, NotBefore: at(1), CreatedAt: *at(0),
 		StartedAt: at(2), FinishedAt: at(3), TaskName: "img-puckdb-req-42", Attempt: 2,
 		Result: json.RawMessage(`{"status": "failed"}`), Reason: "build step failed",
@@ -161,6 +162,7 @@ func TestImageBuildValidate(t *testing.T) {
 		{"no environment", func(b *store.ImageBuild) { b.Environment = "" }, "invalid build req-1: image, environment, ref and requested_by are required"},
 		{"no ref", func(b *store.ImageBuild) { b.Ref = "" }, "invalid build req-1: image, environment, ref and requested_by are required"},
 		{"no requester", func(b *store.ImageBuild) { b.RequestedBy = "" }, "invalid build req-1: image, environment, ref and requested_by are required"},
+		{"artifact", func(b *store.ImageBuild) { b.Artifact = "apk" }, `invalid build req-1: unknown artifact "apk"`},
 		{"kind", func(b *store.ImageBuild) { b.Kind = "nightly" }, `invalid build req-1: unknown kind "nightly"`},
 		{"source", func(b *store.ImageBuild) { b.Source = "cron" }, `invalid build req-1: unknown source "cron"`},
 		{"state", func(b *store.ImageBuild) { b.State = "paused" }, `invalid build req-1: unknown state "paused"`},

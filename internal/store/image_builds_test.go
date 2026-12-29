@@ -35,8 +35,8 @@ func eachBuildStore(t *testing.T, fn func(t *testing.T, st store.ImageBuilds)) {
 }
 
 func buildRow(id, image string, state store.BuildState, sec int) store.ImageBuild {
-	return store.ImageBuild{ID: id, Image: image, Environment: "prod", Kind: store.BuildManual, Ref: "main",
-		State: state, RequestedBy: "eric", Source: store.BuildSourceAPI,
+	return store.ImageBuild{ID: id, Image: image, Environment: "prod", Artifact: store.BuildArtifactImage,
+		Kind: store.BuildManual, Ref: "main", State: state, RequestedBy: "eric", Source: store.BuildSourceAPI,
 		CreatedAt: buildT0.Add(time.Duration(sec) * time.Second)}
 }
 
@@ -95,6 +95,7 @@ func TestStoreUpdateWritesTheMutableColumns(t *testing.T) {
 		want.CancelledBy, want.TaskUID = "eric", "uid-p1"
 		changed := want
 		changed.Image, changed.RequestedBy, changed.Source = "other", "mallory", store.BuildSourceReconcile
+		changed.Artifact = store.BuildArtifactTestFlight
 		changed.CreatedAt = buildT0.Add(time.Hour)
 		if err := st.Update(ctx, changed); err != nil {
 			t.Fatal(err)
@@ -117,6 +118,28 @@ func TestStoreUpdateWritesTheMutableColumns(t *testing.T) {
 		got, _ = st.FindRequest(ctx, "p1")
 		if got = buildUTC(got); !reflect.DeepEqual(got, cleared) {
 			t.Fatalf("after clearing =\n%+v\nwant\n%+v", got, cleared)
+		}
+	})
+}
+
+func TestStoreInsertKeepsTheArtifactAnImageByDefault(t *testing.T) {
+	eachBuildStore(t, func(t *testing.T, st store.ImageBuilds) {
+		ctx := context.Background()
+		unset := buildRow("unset", "app", store.BuildQueued, 0)
+		unset.Artifact = ""
+		upload := buildRow("upload", "ios", store.BuildQueued, 1)
+		upload.Artifact = store.BuildArtifactTestFlight
+		insertBuilds(t, st, unset, upload)
+		for id, want := range map[string]store.BuildArtifact{
+			"unset": store.BuildArtifactImage, "upload": store.BuildArtifactTestFlight,
+		} {
+			got, err := st.Get(ctx, id)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got.Artifact != want {
+				t.Errorf("%s: artifact %q, want %q", id, got.Artifact, want)
+			}
 		}
 	})
 }

@@ -211,7 +211,8 @@ func snapshotOf(v store.BuildsView, now time.Time) *BuildSnapshot {
 
 // buildOf is a stored build as the schema shows it.
 func buildOf(b store.ImageBuild) *Build {
-	out := &Build{ID: b.ID, Image: b.Image, Environment: b.Environment, Kind: string(b.Kind), Ref: b.Ref,
+	out := &Build{ID: b.ID, Image: b.Image, Environment: b.Environment, Artifact: string(b.Artifact),
+		Kind: string(b.Kind), Ref: b.Ref,
 		Branch: optional(b.Branch), Sha: optional(b.SHA), State: string(b.State), Reason: optional(b.Reason),
 		RequestedBy: b.RequestedBy, Source: string(b.Source), Attempt: b.Attempt, TaskName: optional(b.TaskName),
 		CreatedAt: b.CreatedAt, NotBefore: b.NotBefore, FirstSeenAt: b.FirstSeenAt, StartedAt: b.StartedAt,

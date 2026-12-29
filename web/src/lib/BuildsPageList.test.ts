@@ -148,6 +148,22 @@ describe('BuildsPage list view', () => {
 		expect(within(table()).getAllByText('0123456')[0].getAttribute('title')).toBe(RUNNING.sha);
 	});
 
+	it("names a TestFlight upload and its build number in the upload's details", async () => {
+		const uploaded = build({
+			id: 'tf-0',
+			image: 'gordon-swift',
+			artifact: 'testflight',
+			state: 'succeeded',
+			startedAt: '2026-12-09T09:00:00Z',
+			finishedAt: '2026-12-09T09:09:00Z',
+			result: '{"status":"succeeded","testflightBuild":10003}'
+		});
+		await show(builds({ snapshot: snapshot({ queues: [queue({ image: 'gordon-swift', finished: [uploaded] })] }) }));
+		expect(bodyRows()).toEqual([
+			'succeeded tf-0 gordon-swift hollingsworth 0123456 finished 2h ago TestFlight build 10003 · api · eric · took 9m'
+		]);
+	});
+
 	it('says when no build is listed', async () => {
 		await show(builds({ snapshot: snapshot({ queues: [queue()] }) }));
 		expect(screen.getByText('No build is queued, running or recent.')).toBeTruthy();
