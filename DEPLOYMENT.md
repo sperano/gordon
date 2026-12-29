@@ -830,8 +830,10 @@ profile's, else the `task.spe.quebec/variant` label), the copy takes
 the variant's current `model` (`spec.worker.model` and every
 `AGENT_MODEL` env entry, the init containers' included), its runner's
 current `image` (its `arch_images` entry when the stopped Task ran
-one) and `credential_type`, and the Secret of its account label (its
-`credential_secret` without accounts); `gordon.spe.quebec/config-version`
+one; of arches sharing that image, the first by name) and
+`credential_type`, and the Secret of its account label (its
+`credential_secret` without accounts, no Secret for an account the
+runner no longer lists); `gordon.spe.quebec/config-version`
 records the current routing version before its `/`, the dispatch
 version of the pod and prompt it keeps after it. The prompt, branch,
 effort, other pod pieces and agent configs stay the stopped Task's. A
@@ -1935,7 +1937,9 @@ omitted, for none; `values-hollingsworth.yaml` sets `50` and `4`).
   Gordon's failed runs of the configured projects are decided once: a Task the subscription limit stopped (the agent image's
   `limit-resets-at`/`limit-type` outputs, or the agent's "hit your ...
   limit" answer) is restarted as `<name>-retry<n>` (its spec, labels,
-  correlation and Gordon annotations, `kelos.spe.quebec/limit-restarts`
+  correlation and Gordon annotations, its model, image and credentials
+  re-pinned to its variant's current ones as under "Subscription
+  accounts", `kelos.spe.quebec/limit-restarts`
   and `limit-restart-of`) `GORDON_LIMIT_RESTART_GRACE` after the reset, as a
   run of the stopped run's generation (submitted through the outbox, its
   limits and held branch, followed by the observer, stopped by a cancel),

@@ -26,11 +26,14 @@ const (
 	newPinImage    = "ericsperano/kelos-codex:new"
 	oldPinArmImage = "ericsperano/kelos-codex:old-arm64"
 	newPinArmImage = "ericsperano/kelos-codex:new-arm64"
+	newPinAmdImage = "ericsperano/kelos-codex:new-amd64"
 	oldPinVersion  = "routing-n"
 	newPinVersion  = "routing-n1"
 	pinDispatchVer = "dispatch-d"
 	pinSecret      = "codex-oauth"
 	pinArch        = "arm64"
+	pinOtherArch   = "amd64"
+	newPinCredType = "api-key"
 	pinEffort      = "high"
 	otherEnv       = `{"name":"A","value":"1"}`
 	oldModelEnv    = `{"name":"AGENT_MODEL","value":"gpt-5.6-sol"}`
@@ -48,6 +51,7 @@ func pinRouting() profile.Config {
 	cfg.Variants[pinVariant] = v
 	r := cfg.Runners[pinRunner]
 	r.Image, r.ArchImages = newPinImage, map[string]string{pinArch: newPinArmImage}
+	r.CredentialType = newPinCredType
 	cfg.Runners[pinRunner] = r
 	return cfg
 }
@@ -91,7 +95,7 @@ func TestRepinnedTakesTheCurrentPins(t *testing.T) {
 		!reflect.DeepEqual(w.AgentConfigRefs, []kelos.Ref{{Name: "mcp"}}) {
 		t.Errorf("spec %+v", got.Spec)
 	}
-	wantCred := kelos.Credentials{Type: "oauth", SecretRef: &kelos.Ref{Name: pinSecret}}
+	wantCred := kelos.Credentials{Type: newPinCredType, SecretRef: &kelos.Ref{Name: pinSecret}}
 	if !reflect.DeepEqual(*w.Credentials, wantCred) {
 		t.Errorf("credentials %+v, want %+v", *w.Credentials, wantCred)
 	}
@@ -109,7 +113,7 @@ func TestRepinnedTakesTheCurrentPins(t *testing.T) {
 	}
 	want := profile.Resolved{ConfigVersion: newPinVersion, Variant: pinVariant, Agent: pinRunner, Model: newPinModel,
 		Effort: pinEffort, Image: newPinImage, ArchImages: map[string]string{pinArch: newPinArmImage},
-		CredentialType: "oauth", CredentialSecret: pinSecret}
+		CredentialType: newPinCredType, CredentialSecret: pinSecret}
 	if !reflect.DeepEqual(p, want) {
 		t.Errorf("profile %+v, want %+v", p, want)
 	}
@@ -128,24 +132,38 @@ func raws(in []json.RawMessage) []string {
 }
 
 // TestRepinnedImage: a Task on its runner's arch image takes the current
-// arch image, found by the stopped run's arch images or the runner's;
-// any other takes the runner's image.
+// arch image, found by the stopped run's arch images or the runner's
+// (of arches sharing the image, the first by name); any other, and one
+// on an arch routing dropped, takes the runner's image.
 func TestRepinnedImage(t *testing.T) {
 	noArch := pinnedProf()
 	noArch.ArchImages = nil
+	shared := pinnedProf()
+	shared.ArchImages = map[string]string{pinArch: oldPinArmImage, pinOtherArch: oldPinArmImage}
+	bothArches := pinRouting()
+	r := bothArches.Runners[pinRunner]
+	r.ArchImages = map[string]string{pinArch: newPinArmImage, pinOtherArch: newPinAmdImage}
+	bothArches.Runners[pinRunner] = r
+	armDropped := pinRouting()
+	r = armDropped.Runners[pinRunner]
+	r.ArchImages = map[string]string{pinOtherArch: newPinAmdImage}
+	armDropped.Runners[pinRunner] = r
 	cases := []struct {
 		name, image string
 		prof        profile.Resolved
+		routing     profile.Config
 		want        string
 	}{
-		{"old arch image", oldPinArmImage, pinnedProf(), newPinArmImage},
-		{"current arch image", newPinArmImage, noArch, newPinArmImage},
-		{"old arch image, unrecorded", oldPinArmImage, noArch, newPinImage},
-		{"default image", oldPinImage, pinnedProf(), newPinImage},
+		{"old arch image", oldPinArmImage, pinnedProf(), pinRouting(), newPinArmImage},
+		{"current arch image", newPinArmImage, noArch, pinRouting(), newPinArmImage},
+		{"old arch image, unrecorded", oldPinArmImage, noArch, pinRouting(), newPinImage},
+		{"default image", oldPinImage, pinnedProf(), pinRouting(), newPinImage},
+		{"arch dropped from routing", oldPinArmImage, pinnedProf(), armDropped, newPinImage},
+		{"arches sharing the image", oldPinArmImage, shared, bothArches, newPinAmdImage},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			got, p := dispatch.Repinned(pinnedTask(tc.image), tc.prof, pinRouting())
+			got, p := dispatch.Repinned(pinnedTask(tc.image), tc.prof, tc.routing)
 			if got.Spec.Worker.Image != tc.want || p.Image != tc.want {
 				t.Errorf("image %q, profile %q, want %q", got.Spec.Worker.Image, p.Image, tc.want)
 			}
@@ -216,6 +234,23 @@ func TestRepinnedSameModelKeepsThePod(t *testing.T) {
 	}
 }
 
+// TestRepinnedKeepsInitContainersWithoutEnv: an init container with no
+// env list, or one that is not a JSON object, is kept byte for byte when
+// the model changes.
+func TestRepinnedKeepsInitContainersWithoutEnv(t *testing.T) {
+	inits := []string{`{"name":"noenv", "image":"x"}`, `"not an object"`}
+	src := pinnedTask(oldPinImage)
+	src.Spec.Worker.PodOverrides.ExtraInitContainers = []json.RawMessage{
+		json.RawMessage(inits[0]), json.RawMessage(inits[1])}
+	got, _ := dispatch.Repinned(src, pinnedProf(), pinRouting())
+	if got.Spec.Worker.Model != newPinModel {
+		t.Fatalf("model %q, want %q", got.Spec.Worker.Model, newPinModel)
+	}
+	if init := raws(got.Spec.Worker.PodOverrides.ExtraInitContainers); !reflect.DeepEqual(init, inits) {
+		t.Errorf("init containers %v, want %v", init, inits)
+	}
+}
+
 // TestRepinnedModelEnvFromValueFrom: an AGENT_MODEL entry read from a
 // reference takes the model as its value instead.
 func TestRepinnedModelEnvFromValueFrom(t *testing.T) {
@@ -232,7 +267,7 @@ func TestRepinnedModelEnvFromValueFrom(t *testing.T) {
 // TestRepinnedCredentials: the account label's Secret replaces the
 // stopped Task's; a runner without accounts gives its credential_secret,
 // a runner without one no Secret, and an account the runner no longer
-// lists keeps the stopped Task's Secret.
+// lists gives none, never the stopped Task's Secret.
 func TestRepinnedCredentials(t *testing.T) {
 	cases := []struct {
 		name, account string
@@ -243,7 +278,7 @@ func TestRepinnedCredentials(t *testing.T) {
 		{"account", "spare", map[string]string{"spare": "codex-spare"}, pinSecret, &kelos.Ref{Name: "codex-spare"}},
 		{"no accounts", "", nil, pinSecret, &kelos.Ref{Name: pinSecret}},
 		{"no secret", "", nil, "", nil},
-		{"unlisted account", "gone", map[string]string{"spare": "codex-spare"}, pinSecret, &kelos.Ref{Name: "old-secret"}},
+		{"unlisted account", "gone", map[string]string{"spare": "codex-spare"}, pinSecret, nil},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -255,9 +290,16 @@ func TestRepinnedCredentials(t *testing.T) {
 			if tc.account != "" {
 				src.Metadata.Labels[dispatch.AccountLabel] = tc.account
 			}
-			got, _ := dispatch.Repinned(src, pinnedProf(), routing)
+			got, p := dispatch.Repinned(src, pinnedProf(), routing)
 			if ref := got.Spec.Worker.Credentials.SecretRef; !reflect.DeepEqual(ref, tc.want) {
 				t.Errorf("secretRef %+v, want %+v", ref, tc.want)
+			}
+			wantSecret := ""
+			if tc.want != nil {
+				wantSecret = tc.want.Name
+			}
+			if p.CredentialSecret != wantSecret {
+				t.Errorf("profile secret %q, want %q", p.CredentialSecret, wantSecret)
 			}
 		})
 	}

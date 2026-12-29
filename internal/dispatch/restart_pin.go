@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"encoding/json"
 	"maps"
+	"slices"
 	"strings"
 
 	"github.com/sperano/gordon/internal/kelos"
@@ -24,9 +25,9 @@ const versionSeparator = "/"
 // variant's model (spec.worker.model and every AGENT_MODEL env entry),
 // its runner's image (its arch image when the stopped Task ran one) and
 // credential type, and the credential Secret of the Task's account
-// label. VersionAnnotation records routing's version before its
-// separator; the dispatch version, of the pod and prompt the copy keeps,
-// stays. The prompt, branch, effort, pod pieces and agent configs stay
+// label (none for an account the runner no longer lists).
+// VersionAnnotation records routing's version before its separator; the
+// dispatch version, of the pod and prompt the copy keeps, stays. The prompt, branch, effort, pod pieces and agent configs stay
 // the stopped Task's. A Task with no worker, of a variant or runner
 // routing does not know, or whose runner's agent type changed (its pod
 // and agent configs were rendered for the old agent), is returned as it
@@ -52,14 +53,14 @@ func Repinned(t kelos.Task, prof profile.Resolved, routing profile.Config) (kelo
 		c = *w.Credentials
 	}
 	c.Type = runner.CredentialType
-	secret, _, known := runner.Credential(t.Metadata.Labels[AccountLabel])
-	if known {
-		c.SecretRef = nil
-		if secret != "" {
-			c.SecretRef = &kelos.Ref{Name: secret}
-		}
-		prof.CredentialSecret = secret
+	// An account the runner no longer lists gives no Secret: the copy
+	// never reuses a credential routing dropped.
+	secret, _, _ := runner.Credential(t.Metadata.Labels[AccountLabel])
+	c.SecretRef = nil
+	if secret != "" {
+		c.SecretRef = &kelos.Ref{Name: secret}
 	}
+	prof.CredentialSecret = secret
 	w.Credentials, t.Spec.Worker = &c, &w
 	t.Metadata.Annotations = repinnedVersion(t.Metadata.Annotations, routing.Version)
 	prof.ConfigVersion, prof.Agent, prof.Model, prof.Image = routing.Version, runner.Type, v.Model, w.Image
@@ -69,11 +70,12 @@ func Repinned(t kelos.Task, prof profile.Resolved, routing profile.Config) (kelo
 
 // repinnedImage is the runner's image for the architecture whose image
 // the stopped Task ran (by the stopped run's arch images or the runner's
-// current ones), else the runner's image.
+// current ones; of arches sharing that image, the first by name), else
+// the runner's image.
 func repinnedImage(old string, stopped map[string]string, runner profile.Runner) string {
 	for _, images := range []map[string]string{stopped, runner.ArchImages} {
-		for arch, image := range images {
-			if image == old && runner.ArchImages[arch] != "" {
+		for _, arch := range slices.Sorted(maps.Keys(images)) {
+			if images[arch] == old && runner.ArchImages[arch] != "" {
 				return runner.ArchImages[arch]
 			}
 		}
