@@ -18,7 +18,15 @@ function answering(data: unknown, bodies: unknown[]): Fetch {
 }
 
 describe("priorityApi", () => {
-  it.each([["URGENT" as const], [null]])(
+  it("declares the priority variable non-null, as setPriority takes it", () => {
+    expect(PRIORITY_MUTATION).toBe(
+      `mutation SetPriority($id: ID!, $priority: TaskPriority!) {
+  setPriority(id: $id, priority: $priority) { id priority }
+}`,
+    );
+  });
+
+  it.each([["URGENT" as const], ["NORMAL" as const]])(
     "sends %s as setPriority and answers its task",
     async (priority) => {
       const bodies: unknown[] = [];

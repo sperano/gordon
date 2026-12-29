@@ -80,8 +80,8 @@ type NewTaskSpec struct {
 	Agent  string `json:"agent,omitempty"`
 	Mode   string `json:"mode,omitempty"`
 	Effort string `json:"effort,omitempty"`
-	// Priority is the task row's priority (event.TaskPriorities), "" for
-	// none.
+	// Priority is the task row's priority (event.TaskPriorities); ""
+	// writes normal (store.CreateGordonTask).
 	Priority string `json:"priority,omitempty"`
 	Cores    string `json:"cores,omitempty"`
 	Memory   string `json:"memory,omitempty"`

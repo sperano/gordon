@@ -53,8 +53,7 @@ type CommandNewTask struct {
 	Mode      string `json:"mode,omitempty"`
 	OpsTarget string `json:"ops_target,omitempty"`
 	Effort    string `json:"effort,omitempty"`
-	// Priority is one of TaskPriorities, "" for none (a new task's
-	// default).
+	// Priority is one of TaskPriorities; "" gives the new task normal.
 	Priority string `json:"priority,omitempty"`
 	// Cores and Memory name choices in the trusted dispatch configuration.
 	Cores  string `json:"cores,omitempty"`

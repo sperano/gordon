@@ -49,13 +49,13 @@ func TestRelatedTaskListsOnlyRelationsInScope(t *testing.T) {
 	}
 	r := f.call(ToolListRelations, `{"task_id":8}`)
 	want := `{"task_id":8,"relations":[` +
-		`{"kind":"blocking","task":{"id":9,"project":"gordon","title":"M4.7","status":"queued","mode":"do","agent":"codex","priority":"none"}},` +
-		`{"kind":"subtask","task":{"id":7,"project":"gordon","title":"M1.6","status":"running","mode":"do","agent":"claude-opus","priority":"none"}}]}`
+		`{"kind":"blocking","task":{"id":9,"project":"gordon","title":"M4.7","status":"queued","mode":"do","agent":"codex","priority":"normal"}},` +
+		`{"kind":"subtask","task":{"id":7,"project":"gordon","title":"M1.6","status":"running","mode":"do","agent":"claude-opus","priority":"normal"}}]}`
 	if r.IsError || string(r.StructuredContent) != want {
 		t.Fatalf("%s\nwant %s", r.StructuredContent, want)
 	}
 	r = f.call(ToolListSubtasks, `{"task_id":8}`)
-	want = `{"task_id":8,"subtasks":[{"id":7,"project":"gordon","title":"M1.6","status":"running","mode":"do","agent":"claude-opus","priority":"none"}]}`
+	want = `{"task_id":8,"subtasks":[{"id":7,"project":"gordon","title":"M1.6","status":"running","mode":"do","agent":"claude-opus","priority":"normal"}]}`
 	if r.IsError || string(r.StructuredContent) != want {
 		t.Fatalf("%s\nwant %s", r.StructuredContent, want)
 	}

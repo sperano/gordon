@@ -164,8 +164,8 @@ export interface TaskSummary {
 	snoozedUntilUnblocked?: boolean;
 	/** How many open tasks block it. Read by the task page only. */
 	openBlockers?: number;
-	/** The owner's priority of the task; null without one. Read by the task page and the board. */
-	priority?: TaskPriority | null;
+	/** The owner's priority of the task, normal by default. Read by the task page and the board. */
+	priority?: TaskPriority;
 	/** An open agent's subtask waiting for the owner's go. Read by the board. */
 	awaitingApproval?: boolean;
 	/** The owner's tags on the task, by name. Read by the task page, the board and the list. */

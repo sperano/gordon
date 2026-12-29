@@ -12,24 +12,24 @@ import (
 // create_task, create_subtask and create_subtasks take it.
 var priorityProperty = map[string]any{"type": "string", "enum": event.TaskPriorities,
 	"description": "Priority, lowest first: low, normal, high, urgent (the scale of Gordon's web app). " +
-		"Omitted: none, a new task's default."}
+		"Omitted: normal."}
 
-// editPriorityProperty is edit_task's priority: none clears it.
-var editPriorityProperty = map[string]any{"type": "string", "enum": event.EditPriorities,
-	"description": "Priority, lowest first: low, normal, high, urgent (the scale of Gordon's web app); " +
-		"none clears it."}
+// editPriorityProperty is edit_task's priority: a task always has one,
+// so an edit sets one and never clears it.
+var editPriorityProperty = map[string]any{"type": "string", "enum": event.TaskPriorities,
+	"description": "Priority, lowest first: low, normal, high, urgent (the scale of Gordon's web app)."}
 
 // priorityName is a task's priority as the read tools answer it:
-// event.PriorityNone for none.
+// normal for a task with no row, whose priority is never read.
 func priorityName(p store.TaskPriority) string {
-	if p == store.PriorityNone {
-		return event.PriorityNone
+	if p == "" {
+		return event.PriorityNormal
 	}
 	return string(p)
 }
 
 // checkPriority refuses a new task's priority none of
-// event.TaskPriorities ("" is none).
+// event.TaskPriorities ("" gives it normal).
 func checkPriority(p string) *toolError {
 	if p != "" && !slices.Contains(event.TaskPriorities, p) {
 		return invalid("priority %q: must be one of %v", p, event.TaskPriorities)
@@ -37,7 +37,7 @@ func checkPriority(p string) *toolError {
 	return nil
 }
 
-// priorities reads the priority of each of ids; a task without one is
+// priorities reads the priority of each of ids; a task with no row is
 // absent.
 func (s *Server) priorities(ctx context.Context, ids []int64) (map[int64]store.TaskPriority, *toolError) {
 	if len(ids) == 0 {

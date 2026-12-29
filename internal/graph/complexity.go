@@ -140,7 +140,7 @@ func weighMutations(c *Config) {
 	m.SetProjectFavorite, m.SetProjectArchived = mark, mark
 	m.SnoozeTask = func(child int, _ ID, _ *int, _ *time.Time, _ *bool) int { return child + CommandCost }
 	m.UnsnoozeTask = func(child int, _ ID) int { return child + CommandCost }
-	m.SetPriority = func(child int, _ ID, _ *TaskPriority) int { return child + CommandCost }
+	m.SetPriority = func(child int, _ ID, _ TaskPriority) int { return child + CommandCost }
 	m.SetTags = func(child int, _ ID, _ []string) int { return child + CommandCost }
 	m.UpdateTag = func(child int, _, _ string, _ *string) int { return child + CommandCost }
 	m.DeleteTag = func(child int, _ string) int { return child + CommandCost }

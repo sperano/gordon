@@ -7,7 +7,7 @@ import { thread } from "./thread.fixture";
 /** An API recording each call, answering with the priority it was sent (or failing with fail). */
 function api(calls: unknown[], fail?: string): PriorityApi {
   return {
-    set: async (id: string, priority: TaskPriority | null) => {
+    set: async (id: string, priority: TaskPriority) => {
       calls.push([id, priority]);
       if (fail) throw new Error(fail);
       return { id, priority };
@@ -15,7 +15,7 @@ function api(calls: unknown[], fail?: string): PriorityApi {
   };
 }
 
-function setup(priority: TaskPriority | null, fail?: string) {
+function setup(priority: TaskPriority | undefined, fail?: string) {
   const calls: unknown[] = [];
   const changes: PriorityState[] = [];
   const task = { ...thread().task, priority };
@@ -32,10 +32,9 @@ async function settle() {
 }
 
 describe("PriorityControl", () => {
-  it("offers none and the four priorities, showing the task's", () => {
+  it("offers the four priorities and no none, showing the task's", () => {
     const { select } = setup("HIGH");
     expect([...select.options].map((o) => o.textContent)).toEqual([
-      "none",
       "low",
       "normal",
       "high",
@@ -44,23 +43,16 @@ describe("PriorityControl", () => {
     expect(select.value).toBe("HIGH");
   });
 
-  it("shows none for a task without a priority", () => {
-    expect(setup(null).select.value).toBe("");
+  it("shows normal for a task whose priority was not read", () => {
+    expect(setup(undefined).select.value).toBe("NORMAL");
   });
 
   it("sets the chosen priority and passes the answer on", async () => {
-    const { calls, changes, select } = setup(null);
+    const { calls, changes, select } = setup("NORMAL");
     await fireEvent.change(select, { target: { value: "URGENT" } });
     await settle();
     expect(calls).toEqual([["1", "URGENT"]]);
     expect(changes).toEqual([{ id: "1", priority: "URGENT" }]);
-  });
-
-  it("clears the priority with none", async () => {
-    const { calls, select } = setup("LOW");
-    await fireEvent.change(select, { target: { value: "" } });
-    await settle();
-    expect(calls).toEqual([["1", null]]);
   });
 
   it("says why a write failed, and keeps the task's priority", async () => {

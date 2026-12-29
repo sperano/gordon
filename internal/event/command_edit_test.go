@@ -18,8 +18,7 @@ func edit(e event.CommandEditFields) event.Command {
 }
 
 // TestEditValidate: an edit takes any of its fields, an author, and
-// "" as an effort (cleared), a description (emptied) or none as a
-// priority (cleared).
+// "" as an effort (cleared) or a description (emptied).
 func TestEditValidate(t *testing.T) {
 	for _, c := range []event.Command{
 		edit(event.CommandEditFields{Title: sp("T")}),
@@ -28,7 +27,7 @@ func TestEditValidate(t *testing.T) {
 		edit(event.CommandEditFields{Agent: sp("claude-opus")}),
 		edit(event.CommandEditFields{Effort: sp("")}),
 		edit(event.CommandEditFields{Effort: sp("xhigh")}),
-		edit(event.CommandEditFields{Priority: sp("none")}),
+		edit(event.CommandEditFields{Priority: sp("normal")}),
 		edit(event.CommandEditFields{Priority: sp("urgent"), Title: sp("T"), Description: sp("d")}),
 		func() event.Command {
 			c := edit(event.CommandEditFields{Priority: sp("low")})
@@ -72,7 +71,11 @@ func TestEditValidateRefusals(t *testing.T) {
 		{"bad agent", edit(event.CommandEditFields{Agent: sp("a b")}), "agent must be 1 to 64 characters"},
 		{"bad effort", edit(event.CommandEditFields{Effort: sp("HIGH")}), "effort must be 1 to 32 characters"},
 		{"bad priority", edit(event.CommandEditFields{Priority: sp("medium")}),
-			`priority "medium": an edit gives one of [low normal high urgent none]`},
+			`priority "medium": a task takes one of [low normal high urgent]`},
+		{"none priority", edit(event.CommandEditFields{Priority: sp("none")}),
+			`priority "none": a task takes one of [low normal high urgent]`},
+		{"empty priority", edit(event.CommandEditFields{Priority: sp("")}),
+			`priority "": a task takes one of [low normal high urgent]`},
 		{"another argument", withText, "edit takes only its fields"},
 		{"no task", noTask, "task must be a positive task id"},
 		{"edit on a comment", onComment, "only edit takes an edit"},
@@ -114,8 +117,8 @@ func TestEditRunFields(t *testing.T) {
 }
 
 // TestNewTaskPriority: a create-task and a create-subtasks item take a
-// task priority or none; none of the scale's is malformed, none
-// included (an edit's clear).
+// task priority or none (which gives it normal); a value none of the
+// scale's is malformed, "none" included.
 func TestNewTaskPriority(t *testing.T) {
 	create := func(p string) event.Command {
 		return event.Command{Key: "mcp-create_task-0-r1", Name: event.CommandCreateTask, Project: "dummy",

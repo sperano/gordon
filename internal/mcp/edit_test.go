@@ -33,8 +33,8 @@ func TestEditTaskQueuesThePatch(t *testing.T) {
 		edit       event.CommandEditFields
 	}{
 		{"priority", `{"priority":"high"}`, ownTask, event.CommandEditFields{Priority: ep("high")}},
-		{"priority cleared, own task by id", `{"task_id":7,"priority":"none"}`, ownTask,
-			event.CommandEditFields{Priority: ep("none")}},
+		{"priority normal, own task by id", `{"task_id":7,"priority":"normal"}`, ownTask,
+			event.CommandEditFields{Priority: ep("normal")}},
 		{"every field", `{"title":"T","description":"","mode":"do","agent":"codex","effort":"","priority":"low"}`, ownTask,
 			event.CommandEditFields{Title: ep("T"), Description: ep(""), Mode: ep("do"), Agent: ep("codex"), Effort: ep(""),
 				Priority: ep("low")}},
@@ -75,7 +75,9 @@ func TestEditTaskInvalid(t *testing.T) {
 	for _, c := range []struct{ args, want string }{
 		{`{}`, "edit_task changes at least one of title, description, mode, agent, effort, priority"},
 		{`{"request_id":"e1"}`, "edit_task changes at least one of title, description, mode, agent, effort, priority"},
-		{`{"priority":"medium"}`, `priority "medium": must be one of [low normal high urgent none]`},
+		{`{"priority":"medium"}`, `priority "medium": must be one of [low normal high urgent]`},
+		{`{"priority":"none"}`, `priority "none": must be one of [low normal high urgent]`},
+		{`{"priority":""}`, `priority "": must be one of [low normal high urgent]`},
 		{`{"mode":"ops"}`, `mode "ops": must be one of [do]`},
 		{`{"title":" "}`, "title is required"},
 		{`{"agent":""}`, "agent must be 1 to 64 characters of A-Z a-z 0-9 . _ -"},
@@ -149,7 +151,7 @@ func TestEditTaskSchema(t *testing.T) {
 	if len(props) != 8 || editTaskTool.InputSchema["required"] != nil {
 		t.Errorf("properties %v, required %v", props, editTaskTool.InputSchema["required"])
 	}
-	if got := props["priority"].(map[string]any)["enum"]; !reflect.DeepEqual(got, []string{"low", "normal", "high", "urgent", "none"}) {
+	if got := props["priority"].(map[string]any)["enum"]; !reflect.DeepEqual(got, []string{"low", "normal", "high", "urgent"}) {
 		t.Errorf("priority enum %v", got)
 	}
 	if got := props["mode"].(map[string]any)["enum"]; !reflect.DeepEqual(got, []string{"do"}) {
@@ -168,7 +170,7 @@ func TestEditTaskSchema(t *testing.T) {
 }
 
 // TestPriorityReads: get_task, list_subtasks and list_relations answer
-// each task's priority, none for a task without one, read by the tasks'
+// each task's priority, normal for a task the read has none of, read by the tasks'
 // Gordon ids; a failed read is unavailable.
 func TestPriorityReads(t *testing.T) {
 	f := newFixture(t)
@@ -185,8 +187,8 @@ func TestPriorityReads(t *testing.T) {
 	}
 	var rels Relations
 	decodeResult(t, f.call(ToolListRelations, `{}`), &rels)
-	if len(rels.Relations) != 2 || rels.Relations[0].Task.Priority != "none" || rels.Relations[1].Task.Priority != "low" {
-		t.Errorf("list_relations %+v, want 8 none and 9 low", rels.Relations)
+	if len(rels.Relations) != 2 || rels.Relations[0].Task.Priority != "normal" || rels.Relations[1].Task.Priority != "low" {
+		t.Errorf("list_relations %+v, want 8 normal and 9 low", rels.Relations)
 	}
 	wantReads := [][]int64{{ownTask}, {8, 9}, {8, 9}}
 	if !reflect.DeepEqual(f.store.prioReads, wantReads) {

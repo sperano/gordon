@@ -69,7 +69,7 @@ type CommandNewSubtask struct {
 	Mode        string `json:"mode"`
 	Agent       string `json:"agent,omitempty"`
 	Effort      string `json:"effort,omitempty"`
-	// Priority is one of TaskPriorities, "" for none.
+	// Priority is one of TaskPriorities; "" gives the subtask normal.
 	Priority string `json:"priority,omitempty"`
 	// Cores and Memory name choices of the trusted dispatch
 	// configuration (as set-resources' do), "" for none.

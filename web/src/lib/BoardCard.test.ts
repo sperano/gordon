@@ -7,7 +7,7 @@ import { OPTIONS } from "./newtask.fixture";
 import type { PlanningActivity } from "./planning";
 import type { TaskPriority } from "./priority";
 
-function card(priority: TaskPriority | null) {
+function card(priority: TaskPriority | undefined) {
   return render(BoardCard, {
     task: summary({ priority }),
     parent: undefined,
@@ -28,8 +28,14 @@ describe("BoardCard priority", () => {
     expect(chip?.classList.contains("warning")).toBe(true);
   });
 
-  it("shows no priority chip without one", () => {
-    expect(card(null).container.querySelector('[title="Priority"]')).toBeNull();
+  it("shows normal, the default priority, as a chip", () => {
+    const chip = card("NORMAL").container.querySelector('[title="Priority"]');
+    expect(chip?.textContent).toBe("normal");
+    expect(chip?.classList.contains("info")).toBe(true);
+  });
+
+  it("shows no priority chip when the read did not select it", () => {
+    expect(card(undefined).container.querySelector('[title="Priority"]')).toBeNull();
   });
 });
 
@@ -57,7 +63,7 @@ describe("BoardCard tags", () => {
   });
 
   it("shows no tag chip without tags", () => {
-    expect(card(null).container.querySelector(".tag")).toBeNull();
+    expect(card(undefined).container.querySelector(".tag")).toBeNull();
   });
 });
 

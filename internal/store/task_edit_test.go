@@ -50,7 +50,8 @@ func editedRowOf(t *testing.T, dbURL string, id int64) editedRow {
 // TestEditTask: the worker writes only the fields an edit sets, a
 // priority a create gave included; a description edit is recorded as
 // its editor's, once however often it is written; "" clears the effort
-// and the priority; TaskEdited reads each write back.
+// and gives the priority normal (an edit queued before every task had
+// one); TaskEdited reads each write back.
 func TestEditTask(t *testing.T) {
 	owner, dbURL := storetest.Open(t)
 	worker := workerStore(t, owner, dbURL)
@@ -70,7 +71,7 @@ func TestEditTask(t *testing.T) {
 		{route.TaskEdit{Priority: ptr("urgent"), By: "claude-opus"}, editedRow{"Old", "", "html", "high", "urgent"}},
 		{route.TaskEdit{Title: ptr("New"), Description: ptr("<p>d</p>"), By: "workstation-claude"},
 			editedRow{"New", "<p>d</p>", "html", "high", "urgent"}},
-		{route.TaskEdit{Effort: ptr(""), Priority: ptr(""), By: "claude-opus"}, editedRow{"New", "<p>d</p>", "html", "", ""}},
+		{route.TaskEdit{Effort: ptr(""), Priority: ptr(""), By: "claude-opus"}, editedRow{"New", "<p>d</p>", "html", "", "normal"}},
 	}
 	for i, s := range steps {
 		key := seedEdit(t, dbURL, target, fmt.Sprintf("c%d", i), store.ActionRunning, s.edit)
@@ -91,8 +92,8 @@ func TestEditTask(t *testing.T) {
 		t.Fatalf("description edits %v, want workstation-claude's one", edits)
 	}
 	got, err := worker.TaskPriorities(ctx, []int64{id})
-	if err != nil || len(got) != 0 {
-		t.Fatalf("TaskPriorities = %v, %v; want none", got, err)
+	if err != nil || !reflect.DeepEqual(got, map[int64]store.TaskPriority{id: store.PriorityNormal}) {
+		t.Fatalf("TaskPriorities = %v, %v; want %d normal", got, err, id)
 	}
 }
 
@@ -138,7 +139,7 @@ func TestEditTaskSuperseded(t *testing.T) {
 	if err := s.EditTask(ctx, target, key, id, first); err != nil {
 		t.Fatal(err)
 	}
-	if got := editedRowOf(t, dbURL, id); got.Title != "First" || got.Priority != "" {
+	if got := editedRowOf(t, dbURL, id); got.Title != "First" || got.Priority != "normal" {
 		t.Fatalf("row %+v, want the title written and the priority left to the later edit", got)
 	}
 	if applied, err := s.TaskEdited(ctx, target, key, id, first); err != nil || !applied {
@@ -187,15 +188,16 @@ func TestEditTaskLeavesArchivedAndMissing(t *testing.T) {
 	}
 }
 
-// TestTaskPriorities: the priorities of the tasks that have one, the
-// legacy medium read as normal, by Gordon id.
+// TestTaskPriorities: the priority of every task with a row, by Gordon
+// id: a new task's normal, the legacy medium read as normal; a task with
+// no row is absent.
 func TestTaskPriorities(t *testing.T) {
 	s, dbURL := storetest.Open(t)
 	a, b, c := newGordon(t, s, "task:p1"), newGordon(t, s, "task:p2"), newGordon(t, s, "task:p3")
 	storetest.Exec(t, dbURL, `UPDATE tasks SET priority = 'medium' WHERE id = $1`, a)
 	storetest.Exec(t, dbURL, `UPDATE tasks SET priority = 'urgent' WHERE id = $1`, b)
 	got, err := s.TaskPriorities(ctx, []int64{a, b, c, 999})
-	want := map[int64]store.TaskPriority{a: store.PriorityNormal, b: store.PriorityUrgent}
+	want := map[int64]store.TaskPriority{a: store.PriorityNormal, b: store.PriorityUrgent, c: store.PriorityNormal}
 	if err != nil || !reflect.DeepEqual(got, want) {
 		t.Fatalf("TaskPriorities = %v, %v; want %v", got, err, want)
 	}

@@ -12,22 +12,17 @@ import (
 const CommandEdit CommandName = "edit"
 
 // The task priorities, lowest first: tasks.priority's values
-// (store.Priorities). PriorityNone is an edit's value that clears the
-// task's priority; a new task without one has none.
+// (store.Priorities). Every task has one: a new task given none is
+// normal, and an edit never clears it.
 const (
 	PriorityLow    = "low"
 	PriorityNormal = "normal"
 	PriorityHigh   = "high"
 	PriorityUrgent = "urgent"
-	PriorityNone   = "none"
 )
 
 // TaskPriorities are the priorities a task takes, lowest first.
 var TaskPriorities = []string{PriorityLow, PriorityNormal, PriorityHigh, PriorityUrgent}
-
-// EditPriorities are the priorities an edit gives: TaskPriorities, and
-// PriorityNone, which clears it.
-var EditPriorities = append(slices.Clone(TaskPriorities), PriorityNone)
 
 // EditModes are the modes an edit gives the task: do, the one mode an
 // agent gives a task (SubtaskModes); the label modes and ask are the
@@ -37,7 +32,7 @@ var EditModes = SubtaskModes
 // CommandEditFields is an edit's patch: each field nil is left as it is.
 // Title is never blank; Description is Markdown ("" empties it); Effort
 // "" clears the task's effort (its agent's default applies); Priority is
-// one of EditPriorities.
+// one of TaskPriorities.
 type CommandEditFields struct {
 	Title       *string `json:"title,omitempty"`
 	Description *string `json:"description,omitempty"`
@@ -97,8 +92,8 @@ func (e CommandEditFields) valid() error {
 		return fmt.Errorf("%w: mode %q: an edit gives one of %v", ErrMalformed, *e.Mode, EditModes)
 	case e.Agent != nil && *e.Agent == "":
 		return fmt.Errorf("%w: agent must be 1 to %d characters of A-Z a-z 0-9 . _ -", ErrMalformed, MaxAgentLength)
-	case e.Priority != nil && !slices.Contains(EditPriorities, *e.Priority):
-		return fmt.Errorf("%w: priority %q: an edit gives one of %v", ErrMalformed, *e.Priority, EditPriorities)
+	case e.Priority != nil && !slices.Contains(TaskPriorities, *e.Priority):
+		return errBadPriority(*e.Priority)
 	}
 	return CommandNewTask{Agent: deref(e.Agent), Effort: deref(e.Effort)}.validFields()
 }

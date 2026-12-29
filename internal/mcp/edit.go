@@ -69,8 +69,8 @@ func (a editArgs) check() *toolError {
 		return invalid("edit_task changes at least one of title, description, mode, agent, effort, priority")
 	case e.Mode != nil && !slices.Contains(event.EditModes, *e.Mode):
 		return invalid("mode %q: must be one of %v", *e.Mode, event.EditModes)
-	case e.Priority != nil && !slices.Contains(event.EditPriorities, *e.Priority):
-		return invalid("priority %q: must be one of %v", *e.Priority, event.EditPriorities)
+	case e.Priority != nil && !slices.Contains(event.TaskPriorities, *e.Priority):
+		return invalid("priority %q: must be one of %v", *e.Priority, event.TaskPriorities)
 	}
 	return a.writeArgs.check()
 }

@@ -9,22 +9,25 @@ import (
 	"github.com/sperano/gordon/internal/store"
 )
 
-// priorityStore holds task 1 without a priority, task 2 high, task 3
-// archived.
+// priorityStore holds task 1 normal, task 2 high, task 3 archived and
+// normal.
 func priorityStore() *graphtest.Store {
+	normal := view(1, store.StatusBacklog, 0)
+	normal.Priority = store.PriorityNormal
 	high := view(2, store.StatusBacklog, 1)
 	high.Priority = store.PriorityHigh
 	archived := view(3, store.StatusDone, 2)
-	archived.Archived = true
-	return &graphtest.Store{Views: []store.TaskView{view(1, store.StatusBacklog, 0), high, archived}}
+	archived.Archived, archived.Priority = true, store.PriorityNormal
+	return &graphtest.Store{Views: []store.TaskView{normal, high, archived}}
 }
 
 // TestTaskPriorityRead: a task and its summaries read the stored
-// priority as the enum, null without one.
+// priority as the enum, a view without one as NORMAL.
 func TestTaskPriorityRead(t *testing.T) {
 	s := priorityStore()
+	s.Views[0].Priority = ""
 	wantData(t, run(t, s, `{ a: task(id: 1) { priority } b: task(id: 2) { priority } }`),
-		`{"a":{"priority":null},"b":{"priority":"HIGH"}}`)
+		`{"a":{"priority":"NORMAL"},"b":{"priority":"HIGH"}}`)
 }
 
 // TestTaskPriorityUnknownIsAnError: a stored priority the schema lacks
@@ -36,7 +39,7 @@ func TestTaskPriorityUnknownIsAnError(t *testing.T) {
 }
 
 // TestSetPriority: every priority is stored as its lowercase value and
-// answered as the enum; null clears it.
+// answered as the enum.
 func TestSetPriority(t *testing.T) {
 	for _, c := range []struct {
 		arg, want string
@@ -46,12 +49,11 @@ func TestSetPriority(t *testing.T) {
 		{"NORMAL", `"NORMAL"`, store.PriorityNormal},
 		{"HIGH", `"HIGH"`, store.PriorityHigh},
 		{"URGENT", `"URGENT"`, store.PriorityUrgent},
-		{"null", `null`, store.PriorityNone},
 	} {
 		s := priorityStore()
 		s.Views[0].Priority = store.PriorityLow
 		if c.stored == store.PriorityLow {
-			s.Views[0].Priority = store.PriorityNone
+			s.Views[0].Priority = store.PriorityHigh
 		}
 		wantData(t, run(t, s, `mutation { setPriority(id: 1, priority: `+c.arg+`) { id priority } }`),
 			`{"setPriority":{"id":"1","priority":`+c.want+`}}`)
@@ -61,12 +63,23 @@ func TestSetPriority(t *testing.T) {
 	}
 }
 
-// TestSetPriorityOmittedClears: a setPriority without priority clears it.
-func TestSetPriorityOmittedClears(t *testing.T) {
-	s := priorityStore()
-	wantData(t, run(t, s, `mutation { setPriority(id: 2) { priority } }`), `{"setPriority":{"priority":null}}`)
-	if got := s.Views[1].Priority; got != store.PriorityNone {
-		t.Fatalf("stored %q, want none", got)
+// TestSetPriorityNeverClears: a setPriority with a null or no priority
+// is refused by the schema before the store, and the task keeps its
+// priority.
+func TestSetPriorityNeverClears(t *testing.T) {
+	for args, want := range map[string]string{
+		`id: 2, priority: null`: `Expected value of type "TaskPriority!", found null.`,
+		`id: 2`:                 `Field "setPriority" argument "priority" of type "TaskPriority!" is required, but it was not provided.`,
+	} {
+		s := priorityStore()
+		a := run(t, s, `mutation { setPriority(`+args+`) { priority } }`)
+		if got := a.messages(); len(got) != 1 || got[0] != want {
+			t.Errorf("%s: errors %q, want %q", args, got, want)
+		}
+		if s.Reads["SetTaskPriority"] > 0 || s.Views[1].Priority != store.PriorityHigh {
+			t.Errorf("%s: store asked %d times, priority %q; want untouched high", args,
+				s.Reads["SetTaskPriority"], s.Views[1].Priority)
+		}
 	}
 }
 
@@ -86,13 +99,13 @@ func TestSetPriorityRefusals(t *testing.T) {
 		if got := s.Reads["SetTaskPriority"] > 0; got != c.stored {
 			t.Errorf("%s: store asked = %v, want %v", c.name, got, c.stored)
 		}
-		if s.Views[2].Priority != store.PriorityNone || s.Views[0].Priority != store.PriorityNone {
+		if s.Views[2].Priority != store.PriorityNormal || s.Views[0].Priority != store.PriorityNormal {
 			t.Errorf("%s: priorities changed: %q, %q", c.name, s.Views[0].Priority, s.Views[2].Priority)
 		}
 	}
 	s := priorityStore()
 	a := run(t, s, `mutation { setPriority(id: 1, priority: CRITICAL) { id } }`)
-	if got := a.messages(); len(got) != 1 || got[0] != `Value "CRITICAL" does not exist in "TaskPriority" enum.` {
+	if got := a.messages(); len(got) != 1 || got[0] != `Value "CRITICAL" does not exist in "TaskPriority!" enum.` {
 		t.Fatalf("CRITICAL: errors %q, want the schema's refusal", got)
 	}
 	if s.Reads["SetTaskPriority"] > 0 {

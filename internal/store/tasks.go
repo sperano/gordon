@@ -88,8 +88,8 @@ type TaskRow struct {
 	// configured default. TaskView reads them.
 	Cores  string
 	Memory string
-	// Priority is the task's priority, PriorityNone for none: a new
-	// task's (CreateGordonTask) writes it. TaskByID and the relation
+	// Priority is the task's priority: a new task's (CreateGordonTask)
+	// writes it, PriorityNormal when it is "". TaskByID and the relation
 	// reads leave it out (the receiver reads no priority).
 	Priority TaskPriority
 	// Account is the task's choice of subscription account: the name of

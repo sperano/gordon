@@ -10,6 +10,6 @@ import (
 )
 
 // SetPriority is the resolver for the setPriority field.
-func (r *mutationResolver) SetPriority(ctx context.Context, id ID, priority *TaskPriority) (*TaskSummary, error) {
+func (r *mutationResolver) SetPriority(ctx context.Context, id ID, priority TaskPriority) (*TaskSummary, error) {
 	return r.setPriority(ctx, id, priority)
 }

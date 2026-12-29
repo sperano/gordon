@@ -11,9 +11,9 @@ enum TaskPriority {
 
 extend type Mutation {
   """
-  Sets task id's priority (null clears it) and answers the task. Not a
-  command: it is written at once. Refused on
-  an archived task.
+  Sets task id's priority and answers the task. Every task has one
+  (normal by default): it is never cleared. Not a command: it is
+  written at once. Refused on an archived task.
   """
-  setPriority(id: ID!, priority: TaskPriority): TaskSummary!
+  setPriority(id: ID!, priority: TaskPriority!): TaskSummary!
 }

@@ -46,7 +46,7 @@ func editAction(t *testing.T, e route.TaskEdit) action.Action {
 
 // TestCommandEditFields: an edit writes only the fields it sets: its
 // title, its description rendered as a create-task's (raw HTML dropped),
-// its effort and its priority (none clears it) in one edit-task action,
+// its effort and its priority in one edit-task action,
 // its agent through set-agent and its mode through set-mode, each keyed
 // by the command.
 func TestCommandEditFields(t *testing.T) {
@@ -57,9 +57,6 @@ func TestCommandEditFields(t *testing.T) {
 	}{
 		{"priority", event.CommandEditFields{Priority: str("urgent")}, func(t *testing.T) []action.Action {
 			return []action.Action{editAction(t, route.TaskEdit{Priority: str("urgent"), By: "workstation-claude"})}
-		}},
-		{"priority cleared", event.CommandEditFields{Priority: str(event.PriorityNone)}, func(t *testing.T) []action.Action {
-			return []action.Action{editAction(t, route.TaskEdit{Priority: str(""), By: "workstation-claude"})}
 		}},
 		{"title and description", event.CommandEditFields{Title: str("New"), Description: str("**b** <script>x</script>")},
 			func(t *testing.T) []action.Action {
