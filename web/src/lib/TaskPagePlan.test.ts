@@ -176,7 +176,7 @@ describe('TaskPage plan', () => {
 			})
 		);
 		await settle();
-		const description = screen.getByRole('region', { name: 'Description' });
+		const description = screen.getByRole('region', { name: 'Idea' });
 		const plan = screen.getByRole('region', { name: 'Plan' });
 		expect(description.compareDocumentPosition(plan) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
 		expect(within(description).getByText('bold').tagName).toBe('STRONG');
@@ -200,7 +200,7 @@ describe('TaskPage plan', () => {
 		await settle();
 		expect(screen.queryByText('too much text')).toBeNull();
 		expect(screen.queryByText('Original idea')).toBeNull();
-		expect(within(screen.getByRole('region', { name: 'Description' })).getByText('The applied brief.')).toBeTruthy();
+		expect(within(screen.getByRole('region', { name: 'Idea' })).getByText('The applied brief.')).toBeTruthy();
 	});
 
 	it('loads the plan’s project options once, not again on every later refresh once the load fails', async () => {

@@ -1,10 +1,10 @@
-import { fireEvent, render, screen } from '@testing-library/svelte';
+import { fireEvent, render, screen, within } from '@testing-library/svelte';
 import { describe, expect, it, vi } from 'vitest';
 import { MAX_DESCRIPTION_BYTES } from './description';
 import TaskDescription from './TaskDescription.svelte';
 
 function region(): HTMLElement {
-	return screen.getByRole('region', { name: 'Description' });
+	return screen.getByRole('region', { name: 'Idea' });
 }
 
 function editor(): HTMLTextAreaElement {
@@ -29,9 +29,18 @@ describe('TaskDescription', () => {
 		expect(region().querySelector('em')?.textContent).toBe('here');
 	});
 
+	it('boxes the description under an Idea heading, the editor included', async () => {
+		render(TaskDescription, { description: 'Do it', format: 'MARKDOWN', onsave: vi.fn(async () => {}) });
+		expect(region().classList.contains('surface')).toBe(true);
+		expect(within(region()).getByRole('heading', { level: 3 }).textContent).toBe('Idea');
+		await fireEvent.click(screen.getByRole('button', { name: 'Edit description' }));
+		expect(within(region()).getByRole('form', { name: 'Edit the description' })).toBeTruthy();
+		expect(within(region()).getByRole('heading', { level: 3 }).textContent).toBe('Idea');
+	});
+
 	it('shows nothing without a description or an editor', () => {
 		render(TaskDescription, { description: null, format: 'HTML' });
-		expect(screen.queryByRole('region', { name: 'Description' })).toBeNull();
+		expect(screen.queryByRole('region', { name: 'Idea' })).toBeNull();
 	});
 
 	it('opens an HTML description as Markdown and saves the edit', async () => {

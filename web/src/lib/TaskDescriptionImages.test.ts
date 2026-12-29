@@ -30,7 +30,7 @@ function stored(
 }
 
 function region(): HTMLElement {
-  return screen.getByRole("region", { name: "Description" });
+  return screen.getByRole("region", { name: "Idea" });
 }
 
 function editor(): HTMLTextAreaElement {
