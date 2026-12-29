@@ -6,6 +6,7 @@ export function build(over: Partial<Build> = {}): Build {
 		id: '20261209-120000-ab12',
 		image: 'puckdb',
 		environment: 'hollingsworth',
+		artifact: 'image',
 		kind: 'manual',
 		ref: 'main',
 		branch: null,

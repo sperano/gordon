@@ -22,6 +22,10 @@ var observeNow = time.Date(2026, 12, 13, 12, 0, 0, 0, time.UTC)
 
 const observeDeadline = time.Hour
 
+// testFlightDeadline is the TestFlight uploads' deadline, shorter than
+// the images'.
+const testFlightDeadline = 40 * time.Minute
+
 type observeEnv struct {
 	srv       *kelostest.Server
 	builds    *fakeBuilds
@@ -37,7 +41,9 @@ func newObserveEnv(t *testing.T, builds ...store.ImageBuild) *observeEnv {
 	e := &observeEnv{srv: srv, builds: newBuilds(builds...), queue: &fakeQueue{states: map[string]string{}},
 		completer: &fakeCompleter{}, log: &bytes.Buffer{}}
 	e.obs = &Observer{Builds: e.builds, Actions: e.queue, Kelos: k, Completer: e.completer,
-		Runner: Runner{Queue: e.queue, Namespace: testNamespace}, Deadline: observeDeadline,
+		Runner: Runner{Queue: e.queue, Namespace: testNamespace},
+		Deadlines: map[store.BuildArtifact]time.Duration{store.BuildArtifactImage: observeDeadline,
+			store.BuildArtifactTestFlight: testFlightDeadline},
 		Now: func() time.Time { return observeNow }, Log: slog.New(slog.NewTextHandler(e.log, nil))}
 	return e
 }
@@ -118,6 +124,33 @@ func TestObserverLeavesARunningTaskBeforeItsDeadline(t *testing.T) {
 	e := newObserveEnv(t, b)
 	// Exactly the deadline plus the grace: not past it.
 	e.putTask(b, observeNow.Add(-observeDeadline-buildtask.TaskGrace), kelos.PhaseRunning, "")
+	e.once(t)
+	if len(e.completer.ids) != 0 || len(e.queue.keys()) != 0 {
+		t.Fatalf("reported %v, queued %v", e.completer.ids, e.queue.keys())
+	}
+}
+
+// TestObserverTakesTheDeadlineOfTheBuildsArtifact: a TestFlight upload
+// past its own template's deadline fails, though under the images'.
+func TestObserverTakesTheDeadlineOfTheBuildsArtifact(t *testing.T) {
+	upload := recorded("t1", observeNow.Add(-2*time.Hour))
+	upload.Artifact = store.BuildArtifactTestFlight
+	e := newObserveEnv(t, upload)
+	e.putTask(upload, observeNow.Add(-testFlightDeadline-buildtask.TaskGrace-time.Second), kelos.PhaseRunning, "")
+	e.once(t)
+	if got := e.completer.results["t1"]; got.Status != buildqueue.StatusFailed || got.Reason != buildtask.ReasonDeadline {
+		t.Fatalf("reported %+v, want the deadline failure", got)
+	}
+}
+
+// TestObserverLeavesATaskOfAnArtifactWithoutDeadline running: its
+// template was removed, so only the Task's end or loss ends the build.
+func TestObserverLeavesATaskOfAnArtifactWithoutDeadline(t *testing.T) {
+	upload := recorded("t1", observeNow.Add(-48*time.Hour))
+	upload.Artifact = store.BuildArtifactTestFlight
+	e := newObserveEnv(t, upload)
+	delete(e.obs.Deadlines, store.BuildArtifactTestFlight)
+	e.putTask(upload, observeNow.Add(-24*time.Hour), kelos.PhaseRunning, "")
 	e.once(t)
 	if len(e.completer.ids) != 0 || len(e.queue.keys()) != 0 {
 		t.Fatalf("reported %v, queued %v", e.completer.ids, e.queue.keys())

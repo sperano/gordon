@@ -56,6 +56,7 @@ func TestLoadFileTypesACoalescingImageWithChecks(t *testing.T) {
 		Name:        "vigie",
 		Repository:  "sperano/vigie",
 		Environment: "hollingsworth",
+		Artifact:    ArtifactImage,
 		Branches:    []string{"main"},
 		Platforms:   []string{"linux/amd64", "linux/arm64"},
 		OnPush: &OnPush{
@@ -243,6 +244,9 @@ func TestLoadRefusesInvalidEntries(t *testing.T) {
 		{"branch component .lock", func(e map[string]any) { e["branches"] = []any{"x.lock/y"} }, `branch "x.lock/y" is not a valid branch name`},
 		{"branch component dot-led", func(e map[string]any) { e["branches"] = []any{"a/.b"} }, `branch "a/.b" is not a valid branch name`},
 		{"platforms empty", func(e map[string]any) { delete(e, "platforms") }, "platforms is empty"},
+		{"image artifact without platforms", func(e map[string]any) { e["artifact"] = "image"; delete(e, "platforms") }, "platforms is empty"},
+		{"artifact unknown", func(e map[string]any) { e["artifact"] = "apk" }, `artifact "apk" is neither image nor testflight`},
+		{"testflight with platforms", func(e map[string]any) { e["artifact"] = "testflight" }, "platforms is set: a testflight artifact builds no container"},
 		{"platform unknown", func(e map[string]any) { e["platforms"] = []any{"linux/s390x"} }, `platform "linux/s390x" is neither linux/amd64 nor linux/arm64`},
 		{"onPush branches empty", func(e map[string]any) { e["onPush"] = map[string]any{"coalesce": true} }, "onPush.branches is empty"},
 		{"onPush branch not allowed", onPush(map[string]any{"branches": []any{"dev"}}), `onPush branch "dev" is not one of branches`},

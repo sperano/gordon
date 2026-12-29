@@ -11,6 +11,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 
+	"github.com/sperano/gordon/internal/buildcatalog"
 	"github.com/sperano/gordon/internal/buildrequest"
 )
 
@@ -36,6 +37,15 @@ const (
 	BuildManual BuildKind = buildrequest.KindManual
 	// BuildBranchHead builds the head of a branch; newer pushes coalesce.
 	BuildBranchHead BuildKind = buildrequest.KindBranchHead
+)
+
+// BuildArtifact is what a build makes (buildcatalog.Artifact): a
+// container image or a TestFlight upload.
+type BuildArtifact = buildcatalog.Artifact
+
+const (
+	BuildArtifactImage      = buildcatalog.ArtifactImage
+	BuildArtifactTestFlight = buildcatalog.ArtifactTestFlight
 )
 
 // BuildSource says where a build request came from.
@@ -70,9 +80,10 @@ var ActiveBuildStates = []BuildState{BuildQueued, BuildWaiting, BuildRunning}
 var BuiltStates = []BuildState{BuildSucceeded, BuildSuperseded}
 
 var (
-	buildKinds   = []BuildKind{BuildManual, BuildBranchHead}
-	buildSources = []BuildSource{BuildSourceAPI, BuildSourcePush, BuildSourceReconcile}
-	buildStates  = []BuildState{BuildQueued, BuildWaiting, BuildRunning, BuildSucceeded,
+	buildArtifacts = []BuildArtifact{BuildArtifactImage, BuildArtifactTestFlight}
+	buildKinds     = []BuildKind{BuildManual, BuildBranchHead}
+	buildSources   = []BuildSource{BuildSourceAPI, BuildSourcePush, BuildSourceReconcile}
+	buildStates    = []BuildState{BuildQueued, BuildWaiting, BuildRunning, BuildSucceeded,
 		BuildFailed, BuildSuperseded, BuildDeferred, BuildCancelled}
 )
 
@@ -107,7 +118,10 @@ type ImageBuild struct {
 	ID          string
 	Image       string
 	Environment string
-	Kind        BuildKind
+	// Artifact is what the build makes, fixed at insert; Insert stores
+	// BuildArtifactImage when it is empty.
+	Artifact BuildArtifact
+	Kind     BuildKind
 	// Ref is the SHA or branch requested; SHA the commit resolved when
 	// the build is claimed.
 	Ref         string
@@ -146,6 +160,8 @@ func (b ImageBuild) Validate() error {
 		return fmt.Errorf("%w: id %q %s", ErrBuildInvalid, b.ID, BuildIDRule)
 	case b.Image == "" || b.Environment == "" || b.Ref == "" || b.RequestedBy == "":
 		return fmt.Errorf("%w %s: image, environment, ref and requested_by are required", ErrBuildInvalid, b.ID)
+	case b.Artifact != "" && !slices.Contains(buildArtifacts, b.Artifact):
+		return fmt.Errorf("%w %s: unknown artifact %q", ErrBuildInvalid, b.ID, b.Artifact)
 	case !slices.Contains(buildKinds, b.Kind):
 		return fmt.Errorf("%w %s: unknown kind %q", ErrBuildInvalid, b.ID, b.Kind)
 	case !slices.Contains(buildSources, b.Source):
@@ -176,7 +192,7 @@ func (s *Store) ImageBuilds() ImageBuilds { return ImageBuilds{q: s.pool} }
 
 const imageBuildColumns = `id, image, environment, kind, ref, branch, sha, state, requested_by,
 	source, not_before, created_at, started_at, finished_at, task_name, task_uid, attempt, result, reason,
-	first_seen_at, merged_ids, cancelled_by`
+	first_seen_at, merged_ids, cancelled_by, artifact`
 
 // Insert stores a new build: ErrBuildExists when its id is taken,
 // ErrBuildConflict when it would break a queue invariant.
@@ -190,16 +206,24 @@ func (ib ImageBuilds) Insert(ctx context.Context, b ImageBuild) error {
 	}
 	_, err := ib.q.Exec(ctx, `INSERT INTO image_builds (`+imageBuildColumns+`)
 		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, coalesce($12, now()),
-			$13, $14, $15, $16, $17, $18, $19, $20, $21, $22)`,
+			$13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23)`,
 		b.ID, b.Image, b.Environment, b.Kind, b.Ref, nullText(b.Branch), nullText(b.SHA), b.State,
 		b.RequestedBy, b.Source, b.NotBefore, created, b.StartedAt, b.FinishedAt,
 		nullText(b.TaskName), nullText(b.TaskUID), max(b.Attempt, 1), nullJSON(b.Result), nullText(b.Reason),
-		b.FirstSeenAt, mergedIDs(b.MergedIDs), nullText(b.CancelledBy))
+		b.FirstSeenAt, mergedIDs(b.MergedIDs), nullText(b.CancelledBy), artifactOf(b))
 	return buildUniqueErr(err, b.ID)
 }
 
+// artifactOf is b's artifact as Insert stores it: an image when unset.
+func artifactOf(b ImageBuild) BuildArtifact {
+	if b.Artifact == "" {
+		return BuildArtifactImage
+	}
+	return b.Artifact
+}
+
 // Update writes every mutable column of b (all but id, image,
-// environment, kind, requested_by, source and created_at) as given, but
+// environment, artifact, kind, requested_by, source and created_at) as given, but
 // for a zero Attempt, stored as 1 as Insert does: the scheduler owns the
 // timestamps. ErrBuildNotFound when no row has b's
 // id, ErrBuildConflict when the write would break a queue invariant.
@@ -229,7 +253,7 @@ func scanImageBuild(row pgx.CollectableRow) (ImageBuild, error) {
 	var result []byte
 	err := row.Scan(&b.ID, &b.Image, &b.Environment, &b.Kind, &b.Ref, &branch, &sha, &b.State,
 		&b.RequestedBy, &b.Source, &b.NotBefore, &b.CreatedAt, &b.StartedAt, &b.FinishedAt,
-		&taskName, &taskUID, &b.Attempt, &result, &reason, &b.FirstSeenAt, &b.MergedIDs, &cancelledBy)
+		&taskName, &taskUID, &b.Attempt, &result, &reason, &b.FirstSeenAt, &b.MergedIDs, &cancelledBy, &b.Artifact)
 	if len(b.MergedIDs) == 0 {
 		b.MergedIDs = nil
 	}

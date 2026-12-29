@@ -80,12 +80,13 @@ func (s *Scheduler) retry(ctx context.Context, tx Tx, b store.ImageBuild, result
 }
 
 // maxAttempts is the image's onPush maxAttempts, for a manual build too;
-// the catalogue default when the image has left the catalogue or has no
-// push automation.
+// the catalogue default of the build's artifact
+// (buildcatalog.DefaultMaxAttemptsOf) when the image has left the
+// catalogue or has no push automation.
 func (s *Scheduler) maxAttempts(b store.ImageBuild) int {
 	img, err := s.catalog.Lookup(b.Image, b.Environment)
 	if err != nil || img.OnPush == nil {
-		return buildcatalog.DefaultMaxAttempts
+		return buildcatalog.DefaultMaxAttemptsOf(b.Artifact)
 	}
 	return img.OnPush.MaxAttempts
 }

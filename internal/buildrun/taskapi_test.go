@@ -41,7 +41,7 @@ func apiError(status int, reason string) error {
 func TestAdoptOfATaskGoneMeanwhileIsRetried(t *testing.T) {
 	api := &stubTasks{createErr: apiError(http.StatusConflict, kelos.ReasonAlreadyExists),
 		getErr: apiError(http.StatusNotFound, kelos.ReasonNotFound)}
-	err := Creator{Builds: newBuilds(runningBuild("m1", 1)), Kelos: api, Template: testTemplateOf(t)}.
+	err := Creator{Builds: newBuilds(runningBuild("m1", 1)), Kelos: api, Templates: testTemplates(t)}.
 		Execute(context.Background(), createOf("m1", 1, testName))
 	if err == nil || outcome.IsPermanent(err) || outcome.IsAmbiguous(err) {
 		t.Fatalf("Execute = %v, want a plain retry", err)
@@ -53,7 +53,7 @@ func TestAdoptOfATaskGoneMeanwhileIsRetried(t *testing.T) {
 func TestAdoptReadRefusedIsPermanent(t *testing.T) {
 	api := &stubTasks{createErr: apiError(http.StatusConflict, kelos.ReasonAlreadyExists),
 		getErr: apiError(http.StatusForbidden, "Forbidden")}
-	err := Creator{Builds: newBuilds(runningBuild("m1", 1)), Kelos: api, Template: testTemplateOf(t)}.
+	err := Creator{Builds: newBuilds(runningBuild("m1", 1)), Kelos: api, Templates: testTemplates(t)}.
 		Execute(context.Background(), createOf("m1", 1, testName))
 	if !outcome.IsPermanent(err) {
 		t.Fatalf("Execute = %v, want permanent", err)

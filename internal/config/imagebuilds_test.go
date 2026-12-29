@@ -29,7 +29,7 @@ func TestImageBuildsOffByDefault(t *testing.T) {
 		t.Fatalf("image builds %+v, want %+v", c.ImageBuilds, want)
 	}
 	if s := c.String(); !strings.Contains(s, "image_builds=false image_build_tick=10s image_build_retry=1m0s..30m0s "+
-		"image_build_max_running=3 image_build_reconcile=15m0s image_build_tasks=false ") {
+		"image_build_max_running=3 image_build_reconcile=15m0s image_build_tasks=false testflight_tasks=false ") {
 		t.Fatalf("String() = %q", s)
 	}
 }
@@ -55,7 +55,7 @@ func TestImageBuildsLoad(t *testing.T) {
 		t.Fatalf("image builds %+v", ib)
 	}
 	if s := c.String(); !strings.Contains(s, "image_builds=true image_build_tick=5s image_build_retry=2m0s..1h0m0s "+
-		"image_build_max_running=1 image_build_reconcile=2m0s image_build_tasks=false ") {
+		"image_build_max_running=1 image_build_reconcile=2m0s image_build_tasks=false testflight_tasks=false ") {
 		t.Fatalf("String() = %q", s)
 	}
 }
@@ -85,6 +85,12 @@ func TestImageBuildsRefusals(t *testing.T) {
 		"template in another namespace": {map[string]string{ImageBuildTaskTemplateVar: "TEMPLATE:" +
 			strings.Replace(testBuildTemplate, `"labels"`, `"namespace": "other", "labels"`, 1)},
 			`GORDON_IMAGE_BUILD_TASK_TEMPLATE_FILE: invalid image build task template: its namespace "other" is not "kelos-agents"`},
+		"testflight template unreadable": {map[string]string{TestFlightTaskTemplateVar: missing},
+			"GORDON_TESTFLIGHT_TASK_TEMPLATE_FILE: open " + missing},
+		"testflight template invalid": {map[string]string{TestFlightTaskTemplateVar: "TEMPLATE:" + `{"apiVersion": "v1", "kind": "Pod"}`},
+			"GORDON_TESTFLIGHT_TASK_TEMPLATE_FILE: invalid image build task template: it renders a v1 Pod"},
+		"testflight template not admitted": {map[string]string{TestFlightTaskTemplateVar: "TEMPLATE:" + testBuildTemplate},
+			`GORDON_TESTFLIGHT_TASK_TEMPLATE_FILE: image build task template not admitted: label kelos.spe.quebec/profile "image-build-runner" names no routing profile`},
 		"template not admitted": {map[string]string{ImageBuildTaskTemplateVar: "TEMPLATE:" + testBuildTemplate},
 			`GORDON_IMAGE_BUILD_TASK_TEMPLATE_FILE: image build task template not admitted: label kelos.spe.quebec/profile "image-build-runner" names no routing profile`},
 	}
@@ -132,11 +138,52 @@ func TestImageBuildTaskTemplateLoads(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if tmpl := c.ImageBuilds.Template; tmpl == nil || tmpl.Deadline != time.Hour {
+	if tmpl := c.ImageBuilds.Templates.Image; tmpl == nil || tmpl.Deadline != time.Hour {
 		t.Fatalf("template %+v, want one with a 1h deadline", tmpl)
 	}
-	if s := c.String(); !strings.Contains(s, " image_build_tasks=true ") {
+	if tf := c.ImageBuilds.Templates.TestFlight; tf != nil {
+		t.Fatalf("testflight template %+v, want none", tf)
+	}
+	if s := c.String(); !strings.Contains(s, " image_build_tasks=true testflight_tasks=false ") {
 		t.Fatalf("String() = %q", s)
+	}
+}
+
+// testFlightTemplate is a TestFlight upload Task template of the
+// image-build-runner profile with its own deadline.
+var testFlightTemplate = strings.Replace(testBuildTemplate, `"activeDeadlineSeconds": 3600`,
+	`"activeDeadlineSeconds": 2400`, 1)
+
+func TestTestFlightTaskTemplateLoadsAlone(t *testing.T) {
+	env := workerEnv(t)
+	runnerConfigs(t, env, "registry")
+	env[TestFlightTaskTemplateVar] = file(t, "testflight.json", testFlightTemplate)
+	c, err := LoadWorker(envOf(env))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if tf := c.ImageBuilds.Templates.TestFlight; tf == nil || tf.Deadline != 40*time.Minute {
+		t.Fatalf("testflight template %+v, want one with a 40m deadline", tf)
+	}
+	if img := c.ImageBuilds.Templates.Image; img != nil {
+		t.Fatalf("image template %+v, want none", img)
+	}
+	if s := c.String(); !strings.Contains(s, " image_build_tasks=false testflight_tasks=true ") {
+		t.Fatalf("String() = %q", s)
+	}
+}
+
+// TestTestFlightTaskTemplateNeedsItsSecretsGranted: admitted like the
+// image template, the error naming its own variable.
+func TestTestFlightTaskTemplateNeedsItsSecretsGranted(t *testing.T) {
+	env := workerEnv(t)
+	runnerConfigs(t, env, "other")
+	env[TestFlightTaskTemplateVar] = file(t, "testflight.json", testFlightTemplate)
+	_, err := LoadWorker(envOf(env))
+	want := `GORDON_TESTFLIGHT_TASK_TEMPLATE_FILE: image build task template not admitted: ` +
+		`secret-not-granted: profile "image-build-runner" does not grant [registry]`
+	if err == nil || !strings.Contains(err.Error(), want) {
+		t.Fatalf("LoadWorker = %v, want %q", err, want)
 	}
 }
 

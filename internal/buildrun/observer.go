@@ -47,7 +47,7 @@ type Stopper interface {
 
 // Observer follows the running builds through the Tasks carrying
 // buildtask.LabelBuild: a Task that ended reports its parsed result, one
-// running past its creation plus the template's deadline plus
+// running past its creation plus its artifact's template's deadline plus
 // buildtask.TaskGrace fails its build (buildtask.ReasonDeadline) and is
 // deleted, and a running build whose Task is gone while its creation is
 // settled (done, dead-lettered, cancelled) fails as lost
@@ -59,10 +59,11 @@ type Observer struct {
 	Kelos     TaskLister
 	Completer Completer
 	Runner    Runner
-	// Deadline is the template's activeDeadlineSeconds.
-	Deadline time.Duration
-	Now      func() time.Time
-	Log      *slog.Logger
+	// Deadlines are each artifact's template's activeDeadlineSeconds
+	// (buildtask.Templates.Deadlines).
+	Deadlines map[store.BuildArtifact]time.Duration
+	Now       func() time.Time
+	Log       *slog.Logger
 }
 
 // observed is a running build and what the Observer read of it.
@@ -178,7 +179,7 @@ func (o *Observer) observe(ctx context.Context, r observed, t kelos.Task, found 
 		result := buildtask.ParseResult(t)
 		result.TaskName = b.TaskName
 		return o.complete(ctx, b, result)
-	case !o.pastDeadline(t):
+	case !o.pastDeadline(t, b):
 		return nil
 	}
 	err := o.complete(ctx, b, buildqueue.Result{Status: buildqueue.StatusFailed, TaskName: b.TaskName,
@@ -203,12 +204,18 @@ func (o *Observer) creating(r observed) bool {
 	return false
 }
 
-// pastDeadline reports a Task created more than the template's deadline
-// plus buildtask.TaskGrace ago; one without a readable creation time
+// pastDeadline reports b's Task t created more than b's artifact's
+// deadline plus buildtask.TaskGrace ago; one without a readable creation
+// time, or of an artifact with no deadline (its template since removed),
 // never is.
-func (o *Observer) pastDeadline(t kelos.Task) bool {
+func (o *Observer) pastDeadline(t kelos.Task, b store.ImageBuild) bool {
+	a := b.Artifact
+	if a == "" {
+		a = store.BuildArtifactImage
+	}
+	deadline, ok := o.Deadlines[a]
 	created, err := time.Parse(time.RFC3339, t.Metadata.CreationTimestamp)
-	return err == nil && o.Now().Sub(created) > o.Deadline+buildtask.TaskGrace
+	return ok && err == nil && o.Now().Sub(created) > deadline+buildtask.TaskGrace
 }
 
 // complete reports result for b; a build no longer running that Task

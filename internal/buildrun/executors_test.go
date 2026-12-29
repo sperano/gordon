@@ -34,6 +34,23 @@ func testTemplateOf(t *testing.T) *buildtask.Template {
 	return tmpl
 }
 
+// testFlightTemplate is the TestFlight uploads' template: another
+// prompt and deadline than testTemplate's.
+const testFlightTemplate = `{"apiVersion": "kelos.dev/v1alpha2", "kind": "Task",
+  "metadata": {"labels": {"kelos.spe.quebec/profile": "testflight-runner"}},
+  "spec": {"prompt": "upload {{.Image}} at {{.Ref}}", "worker": {"type": "opencode",
+    "podOverrides": {"activeDeadlineSeconds": 2400}}}}`
+
+// testTemplates are both artifacts' templates.
+func testTemplates(t *testing.T) buildtask.Templates {
+	t.Helper()
+	tf, err := buildtask.ParseTemplate([]byte(testFlightTemplate), testNamespace)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return buildtask.Templates{Image: testTemplateOf(t), TestFlight: tf}
+}
+
 func kelosClient(t *testing.T) (*kelostest.Server, *kelos.Client) {
 	t.Helper()
 	srv := kelostest.New(testNamespace)
@@ -57,7 +74,7 @@ func ownedTask(name string, owner buildtask.Owner) kelos.Task {
 
 func TestCreatorCreatesTheTaskOfARunningAttempt(t *testing.T) {
 	srv, k := kelosClient(t)
-	c := Creator{Builds: newBuilds(runningBuild("m1", 1)), Kelos: k, Template: testTemplateOf(t), Delay: testDelay}
+	c := Creator{Builds: newBuilds(runningBuild("m1", 1)), Kelos: k, Templates: testTemplates(t), Delay: testDelay}
 	if err := c.Execute(context.Background(), createOf("m1", 1, testName)); err != nil {
 		t.Fatal(err)
 	}
@@ -72,6 +89,40 @@ func TestCreatorCreatesTheTaskOfARunningAttempt(t *testing.T) {
 	}
 	if applied, err := c.Recover(context.Background(), createOf("m1", 1, testName)); !applied || err != nil {
 		t.Fatalf("Recover = %v, %v; want applied", applied, err)
+	}
+}
+
+// TestCreatorRendersATestFlightUploadFromItsTemplate: the Task name is
+// the images' scheme, the content the TestFlight template's.
+func TestCreatorRendersATestFlightUploadFromItsTemplate(t *testing.T) {
+	srv, k := kelosClient(t)
+	b := runningBuild("m1", 1)
+	b.Artifact = store.BuildArtifactTestFlight
+	c := Creator{Builds: newBuilds(b), Kelos: k, Templates: testTemplates(t), Delay: testDelay}
+	if err := c.Execute(context.Background(), createOf("m1", 1, testName)); err != nil {
+		t.Fatal(err)
+	}
+	got, ok := srv.Task(testName)
+	if !ok {
+		t.Fatalf("no Task %s", testName)
+	}
+	if p := got.Metadata.Labels["kelos.spe.quebec/profile"]; p != "testflight-runner" || got.Spec.Prompt != "upload app at main" {
+		t.Fatalf("created profile %q prompt %q, want testflight-runner and the upload prompt", p, got.Spec.Prompt)
+	}
+}
+
+// TestCreatorRefusesAnArtifactWithoutTemplate for good, creating nothing.
+func TestCreatorRefusesAnArtifactWithoutTemplate(t *testing.T) {
+	srv, k := kelosClient(t)
+	b := runningBuild("m1", 1)
+	b.Artifact = store.BuildArtifactTestFlight
+	c := Creator{Builds: newBuilds(b), Kelos: k, Templates: buildtask.Templates{Image: testTemplateOf(t)}}
+	err := c.Execute(context.Background(), createOf("m1", 1, testName))
+	if !errors.Is(err, buildtask.ErrNoTemplate) || err.Error() != "permanent: no build task template for testflight builds" {
+		t.Fatalf("Execute = %v, want a permanent ErrNoTemplate", err)
+	}
+	if _, ok := srv.Task(testName); ok {
+		t.Fatalf("created Task %s", testName)
 	}
 }
 
@@ -91,7 +142,7 @@ func TestCreatorAdoptsItsOwnTask(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			srv, k := kelosClient(t)
 			srv.Put(ownedTask(testName, tc.owner))
-			c := Creator{Builds: newBuilds(runningBuild("m1", 1)), Kelos: k, Template: testTemplateOf(t)}
+			c := Creator{Builds: newBuilds(runningBuild("m1", 1)), Kelos: k, Templates: testTemplates(t)}
 			err := c.Execute(context.Background(), createOf("m1", 1, testName))
 			if tc.want == "" && err != nil || tc.want != "" && (err == nil || err.Error() != tc.want) {
 				t.Fatalf("Execute = %v, want %q", err, tc.want)
@@ -125,7 +176,7 @@ func TestCreatorOnlyCreatesForARunningAttempt(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			srv, k := kelosClient(t)
-			c := Creator{Builds: tc.builds, Kelos: k, Template: testTemplateOf(t), Delay: testDelay}
+			c := Creator{Builds: tc.builds, Kelos: k, Templates: testTemplates(t), Delay: testDelay}
 			err := c.Execute(context.Background(), createOf("m1", 1, testName))
 			switch {
 			case tc.deferred:
@@ -148,7 +199,7 @@ func TestCreatorErrors(t *testing.T) {
 		_, k := kelosClient(t)
 		builds := newBuilds(runningBuild("m1", 1))
 		builds.err = errBoom
-		err := Creator{Builds: builds, Kelos: k, Template: testTemplateOf(t)}.Execute(ctx, createOf("m1", 1, testName))
+		err := Creator{Builds: builds, Kelos: k, Templates: testTemplates(t)}.Execute(ctx, createOf("m1", 1, testName))
 		if err != errBoom {
 			t.Fatalf("Execute = %v, want the read's error, retried", err)
 		}
@@ -157,7 +208,7 @@ func TestCreatorErrors(t *testing.T) {
 		_, k := kelosClient(t)
 		a := createOf("m1", 1, testName)
 		a.Detail = "x"
-		c := Creator{Builds: newBuilds(), Kelos: k, Template: testTemplateOf(t)}
+		c := Creator{Builds: newBuilds(), Kelos: k, Templates: testTemplates(t)}
 		if err := c.Execute(ctx, a); !outcome.IsPermanent(err) {
 			t.Fatalf("Execute = %v, want permanent", err)
 		}
@@ -167,7 +218,7 @@ func TestCreatorErrors(t *testing.T) {
 	})
 	t.Run("another name", func(t *testing.T) {
 		_, k := kelosClient(t)
-		err := Creator{Builds: newBuilds(runningBuild("m1", 1)), Kelos: k, Template: testTemplateOf(t)}.
+		err := Creator{Builds: newBuilds(runningBuild("m1", 1)), Kelos: k, Templates: testTemplates(t)}.
 			Execute(ctx, createOf("m1", 1, "img-other"))
 		want := "permanent: build m1 attempt 1 renders Task " + testName + ", not img-other"
 		if err == nil || err.Error() != want {
@@ -177,7 +228,7 @@ func TestCreatorErrors(t *testing.T) {
 	t.Run("admission refuses", func(t *testing.T) {
 		srv, k := kelosClient(t)
 		srv.Admit = func(kelos.Task) error { return errors.New("denied") }
-		err := Creator{Builds: newBuilds(runningBuild("m1", 1)), Kelos: k, Template: testTemplateOf(t)}.
+		err := Creator{Builds: newBuilds(runningBuild("m1", 1)), Kelos: k, Templates: testTemplates(t)}.
 			Execute(ctx, createOf("m1", 1, testName))
 		if !outcome.IsPermanent(err) || !strings.Contains(err.Error(), "HTTP 422 Invalid: denied") {
 			t.Fatalf("Execute = %v, want permanent 422", err)
@@ -186,7 +237,7 @@ func TestCreatorErrors(t *testing.T) {
 	t.Run("server error", func(t *testing.T) {
 		srv, k := kelosClient(t)
 		srv.FailCreates(http.StatusServiceUnavailable)
-		err := Creator{Builds: newBuilds(runningBuild("m1", 1)), Kelos: k, Template: testTemplateOf(t)}.
+		err := Creator{Builds: newBuilds(runningBuild("m1", 1)), Kelos: k, Templates: testTemplates(t)}.
 			Execute(ctx, createOf("m1", 1, testName))
 		if !outcome.IsAmbiguous(err) {
 			t.Fatalf("Execute = %v, want ambiguous", err)
@@ -195,7 +246,7 @@ func TestCreatorErrors(t *testing.T) {
 	t.Run("rate limited", func(t *testing.T) {
 		srv, k := kelosClient(t)
 		srv.FailCreates(http.StatusTooManyRequests)
-		err := Creator{Builds: newBuilds(runningBuild("m1", 1)), Kelos: k, Template: testTemplateOf(t)}.
+		err := Creator{Builds: newBuilds(runningBuild("m1", 1)), Kelos: k, Templates: testTemplates(t)}.
 			Execute(ctx, createOf("m1", 1, testName))
 		if err == nil || outcome.IsAmbiguous(err) || outcome.IsPermanent(err) {
 			t.Fatalf("Execute = %v, want a plain retry", err)
@@ -207,7 +258,7 @@ func TestCreatorErrors(t *testing.T) {
 // made.
 func TestCreatorRecoverOfNoTask(t *testing.T) {
 	_, k := kelosClient(t)
-	c := Creator{Builds: newBuilds(), Kelos: k, Template: testTemplateOf(t)}
+	c := Creator{Builds: newBuilds(), Kelos: k, Templates: testTemplates(t)}
 	if applied, err := c.Recover(context.Background(), createOf("m1", 1, testName)); applied || err != nil {
 		t.Fatalf("Recover = %v, %v; want not applied", applied, err)
 	}

@@ -34,13 +34,13 @@ var (
 )
 
 // Creator creates a build attempt's Task (action.CreateBuildTask) from
-// the template, while the build runs that attempt. A Task of that name
+// its artifact's template, while the build runs that attempt. A Task of that name
 // already there is adopted only when its labels name the same build and
 // attempt.
 type Creator struct {
-	Builds   Builds
-	Kelos    TaskAPI
-	Template *buildtask.Template
+	Builds    Builds
+	Kelos     TaskAPI
+	Templates buildtask.Templates
 	// Delay is how long a creation waits when the build was put back to
 	// queued for the attempt (its start not recorded), before it is tried
 	// again: the scheduler's tick interval.
@@ -65,7 +65,11 @@ func (c Creator) Execute(ctx context.Context, a action.Action) error {
 	case b.State != store.BuildRunning:
 		return outcome.Deferred(errQueuedAgain, "", c.Delay)
 	}
-	obj, name, err := c.Template.Render(b)
+	tmpl, err := c.Templates.For(b.Artifact)
+	if err != nil {
+		return outcome.Permanent(err)
+	}
+	obj, name, err := tmpl.Render(b)
 	if err != nil {
 		return outcome.Permanent(err)
 	}

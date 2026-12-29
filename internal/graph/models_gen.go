@@ -244,11 +244,14 @@ type BoardParent struct {
 	Parent *TaskSummary `json:"parent"`
 }
 
-// A build request. state, kind and source are the store's strings.
+// A build request. state, artifact, kind and source are the store's strings.
 type Build struct {
-	ID          string `json:"id"`
+	ID string `json:"id"`
+	// The catalogue entry the build is of.
 	Image       string `json:"image"`
 	Environment string `json:"environment"`
+	// What the build makes: image (a container image) or testflight (an iOS app uploaded to TestFlight).
+	Artifact string `json:"artifact"`
 	// manual or branch-head.
 	Kind   string  `json:"kind"`
 	Ref    string  `json:"ref"`

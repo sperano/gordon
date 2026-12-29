@@ -115,9 +115,19 @@ export interface BuildResult {
 	error: string;
 	/** The pin pull request's http(s) URL. */
 	pinPullRequest: string;
+	/** The TestFlight build number a TestFlight upload got. */
+	testflightBuild: string;
 }
 
-const EMPTY_RESULT: BuildResult = { status: '', step: '', error: '', pinPullRequest: '' };
+const EMPTY_RESULT: BuildResult = { status: '', step: '', error: '', pinPullRequest: '', testflightBuild: '' };
+
+/** A build number as the runner writes it: digits, or a whole number. */
+function buildNumber(value: unknown): string {
+	if (typeof value === 'number') {
+		return Number.isSafeInteger(value) && value >= 0 ? String(value) : '';
+	}
+	return typeof value === 'string' && /^\d+$/.test(value) ? value : '';
+}
 
 function webURL(value: unknown): string {
 	if (typeof value !== 'string') {
@@ -149,7 +159,23 @@ export function parseResult(result: string | null): BuildResult {
 	}
 	const o = r as Record<string, unknown>;
 	const text = (key: string) => (typeof o[key] === 'string' ? (o[key] as string) : '');
-	return { status: text('status'), step: text('step'), error: text('error'), pinPullRequest: webURL(o['pinPullRequest']) };
+	return {
+		status: text('status'),
+		step: text('step'),
+		error: text('error'),
+		pinPullRequest: webURL(o['pinPullRequest']),
+		testflightBuild: buildNumber(o['testflightBuild'])
+	};
+}
+
+/** The artifact a TestFlight upload's row names: `TestFlight build 10003`
+ * once the runner wrote the number, `TestFlight` before; empty for an image. */
+export function artifactText(b: Pick<Build, 'artifact' | 'result'>): string {
+	if (b.artifact !== 'testflight') {
+		return '';
+	}
+	const n = parseResult(b.result).testflightBuild;
+	return n === '' ? 'TestFlight' : `TestFlight build ${n}`;
 }
 
 /** A finished build's state as shown: the runner's `already-pinned` says more than `succeeded`. */

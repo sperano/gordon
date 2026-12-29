@@ -87,18 +87,18 @@ func (s *Scheduler) submit(ctx context.Context, tx Tx, r Request) (store.ImageBu
 	now := s.clock.Now()
 	switch r.Kind {
 	case store.BuildManual:
-		return s.submitManual(ctx, tx, r, now)
+		return s.submitManual(ctx, tx, r, img, now)
 	case store.BuildBranchHead:
 		return s.submitBranchHead(ctx, tx, r, img, now)
 	}
 	return store.ImageBuild{}, "", fmt.Errorf("%w %s: unknown kind %q", ErrInvalidRequest, r.ID, r.Kind)
 }
 
-func (s *Scheduler) submitManual(ctx context.Context, tx Tx, r Request, now time.Time) (store.ImageBuild, Outcome, error) {
+func (s *Scheduler) submitManual(ctx context.Context, tx Tx, r Request, img buildcatalog.Image, now time.Time) (store.ImageBuild, Outcome, error) {
 	if r.Ref == "" {
 		return store.ImageBuild{}, "", fmt.Errorf("%w %s: a manual build needs a ref", ErrInvalidRequest, r.ID)
 	}
-	b := newBuild(r, now)
+	b := newBuild(r, img, now)
 	if err := tx.Insert(ctx, b); err != nil {
 		return store.ImageBuild{}, "", err
 	}
@@ -121,7 +121,7 @@ func (s *Scheduler) submitBranchHead(ctx context.Context, tx Tx, r Request, img 
 		}
 		return merged, OutcomeMerged, nil
 	}
-	b := newBuild(r, now)
+	b := newBuild(r, img, now)
 	b.Ref, b.FirstSeenAt = r.SHA, ptr(now)
 	b.NotBefore = ptr(notBefore(now, now, img.OnPush, !queuedBehind(active, k, b.ID)))
 	if err := tx.Insert(ctx, b); err != nil {
@@ -216,9 +216,10 @@ func quietUntil(now, firstSeen time.Time, onPush *buildcatalog.OnPush) time.Time
 	return quiet
 }
 
-func newBuild(r Request, now time.Time) store.ImageBuild {
+// newBuild is r's new row, of img's artifact.
+func newBuild(r Request, img buildcatalog.Image, now time.Time) store.ImageBuild {
 	return store.ImageBuild{
-		ID: r.ID, Image: r.Image, Environment: r.Environment, Kind: r.Kind,
+		ID: r.ID, Image: r.Image, Environment: r.Environment, Artifact: img.Artifact, Kind: r.Kind,
 		Ref: r.Ref, Branch: r.Branch, SHA: r.SHA, State: store.BuildQueued,
 		RequestedBy: r.RequestedBy, Source: r.Source, CreatedAt: now, Attempt: 1,
 	}

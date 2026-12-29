@@ -88,11 +88,14 @@ type BuildQueue {
   finished: [Build!]!
 }
 
-"A build request. state, kind and source are the store's strings."
+"A build request. state, artifact, kind and source are the store's strings."
 type Build {
   id: String!
+  "The catalogue entry the build is of."
   image: String!
   environment: String!
+  "What the build makes: image (a container image) or testflight (an iOS app uploaded to TestFlight)."
+  artifact: String!
   "manual or branch-head."
   kind: String!
   ref: String!
