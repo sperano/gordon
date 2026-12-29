@@ -28,7 +28,9 @@ var copiedAnnotations = []string{tasklabel.Prefix, "gordon.spe.quebec/"}
 // RestartTask is limit_reaper.restart_body: the stopped Task's spec and
 // labels under the restart's name, its correlation and Gordon
 // annotations, and the restart's own marks. The spec is the stopped
-// Task's, unchanged: the same prompt, branch, agent, model and effort.
+// Task's, unchanged: the same prompt, branch, agent, model and effort;
+// its callers then re-pin the model and image to the current routing
+// (Repinned).
 func RestartTask(t kelos.Task, name string, attempt int) kelos.Task {
 	ann := map[string]string{}
 	for k, v := range t.Metadata.Annotations {
