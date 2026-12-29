@@ -17,11 +17,10 @@ const taskPriorityNormal = "202612212030_task_priority_normal.sql"
 // reads it as normal; the others keep theirs, and the column takes normal
 // afterwards.
 func TestTaskPriorityNormalKeepsMedium(t *testing.T) {
-	var medium, high, normal int64
+	var medium, high int64
 	s, conn, _ := migratedBetween(t, taskPriorityNormal, "", func(dbURL string) {
 		medium = gordonOnly(t, dbURL, "Medium", "backlog")
 		high = gordonOnly(t, dbURL, "High", "backlog")
-		normal = gordonOnly(t, dbURL, "Normal", "backlog")
 		storetest.Exec(t, dbURL, `UPDATE tasks SET priority = 'medium' WHERE id = $1`, medium)
 		storetest.Exec(t, dbURL, `UPDATE tasks SET priority = 'high' WHERE id = $1`, high)
 	})
@@ -37,10 +36,10 @@ func TestTaskPriorityNormalKeepsMedium(t *testing.T) {
 	if p := priorityOf(t, s, medium); p != store.PriorityNormal {
 		t.Errorf("migrated medium reads %q, want normal", p)
 	}
-	if changed, err := s.SetTaskPriority(ctx, normal, store.PriorityNormal); err != nil || !changed {
+	if changed, err := s.SetTaskPriority(ctx, high, store.PriorityNormal); err != nil || !changed {
 		t.Fatalf("set normal = %v, %v; want a change", changed, err)
 	}
-	if p := priorityOf(t, s, normal); p != store.PriorityNormal {
+	if p := priorityOf(t, s, high); p != store.PriorityNormal {
 		t.Fatalf("priority %q, want normal", p)
 	}
 }
@@ -68,7 +67,7 @@ func TestSetTaskPriorityRefusesMedium(t *testing.T) {
 	if got, want := err.Error(), "priority must be low, normal, high or urgent"; got != want {
 		t.Fatalf("medium's error %q, want %q", got, want)
 	}
-	if p := priorityOf(t, owner, id); p != store.PriorityNone {
-		t.Fatalf("refused task's priority %q, want none", p)
+	if p := priorityOf(t, owner, id); p != store.PriorityNormal {
+		t.Fatalf("refused task's priority %q, want normal", p)
 	}
 }

@@ -17,7 +17,7 @@ func (s *Store) SetTaskPriority(_ context.Context, id int64, p store.TaskPriorit
 	if err := s.read("SetTaskPriority"); err != nil {
 		return false, err
 	}
-	if p != store.PriorityNone && !slices.Contains(store.Priorities, p) {
+	if !slices.Contains(store.Priorities, p) {
 		return false, store.ErrBadPriority
 	}
 	for i, v := range s.Views {

@@ -72,12 +72,12 @@ func (s *Store) CreateGordonTask(ctx context.Context, t NewGordonTask) (int64, b
 					description, create_key, flag_auto_merge, cores, memory, ops_target, account, priority)
 			SELECT $1, $2, 'backlog', $3, coalesce(nullif($4, ''), ps.default_agent),
 				coalesce(nullif($5, ''), ps.default_effort), $6, $7, coalesce(ps.fix_suggestions, $8), $9, $10, $11,
-				nullif($12, ''), nullif($13, ''), nullif($14, ''), nullif($15, ''), nullif($16, '')
+				nullif($12, ''), nullif($13, ''), nullif($14, ''), nullif($15, ''), $16
 			FROM (SELECT $1::text AS project) p LEFT JOIN project_settings ps ON ps.project = p.project
 			ON CONFLICT (create_key) DO NOTHING RETURNING id`,
 			t.Row.Project, t.Row.Title, string(t.Row.Mode), t.Row.Agent, t.Row.Effort, t.Row.Local,
 			t.Row.ManualSteps, DefaultFixSuggestions, t.Row.Description, t.CreateKey, t.Row.AutoMerge,
-			t.Row.Cores, t.Row.Memory, t.Row.OpsTarget, t.Row.Account, string(t.Row.Priority)).Scan(&id)
+			t.Row.Cores, t.Row.Memory, t.Row.OpsTarget, t.Row.Account, string(newTaskPriority(t.Row.Priority))).Scan(&id)
 		if errors.Is(err, pgx.ErrNoRows) {
 			if err := tx.QueryRow(ctx, `SELECT id FROM tasks WHERE create_key = $1`, t.CreateKey).Scan(&id); err != nil {
 				return err

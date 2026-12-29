@@ -9,13 +9,13 @@ import (
 
 // TestCreateToolsTakeAPriority: create_task, create_subtask and each
 // create_subtasks item carry their priority into the command; omitted,
-// none.
+// none ("", which the store writes as normal).
 func TestCreateToolsTakeAPriority(t *testing.T) {
 	f, cmds := withCreateTask(t, false)
 	createdTask(t, f.call(ToolCreateTask, `{"title":"T","priority":"urgent"}`))
 	createdTask(t, f.call(ToolCreateTask, `{"title":"U"}`))
 	if len(cmds.accepted) != 2 || cmds.accepted[0].NewTask.Priority != "urgent" || cmds.accepted[1].NewTask.Priority != "" {
-		t.Fatalf("create_task commands %+v, want urgent then none", cmds.accepted)
+		t.Fatalf("create_task commands %+v, want urgent then omitted", cmds.accepted)
 	}
 	g, subs := withCommands(t)
 	accepted(t, g.call(ToolCreateSubtask, `{"title":"Split","priority":"high"}`))

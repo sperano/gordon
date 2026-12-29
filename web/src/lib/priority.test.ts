@@ -18,7 +18,7 @@ function answering(data: unknown, bodies: unknown[]): Fetch {
 }
 
 describe("priorityApi", () => {
-  it.each([["URGENT" as const], [null]])(
+  it.each([["URGENT" as const], ["NORMAL" as const]])(
     "sends %s as setPriority and answers its task",
     async (priority) => {
       const bodies: unknown[] = [];

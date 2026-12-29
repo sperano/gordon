@@ -14,8 +14,9 @@ import (
 // EditTask writes the fields of Gordon task id's row that edit sets (an
 // agent's edit command), holding target's lock for the edit-task action
 // keyed key: its title, its description (HTML, recorded as by's edit in
-// the task's transcript when it changes), its effort and its priority
-// ("" clears either). A field an edit-task of target queued after this
+// the task's transcript when it changes), its effort ("" clears it) and its priority
+// ("", from an edit queued before priorities were required, sets
+// normal). A field an edit-task of target queued after this
 // one also sets is left out: that one carries the later choice. A task
 // without a row, or an archived one, is left as it is.
 func (s *Store) EditTask(ctx context.Context, target, key string, id int64, edit route.TaskEdit) error {
@@ -49,7 +50,7 @@ const editTaskSQL = `UPDATE tasks SET
 		description = CASE WHEN $4 THEN $5 ELSE description END,
 		description_format = CASE WHEN $4 THEN $6 ELSE description_format END,
 		effort = CASE WHEN $8 THEN nullif($9, '') ELSE effort END,
-		priority = CASE WHEN $10 THEN nullif($11, '') ELSE priority END,
+		priority = CASE WHEN $10 THEN coalesce(nullif($11, ''), 'normal') ELSE priority END,
 		updated_at = now()
 	WHERE id = $1 AND archived_at IS NULL`
 
@@ -75,7 +76,7 @@ func (s *Store) TaskEdited(ctx context.Context, target, key string, id int64, ed
 		}
 		applied = matches(e.Title, title) && matches(e.Description, description) &&
 			(e.Description == nil || format == string(FormatHTML)) && matches(e.Effort, effort) &&
-			(e.Priority == nil || storedPriority(priority) == TaskPriority(*e.Priority))
+			(e.Priority == nil || storedPriority(priority) == storedPriority(*e.Priority))
 		return nil
 	})
 	return applied, err
@@ -142,10 +143,11 @@ func deref(p *string) string {
 	return *p
 }
 
-// TaskPriorities reads the priority of each of Gordon tasks ids that
-// has one; a task without one, or with no row, is absent.
+// TaskPriorities reads the priority of each of Gordon tasks ids
+// (storedPriority's: a NULL one is normal); a task with no row is
+// absent.
 func (s *Store) TaskPriorities(ctx context.Context, ids []int64) (map[int64]TaskPriority, error) {
-	rows, err := s.pool.Query(ctx, `SELECT id, priority FROM tasks WHERE id = ANY($1) AND priority IS NOT NULL`, ids)
+	rows, err := s.pool.Query(ctx, `SELECT id, coalesce(priority, '') FROM tasks WHERE id = ANY($1)`, ids)
 	if err != nil {
 		return nil, fmt.Errorf("reading task priorities: %w", err)
 	}

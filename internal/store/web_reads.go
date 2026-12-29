@@ -33,7 +33,7 @@ type TaskView struct {
 	// OpenBlockers counts the tasks blocking it that are neither done nor
 	// won't do.
 	OpenBlockers int
-	// Priority is the owner's priority of the task (PriorityNone for none).
+	// Priority is the owner's priority of the task (normal by default).
 	Priority TaskPriority
 	// AwaitingApproval is an open agent's subtask whose proposal waits for
 	// the owner's go (agent_subtasks state proposed): it never starts

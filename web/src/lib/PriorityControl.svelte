@@ -1,7 +1,15 @@
 <script lang="ts">
-	// The task header's priority select: none, low, normal, high or
-	// urgent, written at once (the header shows the priority in force).
-	import { PRIORITIES, priorityLabel, type PriorityApi, type PriorityState, type TaskPriority } from './priority';
+	// The task header's priority select: low, normal, high or urgent,
+	// written at once (the header shows the priority in force). Every task
+	// has one: there is no choice clearing it.
+	import {
+		DEFAULT_PRIORITY,
+		PRIORITIES,
+		priorityLabel,
+		type PriorityApi,
+		type PriorityState,
+		type TaskPriority
+	} from './priority';
 	import type { TaskSummary } from './thread';
 
 	interface Props {
@@ -13,16 +21,12 @@
 
 	let { task, api, onchange }: Props = $props();
 
-	/** The select's value for no priority. */
-	const NONE = '';
-
 	let busy = $state(false);
 	let error = $state<string | undefined>();
 
 	async function choose(e: Event & { currentTarget: HTMLSelectElement }) {
-		const picked = e.currentTarget.value;
-		const priority = picked === NONE ? null : (picked as TaskPriority);
-		e.currentTarget.value = task.priority ?? NONE;
+		const priority = e.currentTarget.value as TaskPriority;
+		e.currentTarget.value = task.priority ?? DEFAULT_PRIORITY;
 		busy = true;
 		error = undefined;
 		try {
@@ -38,8 +42,7 @@
 <div class="priority" role="group" aria-label="Priority">
 	<label>
 		Priority
-		<select value={task.priority ?? NONE} disabled={busy} onchange={choose}>
-			<option value={NONE}>none</option>
+		<select value={task.priority ?? DEFAULT_PRIORITY} disabled={busy} onchange={choose}>
 			{#each PRIORITIES as p (p)}
 				<option value={p}>{priorityLabel(p)}</option>
 			{/each}

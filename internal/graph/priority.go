@@ -9,31 +9,28 @@ import (
 	"github.com/sperano/gordon/internal/store"
 )
 
-// priorityEnum is a stored priority's enum, nil for none; an error for a
-// value the schema lacks.
-func priorityEnum(p store.TaskPriority) (*TaskPriority, error) {
-	if p == store.PriorityNone {
-		return nil, nil
+// priorityEnum is a stored priority's enum, NORMAL for a view without
+// one (every task has one: the store reads a NULL one as normal); an
+// error for a value the schema lacks.
+func priorityEnum(p store.TaskPriority) (TaskPriority, error) {
+	if p == "" {
+		return TaskPriorityNormal, nil
 	}
 	e := TaskPriority(enumName(string(p)))
 	if !e.IsValid() {
-		return nil, fmt.Errorf("unknown priority %q", p)
+		return "", fmt.Errorf("unknown priority %q", p)
 	}
-	return &e, nil
+	return e, nil
 }
 
-// storePriority is a priority enum's stored value, PriorityNone for nil.
-func storePriority(p *TaskPriority) store.TaskPriority {
-	if p == nil {
-		return store.PriorityNone
-	}
-	return store.TaskPriority(strings.ToLower(string(*p)))
+// storePriority is a priority enum's stored value.
+func storePriority(p TaskPriority) store.TaskPriority {
+	return store.TaskPriority(strings.ToLower(string(p)))
 }
 
-// setPriority sets task id's priority (nil clears it), written at once
-// (no command), and answers the task as it then
-// is.
-func (r *Resolver) setPriority(ctx context.Context, id ID, p *TaskPriority) (*TaskSummary, error) {
+// setPriority sets task id's priority, written at once (no command),
+// and answers the task as it then is.
+func (r *Resolver) setPriority(ctx context.Context, id ID, p TaskPriority) (*TaskSummary, error) {
 	if id <= 0 {
 		return nil, ErrBadID
 	}

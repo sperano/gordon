@@ -187,13 +187,13 @@ func TestAskTokenReadsAnyTask(t *testing.T) {
 		{Kind: store.RelatedSubtask, ID: 10, Row: store.TaskRow{ID: 10, Title: "other"}}}
 	r = f.call(ToolListRelations, `{"task_id":11}`)
 	want := `{"task_id":11,"relations":[` +
-		`{"kind":"parent","task":{"id":8,"project":"gordon","title":"M1","status":"backlog","mode":"do","agent":"","priority":"none"}},` +
-		`{"kind":"subtask","task":{"id":10,"project":"","title":"other","status":"","mode":"","agent":"","priority":"none"}}]}`
+		`{"kind":"parent","task":{"id":8,"project":"gordon","title":"M1","status":"backlog","mode":"do","agent":"","priority":"normal"}},` +
+		`{"kind":"subtask","task":{"id":10,"project":"","title":"other","status":"","mode":"","agent":"","priority":"normal"}}]}`
 	if r.IsError || string(r.StructuredContent) != want {
 		t.Fatalf("list_relations 11: %s\nwant %s", r.StructuredContent, want)
 	}
 	r = f.call(ToolListSubtasks, `{"task_id":11}`)
-	if want := `{"task_id":11,"subtasks":[{"id":10,"project":"","title":"other","status":"","mode":"","agent":"","priority":"none"}]}`; r.IsError ||
+	if want := `{"task_id":11,"subtasks":[{"id":10,"project":"","title":"other","status":"","mode":"","agent":"","priority":"normal"}]}`; r.IsError ||
 		string(r.StructuredContent) != want {
 		t.Fatalf("list_subtasks 11: %s\nwant %s", r.StructuredContent, want)
 	}

@@ -144,20 +144,20 @@ describe('TaskHeader', () => {
 		expect(done.queryByRole('group', { name: 'Snooze' })).toBeNull();
 	});
 
-	it('shows the priority in force next to the mode, and none without one', () => {
+	it('shows the priority in force next to the mode, and none when the read did not select it', () => {
 		const t = thread();
 		const shown = render(TaskHeader, { task: { ...t.task, priority: 'URGENT' as const }, relations: t.relations, pullRequests: [] });
 		const chip = shown.container.querySelectorAll('.fields > *')[1];
 		expect(chip.textContent).toBe('priority urgent');
 		expect(chip.classList.contains('danger')).toBe(true);
 		shown.unmount();
-		const none = render(TaskHeader, { task: { ...t.task, priority: null }, relations: t.relations, pullRequests: [] });
+		const none = render(TaskHeader, { task: { ...t.task, priority: undefined }, relations: t.relations, pullRequests: [] });
 		expect(none.container.querySelector('.fields')?.textContent).not.toContain('priority');
 	});
 
 	it('offers the priority control only with an API on a task that is not archived', () => {
 		const t = thread();
-		const api = { set: async () => ({ id: '1', priority: null }) };
+		const api = { set: async () => ({ id: '1', priority: 'NORMAL' as const }) };
 		const shown = render(TaskHeader, { task: t.task, relations: t.relations, pullRequests: [] });
 		expect(shown.queryByRole('group', { name: 'Priority' })).toBeNull();
 		shown.unmount();

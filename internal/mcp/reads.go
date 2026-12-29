@@ -53,7 +53,7 @@ type TaskSummary struct {
 	Status  string `json:"status"`
 	Mode    string `json:"mode"`
 	Agent   string `json:"agent"`
-	// Priority is one of event.TaskPriorities, or event.PriorityNone.
+	// Priority is one of event.TaskPriorities.
 	Priority string `json:"priority"`
 }
 

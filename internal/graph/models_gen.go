@@ -1269,8 +1269,8 @@ type TaskSummary struct {
 	SnoozedUntilUnblocked bool `json:"snoozedUntilUnblocked"`
 	// How many tasks blocking it are open: neither done nor won't do.
 	OpenBlockers int `json:"openBlockers"`
-	// The owner's priority of the task (setPriority); null without one.
-	Priority *TaskPriority `json:"priority,omitempty"`
+	// The owner's priority of the task (setPriority); normal by default.
+	Priority TaskPriority `json:"priority"`
 	// The owner's tags on the task (setTags), by name.
 	Tags []TaskTag `json:"tags"`
 	// Whether the task is an open agent's subtask still waiting for the owner's go (approveSubtasks on its parent): it never starts before it.

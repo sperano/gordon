@@ -18,7 +18,7 @@ async function settle() {
 
 describe("TaskPage priority", () => {
   it("shows the priority a write answered in the header", async () => {
-    const t = thread({ task: { ...thread().task, priority: null } });
+    const t = thread({ task: { ...thread().task, priority: "NORMAL" } });
     const set = vi.fn(async () => ({ id: "1", priority: "HIGH" as const }));
     render(TaskPage, {
       id: "1",
@@ -30,7 +30,7 @@ describe("TaskPage priority", () => {
       priority: { set },
     });
     await settle();
-    expect(screen.queryByText("priority high")).toBeNull();
+    expect(screen.getByText("priority normal")).toBeTruthy();
     await fireEvent.change(screen.getByRole("combobox", { name: "Priority" }), {
       target: { value: "HIGH" },
     });

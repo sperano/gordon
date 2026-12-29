@@ -30,7 +30,7 @@ func TestGetTaskCreatedInGordon(t *testing.T) {
 	withGordonOnly(f)
 	r := f.call(ToolGetTask, `{"task_id":13}`)
 	want := `{"id":13,"project":"gordon","title":"Gordon only","status":"backlog","mode":"do",` +
-		`"agent":"","priority":"none","effort":"","local":false,"manual_steps":false,"fix_suggestions":false,"own":false,` +
+		`"agent":"","priority":"normal","effort":"","local":false,"manual_steps":false,"fix_suggestions":false,"own":false,` +
 		`"description":"Only *here*","description_format":"markdown"}`
 	if r.IsError || string(r.StructuredContent) != want {
 		t.Fatalf("%s\nwant %s", r.StructuredContent, want)

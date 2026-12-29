@@ -12,7 +12,9 @@ import (
 // task's row it writes, each nil left as it is, and By, the agent the
 // edit is attributed to (the description's editor). Description is the
 // edit's Markdown rendered to HTML, raw HTML dropped, as a create-task's
-// is (notice.Markdown); Effort and Priority "" clear the row's.
+// is (notice.Markdown); Effort "" clears the row's. Priority is one of
+// event.TaskPriorities ("" in an edit queued before every task had one
+// writes normal).
 type TaskEdit struct {
 	Title       *string `json:"title,omitempty"`
 	Description *string `json:"description,omitempty"`
@@ -74,21 +76,14 @@ func commandAction(kind action.Kind, t event.Task, value, key string) action.Act
 }
 
 // taskEdit is the edit-task detail of edit c on t: its title,
-// description (rendered), effort and priority (PriorityNone clears it),
+// description (rendered), effort and priority,
 // attributed to c's author, else t's one agent (as a comment's reply).
 func (r Router) taskEdit(c event.Command, t event.Task) TaskEdit {
 	e := c.Edit
-	out := TaskEdit{Title: e.Title, Effort: e.Effort, By: c.Author}
+	out := TaskEdit{Title: e.Title, Effort: e.Effort, Priority: e.Priority, By: c.Author}
 	if e.Description != nil {
 		html := notice.Markdown(*e.Description)
 		out.Description = &html
-	}
-	if e.Priority != nil {
-		p := *e.Priority
-		if p == event.PriorityNone {
-			p = ""
-		}
-		out.Priority = &p
 	}
 	if out.By == "" {
 		out.By = notice.UnnamedAgent
