@@ -12,7 +12,7 @@ import (
 // TaskPriority is the owner's priority of a task (v2 migration 0045's
 // tasks.priority, its values renamed by 202612212030_task_priority_normal.sql):
 // every task has one, PriorityNormal unless the owner sets another
-// (202612290730_task_priority_default_normal.sql).
+// (202612290717_task_priority_default_normal.sql).
 type TaskPriority string
 
 // The task priorities, lowest first.
@@ -34,7 +34,7 @@ const legacyPriorityMedium = "medium"
 
 // storedPriority is the priority a tasks.priority value reads as ("" for
 // NULL): NULL, which a pod older than
-// 202612290730_task_priority_default_normal.sql still writes during a
+// 202612290717_task_priority_default_normal.sql still writes during a
 // rolling deployment, and the legacy medium read as PriorityNormal.
 func storedPriority(v string) TaskPriority {
 	if v == "" || v == legacyPriorityMedium {
