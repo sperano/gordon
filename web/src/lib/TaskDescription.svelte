@@ -6,12 +6,9 @@
 	// task's attached images it names (descriptionimages); a screenshot
 	// pasted into the editor is attached to the task at once and named
 	// where it was pasted.
-	import Markdown from '../run/conversation/Markdown.svelte';
-	import { parseMarkdown } from '../run/lib/markdown';
 		import { byteLength } from './commands';
 	import { editableText, MAX_DESCRIPTION_BYTES, type DescriptionFormat } from './description';
-	import { attachmentSources, withImages } from './descriptionimages';
-	import EntryBody from './EntryBody.svelte';
+	import DescriptionBody from './DescriptionBody.svelte';
 	import { PastedFiles, type PasteTarget } from './pasteattach.svelte';
 	import type { Attachment } from './thread';
 
@@ -20,15 +17,19 @@
 		format: DescriptionFormat;
 		/** The task's attachments: the images a Markdown description names among them are shown. */
 		attachments?: Attachment[];
-		/** Writes the edited Markdown; without it the description is only read (an archived task, no API). */
+		/** Writes the edited Markdown; without it the description is only read (an archived, planned or started task, no API). */
 		onsave?: (text: string) => Promise<void>;
+		/** Whether the task is archived: why a save is refused once onsave is gone. */
+		archived?: boolean;
 		/** Attaches the files pasted into the editor to task; without it a pasted file is ignored. */
 		paste?: PasteTarget;
-		/** Whether an empty description offers "Add a description" (descriptionAddable); an existing one stays editable. */
-		addable?: boolean;
 	}
 
-	let { description, format, attachments = [], onsave, paste, addable = true }: Props = $props();
+	let { description, format, attachments = [], onsave, archived = false, paste }: Props = $props();
+
+	/** Why a save is refused once the editor was left without onsave: the task planned or started meanwhile, or archived. */
+	const LOCKED = 'Not saved: the task is planned or started, so its description is locked.';
+	const ARCHIVED = 'Not saved: the task is archived, so its description is read-only.';
 
 	let editing = $state(false);
 	let saving = $state(false);
@@ -42,12 +43,7 @@
 	// The task's attachments read again: those pasted here and listed now count only once.
 	$effect(() => files.seen(paste));
 	const shown = $derived(description !== null && description.trim() !== '');
-	const editable = $derived(onsave !== undefined && (shown || addable));
-	const blocks = $derived(
-		format === 'MARKDOWN' && description !== null
-			? withImages(parseMarkdown(description), attachmentSources(attachments))
-			: []
-	);
+	const editable = $derived(onsave !== undefined);
 
 	function open() {
 		text = editableText(description, format);
@@ -56,7 +52,12 @@
 	}
 
 	async function save() {
-		if (!onsave || saving) {
+		if (saving) {
+			return;
+		}
+		if (!onsave) {
+			// The task was archived, planned or started while the editor was open.
+			problem = archived ? ARCHIVED : LOCKED;
 			return;
 		}
 		if (files.pasting > 0) {
@@ -124,13 +125,7 @@
 {:else if shown || editable}
 	<section class="description" aria-label="Description">
 		{#if shown && description !== null}
-			<div class="body">
-				{#if format === 'MARKDOWN'}
-					<Markdown {blocks} />
-				{:else}
-					<EntryBody entry={{ source: 'vikunja', body: description }} />
-				{/if}
-			</div>
+			<DescriptionBody text={description} {format} {attachments} />
 		{/if}
 		{#if editable}
 			<button type="button" class="edit" onclick={open}>{shown ? 'Edit description' : 'Add a description'}</button>
@@ -145,15 +140,6 @@
 		gap: var(--space-2);
 		padding-top: var(--space-3);
 		border-top: 1px solid var(--color-border);
-	}
-	.body {
-		overflow-wrap: anywhere;
-	}
-	.body :global(p) {
-		margin: 0 0 var(--space-2);
-	}
-	.body :global(p:last-child) {
-		margin-bottom: 0;
 	}
 	.edit {
 		align-self: flex-start;

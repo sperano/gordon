@@ -220,6 +220,7 @@ func LoadWorker(env Getenv) (Worker, error) {
 	r.checkWake(c)
 	r.checkSiblingResolve(c)
 	r.checkAlertTriage(c)
+	r.checkPlanRuns(c)
 	r.checkGitHubWriter(c)
 	r.checkReadiness(c)
 	r.checkRunEvents(c)

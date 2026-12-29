@@ -24,6 +24,9 @@ type RosterSettings interface {
 	// ResourceDefaults are a project's cores and memory defaults at each
 	// level: its settings', then the global settings'.
 	ResourceDefaults(ctx context.Context, project string) (store.ResourceDefaultLevels, error)
+	// AgentDefaults are a project's default agents at each level: its
+	// settings', then the global settings'.
+	AgentDefaults(ctx context.Context, project string) (store.AgentDefaultLevels, error)
 }
 
 // Roster is what list_agents reads: the trusted routing configuration
@@ -47,8 +50,10 @@ type Roster struct {
 type AgentRoster struct {
 	Project string `json:"project"`
 	// DefaultAgent is the agent a create_task or a subtask naming none
-	// takes in Project: its settings' default_agent, else its
-	// auto_assign_variant, else the routing default_variant; "" for none.
+	// takes in Project: its settings' default_agent, else (no settings
+	// row) the global settings' implementation agent when it is a
+	// configured one, else its auto_assign_variant, else the routing
+	// default_variant; "" for none.
 	DefaultAgent string `json:"default_agent"`
 	// DefaultEffort is the project settings' default_effort, which only
 	// DefaultAgent takes, and only when the settings name it (a fallback
@@ -135,14 +140,19 @@ func (s *Server) listAgents(ctx context.Context, own int64, raw json.RawMessage)
 	if lerr != nil {
 		return nil, s.unavailable("resource defaults", lerr)
 	}
-	return structured(r.roster(proj, settings, levels)), nil
+	agents, aerr := r.Settings.AgentDefaults(ctx, project)
+	if aerr != nil {
+		return nil, s.unavailable("agent defaults", aerr)
+	}
+	return structured(r.roster(proj, settings, levels, agents.Global.Implementation)), nil
 }
 
-// roster is proj's answer from its settings (zero without a row) and
-// resource default levels.
-func (r *Roster) roster(proj profile.Project, settings store.ProjectSettings, levels store.ResourceDefaultLevels) AgentRoster {
-	out := AgentRoster{Project: proj.Name, DefaultAgent: cmp.Or(settings.DefaultAgent, proj.AutoAssignVariant,
-		r.Routing.DefaultVariant), Agents: r.agents(),
+// roster is proj's answer from its settings (zero without a row),
+// resource default levels and the global implementation agent.
+func (r *Roster) roster(proj profile.Project, settings store.ProjectSettings, levels store.ResourceDefaultLevels,
+	global string) AgentRoster {
+	out := AgentRoster{Project: proj.Name, DefaultAgent: cmp.Or(r.Routing.DefaultAgentOf(settings.DefaultAgent, global),
+		proj.AutoAssignVariant, r.Routing.DefaultVariant), Agents: r.agents(),
 		Cores: CoresRoster{Choices: []CoresChoice{}}, Memory: MemoryRoster{Choices: []MemoryChoice{}}}
 	if settings.DefaultAgent != "" {
 		out.DefaultEffort = settings.DefaultEffort

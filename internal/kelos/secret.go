@@ -8,12 +8,11 @@ import (
 	"net/url"
 )
 
-// Secret apply: the request's operation name, its content type, the
-// field manager that owns what Gordon applies and the type of the Secret.
+// Secret apply: the request's operation name, its content type and the
+// type of the Secret.
 const (
 	opApplySecret     = "apply-secret"
 	contentApplyPatch = "application/apply-patch+yaml"
-	fieldManager      = "gordon"
 	secretAPIVersion  = "v1"
 	secretKind        = "Secret"
 	secretTypeOpaque  = "Opaque"
@@ -34,18 +33,27 @@ func (c *Client) secretURL(name string) string {
 		url.PathEscape(c.Namespace), url.PathEscape(name))
 }
 
-// ApplySecret makes the Opaque Secret name of the client's namespace hold
-// exactly data, creating it or replacing what an earlier apply wrote (a
-// server-side apply, forced: Gordon owns the Secrets it applies). It reads
+// The field managers Gordon applies Secrets as: SecretManager owns a
+// task's MCP token Secret's task token, PlanSecretManager its planning
+// token, so an apply of either key leaves the other's in place.
+const (
+	SecretManager     = "gordon"
+	PlanSecretManager = "gordon-plan"
+)
+
+// ApplySecret makes the keys manager owns in the Opaque Secret name of the
+// client's namespace exactly data, creating the Secret or replacing what
+// manager's earlier apply wrote (a server-side apply, forced: Gordon owns
+// the Secrets it applies). A key another manager applied stays. It reads
 // nothing, so it needs create and patch on Secrets and no get. Applying
 // the same data again changes nothing.
-func (c *Client) ApplySecret(ctx context.Context, name string, data map[string][]byte) error {
+func (c *Client) ApplySecret(ctx context.Context, name, manager string, data map[string][]byte) error {
 	body, err := json.Marshal(secret{APIVersion: secretAPIVersion, Kind: secretKind,
 		Metadata: Metadata{Name: name, Namespace: c.Namespace}, Type: secretTypeOpaque, Data: data})
 	if err != nil {
 		return &Error{Op: opApplySecret, Err: err}
 	}
-	q := url.Values{"fieldManager": {fieldManager}, "force": {"true"}}
+	q := url.Values{"fieldManager": {manager}, "force": {"true"}}
 	// The answer is the stored Secret: decoded into nothing and kept nowhere.
 	return c.doAs(ctx, opApplySecret, http.MethodPatch, c.secretURL(name), q, contentApplyPatch, body,
 		maxObjectBytes, &struct{}{})

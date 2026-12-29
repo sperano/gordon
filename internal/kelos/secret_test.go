@@ -37,7 +37,7 @@ func applyServer(t *testing.T, status int, answer string) (*kelos.Client, *obser
 // Opaque Secret, its values in base64, as Gordon's field manager.
 func TestApplySecretSendsAForcedServerSideApply(t *testing.T) {
 	c, o, sent := applyServer(t, http.StatusOK, `{"kind":"Secret","apiVersion":"v1","data":{"token":"dG9r"}}`)
-	if err := c.ApplySecret(context.Background(), secretName, map[string][]byte{"token": []byte("tok")}); err != nil {
+	if err := c.ApplySecret(context.Background(), secretName, kelos.SecretManager, map[string][]byte{"token": []byte("tok")}); err != nil {
 		t.Fatal(err)
 	}
 	want := sentApply{http.MethodPatch, "/api/v1/namespaces/" + ns + "/secrets/" + secretName,
@@ -65,12 +65,25 @@ func TestApplySecretOutcomes(t *testing.T) {
 		"server failure": {http.StatusInternalServerError, false, kelos.ResultError},
 	} {
 		client, o, _ := applyServer(t, c.status, `{"kind":"Status","reason":"x","message":"no"}`)
-		err := client.ApplySecret(context.Background(), secretName, map[string][]byte{"token": []byte("tok")})
+		err := client.ApplySecret(context.Background(), secretName, kelos.SecretManager, map[string][]byte{"token": []byte("tok")})
 		if err == nil || kelos.IsRefused(err) != c.refused {
 			t.Errorf("%s: err %v, refused %v; want refused %v", name, err, kelos.IsRefused(err), c.refused)
 		}
 		if got, want := o.list(), applyResult+"="+c.result; got != want {
 			t.Errorf("%s: observed %q, want %q", name, got, want)
 		}
+	}
+}
+
+// TestApplySecretAppliesAsTheGivenManager: the planning manager's apply
+// names it, so its keys are its own and Gordon's apply keeps them.
+func TestApplySecretAppliesAsTheGivenManager(t *testing.T) {
+	c, _, sent := applyServer(t, http.StatusOK, `{"kind":"Secret","apiVersion":"v1"}`)
+	if err := c.ApplySecret(context.Background(), secretName, kelos.PlanSecretManager,
+		map[string][]byte{"plan-token": []byte("tok")}); err != nil {
+		t.Fatal(err)
+	}
+	if len(*sent) != 1 || (*sent)[0].query != "fieldManager=gordon-plan&force=true" {
+		t.Fatalf("sent %+v, want one apply as gordon-plan", *sent)
 	}
 }

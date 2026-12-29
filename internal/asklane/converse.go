@@ -49,12 +49,18 @@ func (e *Executor) converse(ctx context.Context, target string, q ask, s kelos.S
 		return e.record(ctx, q, t)
 	})
 	if err != nil && !locked {
-		return e.waitErr(waitCtx, fmt.Errorf("locking session %s: %w", q.session, err),
+		err = e.waitErr(waitCtx, fmt.Errorf("locking session %s: %w", q.session, err),
 			held(errNoTime, "Gordon could not lock Session %s in time: another ask holds it.", q.session))
+		if waitCtx.Err() != nil {
+			// Another ask held the Session for the whole wait: it is busy.
+			return e.handOff(ctx, q, err)
+		}
+		return err
 	}
 	if t == nil {
-		if errors.Is(err, errBusy) {
-			// The journal was read: another turn holds the ask back.
+		if errors.Is(err, errBusy) || errors.Is(err, errPlanHanded) {
+			// The journal was read: another turn holds the ask back, or
+			// its planning request went to a plan run instead.
 			return err
 		}
 		// Out of time before the journal told where the ask stands.
@@ -67,8 +73,9 @@ func (e *Executor) converse(ctx context.Context, target string, q ask, s kelos.S
 // post finds the message in the runtime's journal, or posts it when the
 // Session (its pod pod) has no other turn under way or waiting, after
 // its refresh command when it has one; a planning request only while it
-// is pending (planPostable), marked planning once posted or found (a
-// mark that failed after the post is made on the retry). The pending
+// is pending and not handed off (planPostable), marked planning just
+// before it is posted, or when found; one the Session is too busy for
+// goes to a plan run when its project runs plans so (handOff). The pending
 // check is a read before the post, not a lock across it: a request
 // superseded in between is still sent, and its reply archived as
 // superseded (store.Store.RecordPlanReply).
@@ -80,8 +87,8 @@ func (e *Executor) post(ctx, waitCtx context.Context, rt *runtime, q ask, pod st
 		return t, e.markPlanning(ctx, q)
 	}
 	if b := rt.conv.blocker(); b != nil {
-		return nil, held(outcome.Deferred(reasonError{errBusy, b.describe()}, LimitSession, e.BusyDelay),
-			"Session %s is busy with another turn.", q.session)
+		return nil, e.handOff(ctx, q, held(outcome.Deferred(reasonError{errBusy, b.describe()}, LimitSession,
+			e.BusyDelay), "Session %s is busy with another turn.", q.session))
 	}
 	if err := e.refresh(ctx, waitCtx, q, pod); err != nil {
 		return nil, err
@@ -98,11 +105,12 @@ func (e *Executor) post(ctx, waitCtx context.Context, rt *runtime, q ask, pod st
 	} else {
 		token = e.askToken(q.spec.Task, q.spec.Variant)
 	}
-	t, err := rt.send(q.id, Message(q.spec, q.spec.Task, token))
-	if err != nil {
-		return t, err
+	// Marked before the send: a request marked planning may be in the
+	// journal, and is never handed to a plan run (handOff).
+	if err := e.markPlanning(ctx, q); err != nil {
+		return nil, err
 	}
-	return t, e.markPlanning(ctx, q)
+	return rt.send(q.id, Message(q.spec, q.spec.Task, token))
 }
 
 // await reads until t ends, interrupting it once it runs past its

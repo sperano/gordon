@@ -3,18 +3,18 @@
 	// a change is saved at once.
 	import { failure } from './newtask';
 	import {
-		accountStateLabel,
 		choiceLabel,
 		choiceNames,
 		coreOptions,
-		DEFAULT_ACCOUNT_REASON,
 		deploymentDefaultLabel,
 		memoryOptions,
-		withAccountSetting,
 		type GlobalSettings,
 		type GlobalSettingsEdit,
 		type ResourceDefaults
 	} from './settings';
+	import { accountStateLabel, DEFAULT_ACCOUNT_REASON, withAccountSetting } from './settingsaccounts';
+	import GlobalAgentDefaults from './GlobalAgentDefaults.svelte';
+	import type { AgentDefaults } from './agentdefaults';
 
 	interface Props {
 		settings: GlobalSettings;
@@ -61,6 +61,11 @@
 		const stored = settings.resourceDefaults[key];
 		const resourceDefaults = { ...settings.resourceDefaults, [key]: select.value === '' ? null : select.value };
 		void send({ autoMerge: settings.autoMerge, resourceDefaults }, () => (select.value = stored ?? ''));
+	}
+
+	/** Saves the default agents picked (Gordon takes all three at once). */
+	function pickAgents(agentDefaults: AgentDefaults, restore: () => void) {
+		void send({ autoMerge: settings.autoMerge, agentDefaults }, restore);
 	}
 
 	/** Saves name's account turned on or off; Gordon refuses this for the default account. */
@@ -135,6 +140,7 @@
 			live run keeps what it started with.
 		</p>
 	{/if}
+	<GlobalAgentDefaults defaults={settings.agentDefaults} agents={settings.agents} {busy} onpick={pickAgents} />
 	{#if settings.accounts.length > 0}
 		<h3 id={`${uid}-accounts-title`}>Subscription accounts</h3>
 		<ul class="accounts" aria-labelledby={`${uid}-accounts-title`}>

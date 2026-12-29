@@ -40,13 +40,16 @@ export function planningCancellable(state: PlanningState): boolean {
 	return planningInProgress(state) && state !== 'PLAN_READY';
 }
 
-/** session-unavailable (route.PlanningReasonUnavailable) and turn-ended (route.PlanningReasonTurnEnded), the two reasons a planning request fails. */
+/** Why a planning request fails: on its Session, session-unavailable (route.PlanningReasonUnavailable) and turn-ended (route.PlanningReasonTurnEnded); on the plan run a busy Session handed it to, run-refused, run-failed and run-gone (route.PlanningReasonRun*). */
 const FAILED_REASON_TEXT: Record<string, string> = {
 	'session-unavailable': 'The project Session is unavailable.',
-	'turn-ended': "The project Session's turn ended without finishing."
+	'turn-ended': "The project Session's turn ended without finishing.",
+	'run-refused': 'Its plan run could not be started.',
+	'run-failed': 'Its plan run failed.',
+	'run-gone': 'Its plan run was stopped before it finished.'
 };
 
-/** Why a failed request stopped, in words; the bare reason when it names neither known one. */
+/** Why a failed request stopped, in words; the bare reason when it names no known one. */
 export function planningFailedText(reason: string | null): string {
 	return (reason && FAILED_REASON_TEXT[reason]) || reason || 'The project Session could not be reached.';
 }
@@ -59,6 +62,14 @@ export function planningOutcomeText(o: Outcome): string {
 /** Whether a task is a saved idea as planning goes: never planned, or its last request superseded by the owner. A failed request is the planning panel's to retry. */
 export function savedIdea(planning: PlanningActivity | null | undefined): boolean {
 	return !planning || planning.state === 'SUPERSEDED';
+}
+
+/** kept (route.PlanningReasonKept): the reason a request is superseded once its plan is kept for later (keepPlan). */
+export const PLANNING_REASON_KEPT = 'kept';
+
+/** Whether the latest request ended with its plan kept for later (keepPlan): the task is back in the backlog, its plan still approvable. */
+export function planKept(planning: PlanningActivity | null | undefined): boolean {
+	return planning?.state === 'SUPERSEDED' && planning.reason === PLANNING_REASON_KEPT;
 }
 
 /** Whether a planning request is under way, before the Session answered: neither Plan Now nor Start is offered then (the board shows View planning, the planning panel Cancel planning). */

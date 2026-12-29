@@ -160,7 +160,9 @@ func (r *Reaper) projects() []string {
 }
 
 // sort groups the failed runs whose Task the limit stopped, decides the
-// others (none), and reports the groups with a Task still unfinished. A
+// others (none: a plan run's stop included, whose end failed its
+// planning request, submit.PlanRuns), and reports the groups with a Task
+// still unfinished. A
 // run whose Task is not listed is left for the observer (it is gone); one
 // whose listed Task is another generation's or submitter's is none of
 // this run's business.
@@ -179,7 +181,8 @@ func (r *Reaper) sort(ctx context.Context, failed []store.FailedRun, tasks []kel
 		t, ok := byName[f.Name]
 		switch {
 		case !ok:
-		case t.Metadata.Annotations[inboxAnnotation] != fmt.Sprint(f.InboxID) || !t.LimitStop():
+		case t.Metadata.Annotations[inboxAnnotation] != fmt.Sprint(f.InboxID) || !t.LimitStop() ||
+			f.Identity.Family == run.TaskPlan:
 			errs = append(errs, r.decide(ctx, f, store.LimitNone, nil, nil))
 		default:
 			groups[groupKey(t)] = append(groups[groupKey(t)], stopped{f, t})

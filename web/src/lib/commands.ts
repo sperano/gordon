@@ -638,9 +638,18 @@ export interface Progress {
 /** The chat mode's stored detail on a transcript entry. */
 const ASK_DETAIL = 'ask';
 
-/** A transcript entry's detail as shown: the stored `ask` reads as chat. */
+/** The Plan Now command's stored detail on a transcript entry. */
+const PLAN_NOW_DETAIL = 'plan-now';
+
+/** A transcript entry's detail as shown: the stored `ask` reads as chat, `plan-now` as planning. */
 export function detailLabel(detail: string): string {
-	return detail === ASK_DETAIL ? 'chat' : detail;
+	if (detail === ASK_DETAIL) {
+		return 'chat';
+	}
+	if (detail === PLAN_NOW_DETAIL) {
+		return 'planning';
+	}
+	return detail;
 }
 
 /** The details of a message the owner sent through Gordon: ask, do, and plan, a former mode still in old threads (nothing new is sent as one). */

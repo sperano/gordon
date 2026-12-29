@@ -9,6 +9,7 @@
 	import NewTaskExecutionSettings from './NewTaskExecutionSettings.svelte';
 	import RelationPicker from './RelationPicker.svelte';
 	import {
+		BLANK_IDEA,
 		draftProblem,
 		emptyDraft,
 		failure,
@@ -222,8 +223,8 @@
 		}
 	}
 
-	/** Stores the task: for later, with its first message (send), asked
-	 * first (ASK_FIRST, QuickAdd only), or planned now (PLAN_NOW). A retry
+	/** Stores the task: for later, with its first message (send), or
+	 * planned now (PLAN_NOW). A retry
 	 * after a failure sends the same key, so the task is created once; in
 	 * another project only once the owner confirmed (confirmed), when the
 	 * earlier attempt may be stored. */
@@ -239,7 +240,7 @@
 		}
 		const problem = draftProblem(draft, options, send);
 		if (problem !== '') {
-			error = problem;
+			error = problem === BLANK_IDEA ? undefined : problem;
 			notice = undefined;
 			return;
 		}
@@ -463,7 +464,7 @@
 		<p class="muted">{sendHint}</p>
 		<div class="action">
 			<button type="submit" disabled={busy || uploading.length > 0 || saveProblem !== ''}>Save for later</button>
-			{#if saveProblem}
+			{#if saveProblem !== '' && saveProblem !== BLANK_IDEA}
 				<p class="problem">{saveProblem}</p>
 			{/if}
 		</div>
@@ -476,7 +477,7 @@
 			>
 				Plan Now <span class="shortcut"><kbd>Ctrl</kbd>+<kbd>Enter</kbd></span>
 			</button>
-			{#if planNowProblem}
+			{#if planNowProblem !== '' && planNowProblem !== BLANK_IDEA}
 				<p class="problem">{planNowProblem}</p>
 			{/if}
 		</div>
@@ -484,7 +485,7 @@
 			<button type="button" disabled={busy || uploading.length > 0 || startProblem !== ''} onclick={() => submit(true)}
 				>{send}</button
 			>
-			{#if startProblem}
+			{#if startProblem !== '' && startProblem !== BLANK_IDEA}
 				<p class="problem">{startProblem}</p>
 			{/if}
 		</div>

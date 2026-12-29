@@ -24,7 +24,8 @@ var ErrNoGlobalSettings = errors.New("no global settings row")
 // GlobalSettings are the owner's settings that are no project's (the
 // global_settings row): AutoMerge is the auto-merge default of every
 // project whose own (ProjectSettings.AutoMerge) is unset, Resources the
-// cores and memory defaults of every project whose own are unset.
+// cores and memory defaults of every project whose own are unset, Agents
+// the default agents (AgentDefaults).
 type GlobalSettings struct {
 	AutoMerge bool
 	// Resources are always set by a read; a write leaves the stored ones
@@ -35,6 +36,10 @@ type GlobalSettings struct {
 	// column), by name: always set by a read, empty when every account
 	// is on; a write leaves the stored ones as they are when nil.
 	Accounts route.AccountSettings
+	// Agents are the default agents: always set by a read; a write
+	// leaves the stored ones as they are when nil (a client that
+	// predates them).
+	Agents *AgentDefaults
 	// UpdatedAt is set by the store; writes ignore it.
 	UpdatedAt time.Time
 	// UpdatedBy is who made the last edit, empty for a row never edited;
@@ -43,12 +48,14 @@ type GlobalSettings struct {
 }
 
 const globalSettingsColumns = `auto_merge, coalesce(default_cores, ''), coalesce(default_memory, ''), accounts,
-	updated_at, coalesce(updated_by, '')`
+	updated_at, coalesce(updated_by, ''), coalesce(default_agent, ''), coalesce(chat_agent, ''),
+	coalesce(plan_agent, '')`
 
 func scanGlobalSettings(row pgx.Row) (GlobalSettings, error) {
-	g := GlobalSettings{Resources: &ResourceDefaults{}}
+	g := GlobalSettings{Resources: &ResourceDefaults{}, Agents: &AgentDefaults{}}
 	var accounts []byte
-	err := row.Scan(&g.AutoMerge, &g.Resources.Cores, &g.Resources.Memory, &accounts, &g.UpdatedAt, &g.UpdatedBy)
+	err := row.Scan(&g.AutoMerge, &g.Resources.Cores, &g.Resources.Memory, &accounts, &g.UpdatedAt, &g.UpdatedBy,
+		&g.Agents.Implementation, &g.Agents.Chat, &g.Agents.Plan)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return GlobalSettings{}, ErrNoGlobalSettings
 	}
@@ -85,7 +92,8 @@ func (s *Store) GlobalSettings(ctx context.Context) (GlobalSettings, error) {
 // UpdateGlobalSettings replaces the global settings with g and returns
 // the stored row, recording g.UpdatedBy as its editor; ErrNoEditor
 // without one. A nil g.Resources keeps the stored cores and memory
-// defaults, and a nil g.Accounts the stored accounts' settings.
+// defaults, a nil g.Accounts the stored accounts' settings, and a nil
+// g.Agents the stored default agents.
 func (s *Store) UpdateGlobalSettings(ctx context.Context, g GlobalSettings) (GlobalSettings, error) {
 	if g.UpdatedBy == "" {
 		return GlobalSettings{}, ErrNoEditor
@@ -94,17 +102,20 @@ func (s *Store) UpdateGlobalSettings(ctx context.Context, g GlobalSettings) (Glo
 	if err != nil {
 		return GlobalSettings{}, err
 	}
-	if g.Resources == nil {
-		return scanGlobalSettings(s.pool.QueryRow(ctx, `UPDATE global_settings
-			SET auto_merge = $1, accounts = coalesce($3::jsonb, accounts), updated_at = now(), updated_by = $2
-			RETURNING `+globalSettingsColumns,
-			g.AutoMerge, g.UpdatedBy, accounts))
+	set := optionalSet{args: []any{g.AutoMerge, g.UpdatedBy, accounts}}
+	if g.Resources != nil {
+		set.text("default_cores", g.Resources.Cores)
+		set.text("default_memory", g.Resources.Memory)
+	}
+	if g.Agents != nil {
+		set.text("default_agent", g.Agents.Implementation)
+		set.text("chat_agent", g.Agents.Chat)
+		set.text("plan_agent", g.Agents.Plan)
 	}
 	return scanGlobalSettings(s.pool.QueryRow(ctx, `UPDATE global_settings
-		SET auto_merge = $1, default_cores = nullif($3, ''), default_memory = nullif($4, ''),
-			accounts = coalesce($5::jsonb, accounts), updated_at = now(), updated_by = $2
-		RETURNING `+globalSettingsColumns,
-		g.AutoMerge, g.UpdatedBy, g.Resources.Cores, g.Resources.Memory, accounts))
+		SET auto_merge = $1, `+set.clause+`accounts = coalesce($3::jsonb, accounts), updated_at = now(),
+			updated_by = $2
+		RETURNING `+globalSettingsColumns, set.args...))
 }
 
 // AccountSettings reads the subscription accounts' settings (the global

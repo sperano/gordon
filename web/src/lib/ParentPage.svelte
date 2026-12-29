@@ -182,6 +182,7 @@
 				{ondecide}
 				busy={deciding || !decide}
 				startable={!isClosed(graph.task.status) && !graph.task.archived}
+				planPending={graph.planPending ?? false}
 			/>
 		{/if}
 		{#if graph.subtasks.length === 0}

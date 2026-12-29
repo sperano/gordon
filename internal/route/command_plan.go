@@ -23,7 +23,7 @@ func (r Router) runPlanCommand(res *commanded, c event.Command, proj profile.Pro
 	case event.CommandApprovePlan:
 		r.cmdApprovePlan(res, proj, c, t, st, led)
 	case event.CommandKeepPlan:
-		cmdKeepPlan(&res.fd, c, t, st)
+		cmdKeepPlan(res, c, t, st, led)
 	default:
 		return false
 	}
@@ -63,16 +63,33 @@ func planRevision(fd *FamilyDecision, c event.Command, t event.Task, st State) *
 }
 
 // cmdKeepPlan keeps the named revision, the latest, as an unapproved
-// draft: nothing is written but the command's transcript entry. The
-// approved revision is no draft to keep (ReasonPlanApproved, refused).
-func cmdKeepPlan(fd *FamilyDecision, c event.Command, t event.Task, st State) {
-	if planRevision(fd, c, t, st) == nil {
+// draft for later: the keep recorded (Decision.PlanKept), the answered
+// planning request that put the task in waiting on the owner superseded
+// (PlanningReasonKept), and the task back in the backlog. The revision
+// stays approvable. Refused as planRevision says, the approved revision
+// being no draft to keep (ReasonPlanApproved, refused), and on a task
+// its planning does not hold waiting on the owner
+// (ReasonNotWaitingOnPlan); the revision kept already, its task still
+// in the backlog, is a duplicate (ReasonPlanKept).
+func cmdKeepPlan(res *commanded, c event.Command, t event.Task, st State, led Ledger) {
+	fd := &res.fd
+	switch {
+	case planRevision(fd, c, t, st) == nil:
 		if fd.Reason == ReasonPlanApproved {
 			refuse(fd, ReasonPlanApproved)
 		}
-		return
+	case st.Planning == nil:
+		fd.Outcome, fd.Reason = Retry, ReasonStateUnavailable
+	case st.Plan.Kept == c.Revision && led.TaskStatus(t.ID) == StatusBacklog:
+		fd.Outcome, fd.Reason = Duplicate, ReasonPlanKept
+	case !planningHeldStart(t, st, led):
+		refuse(fd, ReasonNotWaitingOnPlan)
+	default:
+		fd.Outcome = Act
+		res.kept = &PlanKeep{Task: t.ID, Revision: c.Revision}
+		res.planning = &PlanningChange{Task: t.ID, Reason: PlanningReasonKept, From: PlanningAnswered}
+		res.status = change(t.ID, StatusBacklog, StatusWaitingOnYou)
 	}
-	fd.Outcome = Act
 }
 
 // cmdApprovePlan approves the named revision, the latest, of t's plan

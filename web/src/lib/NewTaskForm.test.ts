@@ -289,10 +289,11 @@ describe('NewTaskForm', () => {
 		expect(screen.getByRole('status').textContent).toContain('“Rotate the keys” is on its way to gordon');
 	});
 
-	it('says why each action is unavailable beside it, while the idea is blank', () => {
+	it('disables every action, saying nothing beside it, while the idea is blank', () => {
 		mount();
 		// Save for later takes a blank idea no better than the others: all three need one.
-		expect(screen.getAllByText('Write the idea.')).toHaveLength(3);
+		expect(screen.queryByText('Write the idea.')).toBeNull();
+		expect(document.querySelectorAll('.action .problem')).toHaveLength(0);
 		expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Save for later' }).disabled).toBe(true);
 		expect(screen.getByRole<HTMLButtonElement>('button', { name: /Plan Now/ }).disabled).toBe(true);
 		expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Chat now' }).disabled).toBe(true);
@@ -317,12 +318,25 @@ describe('NewTaskForm', () => {
 		expect(screen.getAllByText('gordon has no default agent: pick one.')).toHaveLength(2);
 	});
 
-	it('sends nothing without an idea', async () => {
+	// The disabled button never reaches submit; the Ctrl+Enter path, which
+	// does, is pinned in NewTaskFormPlanNow.test.ts.
+	it('sends nothing without an idea: its send button is disabled', async () => {
 		const { created } = mount();
-		await fireEvent.click(screen.getByRole('button', { name: 'Chat now' }));
+		const send = screen.getByRole<HTMLButtonElement>('button', { name: 'Chat now' });
+		expect(send.disabled).toBe(true);
+		await fireEvent.click(send);
 		await settle();
 		expect(created).toEqual([]);
-		expect(screen.getByRole('alert').textContent).toBe('Write the idea.');
+	});
+
+	// Enter in a field submits the form whatever the disabled button says:
+	// that path reaches submit and must still send nothing and say nothing.
+	it('sends nothing and sets no alert when the form is submitted with a blank idea', async () => {
+		const { created } = mount();
+		await fireEvent.submit(document.querySelector('form')!);
+		await settle();
+		expect(created).toEqual([]);
+		expect(screen.queryByRole('alert')).toBeNull();
 	});
 
 	it('keeps the draft and its key when the save fails', async () => {

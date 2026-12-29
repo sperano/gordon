@@ -25,7 +25,7 @@
 	import { ChatReadMarker, type MarkChatRead } from './chatreads';
 	import ReplyBox from './ReplyBox.svelte';
 	import TaskDescription from './TaskDescription.svelte';
-	import { descriptionAddable, type DescriptionsApi } from './description';
+	import { descriptionEditable, type DescriptionsApi } from './description';
 	import RunBlock from './RunBlock.svelte';
 	import WaitingRun from './WaitingRun.svelte';
 	import TaskHeader from './TaskHeader.svelte';
@@ -75,6 +75,7 @@
 	import type { PasteTarget } from './pasteattach.svelte';
 	import type { PriorityApi, PriorityState } from './priority';
 	import type { TagsApi, TagsState } from './tags';
+	import type { TitleApi, TitleState } from './title';
 	import type { SnoozeApi, SnoozeState } from './snooze';
 	import type { ShownChange } from './RelationChanges.svelte';
 	import {
@@ -109,6 +110,7 @@
 	import { ThreadState, type Defer } from './threadstate.svelte';
 	import { loadHidePRNotices, saveHidePRNotices, shownItems } from './threadprefs';
 	import { localStore } from './theme';
+	import { planAwaitsDecision } from './plan';
 
 	interface Props {
 		id: string;
@@ -144,6 +146,8 @@
 		priority?: PriorityApi;
 		/** Sets the task's tags; without it the tags are only shown. */
 		tags?: TagsApi;
+		/** Edits the task's title; without it the title is only shown. */
+		titles?: TitleApi;
 		/** How often the page reads its surroundings again while a relation or a decision it sent is not shown. */
 		relationPollMs?: number;
 		/** How often it asks what became of a command the transcript holds nothing of yet. */
@@ -188,6 +192,7 @@
 		snooze,
 		priority,
 		tags,
+		titles,
 		relationPollMs = RELATION_POLL_MS,
 		outcomePollMs = STORED_OUTCOME_POLL_MS,
 		podPollMs = WAITING_POD_POLL_MS,
@@ -279,7 +284,7 @@
 	const loadingRuns = new Set<string>();
 	let sideReading = false;
 	let sideAgain = false;
-	/** The snooze, priority, tags and description writes so far: a side read started before the latest one holds what it replaced. */
+	/** The snooze, priority, tags, title and description writes so far: a side read started before the latest one holds what it replaced. */
 	let localWrites = 0;
 
 	const items = $derived(
@@ -580,7 +585,7 @@
 	}
 
 	/** Shows the snooze, priority or tags a write answered. */
-	function written(state: SnoozeState | PriorityState | TagsState) {
+	function written(state: SnoozeState | PriorityState | TagsState | TitleState) {
 		localWrites++;
 		page?.setTask({ ...page.task, ...state });
 	}
@@ -736,7 +741,7 @@
 				<GlobalChatHeader api={globalChat} pollMs={switchPollMs} />
 			{:else if chat}
 				<ProjectChatHeader project={page.task.project} api={projectChats} />
-				<!-- The tasks its asks filed (create_task) wait for the owner's go here. -->
+				<!-- Tasks its asks filed as proposals before create_task filed backlog tasks wait for the owner's go here. -->
 				<TaskProposals
 					{id}
 					ownProposal={null}
@@ -764,6 +769,8 @@
 				onpriority={written}
 				{tags}
 				ontags={written}
+				title={titles}
+				ontitle={written}
 				now={clock}
 				edits={relations && search
 					? {
@@ -774,6 +781,18 @@
 							ondismiss: (key) => outbox.dismiss(key)
 						}
 					: undefined}
+			/>
+			<TaskDescription
+				description={page.side.description}
+				format={page.side.descriptionFormat}
+				attachments={page.side.attachments}
+				onsave={descriptions &&
+				!page.task.archived &&
+				descriptionEditable(page.task.status, page.side.planning !== null || page.side.plan !== null)
+					? (text) => saveDescription(descriptions, text)
+					: undefined}
+				archived={page.task.archived}
+				paste={pasteTarget}
 			/>
 			<PlanningPanel
 				{id}
@@ -792,7 +811,6 @@
 				status={page.task.status}
 				openBlockers={page.task.openBlockers ?? 0}
 				archived={page.task.archived}
-				originalIdea={page.side.planApproval?.applied ? page.side.planApproval.originalDescription : page.side.description}
 				plan={page.side.plan}
 				approval={page.side.planApproval}
 				coreChoices={page.side.coreChoices}
@@ -818,6 +836,7 @@
 				ownProposal={page.side.ownProposal}
 				closed={page.task.status === 'DONE' || page.task.status === 'WONT_DO'}
 				archived={page.task.archived}
+				planPending={planAwaitsDecision(page.side.plan, page.side.planApproval)}
 				agentSubtasks={page.side.agentSubtasks}
 				{decide}
 				outcome={commands?.outcome}
@@ -829,14 +848,6 @@
 				setResources={commands?.setResources}
 				agents={page.side.agents}
 				setAgent={commands?.setAgent}
-			/>
-			<TaskDescription
-				description={page.side.description}
-				format={page.side.descriptionFormat}
-				attachments={page.side.attachments}
-				onsave={descriptions && !page.task.archived ? (text) => saveDescription(descriptions, text) : undefined}
-				paste={pasteTarget}
-				addable={descriptionAddable(page.task.status, page.side.planning !== null || page.side.plan !== null)}
 			/>
 			{/if}
 			{#if error}

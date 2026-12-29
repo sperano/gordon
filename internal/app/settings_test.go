@@ -19,6 +19,13 @@ import (
 type fakeSeeder struct {
 	seeds []store.ProjectSettings
 	err   error
+	// global is the global settings' read, globalErr its failure.
+	global    store.GlobalSettings
+	globalErr error
+}
+
+func (f *fakeSeeder) GlobalSettings(context.Context) (store.GlobalSettings, error) {
+	return f.global, f.globalErr
 }
 
 func (f *fakeSeeder) SeedProjectSettings(_ context.Context, seeds []store.ProjectSettings) (int, error) {
@@ -59,6 +66,39 @@ func TestSeedProjectSettingsFailure(t *testing.T) {
 	err := seedProjectSettings(context.Background(), seedConfig(nil), &fakeSeeder{err: down}, discardLog())
 	if !errors.Is(err, down) || err.Error() != "seeding project settings: down" {
 		t.Fatalf("seedProjectSettings = %v, want the wrapped store error", err)
+	}
+}
+
+// TestSeedProjectSettingsTakesTheGlobalAgent: a new project's row takes
+// the global implementation agent, and a database without the global
+// settings' row seeds as before.
+func TestSeedProjectSettingsTakesTheGlobalAgent(t *testing.T) {
+	cfg := seedConfig(nil)
+	cfg.Routing.Variants = map[string]profile.Variant{"claude-opus": {}, "gpt-sol": {}}
+	for name, c := range map[string]struct {
+		f    *fakeSeeder
+		want string
+	}{
+		"global agent": {&fakeSeeder{global: store.GlobalSettings{Agents: &store.AgentDefaults{
+			Implementation: "gpt-sol"}}}, "gpt-sol"},
+		"none set":  {&fakeSeeder{global: store.GlobalSettings{Agents: &store.AgentDefaults{}}}, "claude-opus"},
+		"no row":    {&fakeSeeder{globalErr: store.ErrNoGlobalSettings}, "claude-opus"},
+		"no agents": {&fakeSeeder{}, "claude-opus"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			if err := seedProjectSettings(context.Background(), cfg, c.f, discardLog()); err != nil {
+				t.Fatal(err)
+			}
+			if len(c.f.seeds) != 1 || c.f.seeds[0].DefaultAgent != c.want {
+				t.Fatalf("seeds %+v, want agent %s", c.f.seeds, c.want)
+			}
+		})
+	}
+	down := errors.New("down")
+	f := &fakeSeeder{globalErr: down}
+	err := seedProjectSettings(context.Background(), cfg, f, discardLog())
+	if !errors.Is(err, down) || err.Error() != "reading the global settings: down" || f.seeds != nil {
+		t.Fatalf("seedProjectSettings = %v, seeds %+v, want the wrapped read error and no seed", err, f.seeds)
 	}
 }
 

@@ -222,7 +222,8 @@ func (s StateReader) readTaskState(ctx context.Context, ev event.Event, need rou
 	if st.TaskResources != nil {
 		errs = append(errs, s.readOffAccounts(ctx, st))
 	}
-	if (need.TaskPullRequest || need.ProjectDefaults || need.RelationCycle || need.Thread) && st.Task != nil {
+	if (need.TaskPullRequest || need.ProjectDefaults || need.AskAgents || need.RelationCycle || need.Thread) &&
+		st.Task != nil {
 		errs = append(errs, s.readCommand(ctx, need, ev, st))
 	}
 	if need.NewTaskDefaults {

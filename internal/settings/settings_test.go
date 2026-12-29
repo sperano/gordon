@@ -50,14 +50,14 @@ func TestSeeds(t *testing.T) {
 		{Project: "ds", DefaultAgent: "deepseek", DefaultMode: store.ModeAsk, DefaultEffort: "",
 			Reviewers: []string{"pr-challenger"}, ConcurrencySlots: 0, FixSuggestions: true},
 	}
-	if got := Seeds(testConfig(), limits); !reflect.DeepEqual(got, want) {
+	if got := Seeds(testConfig(), limits, ""); !reflect.DeepEqual(got, want) {
 		t.Fatalf("Seeds =\n%+v\nwant\n%+v", got, want)
 	}
 }
 
 func TestSeedsWithoutReviewersIsAnEmptyList(t *testing.T) {
 	cfg := profile.Config{DefaultVariant: "a", Projects: []profile.Project{{Name: "p"}}}
-	got := Seeds(cfg, dispatch.Limits{})
+	got := Seeds(cfg, dispatch.Limits{}, "")
 	if len(got) != 1 || got[0].Reviewers == nil || len(got[0].Reviewers) != 0 {
 		t.Fatalf("Seeds = %+v, want one project with an empty, non-nil reviewer list", got)
 	}

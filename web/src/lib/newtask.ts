@@ -228,22 +228,15 @@ export async function loadRelationTask(
   ).task;
 }
 
-/** The new-task views' third choice, beside saving for later (false)
- * and sending now (true): the task is created as a DO task and its text
- * goes to the project's ask session first, which answers it or proposes
- * a plan of subtasks for the owner to approve and start. Superseded, on
- * the full new-task form, by Plan Now (PLAN_NOW); QuickAdd's line still
- * offers it. */
-export const ASK_FIRST = "ask-first";
-
-/** The new-task form's primary action, beside saving for later (false)
+/** The new-task views' Plan Now (the form's primary action, the quick-add
+ * line's Ctrl+Enter), beside saving for later (false)
  * and starting now (true): the task is created as a DO task and its
  * project Session is asked for a plan revision to review (Task.planning);
  * nothing is started. */
 export const PLAN_NOW = "plan-now";
 
-/** How a new task is stored: for later, sent now, asked first, or planned now. */
-export type Send = boolean | typeof ASK_FIRST | typeof PLAN_NOW;
+/** How a new task is stored: for later, sent now, or planned now. */
+export type Send = boolean | typeof PLAN_NOW;
 
 /** Whether a task of project o may be asked first: only in a project with an ask lane. */
 export function askFirstOffered(o: NewTaskProject | undefined): boolean {
@@ -310,9 +303,8 @@ export interface CreateVariables extends Record<string, unknown> {
 /** The mutation's variables for draft under key: a field left at its
  * default is left out, so the worker takes the project's own when it
  * decides. send is the form's send button (Chat now or Do now, after
- * the mode), ASK_FIRST (no mode is sent, Gordon makes the task a DO task
- * and its text is its first ask), or PLAN_NOW (no mode either, its text
- * goes to the project Session as a planning request). */
+ * the mode), or PLAN_NOW (no mode is sent, Gordon makes the task a DO
+ * task and its text goes to the project Session as a planning request). */
 export function createVariables(
   draft: Draft,
   key: string,
@@ -323,15 +315,13 @@ export function createVariables(
     manualSteps: draft.manualSteps,
     autoMerge: draft.autoMerge,
   };
-  if (send === ASK_FIRST) {
-    fields.askFirst = true;
-  } else if (send === PLAN_NOW) {
+  if (send === PLAN_NOW) {
     fields.planNow = true;
   } else {
     fields.mode = draft.mode;
     fields.send = send;
   }
-  if (send !== ASK_FIRST && send !== PLAN_NOW && draft.mode === "OPS" && draft.opsTarget !== "") {
+  if (send !== PLAN_NOW && draft.mode === "OPS" && draft.opsTarget !== "") {
     fields.opsTarget = draft.opsTarget;
   }
   if (draft.agent !== "") {
@@ -548,24 +538,26 @@ function opsTargetOf(
   return target !== "" && targets.includes(target) ? target : (targets[0] ?? "");
 }
 
+/** draftProblem's answer for a blank idea. The new-task form only disables
+ * its buttons on it, saying nothing; the quick-add bar, with no buttons to
+ * disable, refuses the line with its parser's own reason. */
+export const BLANK_IDEA = "Write the idea.";
+
 /** Why draft cannot be stored as send says yet; '' when it can. The idea
  * (the title, else the description) must say something; an agent is
- * required only once send starts something (Start Now, else Plan Now or
- * Ask first, which each check their own project condition): Save for
+ * required only once send starts something (Start Now, else Plan Now,
+ * which checks its own project condition): Save for
  * later takes a project with no default agent all the same. */
 export function draftProblem(draft: Draft, options: NewTaskProject[], send: Send = false): string {
   const o = projectOptions(options, draft.project);
   if (!o) {
     return "Pick a project.";
   }
-  if (send === ASK_FIRST) {
-    return askFirstProblem(draft, o);
-  }
   if (send === PLAN_NOW) {
     return planNowProblem(draft, o);
   }
   if (noticeTitle(draft) === "") {
-    return "Write the idea.";
+    return BLANK_IDEA;
   }
   if (send !== false && draft.agent === "" && o.defaultAgent === null) {
     return `${o.project} has no default agent: pick one.`;
@@ -576,27 +568,13 @@ export function draftProblem(draft: Draft, options: NewTaskProject[], send: Send
   return "";
 }
 
-/** Why draft cannot be asked first in project o; '' when it can. */
-function askFirstProblem(draft: Draft, o: NewTaskProject): string {
-  if (!askFirstOffered(o)) {
-    return `${o.project} has no chat lane: its tasks cannot be chatted first.`;
-  }
-  if (noticeTitle(draft) === "") {
-    return "Write what to say: a title or a description.";
-  }
-  if (draft.agent === "" && o.defaultAgent === null) {
-    return `${o.project} has no default agent: pick one.`;
-  }
-  return "";
-}
-
 /** Why draft cannot be planned now in project o; '' when it can. */
 function planNowProblem(draft: Draft, o: NewTaskProject): string {
   if (!planNowOffered(o)) {
     return `${o.project} has no chat lane: Plan Now needs one.`;
   }
   if (noticeTitle(draft) === "") {
-    return "Write the idea.";
+    return BLANK_IDEA;
   }
   if (draft.agent === "" && o.defaultAgent === null) {
     return `${o.project} has no default agent: pick one.`;
@@ -670,9 +648,6 @@ export function createdMessage(
 
 /** What follows a stored task's creation, as its notice says it. */
 export function sentThen(send: Send): string {
-  if (send === ASK_FIRST) {
-    return "its chat session answers it or proposes a plan";
-  }
   if (send === PLAN_NOW) {
     return "its project Session drafts a plan for you to review";
   }

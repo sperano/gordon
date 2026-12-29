@@ -139,14 +139,14 @@ var workerUpdates = map[string]string{
 	// A wake gains members and requests while pending (the backstop
 	// marks its tries), then fires or is cancelled; its parent is fixed.
 	"subtask_wakes": "state, members, requests, results, updated_at, fired_at, tried_at",
-	// A plan's head takes each revision's number, then its approval
-	// once, and once applied the task's original idea; its task is
-	// fixed. A plan revision has none: it is fixed once proposed.
+	// A plan's head takes each revision's number, each keep for later,
+	// then its approval once, and once applied the task's original idea;
+	// its task is fixed. A plan revision has none: it is fixed once proposed.
 	"task_plans": "latest, approved_revision, approved_by, approved_at, resolved, original_title, " +
-		"original_description, original_format, applied_at, updated_at",
-	// A task's planning takes each new request (plan-now) and where it
-	// stands; its task is fixed.
-	"task_planning": "request, state, base_revision, reason, requested_at, updated_at",
+		"original_description, original_format, applied_at, kept_revision, kept_by, kept_at, updated_at",
+	// A task's planning takes each new request (plan-now), where it
+	// stands, and its hand-off to a plan run; its task is fixed.
+	"task_planning": "request, state, base_revision, reason, requested_at, updated_at, handed, run_name",
 	// A speculative resolution is settled once; its heads are fixed.
 	"sibling_resolutions": "outcome, settled_at",
 	// An ntfy send's reservation gets its outcome; its head and attempt
@@ -435,12 +435,12 @@ var ErrSameRole = errors.New("receiver, worker and web roles must differ")
 // /v2/ API may update: a project's defaults and who edited them, never
 // its name.
 const receiverSettingsColumns = "color, default_agent, default_mode, default_effort, reviewers, concurrency_slots, " +
-	"fix_suggestions, auto_merge, updated_at, updated_by"
+	"fix_suggestions, auto_merge, chat_agent, plan_agent, updated_at, updated_by"
 
 // globalSettingsUpdate are the global_settings columns the receiver's
 // /v2/ API and the web role's settings page may update: the settings and
 // who edited them, never the row's id.
-const globalSettingsUpdate = "auto_merge, accounts, updated_at, updated_by"
+const globalSettingsUpdate = "auto_merge, accounts, default_agent, chat_agent, plan_agent, updated_at, updated_by"
 
 // webResourceDefaultColumns are the project_settings and global_settings
 // columns only the web role's settings page updates: the cores and
@@ -468,7 +468,8 @@ const receiverColumns = "source, delivery_key, request_key, kind, scope, headers
 // run streams (webTables, webRunColumns), the accounts' limit stops and
 // how a task's run ended (webCompletionColumns), edits a project's settings as
 // the receiver does (receiverSettingsColumns), edits a task's
-// description (webDescriptionColumns) and priority (webPriorityColumns),
+// description (webDescriptionColumns), title (webTitleColumns) and
+// priority (webPriorityColumns),
 // sets the owner's project
 // marks (project_marks) and stores only the web app's commands
 // (webGrants). GRANT is

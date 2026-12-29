@@ -137,36 +137,56 @@ describe('PlanningPanel', () => {
 		expect(startTask).toHaveBeenCalledWith('1', 'key-1');
 	});
 
-	it('keeps the request for later without sending anything, and hides the panel', async () => {
+	it('keeps a failed request for later with cancelPlanning, sending nothing else, and shows the recorded outcome', async () => {
+		vi.useFakeTimers();
 		const retry = vi.fn();
 		const startTask = vi.fn();
-		const cancelPlanning = vi.fn();
-		render(PlanningPanel, base({ planning: activity({ state: 'FAILED', reason: 'turn-ended' }), retry, startTask, cancelPlanning }));
+		const cancelPlanning = vi.fn(async () => receipt('cancel-planning'));
+		const outcome = vi.fn(async () => ({ state: 'recorded' as const }));
+		const ondecided = vi.fn();
+		const failed = activity({ state: 'FAILED', reason: 'turn-ended' });
+		const props = { retry, startTask, cancelPlanning, outcome, ondecided, pollMs: 1000, pollLimitMs: 3000 };
+		const { rerender } = render(PlanningPanel, base({ planning: failed, ...props }));
 		await fireEvent.click(screen.getByRole('button', { name: 'Keep for later' }));
+		expect(cancelPlanning).toHaveBeenCalledWith('1', 'key-1');
 		expect(retry).not.toHaveBeenCalled();
 		expect(startTask).not.toHaveBeenCalled();
-		expect(cancelPlanning).not.toHaveBeenCalled();
+		await vi.advanceTimersByTimeAsync(1000);
+		expect(screen.getByRole('status').textContent).toBe('Kept for later: the task stays in the backlog.');
+		expect(ondecided).toHaveBeenCalled();
+		rerender(base({ planning: { ...failed, state: 'SUPERSEDED', reason: 'cancelled' }, ...props }));
 		expect(screen.queryByRole('heading', { name: 'Planning' })).toBeNull();
 	});
 
-	it('shows a later request kept hidden by an earlier Keep for later again', () => {
-		const { rerender } = render(
+	it("shows Keep for later's refusal in place, the failed request still shown", async () => {
+		vi.useFakeTimers();
+		const cancelPlanning = vi.fn(async () => receipt('cancel-planning'));
+		const outcome = vi.fn(async () => ({ state: 'refused' as const, unchanged: false, reason: 'no-planning' }));
+		render(
 			PlanningPanel,
-			base({ planning: activity({ state: 'FAILED', reason: 'turn-ended', requestedAt: '2026-01-01T00:00:00Z' }) })
+			base({ planning: activity({ state: 'FAILED', reason: 'turn-ended' }), cancelPlanning, outcome, pollMs: 1000, pollLimitMs: 3000 })
 		);
-		fireEvent.click(screen.getByRole('button', { name: 'Keep for later' }));
-		expect(screen.queryByRole('heading', { name: 'Planning' })).toBeNull();
-		rerender(base({ planning: activity({ state: 'WAITING_FOR_SESSION', requestedAt: '2026-01-02T00:00:00Z' }) }));
-		expect(screen.getByRole('heading', { name: 'Planning' })).toBeTruthy();
+		await fireEvent.click(screen.getByRole('button', { name: 'Keep for later' }));
+		await vi.advanceTimersByTimeAsync(1000);
+		expect(screen.getAllByRole('alert').map((a) => a.textContent)).toEqual([
+			"The project Session's turn ended without finishing.",
+			'refused: no-planning'
+		]);
+	});
+
+	it('disables Keep for later without the cancelPlanning command', () => {
+		render(PlanningPanel, base({ planning: activity({ state: 'FAILED', reason: 'turn-ended' }) }));
+		expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Keep for later' }).disabled).toBe(true);
 	});
 
 	it('offers Retry, Keep for later and Start Now again once the retried request fails too', async () => {
 		vi.useFakeTimers();
 		const retry = vi.fn(async () => receipt('plan-now'));
 		const startTask = vi.fn();
+		const cancelPlanning = vi.fn();
 		const outcome = vi.fn(async () => ({ state: 'recorded' as const }));
 		const ondecided = vi.fn();
-		const props = () => ({ retry, startTask, outcome, ondecided, pollMs: 1000, pollLimitMs: 3000 });
+		const props = () => ({ retry, startTask, cancelPlanning, outcome, ondecided, pollMs: 1000, pollLimitMs: 3000 });
 		const { rerender } = render(
 			PlanningPanel,
 			base({ planning: activity({ state: 'FAILED', reason: 'turn-ended', requestedAt: '2026-01-01T00:00:00Z' }), ...props() })

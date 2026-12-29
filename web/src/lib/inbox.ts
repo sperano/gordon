@@ -17,7 +17,7 @@ export const INBOX_QUERY = `query Inbox {
   accountLimits { ${ACCOUNT_LIMIT_FIELDS} }
 }
 fragment InboxTask on TaskSummary {
-  id project title status mode agent effort local manualSteps origin updatedAt
+  id project title status mode agent effort local manualSteps origin updatedAt planAwaitingApproval
 }`;
 
 /** How often the page reads the inbox again while it is visible: the
@@ -50,6 +50,8 @@ export interface InboxTask {
 	/** What filed the task; null for the owner, or an agent other than the cluster triage agent. */
 	origin: TaskOrigin | null;
 	updatedAt: string;
+	/** Whether the task's plan waits for the owner's go: the reason it is in awaitingApproval when it is no proposed subtask. */
+	planAwaitingApproval: boolean;
 	/** The task's agent pull requests, the highest number first: read
 	 * for the ready-to-merge rows only, which link them. */
 	pullRequests?: PullRequest[];
@@ -72,7 +74,7 @@ interface InboxAnswer {
 
 export interface Inbox {
 	waitingOnYou: InboxTask[];
-	/** Agents' open subtasks waiting for the owner's go, whatever their status: in no other list. */
+	/** Agents' open subtasks and the tasks whose plan wait for the owner's go, whatever their status: in no other list. */
 	awaitingApproval: InboxTask[];
 	/** In review, the pull request's head ready to merge. */
 	readyToMerge: InboxTask[];

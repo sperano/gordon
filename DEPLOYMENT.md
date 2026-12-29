@@ -30,6 +30,9 @@ so that two changes granting different tables edit different lines.
 - `SELECT` and `UPDATE` of `auto_merge`, `accounts`, `updated_at` and
   `updated_by` (never `id`, `default_cores` or `default_memory`) on
   `global_settings` (`/v2/settings`)
+- `UPDATE` of `default_agent`, `chat_agent` and `plan_agent` on
+  `global_settings`, and of `chat_agent` and `plan_agent` on
+  `project_settings` (the default agents, see "Default agents")
 - `SELECT` of `id` and
   the status fields (`project`,
   `title`, `status`, `mode`, `agent`, `effort`, `flag_local`,
@@ -132,10 +135,12 @@ so that two changes granting different tables edit different lines.
     revision, its approval (`approved_revision`, `approved_by`,
     `approved_at`, `resolved`), the original idea its `apply-plan` keeps
     (`original_title`, `original_description`, `original_format`,
-    `applied_at`) and `updated_at`, never `task_id`; nothing deleted)
+    `applied_at`), its last keep for later (`kept_revision`, `kept_by`,
+    `kept_at`) and `updated_at`, never `task_id`; nothing deleted)
   - `task_planning` (a task's latest planning request: "Planning
     requests"; `UPDATE` of `request`, `state`, `base_revision`, `reason`,
-    `requested_at` and `updated_at`, never `task_id`; nothing deleted)
+    `requested_at`, `updated_at`, `handed` and `run_name`, never
+    `task_id`; nothing deleted)
 
   and `UPDATE` of their mutable columns only (a request's outcome and
   `executed`, a run's state, rerun fields, built Task and observed Task
@@ -271,6 +276,9 @@ so that two changes granting different tables edit different lines.
 - `UPDATE` of `auto_merge`, `accounts`, `updated_at` and `updated_by` on
   `global_settings` (the settings page's global settings,
   `updateGlobalSettings`; never `id`, no insert or delete)
+- `UPDATE` of `default_agent`, `chat_agent` and `plan_agent` on
+  `global_settings`, and of `chat_agent` and `plan_agent` on
+  `project_settings` (the settings page's default agents)
 - `UPDATE` of `default_cores` and `default_memory` on `project_settings`
   and `global_settings` (the settings page's cores and memory defaults,
   which only the web app edits: it alone knows the configured choices)
@@ -282,6 +290,9 @@ so that two changes granting different tables edit different lines.
   `description_edited_by` and `updated_at` on `tasks` (the description
   editor, `editDescription`; its transcript entry is written by a `SECURITY
   DEFINER` trigger, never by the role, which inserts no transcript entry)
+- `UPDATE` of `title`, `title_edited_at`, `title_edited_by` and `updated_at`
+  on `tasks` (the title editor, `editTitle`; its transcript entry is
+  written by a `SECURITY DEFINER` trigger, as the description editor's)
 - `SELECT` on `api_tokens`, `INSERT` of its `owner`, `name`, `token_hash`
   and `expires_at` and `UPDATE` of its `last_used_at` and `revoked_at` (no
   delete; no other role may touch the table)
@@ -587,7 +598,7 @@ failed run's built Task.
 | `memory_choices` | the memory choices a task row may name (`tasks.memory`), each an exact, unpadded name (`memory:8`) mapped to a Kubernetes memory quantity of at least one whole byte (`{"memory:8": "8Gi"}`); read on the same task as `core_choices`; a row naming a key the file no longer has rejects the Task (`task-spec-unknown-memory-choice`); after the composed pod and any cores choice, a choice sets the resulting `resources.limits.memory` and lowers a composed `resources.requests.memory` above it to the same quantity (Kubernetes refuses a request above its limit); every other resource stays as composed; aliases for one quantity (`16Gi`, `16384Mi`) may coexist; an empty or padded name, or a value that is no quantity of whole bytes (`500m`, `1.5`), fails the configuration load. Its former name, `memory_labels`, is still read; a file setting both is refused at load. Labels select nothing |
 | `arch_labels` | exact, unpadded label names mapped to a `kubernetes.io/arch` value (`{"amd64": "amd64"}`), read on a run's task's labels and, for a run on a pull request, its linked task's (a pull request's own labels select nothing; the task has no arch field, so a label is the only way to pin an architecture); every run of a labelled task, of every family, gets the requirement `kubernetes.io/arch In [<arch>]` appended to each required node-affinity term of its composed pod (one term holding only it when there is none; the rest of the affinity is untouched) and, when its runner declares one in the routing configuration's `runners.<name>.arch_images` (`{"amd64": "<image>"}`: architecture to image), that image in place of the runner's `image`; unconfigured labels are inert, aliases for one architecture may coexist, and labels selecting different architectures reject the Task (`arch-label-conflict`); an empty or padded label, architecture or `arch_images` architecture, or an empty `arch_images` image, fails the configuration load |
 | `common_secrets` | Secrets every profile may reference (the admission policy's `commonSecrets`: runner credentials, each runner account's Secret included (see "Subscription accounts"), the variants' Authentik identities, Gordon's own, the run-link token) |
-| `families` | per family (`task-implement`, `task-followup`, `pr-followup`, `pr-review`, `task-ops`, the ops runs' template, `task-aws-apply`, the aws-apply runs' template, `task-ansible-apply`, the ansible-apply runs' template, and `task-wake`, the wake runs' template (see "Agent subtasks"), whose `prompt` must quote `{{.wake}}` or the configuration is refused, and `alert-triage`, an alert batch's triage run (see "Alert triage"), required once the routing file has an `alert_triage` and whose `prompt` must quote `{{.alerts}}`, and `pr-conflict-sibling`, a speculative conflict resolution's `pr-conflict` run (see "Sibling pull requests"), whose `prompt` must quote `{{.side_branch}}`: without it Gordon starts no speculative resolution; each is required once its mode is on, and a run of the mode without it is rejected `task-spec-no-task-template`; the removed discuss mode's families (`task-discuss`, `task-followup-answer`, `task-followup-discuss`, `task-wake-discuss`) are ignored when still configured; a family keyed by its Vikunja-era name (`vikunja-implement`, `vikunja-ops`, ...) is refused as submitting no Task): `prompt`, `labels`, `annotations`, `agent_configs` (`@project` and `@mcp` expand to the project's and the variant's; any other entry starting with `@`, the former `@vikunja` included, is refused), `ttl_seconds_after_finished`, `pod_failure_policy`, `pod` |
+| `families` | per family (`task-implement`, `task-followup`, `pr-followup`, `pr-review`, `task-ops`, the ops runs' template, `task-aws-apply`, the aws-apply runs' template, `task-ansible-apply`, the ansible-apply runs' template, and `task-wake`, the wake runs' template (see "Agent subtasks"), whose `prompt` must quote `{{.wake}}` or the configuration is refused, and `alert-triage`, an alert batch's triage run (see "Alert triage"), required once the routing file has an `alert_triage` and whose `prompt` must quote `{{.alerts}}`, and `pr-conflict-sibling`, a speculative conflict resolution's `pr-conflict` run (see "Sibling pull requests"), whose `prompt` must quote `{{.side_branch}}`: without it Gordon starts no speculative resolution, and `task-plan`, a planning request's plan run (see "Plan runs"), required once a project has a `plan` profile and whose `prompt` must quote `{{.plan}}`; each is required once its mode is on, and a run of the mode without it is rejected `task-spec-no-task-template`; the removed discuss mode's families (`task-discuss`, `task-followup-answer`, `task-followup-discuss`, `task-wake-discuss`) are ignored when still configured; a family keyed by its Vikunja-era name (`vikunja-implement`, `vikunja-ops`, ...) is refused as submitting no Task): `prompt`, `labels`, `annotations`, `agent_configs` (`@project` and `@mcp` expand to the project's and the variant's; any other entry starting with `@`, the former `@vikunja` included, is refused), `ttl_seconds_after_finished`, `pod_failure_policy`, `pod` |
 | `workspaces`, `profiles`, `variants` | pod pieces per Workspace (keyed by the project's writing Workspace; they apply to its read-only copy too), per execution profile (with the `secrets` it grants and its reserved pod `labels`, which nothing else may set) and per variant (`purpose`, optional, one line of at most 200 bytes without leading or trailing whitespace on what the variant is for, which the agent MCP server's `list_agents` shows (see "Agent MCP server"), `agent_config_suffix`, `mcp_agent_config`, the variant's MCP AgentConfig (its former name `vikunja_agent_config` is refused as an unknown field), `pod`). Every routing variant and profile needs an entry, `{}` at least: a run without one is rejected (`task-spec-unknown-variant`, `task-spec-unknown-profile`) |
 | `pod` (each piece) | `labels` (profiles only), `resources`, `affinity`, `env`, `extraInitContainers`, `lastInitContainers`, `volumes`, `volumeMounts`: `resources` and `affinity` objects, each list entry an object with a `name`. Lists concatenate family, Workspace, profile, variant, then volumes repeated by `name` and volume mounts repeated by `mountPath` collapse to the first when equal and reject the Task (`task-spec-pod-invalid`) when they differ; an `env` entry, top-level or in an init container's `env`, marked `"gordonOmitIfEmpty": true` is dropped when its rendered `value` is empty and it has no `valueFrom` (a kept one loses the key), and the key is refused anywhere else; an unmarked entry whose `value` is empty stays without the `value` (the pod still gets the empty variable; the Kelos controller drops an empty `value` when it updates the Task, which the API server refuses as a spec change, so the Task never starts); every piece's `lastInitContainers` come after every piece's `extraInitContainers` (the family's `pr-opener` after the puckdb profile's `test-postgres`, as the spawners order them) |
 | `limits` | `default` and per-`variants` caps on unfinished, non-`Waiting` Tasks per variant (`task.spe.quebec/variant`, legacy Tasks and Sessions included); a Task still without a phase 15 minutes (`submit.UnstartedGrace`) after its creation was refused by the controller and is not counted, but logged and reported by `gordon_kelos_unstarted_tasks`; `0` is unbounded; a `variants` key not in `variants` is refused |
@@ -1871,7 +1882,9 @@ omitted, for none; `values-hollingsworth.yaml` sets `50` and `4`).
   its `kelos/task-<Gordon id>` head branch (`task_pull_requests`). After the
   fresh pull request, the worker reads the task's row (`tasks.agent`), its
   project's default agent (`project_settings.default_agent`, the project
-  being the repository's, or the conflict Workspace's) and the task's
+  being the repository's, or the conflict Workspace's; without a settings
+  row the global implementation agent, `global_settings.default_agent`,
+  see "Default agents") and the task's
   fresh labels (a key naming no task has none); a failed
   read retries the delivery. A follow-up or conflict runs as the row's
   agent, else the project's default agent, else `default_variant` (a name
@@ -2279,7 +2292,9 @@ names, concurrency slots (0: unbounded), the fix-suggestions flag its
 new tasks take ("GitHub lifecycle") and its auto-merge setting (below).
 At start the worker seeds the
 row of every project of the routing configuration that has none: the
-project's `auto_assign_variant` (else `default_variant`) and that variant's
+global implementation agent when it is a configured one (see "Default
+agents"), else the
+project's `auto_assign_variant` (else `default_variant`), and that variant's
 effort, mode `ask` (a project without an `ask_session` creates its
 tasks in `do`), the common reviewers then the project's stack reviewers,
 the agent's variant limit from the dispatch configuration's `limits`,
@@ -2304,12 +2319,60 @@ say, take it. It gives the task the trusted auto-merge label only while
 `auto_merge_label` and its creator are configured; without them it is
 ignored, where an explicit `auto_merge` is refused.
 
+### Default agents
+
+Three default agents, each set in the global settings and, for chat and
+planning, overridden per project (v2 migration
+`202612282247_agent_defaults.sql`; every column NULL until the owner sets
+it, so nothing changes before):
+
+- The implementation agent: a new task naming none takes its project's
+  `default_agent`. The global `default_agent` (`global_settings`) is what
+  a project without a settings row takes, before its
+  `auto_assign_variant` and `default_variant`, and what the seed gives a
+  new project's row; an existing row keeps its own. A global agent the
+  routing file no longer has is skipped.
+- The chat agent: the Session that answers a task's `ask` and the
+  project chat.
+- The planning agent: the Session that answers a `plan-now` and the
+  ask-first ask (the ask under `gordon-ask-first`).
+
+A Session's agent is the routing file's, so the chat and planning agents
+pick one of the project's ask Sessions (its `ask_session` and
+`fan_out_sessions`) by the agent it runs, never an agent of their own.
+Each is tried at two levels: the project's `chat_agent` / `plan_agent`
+(`project_settings`), then the global one; a level naming an agent none
+of the project's Sessions runs is skipped, and without either the
+project's `ask_session` answers. An edit of a project's chat or planning
+agent is refused unless one of its Sessions runs it; a global one need
+only be a configured agent, since another project may have a Session on
+it. The worker reads both levels with the fresh task of an `ask` or a
+`plan-now` (`AgentDefaults`; a failed read retries the delivery), and the
+ask's spec, its reply's author and its planning token take the chosen
+Session's agent. A `fan-out` still asks every Session.
+
+A task's conversation is the latest file Gordon stores for it (see "Ask
+conversations"), not the Session's: whichever Session answers resumes
+it, as far as its runner reads a file another runner wrote; the thread
+(`read_transcript`) holds every earlier turn either way.
+
+The web app's settings page sets them (`updateGlobalSettings`'
+`agentDefaults` and `updateProjectSettings`' `sessionAgents`, each kept
+when left out; given, it replaces each of its agents, one it leaves out
+cleared), and shows each project's Sessions and the ones answering
+now (`projectSettings`' `sessions`, `chatSession` and `planSession`);
+`openProjectChat` names the chat agent's Session.
+
 `GET /v2/projects/{name}/settings` reads a project's row, `PUT` replaces it
 with a JSON object of `default_agent`, `default_mode`, `default_effort`,
 `reviewers`, `concurrency_slots`, `fix_suggestions` and `auto_merge` (a
 boolean or null; all required), plus
 optional `color` (omitting it preserves the stored color; an empty string
-clears it). It takes nothing else and is at most 64 KiB. The edit is checked
+clears it), plus
+optional `chat_agent` and `plan_agent`, which go together (omitting both
+keeps the stored ones; one without the other is a 400; `""` follows the
+global one; each must be the agent of one of the project's ask
+Sessions, see "Default agents"). It takes nothing else and is at most 64 KiB. The edit is checked
 against the routing configuration: a configured variant, an effort its runner
 takes, configured reviewers each once, 0 to 100 slots, and a color that is
 a lowercase `#rrggbb`, one of `violet`, `teal`, `orange`, `pink`, `blue`,
@@ -2317,7 +2380,8 @@ a lowercase `#rrggbb`, one of `violet`, `teal`, `orange`, `pink`, `blue`,
 the owner's identity ("The /v2/ listener") and answer the stored row:
 `{"project","color","default_agent","default_mode",
 "default_effort","reviewers","concurrency_slots","fix_suggestions",
-"auto_merge","default_cores","default_memory","updated_at","updated_by"}`
+"auto_merge","default_cores","default_memory","chat_agent","plan_agent",
+"updated_at","updated_by"}`
 (`default_cores` and `default_memory` read only, `""` for none: see
 "Cores and memory choices"),
 where `updated_by` is the Authentik username of the last edit, empty for a
@@ -2329,9 +2393,13 @@ requests are already in flight.
 `GET /v2/settings` reads the global settings, `PUT` replaces them with
 `{"auto_merge"}` (a boolean, required) and an optional `accounts` (the
 subscription accounts' settings, see "Subscription accounts"; omitted,
-the stored ones are kept), nothing else, at most 64 KiB,
+the stored ones are kept), and
+optional `default_agent`, `chat_agent` and `plan_agent`, which go
+together (omitting all three keeps the stored ones; a partial set is a
+400; `""` for none; each must be a configured agent), nothing else, at most 64 KiB,
 last write wins, keeping the cores and memory defaults; both answer
-`{"auto_merge","default_cores","default_memory","accounts","updated_at","updated_by"}`
+`{"auto_merge","default_cores","default_memory","accounts",
+"default_agent","chat_agent","plan_agent","updated_at","updated_by"}`
 and share the project routes' identity check, bound and refusals (no
 404: the row always exists; an invalid `accounts` is a 400 naming the
 account).
@@ -2579,7 +2647,11 @@ server do not change.
   `inbox` (`waitingOnYou`, `readyToMerge` and `review`, at most 200 each, most recently
   changed first, without the tasks awaiting approval;
   `awaitingApproval`: the open tasks waiting for the owner's go, whatever
-  their status, its 200 most recently changed; neither a snoozed task nor one waiting on you while an
+  their status (an agent's proposed subtask, or a do task whose plan
+  waits: never started (a status approve-plan refuses as `in-progress`,
+  or a run of the task recorded), no revision approved, no planning
+  request under way, its `planAwaitingApproval`),
+  its 200 most recently changed; neither a snoozed task nor one waiting on you while an
   open task, neither done nor won't do, blocks it; `readyToMergePullRequests`:
   the ready tasks' agent pull requests, read at once, which the inbox links on
   their rows; `unreadChats`: the chats, the global one and the projects',
@@ -2732,10 +2804,11 @@ server do not change.
   `send` (the form's *Chat now* or *Do now* button, after
   the mode: the first message follows the creation; without
   it the task waits in the backlog) and
-  `askFirst` (the quick-add line's Shift+Enter: see "Ask-first tasks";
-  retired from the full form, which offers *Plan Now* instead) and
-  `planNow` (the form's *Plan Now* button, Ctrl+Enter: see "Planning
-  requests"). A field left out takes the
+  `askFirst` (no longer sent by the web app, whose quick-add line and
+  full form offer *Plan Now* instead; kept for other clients: see
+  "Ask-first tasks") and
+  `planNow` (the form's *Plan Now* button and the quick-add line's
+  Ctrl+Enter: see "Planning requests"). A field left out takes the
   project's default when the worker decides the command, not when it is
   stored; the mutation refuses (`bad command: <why>`) what the worker
   would refuse with the settings read now. Its answer is `{project,
@@ -3034,9 +3107,26 @@ and run prompts (`.Title`, `.description`, `.Body`) read it there.
   trigger as its owner (on the transcript keyed by the task id); an edit
   to the same text records nothing. An
   archived task is refused (`the task is archived: it is read-only`).
+  A task planned or started (out of the backlog, with a plan revision,
+  or a planning request in any state) is refused too (`the task is
+  planned or started: its description is locked`), checked on the
+  task row it locks first, so a task started, archived or planned
+  while the edit waits for that lock is refused, never edited.
 - **Prompts**: `.description_format` is `HTML` or `Markdown`. While the
   row has no description, or its read fails, a run quotes the fresh
   task's title and description (`HTML`).
+
+### Task titles
+
+- **Edited in Gordon**: **`editTitle(id, title)`** (one line, at most 250
+  bytes once its surrounding spaces are trimmed, UTF-8 without NUL)
+  writes the task's title at once (no command) and answers the task. The
+  edit joins the task's transcript as a `command` entry (detail
+  `edit-title`, author the owner, body the new title), written by a
+  trigger as its owner (v2 migration `202612282138_task_title_edits`,
+  which also adds `title_edited_at` and `title_edited_by`); an edit to the
+  same title records nothing. An archived task is refused (`the task is
+  archived: it is read-only`).
 
 ### Project settings and new projects
 
@@ -3463,7 +3553,7 @@ decided as the follow-up families decide a `/gordon` comment:
 
 | Command | Does | Then |
 | --- | --- | --- |
-| `start` | the agent assigned when the task has none (`agent` from the body, else the project's `default_agent`), then the implementation run dispatched once the assignment is made; with a task blocking it open, only the assignment, the row `queued`. A `chain` parent instead starts its chain: the agent assigned when it has none, the row `running` (`queued` while blocked) and its own decision requeued so its chain steps (unless the start assigned the agent: that update decides it) | the start notice (no label); a queued start runs once its blockers are done |
+| `start` | the agent assigned when the task has none (`agent` from the body, else the project's `default_agent`, else (no settings row) the global implementation agent when it is a configured one: see "Default agents"), then the implementation run dispatched once the assignment is made; with a task blocking it open, only the assignment, the row `queued`. A `chain` parent instead starts its chain: the agent assigned when it has none, the row `running` (`queued` while blocked) and its own decision requeued so its chain steps (unless the start assigned the agent: that update decides it) | the start notice (no label); a queued start runs once its blockers are done |
 | `restart` | the task's latest run (`task-implement`, `task-followup`, `task-wake`, `alert-triage`, or a `pr-followup`, `pr-review` or `pr-conflict` on its pull request, found by its Gordon id; the newest created) submitted again when it ended `Failed`: its failed Kelos Task deleted first (`delete-run-task`: only that run's generation and only once finished, by its uid; one gone already is done; nothing is cancelled), then the same run as `<name>-retry<n>` (its identity, profile and built Task copied from `runs.task`, marked as the restart command's generation: the same branch, prompt, agent, model, effort, review round and pull-request head), the `agent_error_label` taken off. `n` is the failed run's own retry count plus one, shared with the limit restarts: a restart counts toward `GORDON_LIMIT_RESTART_MAX` and resets no cap (a review round is counted from the pull request's reviews, which a failed run did not post). A task run's restart makes the row `running`; a pull-request run's leaves it. Refused with `never-ran` (no such run: send `start`), `running` (it, or an implementation run, is still pending or running), `not-failed` (it succeeded or was cancelled), `failed-run-pruned` (its built Task was dropped after `GORDON_BODY_RETENTION`), `restart-name-too-long`, `task-done` on a done or won't-do task, `task-deleted`, and as a `start` is: `proposal-not-approved`, the no-agent label, the project's start rules, and `ops-not-owner` for an ops run an agent or an ask sent | the start notice; the usual failure notice if the restart fails too |
 | `cancel` | the live runs cancelled and a stop notice posted that says to send `<trigger> start` for a new agent, the row back in `backlog`; with no live run, a `queued` start dropped back to `backlog`, or a `chain` under way paused (`backlog`); refused with `no-live-agent` otherwise and `pr-open` while the task is in `review` or `ready_to_merge` | — |
 | `close` | the live runs cancelled, the `Won't Do` label, the task marked done | the done cleanup |
@@ -3481,8 +3571,8 @@ decided as the follow-up families decide a `/gordon` comment:
 | `note` | nothing but the owner's `text` (Markdown) recorded in the task's transcript as an `owner_message`, detail `note`: no run, no ask, no status change. It is for the record: no model reads it, as run prompts' transcript and the MCP server's `read_transcript` leave notes out. Refused only on an archived task | — |
 | `comment` (agents only) | the agent's reply recorded on the task's thread (see "Agent MCP server") | — |
 | `create-subtask` (agents only) | a task created in Gordon in the task's project, then related as its subtask | — |
-| `create-task` (web app, the cluster triage's `file_triage_task`: see "Cluster triage identity", and a task agent's `create_task`: see "Agent MCP server") | a task created in Gordon alone ("Tasks Gordon creates") in the named project, titled and described as asked, under the create key `task:<project's id>/<key>` (by which a retry finds it instead of creating another), with its typed fields (`new_task`: `agent`, `mode` `ask`, `do` or `ops` with `ops_target` (`cluster`, `aws` or `ansible`; only the web app's command, and only a target covering the project, else `ops-target-not-covered`), `effort`, `cores`, `memory`, `account`, `local`, `manual_steps`, `auto_merge`, `relations`, `send`, `ask_first`), each left out taking the project's settings read at the decision (the agent: `default_agent`, else the project's `auto_assign_variant`, else `default_variant`; the effort: `default_effort`, for the default agent only; the mode: `default_mode`, do for ask without an `ask_session`; cores and memory: no choice, so the configured defaults; a `file_triage_task` is always do). The row holds the agent, mode, ops target, effort, named resource choices and flags; its labels (in Gordon) are the flags' labels and `auto_merge` as the `auto_merge_label` its `auto_merge_label_creator` made; the relations (`parent`, `blocked_by`, `related`, ...) are Gordon's, each related task (by Gordon id) checked before anything is created. Refused with `project-not-configured` for a project the routing file does not name, `no-default-agent`, `unknown-agent`, `unknown-effort`, `unknown-cores`, `unknown-memory`, `unknown-account` (an account the task's agent's runner does not list), `account-disabled` (an account the global settings do not offer, see "Subscription accounts"), `ask-lane-off` or, for `auto_merge` without the label and its creator configured, `auto-merge-not-configured`; it waits (`retry`) while the settings cannot be read. A command on a project, not a task: inbox kind `command/project`, delivery `command/project/<project>/<key>`, no project scope. A task branched from a message (`new_task.branched_from`, the transcript entry's id, with exactly one `parent` relation, the message's task) is recorded in that parent's thread: the command at the decision, and once the action created the task, the task itself (see "Task transcript"); the action is not applied before that entry is written. With `attachments` (at most 10 ids of `POST /api/uploads`, `createTask` refusing an id no upload has), once the task is created the uploads are copied into Gordon's attachments of the task, all or none and each once, before the first message is queued, a task done before its setup included; an upload gone, or copied into another task already, fails the action for good, leaving the task created and its parent's thread entry but no first message. With `copy_attachments` (at most 10 ids of existing attachments, an agent's `create_task` or `create_subtasks` item included), once the task is created, after its uploads, each attachment is copied into the task's attachments, content included, all or none and each once; one gone or without stored content fails the action for good the same way | with `send`, Gordon's own command on the new task (delivery `command/task/<Gordon id>/gordon-new-task`, header `X-Gordon-Synthetic: new-task`), queued once the task is set up: a `start` (do and ops: the run reads the description) or, in mode ask, an `ask` of the description (the title without one); with `ask_first` (a do task, refused with `send`, another mode or by an agent, and `ask-lane-off` without an `ask_session`), an `ask` of the description (the title without one) under the key `gordon-ask-first` (see "Ask-first tasks") |
-| `create-subtasks` (agents only) | the agent's subtasks of its own task, created through `create-task`'s path in the task's project with the task as parent (see "Agent subtasks"): each a `do` proposed; with `wake`, the agent's wake request over them. With `standalone` (an ask's `create_task`; no `wake`, no `blocked_by`), standalone tasks related to the task instead, each in the project its item names ("Standalone proposals") | the parent's `subtasks-proposed` notice lists the proposals waiting for the go; the scheduler starts the approved ones. A standalone batch's `tasks-proposed` notice lists its tasks with their projects; nothing starts an approved one but the owner |
+| `create-task` (web app, the cluster triage's `file_triage_task`: see "Cluster triage identity", and a task agent's `create_task`: see "Agent MCP server") | a task created in Gordon alone ("Tasks Gordon creates") in the named project, titled and described as asked, under the create key `task:<project's id>/<key>` (by which a retry finds it instead of creating another), with its typed fields (`new_task`: `agent`, `mode` `ask`, `do` or `ops` with `ops_target` (`cluster`, `aws` or `ansible`; only the web app's command, and only a target covering the project, else `ops-target-not-covered`), `effort`, `cores`, `memory`, `account`, `local`, `manual_steps`, `auto_merge`, `relations`, `send`, `ask_first`), each left out taking the project's settings read at the decision (the agent: `default_agent`, else (no settings row) the global implementation agent when configured, else the project's `auto_assign_variant`, else `default_variant`; the effort: `default_effort`, for the default agent only; the mode: `default_mode`, do for ask without an `ask_session`; cores and memory: no choice, so the configured defaults; a `file_triage_task` is always do). The row holds the agent, mode, ops target, effort, named resource choices and flags; its labels (in Gordon) are the flags' labels and `auto_merge` as the `auto_merge_label` its `auto_merge_label_creator` made; the relations (`parent`, `blocked_by`, `related`, ...) are Gordon's, each related task (by Gordon id) checked before anything is created. Refused with `project-not-configured` for a project the routing file does not name, `no-default-agent`, `unknown-agent`, `unknown-effort`, `unknown-cores`, `unknown-memory`, `unknown-account` (an account the task's agent's runner does not list), `account-disabled` (an account the global settings do not offer, see "Subscription accounts"), `ask-lane-off` or, for `auto_merge` without the label and its creator configured, `auto-merge-not-configured`; it waits (`retry`) while the settings cannot be read. A command on a project, not a task: inbox kind `command/project`, delivery `command/project/<project>/<key>`, no project scope. A task branched from a message (`new_task.branched_from`, the transcript entry's id, with exactly one `parent` relation, the message's task) is recorded in that parent's thread: the command at the decision, and once the action created the task, the task itself (see "Task transcript"); the action is not applied before that entry is written. With `attachments` (at most 10 ids of `POST /api/uploads`, `createTask` refusing an id no upload has), once the task is created the uploads are copied into Gordon's attachments of the task, all or none and each once, before the first message is queued, a task done before its setup included; an upload gone, or copied into another task already, fails the action for good, leaving the task created and its parent's thread entry but no first message. With `copy_attachments` (at most 10 ids of existing attachments, an agent's `create_task` or `create_subtasks` item included), once the task is created, after its uploads, each attachment is copied into the task's attachments, content included, all or none and each once; one gone or without stored content fails the action for good the same way | with `send`, Gordon's own command on the new task (delivery `command/task/<Gordon id>/gordon-new-task`, header `X-Gordon-Synthetic: new-task`), queued once the task is set up: a `start` (do and ops: the run reads the description) or, in mode ask, an `ask` of the description (the title without one); with `ask_first` (a do task, refused with `send`, another mode or by an agent, and `ask-lane-off` without an `ask_session`), an `ask` of the description (the title without one) under the key `gordon-ask-first` (see "Ask-first tasks") |
+| `create-subtasks` (agents only) | the agent's subtasks of its own task, created through `create-task`'s path in the task's project with the task as parent (see "Agent subtasks"): each a `do` proposed; with `wake`, the agent's wake request over them. With `standalone` (no `wake`, no `blocked_by`; nothing sends it any more), standalone tasks related to the task instead, each in the project its item names ("Standalone proposals") | the parent's `subtasks-proposed` notice lists the proposals waiting for the go; the scheduler starts the approved ones. A standalone batch's `tasks-proposed` notice lists its tasks with their projects; nothing starts an approved one but the owner |
 | `wait-for-subtasks` (agents only) | the agent's wake request over the agent subtasks it names (Gordon ids), or every one no fired wake reported | the wake, once they are all settled |
 | `approve-subtasks`, `reject-subtasks` (owner, and an ask for the owner through `approve_subtasks`, `reject_subtasks`) | the owner's go or no-go for the task's proposals named in `proposals` (1 to 64 proposal ids: the web app sends the ones its page shows, "all" included; an empty list is refused); only the owner's one-word `/gordon approve-subtasks` or `/gordon reject-subtasks` comment names none, and it decides every proposal still proposed when the worker processes it, one an agent proposed after the comment was written included; each decided exactly once; a rejected subtask already created closed as won't do; with `start`, the same command also starts the task's chain (a chain parent not under way starts as `start` starts it), refused whole, approving nothing, as a start of the task is (task-done, task-archived, run-active, in-progress, no-agent-assignee) | approved ones join the scheduler's set; a pending wake the decision settles fires |
 | `set-flag` (agents only) | the flag's label (`local`, or `manual steps after merge` for `manual_steps`) added or removed in `task_labels` | the row's flag, written with the label |
@@ -3496,9 +3586,10 @@ decided as the follow-up families decide a `/gordon` comment:
 | `delete` (owner only) | a task filed by mistake: its live implementation runs cancelled, its latest linked agent pull request (read fresh), when open, closed unmerged (a `close-pull-request` action, after the cancel), an open task closed as `close` closes it (the `Won't Do` label, then done; keys ending in the command's), the row `wont_do` (a closed row keeps its status), and `tasks.deleted_at` set in the decision's transaction: the board, the list and the inbox (`Tasks`) leave the task out, its page, transcript and runs stay. A task deleted already is the duplicate `task-deleted`; refused with `task-archived` | — |
 | `cancel-build` (web app: `cancelBuild`) | the cancel of image build `build` (a request id: its own row, or the branch-head row that merged it), read fresh: a `cancel-image-build` action on the build's queue (`image-build/<image>/<environment>`, key ending in the command's) cancels it as `policy.owner`, deleting its Task when it runs; a build finished meanwhile is left as it is. Refused with `image-builds-off` without a catalogue, `build-not-found` or `build-finished`; it waits (`retry`) while the build cannot be read. A command on no task: inbox kind `command/global`, delivery `command/global/<key>`; its row notes the action's end (`created`, or `failed <why>`), which `cancelBuildOutcome` reads (see "Builds") | — |
 | `approve-plan` (owner only: the web app's `approvePlan`, the `/v2/` API) | the owner's approval of plan revision `revision` of the task, the latest (see "Plan revisions"): its execution choices resolved now and recorded with the approval (`task_plans`, in the decision's transaction, only while `revision` is still the latest and none is approved), the row back in `backlog` from `waiting_on_you`, and an `apply-plan` action on `task/<id>` (value the revision) that keeps the task's title and description in `task_plans`, then gives the task the revision's title and brief (an `edit-description` transcript entry by `policy.owner`). A one-task plan's `apply-plan` also writes the resolved agent, effort, cores and memory to the task row and, in the same transaction, queues Gordon's own `start` of the task (`gordon-plan-start`), decided as any start; a children plan creates each child as an approved subtask of the task through `create-subtasks`' path (batch `t<id>.plan`, each create after the one before it, its blockers its `blocked_by`), which the agent subtask scheduler starts as their blockers allow: the parent gets no run of its own. A child whose create fails is recorded failed with why ("Agent subtasks"), the ones created stay. Refused with `task-done`, `task-archived`, `not-do-task`, `no-plan`, `unknown-plan-revision`, `plan-changed` (a newer revision exists, `stale`), `in-progress` (the row `queued`, `running`, `review` or `ready_to_merge`, or a run of the task ever recorded), `no-agent-label`, `proposal-not-approved`, a choice no longer configured (`unknown-agent`, `unknown-effort`, `unknown-cores-choice`, `unknown-memory-choice`, `unknown-account`; never replaced by a default), `no-default-agent`, and for a children plan `subtask-depth`; the approved revision again is the duplicate `plan-approved`, whatever its key | the start's run, or the children's runs, the start notice each |
-| `keep-plan` (owner only: the web app's `keepPlan`, the `/v2/` API) | nothing but the command's transcript entry: plan revision `revision`, the latest, stays an unapproved draft and nothing else changes. Refused with `task-done`, `task-archived`, `not-do-task`, `no-plan`, `unknown-plan-revision`, `plan-changed` (`stale`) and `plan-approved` (the approved revision is no draft) | — |
-| `plan-now` (owner only: the web app's `planNow` and `createTask`'s `planNow`, the `/v2/` API; Gordon's own `gordon-plan-now` of a task created with it) | a planning request (see "Planning requests"): an `ask-session` action on the project's ask Session whose detail carries `plan_request` (the command's key), the message the planning rules and the owner's optional `text`, under a planning token that only reads and proposes the plan; the request recorded `waiting` (`task_planning`, in the decision's transaction), and a task its answered request put in `waiting_on_you` back in `backlog`. It starts nothing. Refused with `task-done`, `task-archived`, `not-do-task`, `ask-lane-off`, `in-progress` (the row `queued`, `running`, `review` or `ready_to_merge`, a run of the task ever recorded, or `waiting_on_you` for anything but its planning), `planning-pending` (a request still `waiting` or `planning`) and `plan-approved` | the Session's reply |
-| `cancel-planning` (owner only: the web app's `cancelPlanning`, the `/v2/` API) | the task's open planning request superseded (`cancelled`), in the decision's transaction; a task its answered request put in `waiting_on_you` back in `backlog`. Its late reply is archived as superseded. Refused with `task-done`, `task-archived` and `no-planning` (no request `waiting`, `planning`, `needs_answer` or `plan_ready`) | — |
+| `keep-plan` (owner only: the web app's `keepPlan`, the `/v2/` API) | plan revision `revision`, the latest, kept for later as an unapproved draft: the keep recorded (`task_plans.kept_revision`, `kept_by`, `kept_at`, in the decision's transaction, only while `revision` is still the latest and none is approved), the answered planning request that put the task in `waiting_on_you` superseded (`kept`), and the row back in `backlog` from `waiting_on_you`. The revision stays approvable (`approve-plan` from `backlog`). Refused with `task-done`, `task-archived`, `not-do-task`, `no-plan`, `unknown-plan-revision`, `plan-changed` (`stale`), `plan-approved` (the approved revision is no draft) and `not-waiting-on-plan` (no answered planning request holds the task in `waiting_on_you` with no run ever recorded); the revision kept already, the row in `backlog`, is the duplicate `plan-kept` | — |
+| `plan-now` (owner only: the web app's `planNow` and `createTask`'s `planNow`, the `/v2/` API; Gordon's own `gordon-plan-now` of a task created with it) | a planning request (see "Planning requests"): an `ask-session` action on the project's planning Session (its `ask_session` by default: see "Default agents") whose detail carries `plan_request` (the command's key), the message the planning rules and the owner's optional `text`, under a planning token that only reads and proposes the plan; the request recorded `waiting` (`task_planning`, in the decision's transaction), and a task its answered request put in `waiting_on_you` back in `backlog`. It starts nothing. Refused with `task-done`, `task-archived`, `not-do-task`, `ask-lane-off`, `in-progress` (the row `queued`, `running`, `review` or `ready_to_merge`, a run of the task ever recorded, or `waiting_on_you` for anything but its planning), `planning-pending` (a request still `waiting` or `planning`) and `plan-approved` | the Session's reply |
+| `cancel-planning` (owner only: the web app's `cancelPlanning`, the `/v2/` API) | the task's open planning request superseded (`cancelled`), in the decision's transaction; a task its answered request put in `waiting_on_you` back in `backlog`. Its late reply is archived as superseded. A `failed` request of a task in `backlog` is superseded (`cancelled`) the same way, the task left there (the failed panel's Keep for later). Refused with `task-done`, `task-archived` and `no-planning` (no request `waiting`, `planning`, `needs_answer` or `plan_ready`, nor a `failed` one of a task in `backlog`) | — |
+| `plan-run` (Gordon's own only, under `gordon-plan-run-<digest>`: the ask lane's hand-off of a planning request its busy Session held back, see "Plan runs") | a `task-plan` run dispatched for the request, which becomes `planning` under it (in the decision's transaction). Ignored `plan-run-stale` once the request is no longer the task's pending handed one, refused `task-done`; a run the router or the builder refuses fails the request `run-refused` | the plan run's answer |
 
 The worker refuses from the task row and the fresh task, and the refusal
 is the decision's reason: `task-done`, `in-progress` (a row `running`,
@@ -3559,7 +3650,8 @@ message: the same inbox row, the same id, the same run). `GET /v2/tasks/{id}` is
 revision (null without a plan), `revisions` every one oldest first, each
 `{"revision","title","brief","outcome","scope","exclusions","acceptance",
 "assumptions","questions","shape","task","rationale","children",
-"author","created_at"}`, and `approval` null before one, else
+"author","created_at","kept_at"}` (`kept_at` null unless Keep for
+later kept that revision), and `approval` null before one, else
 `{"revision","approved_at","resolved","applied","original_title",
 "original_description","original_format"}` (the `original_*` null until
 its `apply-plan` ran). Both need the owner's identity ("The
@@ -3670,10 +3762,10 @@ read-only and names a write's `request_id`):
 | `set_flag` | `flag` (`local` or `manual_steps`), `value` (required boolean): a `set-flag` command |
 | `github_rate_limits` | no argument: `{"resources":[{"resource","limit","used","remaining","resets_at","read_at","used_per_minute","history":[{"limit","used","remaining","resets_at","read_at"}]}],"note"}`, the GitHub App installation's rate limits the worker stored (see `GORDON_GITHUB_RATE_LIMIT_INTERVAL`), by resource (`core`, `graphql`): the latest reading, the last 24 readings oldest first (`github_rate_limit_readings`, kept 3 h; every worker replica records its own readings, so 24 span two hours at the default interval with one replica and about two hours divided by N with N), and `used_per_minute` (rounded to a tenth) between the oldest and the latest reading of the current window (same `resets_at`), left out without two such readings. `note` says the spend is not attributed per caller (Gordon and every agent's `GH_TOKEN` share the budget, and `/rate_limit` gives only its total) and which worker metrics count Gordon's own calls; without a reading `resources` is empty and `note` also says why. Task, ask and identity tokens read it; the `global-chat` identity without `task_id`. |
 | `move_task` | `project` (required, a configured project's name; another is refused not found), `task_id` (a Gordon id of a subtask the token's task's agent created, its proposal's task; omitted: the token's own task; any other task is refused the same whether or not it exists): a `move` command on that task, which waits for the task's live runs, the caller's own included, to end (see "Task commands"); its description tells the agent of a misfiled task to move it itself instead of asking the owner to, and end its run |
-| `create_task` | `title` (required, at most 250 bytes), `mode` (optional, `do` its only value), `project` (a configured project's name, another refused not found; omitted: the token's task's), `description` (Markdown, at most 16 KiB), `agent`, `effort`, `priority` (as `create_subtasks`'), `copy_attachments` (at most 10 attachment ids of `list_attachments`, each of the token's task or a task directly related to it, any task for an ask token; one out of that scope or unknown refused alike, one without stored content not found; the worker copies them into the new task once it is created): a standalone task (no subtask), a `create-task` command on the project (`command/project/<project>/mcp-create_task-<task id>-<request id>`, the token's task's key, so one task's request id is no duplicate of another's) without an `origin`, related (`related`) to the token's task and never sent: nothing starts it but the owner; answered `{"project","request_id","duplicate","note"}`. An ask token's files a proposal of the asked task instead (see "Ask token"). |
+| `create_task` | `title` (required, at most 250 bytes), `mode` (optional, `do` its only value), `project` (a configured project's name, another refused not found; omitted: the token's task's), `description` (Markdown, at most 16 KiB), `agent`, `effort`, `priority` (as `create_subtasks`'), `copy_attachments` (at most 10 attachment ids of `list_attachments`, each of the token's task or a task directly related to it, any task for an ask token; one out of that scope or unknown refused alike, one without stored content not found; the worker copies them into the new task once it is created): a standalone task (no subtask), a `create-task` command on the project (`command/project/<project>/mcp-create_task-<task id>-<request id>`, the token's task's key, so one task's request id is no duplicate of another's) without an `origin`, related (`related`) to the token's task and never sent: nothing starts it but the owner; answered `{"project","request_id","duplicate","note"}`. An ask token's is the same, related to the asked task (see "Ask token"). |
 | `edit_task` | at least one of `title` (at most 250 bytes, not blank), `description` (Markdown, at most 16 KiB, rendered to HTML with its raw HTML dropped as a `create_task`'s; `""` empties it), `mode` (`do` its only value: an ops task back to do), `agent`, `effort` (`""`: none, the agent's own), `priority` (`low`, `normal`, `high`, `urgent`, or `none`, which clears it; another refused invalid, naming them), each omitted left as it is (a call with none is invalid), and `task_id` (as `move_task`'s: a subtask the token's task's agent created; omitted: the token's own task): an `edit` command on that task, its `author` the token's task's agent (see "Task commands"). `title`, `description` and `priority` are written whatever the task's state but archived (`task-archived`); an edit of `mode`, `agent` or `effort` is refused while an agent run of the task is live (the caller's own included) or its pull request is open, and on a done task |
-| `list_agents` | `project` (a configured project's name, another refused not found; omitted: the `task_id` task's): `{"project","default_agent","default_effort","agents":[{"name","runner","model","effort","efforts","purpose"}],"cores":{"choices":[{"name","cores"}],"default"},"memory":{"choices":[{"name","limit"}],"default"}}`, from trusted configuration and settings only: every routing `variants` entry by name with its `runner`, `model`, own `effort` and the `efforts` its runner accepts, and the dispatch configuration's `purpose` (left out without one); `default_agent` the agent a `create_task` or a subtask naming none takes in the project (its settings' `default_agent`, else its `auto_assign_variant`, else `default_variant`) and `default_effort` its settings' when those settings name the `default_agent` (left out otherwise: a fallback agent takes its own effort); the dispatch configuration's `core_choices` and `memory_choices` by name, each `default` the one a run of the project's tasks takes without a choice (the project settings', else the global settings', else `default_cores` / `default_memory`, each skipped when unlisted; left out without one). A worker without a dispatch configuration lists no purpose and no choice. Task and ask tokens read it, and the workstation and `global-chat` identities with their required `task_id` |
-| `get_request_status` | `tool` (required, the write tool called, 1 to 64 of `a-z _`), `request_id` (required, the write's answer's), `task_id` (the task the write was answered for, in the token's read scope): `{"task_id","tool","request_id","status","reason"}`, what became of the write stored as `command/task/<task id>/mcp-<tool>-<request id>` or, an ask's or a workstation agent's command for the owner, `command/task/<task id>/mcp-ask-<tool>-<request id>` (`store.CommandProgress`, the worker role's reads of `inbox` and `actions`): `queued` (not decided yet), `applying` (decided, an action it queued not made yet), `done`, `refused` or `unchanged` with the decision's reason (the verdict noted on the command's inbox row: see "Task commands"), or `failed` with why (the row or one of its actions dead-lettered, or an action cancelled; at most 300 characters, `dead-lettered` when none is recorded). A request never stored on that task is not found. A run's `create_task`, a command on a project, is not covered; an ask's, a command on the asked task, is |
+| `list_agents` | `project` (a configured project's name, another refused not found; omitted: the `task_id` task's): `{"project","default_agent","default_effort","agents":[{"name","runner","model","effort","efforts","purpose"}],"cores":{"choices":[{"name","cores"}],"default"},"memory":{"choices":[{"name","limit"}],"default"}}`, from trusted configuration and settings only: every routing `variants` entry by name with its `runner`, `model`, own `effort` and the `efforts` its runner accepts, and the dispatch configuration's `purpose` (left out without one); `default_agent` the agent a `create_task` or a subtask naming none takes in the project (its settings' `default_agent`, else (no settings row) the global implementation agent when configured, else its `auto_assign_variant`, else `default_variant`) and `default_effort` its settings' when those settings name the `default_agent` (left out otherwise: a fallback agent takes its own effort); the dispatch configuration's `core_choices` and `memory_choices` by name, each `default` the one a run of the project's tasks takes without a choice (the project settings', else the global settings', else `default_cores` / `default_memory`, each skipped when unlisted; left out without one). A worker without a dispatch configuration lists no purpose and no choice. Task and ask tokens read it, and the workstation and `global-chat` identities with their required `task_id` |
+| `get_request_status` | `tool` (required, the write tool called, 1 to 64 of `a-z _`), `request_id` (required, the write's answer's), `task_id` (the task the write was answered for, in the token's read scope): `{"task_id","tool","request_id","status","reason"}`, what became of the write stored as `command/task/<task id>/mcp-<tool>-<request id>` or, an ask's or a workstation agent's command for the owner, `command/task/<task id>/mcp-ask-<tool>-<request id>` (`store.CommandProgress`, the worker role's reads of `inbox` and `actions`): `queued` (not decided yet), `applying` (decided, an action it queued not made yet), `done`, `refused` or `unchanged` with the decision's reason (the verdict noted on the command's inbox row: see "Task commands"), or `failed` with why (the row or one of its actions dead-lettered, or an action cancelled; at most 300 characters, `dead-lettered` when none is recorded). A request never stored on that task is not found. `create_task`, a command on a project, is not covered, for a run's and an ask's alike |
 
 The write tools act on the token's own task only (`move_task` and
 `edit_task` also on the subtasks its agent created) and each takes an
@@ -3969,7 +4061,8 @@ writes, `edit_description` and `submit_image_build` included, is
 refused at the call (`refused`, `a planning request only reads and
 proposes the task's plan`). An agent no planning token can be minted
 for gets the message with no token at all. The session store's ask
-routes take it as an ask token.
+routes take it as an ask token. A plan run ("Plan runs") carries the same
+planning token, read from its task's MCP token Secret under `plan-token`.
 
 It reads every task (`task_id` optional, defaulting to the asked task;
 any other Gordon id of any project, a missing one refused as
@@ -3988,12 +4081,9 @@ then reading the other (across projects too).
 It creates and updates tasks with the task token's writes on the asked
 task: `create_subtask`, `create_subtasks`, `set_relation`, `set_flag`,
 `move_task` and `create_task`, each an agent command like a task token's (same
-refusals),
-but for `create_task`, which files a proposal of the asked task, not a
-backlog task ("Standalone proposals" under "Agent subtasks"): a
-standalone `create-subtasks` on the asked task, keyed
-`mcp-create_task-<request id>` like its other writes (so
-`get_request_status` reads it), answered `{"task_id","request_id","duplicate","note"}`.
+refusals); its `create_task` files a backlog task related to the asked
+task, with no go to wait for, and `get_request_status` does not read
+it, as a task token's.
 Its `set_relation` also takes `task_id`, so it relates any two tasks,
 in any projects, neither necessarily the asked one; the command is the task's it starts
 from.
@@ -4099,7 +4189,9 @@ the description at once (`store.EditTaskDescription`, the worker's
 It answers `{task_id, changed}` (`changed` false when the description
 already was that text), takes no `request_id` (the edit is idempotent),
 refuses an archived task (`refused`, `task <id> is archived (read-only):
-its description is not edited`) and keeps the same scope and token rule
+its description is not edited`) and a planned or started one, as
+`editDescription` does (`refused`, `task <id> is planned or started: its
+description is locked`), and keeps the same scope and token rule
 as the command tools; the text the task already has answers `changed`
 false.
 `initialize`'s `instructions` tell the Session to read
@@ -4225,8 +4317,10 @@ created) and `subtask_wakes` (at most one pending wake per task).
   panel changes a waiting proposal's with `setAgent` on its task (a
   `set-agent` command), offering the configured agents (the roster)
   other than the task's own.
-- **Standalone proposals.** An ask's `create_task` ("Ask token")
-  files a standalone task as a proposal of the asked task: a
+- **Standalone proposals.** An ask's `create_task` ("Ask token") once
+  filed a standalone task as a proposal of the asked task; it now files
+  a backlog task, and nothing sends a standalone batch any more, but
+  the proposals filed before stay decidable as follows. Each was a
   `create-subtasks` with `standalone` set, its item in the project it
   names (the asked task's by default, read with that project's
   settings), related (`related`) to the asked task instead of its
@@ -4368,7 +4462,8 @@ What a deployment adds:
 
 ## Plan revisions
 
-A task's plan is what the project's ask Session proposes before any
+A task's plan is what the project's planning Session (see "Default
+agents"; its `ask_session` by default) proposes before any
 implementation: each `propose_plan` (see "Ask token") is a new revision
 of the task's plan, numbered per task from 1 in its head's own update
 (`task_plans.latest`, so two proposals never share one) and immutable
@@ -4388,11 +4483,15 @@ server refuses any other, and approval checks them again. At most
 one is approved.
 
 The owner approves one exact revision (`approve-plan`, see "Task
-commands"), or keeps it for later (`keep-plan`). Approval resolves every
+commands"), or keeps it for later (`keep-plan`): the task, which its
+answered planning request held in `waiting_on_you`, goes back to
+`backlog`, and the kept revision (`task_plans.kept_revision`) stays
+approvable from there. Approval resolves every
 choice the revision leaves to the defaults and stores what it resolved
 (`task_plans.resolved`), so a later default change does not alter what
 was approved: the agent the revision's, else the task's one agent (a
-one-task plan), else the project's `default_agent`, else its
+one-task plan), else the project's `default_agent`, else (no settings
+row) the global implementation agent, else its
 `auto_assign_variant`, else `default_variant`; the effort the revision's,
 else the project's `default_effort` for its default agent, else the
 agent's own; the cores and memory the revision's, else the task row's (a
@@ -4405,11 +4504,13 @@ as a create-task writes its own, and the task's runs take it as any
 task's runs take their row's effort (see "Dispatch configuration").
 
 The plan is read by the web app (`Task.plan`, `planRevisions`,
-`planApproval`) and the `/v2/` API (`GET /v2/tasks/{id}/plan`).
+`planApproval`; a revision's `keptAt`, null unless it is the one kept)
+and the `/v2/` API (`GET /v2/tasks/{id}/plan`; a revision's `kept_at`).
 
 ## Planning requests
 
-Plan Now asks the project's ask Session for a task's plan: the
+Plan Now asks the project's planning Session (its planning agent's, see
+"Default agents"; its ask Session by default) for a task's plan: the
 `plan-now` command (see "Task commands"), on a do task, or `createTask`'s
 `planNow` (a do task saved in the backlog, title and description taken
 as `askFirst` takes them, then Gordon's own `plan-now` under
@@ -4433,8 +4534,8 @@ is no task status and no mode:
 | `planning` | posted to the Session (`MarkPlanning`), its turn under way | stays in `backlog` |
 | `needs_answer` | answered with no plan revision since the request: the Session asks the owner | `backlog` to `waiting_on_you` (notified) |
 | `plan_ready` | answered with a new revision (`task_plans.latest` past the request's `base_revision`) | `backlog` to `waiting_on_you` (notified) |
-| `superseded` | ended by the owner, `reason` `cancelled` (`cancel-planning`), `started` (a start), `closed` (a close, a complete, a delete, or a reply finding the task closed, archived or deleted) or `approved` (an approval while a newer request was pending) | as the command leaves it |
-| `failed` | `session-unavailable` (its ask dead-lettered: a Session missing, failed or suspended by its spec fails it at once rather than after its tries) or `turn-ended` (its turn did not complete; the owner notified) | stays in `backlog` |
+| `superseded` | ended by the owner, `reason` `cancelled` (`cancel-planning`), `started` (a start), `closed` (a close, a complete, a delete, or a reply finding the task closed, archived or deleted), `approved` (an approval while a newer request was pending) or `kept` (`keep-plan` of an answered request's plan) | as the command leaves it |
+| `failed` | `session-unavailable` (its ask dead-lettered: a Session missing, failed or suspended by its spec fails it at once rather than after its tries) or `turn-ended` (its turn did not complete; the owner notified); for a request handed to a plan run ("Plan runs"), `run-refused`, `run-failed` or `run-gone` (the owner notified) | stays in `backlog` |
 
 A new `plan-now` replaces the row, `waiting`, so a failed or superseded
 request is retried on the same task, and the owner's answer to
@@ -4454,7 +4555,7 @@ token is refused once its request is no longer pending, and on any task
 but its own. A decision's planning write (a request or a supersede)
 locks the task row first, as a reply does: the two never interleave. A
 `cancel-planning` supersedes the request only in the state it read
-(pending, or answered), so a reply that answered it first is left, its
+(pending, answered, or failed), so a reply that answered it first is left, its
 task waiting on the owner; and a reply whose request is superseded
 before its answer is written changes no status and notifies nothing.
 
@@ -4471,6 +4572,67 @@ The activity is read by the web app (`Task.planning`: `state`
 `SUPERSEDED` or `FAILED`, `reason`, `requestedAt`, `updatedAt`) and the
 `/v2/` plan read (`planning`: `state`, `reason`, `requested_at`,
 `updated_at`; null for a task never planned).
+
+### Plan runs
+
+A project whose routing entry has a `plan` profile (`profiles.plan`, a
+read-only routing profile; the project needs an `ask_session`, and the
+worker refuses to start on a writing or missing profile) runs a planning
+request in its own Kelos Task while its ask Session is busy, so several
+plans proceed at once. An idle Session still takes the request, as
+above. Off for a project without one: its requests wait for their
+Session.
+
+- **Hand-off.** The ask lane finds the Session busy (another turn under
+  way or waiting in its journal, or another ask holding it past the
+  attempt's wait) and the request still `waiting`: it marks the request
+  `handed` and queues Gordon's own `plan-run` command (key
+  `gordon-plan-run-<digest of the request>`, carrying the request and
+  the owner's text) in one transaction, records a notice saying so, and
+  the ask is done. A request is marked `planning` just before its
+  message is sent to its Session, so one that may be in the journal is
+  never handed off; a handed one is never posted.
+- **Run.** The `plan-run`'s decision dispatches a `task-plan` run,
+  `grdn-<task>-<project>-plan-<first 8 hex of the request's SHA-256>`,
+  in the `plan` mode with the project's plan profile, the task's agent
+  (its project's default without one) and effort, no branch (it clones
+  the Workspace ref), and makes the request `planning` under it
+  (`run_name`). The dispatch configuration's `task-plan` template is
+  required once a project has a plan profile, and its prompt must quote
+  `{{.plan}}` (the planning rules and the owner's text); its data also
+  carry `mcp_token_key` (`plan-token`): the run reads its planning
+  token from the task's MCP token Secret under that key, the task's own
+  token staying under `token`. The submitter applies the planning token
+  as its own field manager, `gordon-plan` (the task token staying
+  `gordon`'s), so the task's other runs, which apply the task token
+  alone, never drop it before the plan run's pod reads it. The run
+  continues the task's conversation (`session_id`) through the session store's ask routes
+  ("Ask conversations"), which take its planning token (the run routes
+  refuse it). A plan run is no work on the task: its status stays,
+  it never counts as a run of the task for `in-progress`, and it is
+  never limit-restarted. While it is live its request is `planning`, so
+  a `plan-now` is refused `planning-pending` as for any pending
+  request, and a start supersedes the request and cancels the run.
+  A run refused by the router or the dispatch builder fails the request
+  `run-refused`; a stale `plan-run` (its request superseded or replaced)
+  is ignored `plan-run-stale`.
+- **End.** The run's answer (its Task's `response` output) joins the
+  thread as its agent's reply, keyed `plan-run/<run name>`, and settles
+  the request as a Session's reply does; one that did not succeed fails
+  it `run-failed`, and its Task gone before it was seen finish fails it
+  `run-gone`. A `cancel-planning`, a start, a close, a complete, a
+  delete and an approval that supersede the request cancel its live
+  plan run.
+- **Asks.** While a task's handed request is pending, its other asks
+  are held (deferred under the `plan-run` limit, with a hold notice):
+  the plan run has the task's conversation.
+
+What the deployment must add for it: the `plan` profile (read-only, the
+clone-only Workspace) on each project that wants it, the `task-plan`
+dispatch template reading the planning token from
+`{{.mcp_token_secret}}` under `{{.mcp_token_key}}` and resuming and
+storing the conversation through the ask routes, and an admission rule
+for the `plan` mode.
 
 ## Agent session store
 
@@ -4545,9 +4707,10 @@ different tasks of one project still run one after the other.
 ### Ask-first tasks
 
 The owner may create a task from free text and ask about it before
-anything runs: `createTask` with `fields: {askFirst: true}` (Shift+Enter
-on the quick-add line; retired from the full new task form, which
-offers *Plan Now* instead — see "Planning requests").
+anything runs: `createTask` with `fields: {askFirst: true}`. The web
+app no longer sends it: its quick-add line (Ctrl+Enter) and full new
+task form offer *Plan Now* instead (see "Planning requests"), and
+Shift+Enter on the quick-add line starts the task now.
 
 - The text is the description, else the title. A blank title becomes
   the text's first non-blank line, cut to 250 bytes (an ellipsis
@@ -4702,7 +4865,8 @@ sees them.
 
 Each project with an `ask_session` has a chat: one Gordon-only task of
 origin `project-chat` in the project, titled `<project> chat`, whose
-thread is the owner's conversation with the project's ask Session about
+thread is the owner's conversation with the project's chat Session (its
+chat agent's, see "Default agents"; its ask Session by default) about
 no task in particular. Its first open (`openProjectChat`) creates it,
 through the function `project_chat_task(text)` (v2 migration
 `202612212247_project_chat_task.sql`, which also allows the origin and
@@ -4883,7 +5047,8 @@ or `fan_out_sessions` without `ask_session`, is refused at start):
 Each fan-out Session is deployed with Kelos like the ask session (its
 own `kelos.dev` Session in `kelos-agents`, worker on that variant's
 agent image and credentials, Workspace, PVC, idle policy); Gordon needs
-no other permission. An `ask` still goes to `ask_session` alone, and a
+no other permission. An `ask` still goes to one Session, the chat
+agent's (its `ask_session` by default: see "Default agents"), and a
 project without `fan_out_sessions` refuses fan-outs, so a configuration
 without them is unchanged. Each Session's ask is its own action (target
 `kelos-session/kelos-agents/<session>`, the same value), under its own

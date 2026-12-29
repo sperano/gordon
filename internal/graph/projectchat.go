@@ -23,7 +23,7 @@ func (r *Resolver) chatProjects() []string {
 }
 
 // openProjectChat is project's chat task, created on its first open,
-// with the ask Session that answers it; refused for a project not
+// with the Session that answers it (its chat agent's); refused for a project not
 // configured or without an ask Session.
 func (r *Resolver) openProjectChat(ctx context.Context, project string) (*ProjectChat, error) {
 	p, ok := r.Routing.ProjectNamed(project)
@@ -37,5 +37,9 @@ func (r *Resolver) openProjectChat(ctx context.Context, project string) (*Projec
 	if err != nil {
 		return nil, err
 	}
-	return &ProjectChat{ID: ID(id), Project: p.Name, Session: p.AskSession.Name, Variant: p.AskSession.Variant}, nil
+	s, err := r.chatSession(ctx, p)
+	if err != nil {
+		return nil, err
+	}
+	return &ProjectChat{ID: ID(id), Project: p.Name, Session: s.Name, Variant: s.Variant}, nil
 }

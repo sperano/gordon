@@ -205,6 +205,14 @@ func TestFamilyLists(t *testing.T) {
 		{"TaskFamilies", TaskFamilies, []Family{TaskImplement, TaskFollowUp, TaskWake, AlertTriage}},
 		{"WakeFamilies", WakeFamilies, []Family{TaskWake}},
 	}
+	if !slices.Contains(Families, TaskPlan) {
+		t.Errorf("Families = %v, want it to hold %s", Families, TaskPlan)
+	}
+	for _, c := range cases {
+		if slices.Contains(c.got, TaskPlan) {
+			t.Errorf("%s = %v, want no %s: a plan run is no work on its task", c.name, c.got, TaskPlan)
+		}
+	}
 	for _, c := range cases {
 		if !slices.Equal(c.got, c.want) {
 			t.Errorf("%s = %v, want %v", c.name, c.got, c.want)

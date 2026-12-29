@@ -75,8 +75,27 @@ type AccountUsage struct {
 	Account *string `json:"account,omitempty"`
 }
 
+// The default agents of every project (AgentDefaultsInput): each a configured
+// agent, or null for none.
+type AgentDefaults struct {
+	// The agent a new task takes when its creation names none, in a project without settings, and the agent the worker seeds a new project's settings with; null leaves the configuration's auto_assign_variant, then default_variant, to decide.
+	Implementation *string `json:"implementation,omitempty"`
+	// The agent that answers a task's asks and the project chat, in every project whose own chat agent is null and one of whose ask Sessions runs it; null, or in a project none of whose Sessions runs it, its ask_session answers.
+	Chat *string `json:"chat,omitempty"`
+	// The agent that answers a plan-now and an ask-first ask, as chat.
+	Plan *string `json:"plan,omitempty"`
+}
+
+// The default agents, as an edit replaces them all: each a configured agent, or null (a field left out included) for none.
+type AgentDefaultsInput struct {
+	Implementation *string `json:"implementation,omitempty"`
+	Chat           *string `json:"chat,omitempty"`
+	Plan           *string `json:"plan,omitempty"`
+}
+
 // The subtasks an agent created on its task, and the standalone tasks an
-// ask filed from it (its create_task): each is PROPOSED until the owner's
+// ask filed from it before an ask's create_task filed a backlog task
+// instead (nothing files them now): each is PROPOSED until the owner's
 // approveSubtasks or rejectSubtasks.
 type AgentSubtasks struct {
 	// Every subtask, in creation order, then every standalone task, in creation order.
@@ -127,6 +146,12 @@ type AskLane struct {
 	LastAsk *AskTurn `json:"lastAsk,omitempty"`
 	// The last reply the Session recorded on a task of the project; null when there is none.
 	LastReply *AskTurn `json:"lastReply,omitempty"`
+}
+
+// One of a project's ask Sessions and the agent it runs.
+type AskSessionChoice struct {
+	Session string `json:"session"`
+	Agent   string `json:"agent"`
 }
 
 // One side of an ask-lane exchange, from its task's transcript.
@@ -393,7 +418,11 @@ type GlobalSettings struct {
 	CoreChoices []CoreChoice `json:"coreChoices"`
 	// The configured memory limit choices a default may name, smallest first (then by name), the deployment's default marked; empty when the deployment gives the web app none.
 	MemoryChoices []MemoryChoice `json:"memoryChoices"`
-	UpdatedAt     time.Time      `json:"updatedAt"`
+	// The default agents of every project.
+	AgentDefaults *AgentDefaults `json:"agentDefaults"`
+	// Every configured agent, by name: what a default agent may name.
+	Agents    []string  `json:"agents"`
+	UpdatedAt time.Time `json:"updatedAt"`
 	// Who last edited them; null for settings nobody edited.
 	UpdatedBy *string `json:"updatedBy,omitempty"`
 	// Every subscription account a runner of the routing configuration lists, by name, with the owner's setting of it: an account turned off, or past the end of its last day, is left out of accountChoices, NewTaskAgent.accounts and accountLimits, refused by setAccount and createTask (account-disabled), and a run of a task still choosing it takes its runner's default account (its credential_secret without one). A runner's default account stays in its choices and limits even when its setting is off.
@@ -405,6 +434,8 @@ type GlobalSettingsInput struct {
 	AutoMerge bool `json:"autoMerge"`
 	// The cores and memory defaults, each null leaving the deployment's default to decide; null keeps the stored ones.
 	ResourceDefaults *ResourceDefaultsInput `json:"resourceDefaults,omitempty"`
+	// The default agents; null keeps the stored ones.
+	AgentDefaults *AgentDefaultsInput `json:"agentDefaults,omitempty"`
 	// The accounts' settings, each account once, each one a runner lists; an account left out is on, with no end. A runner's default account cannot be turned off or given an end. Null keeps the stored ones.
 	Accounts []AccountSettingInput `json:"accounts,omitempty"`
 }
@@ -418,7 +449,8 @@ type Inbox struct {
 	// Waiting on you, not awaiting approval.
 	WaitingOnYou []TaskSummary `json:"waitingOnYou"`
 	// An agent's open subtask whose proposal waits for the owner's go,
-	// whatever its status: it is in no other list.
+	// whatever its status, or a task whose plan does (planAwaitingApproval):
+	// it is in no other list.
 	AwaitingApproval []TaskSummary `json:"awaitingApproval"`
 	// In review, the pull request's head ready to merge, not awaiting approval.
 	ReadyToMerge []TaskSummary `json:"readyToMerge"`
@@ -718,14 +750,19 @@ type PlanRevision struct {
 	Author string `json:"author"`
 	// When the revision was proposed.
 	CreatedAt *time.Time `json:"createdAt,omitempty"`
+	// When the owner last kept this revision for later (keepPlan), its task
+	// back in the backlog; null when it is not the revision kept. A kept
+	// revision stays approvable.
+	KeptAt *time.Time `json:"keptAt,omitempty"`
 }
 
 // A task's latest planning request.
 type PlanningActivity struct {
 	// Where the request stands.
 	State PlanningState `json:"state"`
-	// Why it was superseded (cancelled, started, closed, approved) or failed
-	// (session-unavailable, turn-ended); null otherwise.
+	// Why it was superseded (cancelled, started, closed, approved, kept) or
+	// failed (session-unavailable, turn-ended; a plan run's run-refused,
+	// run-failed, run-gone); null otherwise.
 	Reason *string `json:"reason,omitempty"`
 	// When the owner asked for it.
 	RequestedAt time.Time `json:"requestedAt"`
@@ -790,7 +827,7 @@ type ProjectChat struct {
 	ID ID `json:"id"`
 	// The project's name.
 	Project string `json:"project"`
-	// The name of the project's ask Session, which answers it.
+	// The name of the project's Session that answers it: its chat agent's (projectSettings' chatSession), else its ask Session.
 	Session string `json:"session"`
 	// The agent variant the Session runs.
 	Variant string `json:"variant"`
@@ -823,6 +860,8 @@ type ProjectSettings struct {
 	AutoMerge *bool `json:"autoMerge,omitempty"`
 	// The project's cores and memory defaults; each null follows the global setting.
 	ResourceDefaults *ResourceDefaults `json:"resourceDefaults"`
+	// The project's chat and planning agents; each null follows the global setting.
+	SessionAgents *SessionAgents `json:"sessionAgents"`
 	// When the settings were last written: what updateProjectSettings takes as ifUpdatedAt.
 	UpdatedAt time.Time `json:"updatedAt"`
 	// Who last edited them; null for settings nobody edited since the worker seeded them.
@@ -850,6 +889,8 @@ type ProjectSettingsInput struct {
 	AutoMerge *bool `json:"autoMerge,omitempty"`
 	// The project's cores and memory defaults, each null following the global setting (globalSettings.resourceDefaults); null keeps the stored ones.
 	ResourceDefaults *ResourceDefaultsInput `json:"resourceDefaults,omitempty"`
+	// The project's chat and planning agents; null keeps the stored ones.
+	SessionAgents *SessionAgentsInput `json:"sessionAgents,omitempty"`
 }
 
 // The project settings page.
@@ -873,6 +914,12 @@ type ProjectSettingsPage struct {
 	ColorPresets []string `json:"colorPresets"`
 	// The project's ask lane; null when the configuration gives it none.
 	AskLane *AskLane `json:"askLane,omitempty"`
+	// The project's ask Sessions, its ask_session first then its fan_out_sessions: the agents its chat and planning agents may name; empty without an ask lane.
+	Sessions []AskSessionChoice `json:"sessions"`
+	// The Session that answers the project's asks and chat now: its chat agent's, else the global chat agent's, else its ask_session; null without an ask lane.
+	ChatSession *AskSessionChoice `json:"chatSession,omitempty"`
+	// The Session that answers the project's plan-now and ask-first asks now, as chatSession.
+	PlanSession *AskSessionChoice `json:"planSession,omitempty"`
 }
 
 type PullRequest struct {
@@ -1073,6 +1120,20 @@ type ScheduleNode struct {
 	OverlapsWith []ID `json:"overlapsWith"`
 }
 
+// A project's chat and planning agents (SessionAgentsInput).
+type SessionAgents struct {
+	Chat *string `json:"chat,omitempty"`
+	Plan *string `json:"plan,omitempty"`
+}
+
+// A project's chat and planning agents, as an edit replaces them both: a field left out is null, as in ResourceDefaultsInput.
+type SessionAgentsInput struct {
+	// The agent of one of the project's ask Sessions (ProjectSettingsPage.sessions) that answers its tasks' asks and its chat; null follows the global setting (globalSettings.agentDefaults.chat). Refused for an agent none of its Sessions runs.
+	Chat *string `json:"chat,omitempty"`
+	// The agent of one of the project's ask Sessions that answers a plan-now and an ask-first ask; null follows the global setting (globalSettings.agentDefaults.plan). Refused for an agent none of its Sessions runs.
+	Plan *string `json:"plan,omitempty"`
+}
+
 // A project's concurrency slots and how many its runs take.
 type SlotUse struct {
 	// The project's concurrency slots; 0 is unbounded (a sequential chain ignores them).
@@ -1214,6 +1275,8 @@ type TaskSummary struct {
 	Tags []TaskTag `json:"tags"`
 	// Whether the task is an open agent's subtask still waiting for the owner's go (approveSubtasks on its parent): it never starts before it.
 	AwaitingApproval bool `json:"awaitingApproval"`
+	// Whether the task's plan waits for the owner's go (approvePlan): a do task neither closed nor ever started (no status or recorded run approvePlan refuses as in progress), no revision of its plan approved and no planning request under way.
+	PlanAwaitingApproval bool `json:"planAwaitingApproval"`
 	// The name of the task's cores choice (one of newTaskOptions' cores); null without one, when its runs take the default choice. The board's cards resolve the default from newTaskOptions, not repeated here.
 	Cores *string `json:"cores,omitempty"`
 	// The name of the task's memory limit choice (one of newTaskOptions' memory); null without one, when its runs take the default choice.
@@ -1795,9 +1858,9 @@ const (
 	PlanningStateNeedsYourAnswer PlanningState = "NEEDS_YOUR_ANSWER"
 	// Answered with a new plan revision for the owner to review. The task waits on the owner.
 	PlanningStatePlanReady PlanningState = "PLAN_READY"
-	// Ended by the owner (cancelled, a start, a close or an approval): a late reply is archived as superseded.
+	// Ended by the owner (cancelled, a start, a close, an approval, or its plan kept for later): a late reply is archived as superseded.
 	PlanningStateSuperseded PlanningState = "SUPERSEDED"
-	// The request never reached its Session, or its turn ended without completing. The task stays in the backlog, and Plan Now may be asked again.
+	// The request never reached its Session, its turn ended without completing, or the plan run a busy Session handed it to was refused, failed or stopped. The task stays in the backlog, and Plan Now may be asked again.
 	PlanningStateFailed PlanningState = "FAILED"
 )
 

@@ -103,12 +103,14 @@ var inboxStatuses = []store.TaskStatus{store.StatusWaitingOnYou, store.StatusRea
 // inbox reads the open tasks waiting on the owner that the owner can
 // act on: neither snoozed nor, when waiting on the owner, blocked by an
 // open task (store.TaskQuery's Actionable). The tasks awaiting the
-// owner's go have a section of their own, whatever their status, the
+// owner's go (proposed subtasks and tasks whose plan waits for
+// approval) have a section of their own, whatever their status, the
 // most recently changed first; the others, one section per status. One
 // read has them all, so a task is in exactly one section.
 func (r *Resolver) inbox(ctx context.Context) (*Inbox, error) {
-	views, totals, err := r.Store.Tasks(ctx, store.TaskQuery{Statuses: inboxStatuses, Limit: InboxLimit,
-		Actionable: true, SplitApproval: true, ApprovalAnyStatus: true})
+	q := store.TaskQuery{Statuses: inboxStatuses, Limit: InboxLimit,
+		Actionable: true, SplitApproval: true, ApprovalAnyStatus: true, PlanApproval: true}
+	views, totals, err := r.Store.Tasks(ctx, q)
 	if err != nil {
 		return nil, err
 	}
@@ -116,7 +118,7 @@ func (r *Resolver) inbox(ctx context.Context) (*Inbox, error) {
 	sections := map[store.TaskStatus]*[]TaskSummary{store.StatusWaitingOnYou: &in.WaitingOnYou,
 		store.StatusReadyToMerge: &in.ReadyToMerge, store.StatusReview: &in.Review}
 	for _, v := range views {
-		if v.AwaitingApproval {
+		if q.AwaitsApproval(v) {
 			continue
 		}
 		s, err := Summary(v)
@@ -127,7 +129,7 @@ func (r *Resolver) inbox(ctx context.Context) (*Inbox, error) {
 			*section = append(*section, s)
 		}
 	}
-	lane, err := approvalLane(views, totals)
+	lane, err := approvalLane(q, views, totals)
 	if err != nil {
 		return nil, err
 	}
@@ -159,7 +161,7 @@ func (r *Resolver) board(ctx context.Context, project *string) (*Board, error) {
 	if err != nil {
 		return nil, err
 	}
-	approval, err := approvalLane(views, totals)
+	approval, err := approvalLane(q, views, totals)
 	if err != nil {
 		return nil, err
 	}
@@ -171,7 +173,7 @@ func (r *Resolver) board(ctx context.Context, project *string) (*Board, error) {
 	ids := make([]int64, 0, len(views))
 	for _, v := range views {
 		ids = append(ids, v.ID)
-		if v.AwaitingApproval {
+		if q.AwaitsApproval(v) {
 			continue
 		}
 		s, err := Summary(v)
@@ -188,14 +190,15 @@ func (r *Resolver) board(ctx context.Context, project *string) (*Board, error) {
 	return &Board{Project: project, Columns: columns, NeedsApproval: approval, Parents: parents}, nil
 }
 
-// approvalLane is the board's lane of the tasks awaiting the owner's go
-// among views (read with TaskQuery.SplitApproval, which limits them as
-// one lane): the most recently changed first, and their count.
-func approvalLane(views []store.TaskView, totals map[store.TaskLane]int) (*BoardLane, error) {
+// approvalLane is the lane of the tasks awaiting the owner's go
+// (q.AwaitsApproval) among views (read with q, whose SplitApproval
+// limits them as one lane): the most recently changed first, and their
+// count.
+func approvalLane(q store.TaskQuery, views []store.TaskView, totals map[store.TaskLane]int) (*BoardLane, error) {
 	lane := &BoardLane{Total: totals[store.ApprovalLane], Tasks: []TaskSummary{}}
 	var awaiting []store.TaskView
 	for _, v := range views {
-		if v.AwaitingApproval {
+		if q.AwaitsApproval(v) {
 			awaiting = append(awaiting, v)
 		}
 	}

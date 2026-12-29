@@ -2,7 +2,8 @@
 	// The task's latest plan revision, reviewed above the thread: its
 	// brief, acceptance criteria, exclusions and assumptions, its execution
 	// choices (resolved, never the bare word "Default"), and the owner's
-	// decision. A one-task plan offers "Approve and start" and, on the task
+	// decision. Either plan shape offers "Approve plan and start" (the one
+	// approve button naming the plan, apart from the proposals') and, on the task
 	// itself (already a row of this page, so its own agent, cores and
 	// memory may already be set before this review), overrides through the
 	// same setAgent/setResources Gordon already offers elsewhere; a
@@ -14,7 +15,8 @@
 	// (plan-changed), read from the command's own outcome, never retried
 	// blindly. Once approved, the panel keeps the revision's content for
 	// context and hides only its actions, below which the outcome line
-	// takes their place.
+	// takes their place. It sits under the task description, so it does not
+	// repeat the idea it plans.
 	import { onDestroy, untrack } from 'svelte';
 	import Markdown from '../run/conversation/Markdown.svelte';
 	import { parseMarkdown } from '../run/lib/markdown';
@@ -24,7 +26,15 @@
 	import type { Receipt, ResourceChoice, ResourceOptions } from './commands';
 	import type { NewTaskProject } from './newtask';
 	import { PlanCommandTracker, type PlanCommandKind, type ReadPlanOutcome } from './plandecision.svelte';
-	import { planApprovedLine, planRefusalText, resolveChoices, type PlanApproval, type PlanRevision } from './plan';
+	import {
+		PLAN_KEPT_TEXT,
+		planApprovedLine,
+		planAwaitsDecision,
+		planRefusalText,
+		resolveChoices,
+		type PlanApproval,
+		type PlanRevision
+	} from './plan';
 	import type { CoreChoice, MemoryChoice, TaskStatus } from './thread';
 
 	interface Props {
@@ -32,7 +42,6 @@
 		status: TaskStatus;
 		openBlockers: number;
 		archived: boolean;
-		originalIdea: string | null;
 		plan: PlanRevision | null;
 		approval: PlanApproval | null;
 		coreChoices: CoreChoice[];
@@ -69,7 +78,6 @@
 		status,
 		openBlockers,
 		archived,
-		originalIdea,
 		plan,
 		approval,
 		coreChoices,
@@ -108,7 +116,9 @@
 	});
 
 	/** Once approval names this revision, there is nothing left to decide: the panel hides its actions and shows the outcome line under the kept revision content. */
-	const decided = $derived(plan !== null && approval !== null && approval.revision === plan.revision);
+	const decided = $derived(plan !== null && !planAwaitsDecision(plan, approval));
+	/** The revision shown is the one kept for later (keepPlan): Keep for later has nothing left to do, approval still applies. */
+	const kept = $derived(plan !== null && plan.keptAt !== null && !decided);
 	const brief = $derived(plan ? parseMarkdown(plan.brief) : []);
 	const resolved = $derived(plan && plan.shape === 'TASK' ? resolveChoices(plan.task, project, coreChoices, memoryChoices) : undefined);
 	const busy = $derived(sending || archived);
@@ -178,7 +188,10 @@
 	 */
 	const outcomeLine = $derived.by(() => {
 		if (!tracker.sent) {
-			return decided && plan ? ({ text: planApprovedLine(plan.shape, status, openBlockers), tone: 'success' } as const) : undefined;
+			if (decided && plan) {
+				return { text: planApprovedLine(plan.shape, status, openBlockers), tone: 'success' } as const;
+			}
+			return kept ? ({ text: PLAN_KEPT_TEXT, tone: 'neutral' } as const) : undefined;
 		}
 		const refusal = planRefusalText(tracker.outcome);
 		if (refusal) {
@@ -186,7 +199,7 @@
 		}
 		if (tracker.outcome.state === 'recorded') {
 			if (tracker.sent.kind === 'keep') {
-				return { text: 'Kept as an unapproved draft.', tone: 'success' } as const;
+				return { text: PLAN_KEPT_TEXT, tone: 'success' } as const;
 			}
 			if (tracker.sent.kind === 'approve') {
 				return { text: planApprovedLine(plan?.shape ?? 'TASK', status, openBlockers), tone: 'success' } as const;
@@ -206,9 +219,6 @@
 			<h3 id="plan-heading">Plan</h3>
 			<span class="chip">revision {plan.revision} · {plan.shape === 'CHILDREN' ? 'subtasks' : 'one task'}</span>
 		</div>
-		{#if originalIdea}
-			<p class="idea">Original idea: “{originalIdea}”</p>
-		{/if}
 		<h4 class="title">{plan.title}</h4>
 		<div class="brief"><Markdown blocks={brief} /></div>
 		{#if plan.acceptanceCriteria.length > 0}
@@ -292,11 +302,13 @@
 			{:else}
 				<p class="actions">
 					<button type="button" class="primary" disabled={busy || !approvePlan} onclick={approve}>
-						{plan.shape === 'CHILDREN' ? 'Approve plan and start' : 'Approve and start'}
+						Approve plan and start
 					</button>
 					<button type="button" disabled={busy || !planNow} onclick={() => openComposer('request')}>Request changes</button>
 					<button type="button" disabled={busy || !planNow} onclick={() => openComposer('edit')}>Edit plan</button>
-					<button type="button" disabled={busy || !keepPlan} onclick={keep}>Keep for later</button>
+					{#if !kept}
+						<button type="button" disabled={busy || !keepPlan} onclick={keep}>Keep for later</button>
+					{/if}
 				</p>
 			{/if}
 		{/if}
@@ -327,12 +339,6 @@
 	}
 	.title {
 		font-size: var(--font-size-lg);
-	}
-	.idea {
-		color: var(--color-muted);
-		font-style: italic;
-		white-space: pre-wrap;
-		overflow-wrap: anywhere;
 	}
 	.brief {
 		overflow-wrap: anywhere;

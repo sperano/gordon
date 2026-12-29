@@ -92,7 +92,8 @@ func executors(cfg config.Worker, s *store.Store, k *kelos.Client, app *githubap
 // askExecutor posts ask-lane messages to the projects' warm Sessions
 // through the Kelos API, in the Tasks' namespace; with keys, each carries
 // its task's ask token, and an on-demand Session an ask finds missing is
-// created from its template. When Gordon owns the global Session (its
+// created from its template. A planning request of a project with a plan
+// profile is handed to a plan run while its Session is busy. When Gordon owns the global Session (its
 // templates), chats wait for its replace and run its template's refresh.
 func askExecutor(cfg config.Worker, s *store.Store, k *kelos.Client, keys *mcp.Keyring,
 	log *slog.Logger) *asklane.Executor {
@@ -105,6 +106,7 @@ func askExecutor(cfg config.Worker, s *store.Store, k *kelos.Client, keys *mcp.K
 		// A nil *Keyring in the interface would mint with no key.
 		ex.Tokens = keys
 	}
+	ex.PlanRuns = cfg.Routing.PlanRuns
 	if sessions := cfg.Routing.OnDemandSessions(); sessions != nil {
 		ex.OnDemand = &asklane.OnDemand{Sessions: sessions, Kelos: k}
 	}

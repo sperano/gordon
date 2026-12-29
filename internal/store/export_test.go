@@ -184,8 +184,9 @@ const TagsLock = tagsLock
 
 // Tasks', TaskPullRequests' and PullRequestsOf's SQL, for the tests that
 // EXPLAIN them.
+var TasksQuery = tasksQuery
+
 const (
-	TasksQuery            = tasksQuery
 	TaskPullRequestsQuery = taskPullRequestsQuery
 	PullRequestsOfQuery   = pullRequestsOfQuery
 )

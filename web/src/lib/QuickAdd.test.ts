@@ -2,7 +2,7 @@ import { act, fireEvent, render, screen, within } from '@testing-library/svelte'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ApiError } from './api';
 import type { Outcome } from './commands';
-import { ASK_FIRST, type Draft, type QuickAdd as Parse } from './newtask';
+import { PLAN_NOW, type Draft, type QuickAdd as Parse } from './newtask';
 import { CREATE_POLL_MS, CREATED_NOTICE_MS } from './newtaskoutcome';
 import { chip, fakeApi, keys, OPTIONS, parsed } from './newtask.fixture';
 import { NOTICE_OUTRO_MS } from './motion';
@@ -243,60 +243,48 @@ describe('QuickAdd', () => {
 		expect(screen.getByRole('status').textContent).toContain('“Fix it” is on its way to gordon: it waits in the backlog');
 	});
 
-	it.each([{ ctrlKey: true }, { metaKey: true }])('asks now on Enter with %o', async (modifier) => {
+	it.each([{ ctrlKey: true }, { metaKey: true }, { ctrlKey: true, shiftKey: true }])('plans now on Enter with %o', async (modifier) => {
 		const { created, line } = mount();
-		await type(line, 'Why is it slow');
+		await type(line, "let's translate gordon to italian");
 		await fireEvent.keyDown(line, { key: 'Enter', ...modifier });
 		await settle();
-		expect(created.map((c) => c.send)).toEqual([true]);
-		expect(screen.getByRole('status').textContent).toContain('its first message follows');
+		expect(created.map((c) => [c.draft.title, c.send])).toEqual([["let's translate gordon to italian", PLAN_NOW]]);
+		expect(screen.getByRole('status').textContent).toContain('its project Session drafts a plan for you to review');
 	});
 
-	it.each([{ ctrlKey: true }, { metaKey: true }])('asks now on Enter with %o while the last word is composed', async (modifier) => {
+	it.each([{ ctrlKey: true }, { metaKey: true }])('plans now on Enter with %o while the last word is composed', async (modifier) => {
 		const { created, line } = mount();
 		await type(line, 'Why is it slow');
 		await fireEvent.keyDown(line, { key: 'Enter', isComposing: true, ...modifier });
 		await settle();
-		expect(created.map((c) => c.send)).toEqual([true]);
-		expect(created[0].draft.title).toBe('Why is it slow');
+		expect(created.map((c) => [c.draft.title, c.send])).toEqual([['Why is it slow', PLAN_NOW]]);
 	});
 
-	it('asks first on Shift+Enter', async () => {
+	it('starts now on Shift+Enter', async () => {
 		const { created, line } = mount();
-		await type(line, "let's translate gordon to italian");
+		await type(line, 'Why is it slow *chat');
 		await fireEvent.keyDown(line, { key: 'Enter', shiftKey: true });
 		await settle();
-		expect(created.map((c) => [c.draft.title, c.send])).toEqual([["let's translate gordon to italian", 'ask-first']]);
-		expect(screen.getByRole('status').textContent).toContain('its chat session answers it or proposes a plan');
+		expect(created.map((c) => [c.draft.title, c.draft.mode, c.send])).toEqual([['Why is it slow', 'ASK', true]]);
+		expect(screen.getByRole('status').textContent).toContain('its first message follows');
 	});
 
-	it('refuses to ask first a line whose *mode token names another mode than do', async () => {
+	it.each(['ask', 'chat'])('refuses to plan now a line whose *%s token names another mode than do', async (token) => {
 		const { created, line } = mount();
-		await type(line, 'Clean the bucket *ask');
-		await fireEvent.keyDown(line, { key: 'Enter', shiftKey: true });
-		await settle();
-		expect(created).toEqual([]);
-		expect(screen.getByRole('alert').textContent).toBe(
-			'Not saved. A chat-first task is a do task: remove the line\'s chat mode token, or press Enter.'
-		);
-		expect(line.value).toBe('Clean the bucket *ask');
-	});
-
-	it('names a *chat token as chat when it refuses to ask first', async () => {
-		const { created, line } = mount();
-		await type(line, 'Clean the bucket *chat');
-		await fireEvent.keyDown(line, { key: 'Enter', shiftKey: true });
+		await type(line, `Clean the bucket *${token}`);
+		await fireEvent.keyDown(line, { key: 'Enter', ctrlKey: true });
 		await settle();
 		expect(created).toEqual([]);
 		expect(screen.getByRole('alert').textContent).toBe(
-			'Not saved. A chat-first task is a do task: remove the line\'s chat mode token, or press Enter.'
+			"Not saved. Plan Now makes a do task: remove the line's chat mode token, or press Enter."
 		);
+		expect(line.value).toBe(`Clean the bucket *${token}`);
 	});
 
-	it('refuses to ask first a line whose *ops token the parser flags', async () => {
+	it('refuses to plan now a line whose *ops token the parser flags', async () => {
 		const { created, line } = mount();
 		await type(line, 'Clean the bucket *ops');
-		await fireEvent.keyDown(line, { key: 'Enter', shiftKey: true });
+		await fireEvent.keyDown(line, { key: 'Enter', ctrlKey: true });
 		await settle();
 		expect(created).toEqual([]);
 		expect(screen.getByRole('alert').textContent).toBe(
@@ -304,38 +292,40 @@ describe('QuickAdd', () => {
 		);
 	});
 
-	it('refuses to ask first a line with a second *mode token', async () => {
-		const { created, line } = mount();
-		await type(line, 'Clean the bucket *do *ask');
-		await fireEvent.keyDown(line, { key: 'Enter', shiftKey: true });
-		await settle();
-		expect(created).toEqual([]);
-		expect(screen.getByRole('alert').textContent).toBe('Not saved. *ask: the mode is already do');
-	});
-
-	it('asks first a line whose *mode token is do', async () => {
+	it('plans now a line whose *mode token is do', async () => {
 		const { created, line } = mount();
 		await type(line, 'Clean the bucket *do');
-		await fireEvent.keyDown(line, { key: 'Enter', shiftKey: true });
+		await fireEvent.keyDown(line, { key: 'Enter', ctrlKey: true });
 		await settle();
-		expect(created.map((c) => [c.draft.title, c.send])).toEqual([['Clean the bucket', 'ask-first']]);
+		expect(created.map((c) => [c.draft.title, c.send])).toEqual([['Clean the bucket', PLAN_NOW]]);
 	});
 
-	it('asks now, not first, on Ctrl+Shift+Enter', async () => {
+	it('says why a line with no idea is not planned', async () => {
 		const { created, line } = mount();
-		await type(line, 'Why is it slow');
-		await fireEvent.keyDown(line, { key: 'Enter', shiftKey: true, ctrlKey: true });
-		await settle();
-		expect(created.map((c) => c.send)).toEqual([true]);
-	});
-
-	it('asks nothing first in a project without an ask lane', async () => {
-		const { created, line } = mount('wiki');
-		await type(line, 'Write the page');
-		await fireEvent.keyDown(line, { key: 'Enter', shiftKey: true });
+		await type(line, '+gordon');
+		await fireEvent.keyDown(line, { key: 'Enter', ctrlKey: true });
 		await settle();
 		expect(created).toEqual([]);
-		expect(screen.getByRole('alert').textContent).toBe('Not saved. wiki has no chat lane: its tasks cannot be chatted first.');
+		expect(screen.getByRole('alert').textContent).toBe('Not saved. the title is empty');
+	});
+
+	it('plans nothing in a project without an ask lane', async () => {
+		const { created, line } = mount('wiki');
+		await type(line, 'Write the page');
+		await fireEvent.keyDown(line, { key: 'Enter', ctrlKey: true });
+		await settle();
+		expect(created).toEqual([]);
+		expect(screen.getByRole('alert').textContent).toBe('Not saved. wiki has no chat lane: Plan Now needs one.');
+	});
+
+	it('leaves Shift+Enter to the input method while a word is composed', async () => {
+		const { created, line } = mount();
+		await type(line, 'Why is it slow');
+		const enter = await fireEvent.keyDown(line, { key: 'Enter', shiftKey: true, isComposing: true });
+		await settle();
+		expect(enter).toBe(true);
+		expect(created).toEqual([]);
+		expect(line.value).toBe('Why is it slow');
 	});
 
 	it('leaves a bare Enter or Tab to the input method while a word is composed', async () => {
@@ -495,11 +485,11 @@ describe('QuickAdd key and outcome', () => {
 		await fireEvent.keyDown(line, { key: 'Enter' });
 		await settle();
 		await type(line, 'Fix it');
-		await fireEvent.keyDown(line, { key: 'Enter', shiftKey: true });
+		await fireEvent.keyDown(line, { key: 'Enter', ctrlKey: true });
 		await settle(DELAY);
 		expect(api.create.mock.calls.map((c) => [c[0].project, c[1], c[2]])).toEqual([
 			['gordon', 'k1', false],
-			['gordon', 'k2', ASK_FIRST]
+			['gordon', 'k2', PLAN_NOW]
 		]);
 	});
 

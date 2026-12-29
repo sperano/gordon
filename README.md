@@ -247,7 +247,8 @@ labels, ntfy and auto-merge.
   `move-task` action, which it writes to the task's row once no run
   of the task is live), and an ask is the `ask-session`
   action that posts the owner's message to the project's warm Kelos Session
-  (`internal/asklane`), a fan-out one such action per ask Session of the
+  (`internal/asklane`; the Session of its chat agent, a plan-now's and an
+  ask-first's of its planning agent, `profile.Project.AskSessionFor`), a fan-out one such action per ask Session of the
   project (`fan_out_sessions`); the sibling pull request overlap (a pair
   notice on the parent, and merge when green held behind an earlier
   overlapping sibling unless a `trial-merge` of their heads is clean, and
@@ -279,6 +280,7 @@ labels, ntfy and auto-merge.
   model, effort, ServiceAccount, Workspace) plus per-family, per-Workspace,
   per-profile and per-variant templates (prompt, labels, annotations, agent
   configs, pod pieces);
+  a plan run's planning instructions and planning token (`plan.go`);
   repeated volumes and mounts collapse when equal and refuse the Task when
   not; a run's CPU request and memory limit come from its task row's cores
   and memory choices (`route.State.TaskResources`, or the linked task's
@@ -408,18 +410,23 @@ labels, ntfy and auto-merge.
   Gordon's own start commands, keyed `gordon-<digest of the deciding
   delivery>`), a task's plan (`plan_revisions`, immutable, and its head
   `task_plans`: the latest revision, the approval recorded in the
-  approve-plan's decision and the original idea its `apply-plan` keeps;
+  approve-plan's decision, the keep recorded in the keep-plan's
+  decision (`plan_keep.go`) and the original idea its `apply-plan` keeps;
   `plans.go`, `plans_read.go`),
   a task's planning activity (`task_planning`: its latest Plan Now
   request and where it stands, written in the deciding command's
   transaction, by the ask lane and by the request's dead-letter;
   `planning.go`),
+  a planning request's hand-off to a plan run and its run's end
+  (`planrun.go`),
   project settings (`project_settings`: the defaults a new task
   inherits), the global settings (`global_settings`: the auto-merge
   and the cores and memory defaults of a project that sets none, and the
   subscription accounts' settings, `AccountSettings`), the
   cores and memory defaults a task's run takes (`ResourceDefaults`, read
-  with the task row's choices by `TaskResources` and `LinkedTask`), the API tokens (`api_tokens`: digests only, the web role's
+  with the task row's choices by `TaskResources` and `LinkedTask`),
+  the default agents at each level (`AgentDefaults`: the implementation,
+  chat and planning agents of a project and the global ones), the API tokens (`api_tokens`: digests only, the web role's
   alone; a lookup that records the last use at most once per interval), the
   files attached in the web app (`uploads`, `upload_chunks`: stored by the
   web role, then copied into `task_attachments` without an imported
@@ -524,7 +531,9 @@ labels, ntfy and auto-merge.
   `task_exists` from Kelos, its finish hooks: the run completion record, the
   failure notices, a post-merge step's log on its task's transcript with its
   task's requeue, and the task's status: a task's own run that ended leaves
-  its queued or running task waiting on you, a limit stop queues it).
+  its queued or running task waiting on you, a limit stop queues it;
+  and a plan run's answer, which settles its planning request:
+  `planrun.go`).
 - `internal/tasklabel`: The Kelos Task label and annotation keys the
   dispatch configuration and Gordon share, under `task.spe.quebec/`.
 - `internal/upstream`: GET-only GitHub reader (pull requests, their files, reviews and comments, listings),
@@ -619,9 +628,12 @@ labels, ntfy and auto-merge.
   a reply past a threshold, with the reason it waits, and sets the gauge
   of the oldest ask still tried.
   A planning request (`planning.go`: a `plan-now`'s ask) is posted only
-  while it is pending, under a planning token, marked planning once
+  while it is pending, under a planning token, marked planning as it is
   posted, its reply settling the request (answered, failed, or archived
   as superseded); a Session that cannot take it fails it at once.
+  A planning request a busy Session holds back goes to a plan run
+  instead when its project has a plan profile (`planrun.go`), and the
+  task's other asks wait while that run is pending.
   Each change of the reason an ask is held back (its Session not ready,
   resuming, busy, missing, failed) records a notice on the task, and a
   held ask's delivery records one that ends the hold.
@@ -716,9 +728,9 @@ labels, ntfy and auto-merge.
   from it
   (subtasks, relations, flags, moves) but posts no comment and asks for
   no wake.
-  Its `create_task` (`ask_create_task.go`) files a proposal of the
-  asked task, in any configured project: a standalone `create-subtasks`
-  the owner approves or rejects with the asked task's subtasks.
+  Its `create_task` is a task token's: a backlog task in any
+  configured project, related to the asked task, with no go to wait
+  for.
   An ask token naming the Session's agent
   (`gmcp1_ask-<task>_<agent in base64url>_<MAC>`, `MintAskAs`) also
   reaches the ask-only tools that send the owner's commands
@@ -746,6 +758,8 @@ labels, ntfy and auto-merge.
   app's `editDescription` (`store.EditTaskDescription`, its editor and
   transcript author the ask's agent), through the worker's
   `Reads.Descriptions`.
+  Both refuse a task planned (a plan revision or a planning request)
+  or out of the backlog (`store.ErrDescriptionLocked`).
   `add_note` and `retract` (`ask_messages.go`) send the owner's `note`
   and `retract` the same way: a note joins the transcript as the
   agent's for the owner and starts nothing, apart from the ask's reply,
@@ -815,6 +829,10 @@ labels, ntfy and auto-merge.
   `ValidateAccounts` checks an edit of the subscription accounts'
   settings (each account a runner lists, no `default_account` turned
   off), for `PUT /v2/settings` and `updateGlobalSettings`.
+  `ValidateAgentDefaults` checks the global default agents (each a
+  configured agent); `Validate` checks a project's chat and planning
+  agents against its ask Sessions, and the seed takes the global
+  implementation agent first.
 - `internal/onboard`: The new-project form's answers (repository name, new
   or existing, visibility, license, description, title, parent,
   AgentConfigs, CI checks), their checks against the routing configuration,
@@ -1087,7 +1105,11 @@ labels, ntfy and auto-merge.
   the runs, subtasks and siblings on the side; the description
   under the header, an imported HTML one or Gordon's Markdown, edited in place as
   Markdown (`TaskDescription.svelte`, `description.ts`: an HTML one
-  converted for the editor, saved with `editDescription`)); `/board` for
+  converted for the editor, saved with `editDescription`; read-only once
+  the task is planned or out of the backlog, `descriptionEditable`)); the title
+  edited in place by clicking it (`TaskTitle.svelte`, `title.ts`: one line,
+  saved with `editTitle` on Enter or when the field loses focus, Escape
+  puts it back); `/board` for
   every project and `/board/{project}` for one, the kanban board page
   (`src/lib/BoardPage.svelte`: the `board` query, read again every 30 s
   like the inbox, six active lanes (backlog, queued, running, waiting on
@@ -1147,8 +1169,8 @@ labels, ntfy and auto-merge.
   shows), parsed by the API as it is typed, never in the browser, each
   token a chip whose × makes it text again and a token that names nothing
   flagged on its chip and never
-  saved, Enter saving for later, Ctrl+Enter asking now, Shift+Enter asking
-  first (a non-do *mode token refused) and Tab opening the
+  saved, Enter saving for later, Ctrl+Enter planning now (a non-do *mode
+  token refused), Shift+Enter starting now and Tab opening the
   full form prefilled; the form (`src/lib/NewTaskForm.svelte`, also the page
   `/new`): project and one idea field, no separate title (its provisional
   title the first non-blank line, `newtask.ts`'s `noticeTitle`, folded from a
@@ -1157,7 +1179,7 @@ labels, ntfy and auto-merge.
   *Execution settings* (agent, mode, effort, cores, memory, account and the
   flags, `src/lib/NewTaskExecutionSettings.svelte`) summarized by its
   resolved defaults. Three actions, each disabled with its reason beside it
-  when it cannot run: *Save for later* (no agent required), *Plan Now*
+  when it cannot run (a blank idea disables them without one): *Save for later* (no agent required), *Plan Now*
   (primary, Ctrl+Enter, the `planNow` field, a project with an ask lane
   required) and the send button, named after the mode (*Chat now*, *Do now*
   for the others; a project's ask lane or ops targets stay reachable through

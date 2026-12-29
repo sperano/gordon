@@ -5,7 +5,6 @@ import (
 	"testing"
 
 	"github.com/sperano/gordon/internal/event"
-	"github.com/sperano/gordon/internal/route"
 )
 
 // TestCreateToolsTakeAPriority: create_task, create_subtask and each
@@ -71,12 +70,12 @@ func TestCreateToolSchemasNameThePriorities(t *testing.T) {
 	}
 }
 
-// TestAskCreateTaskTakesAPriority: an ask's create_task, a standalone
-// proposal, carries its priority.
+// TestAskCreateTaskTakesAPriority: an ask's create_task carries its
+// priority to the task it files.
 func TestAskCreateTaskTakesAPriority(t *testing.T) {
-	f, cmds := withAskCreate(t, route.AgentSubtasks{})
-	accepted(t, f.call(ToolCreateTask, `{"title":"T","priority":"normal"}`))
-	if len(cmds.accepted) != 1 || cmds.accepted[0].Subtasks.Items[0].Priority != "normal" {
+	f, cmds := withAskCommands(t)
+	createdTask(t, f.call(ToolCreateTask, `{"title":"T","priority":"normal"}`))
+	if len(cmds.accepted) != 1 || cmds.accepted[0].NewTask.Priority != "normal" {
 		t.Fatalf("commands %+v, want one item of normal priority", cmds.accepted)
 	}
 }

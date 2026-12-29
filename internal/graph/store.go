@@ -100,11 +100,17 @@ type Store interface {
 	// level: its settings' and the global ones
 	// (store.Store.ResourceDefaults).
 	ResourceDefaults(ctx context.Context, project string) (store.ResourceDefaultLevels, error)
+	// AgentDefaults are a project's default agents at each level: its
+	// settings', then the global ones (store.Store.AgentDefaults).
+	AgentDefaults(ctx context.Context, project string) (store.AgentDefaultLevels, error)
 	// AskActivity is what the transcripts hold of a project's ask lane.
 	AskActivity(ctx context.Context, project, session string) (store.AskActivity, error)
 	// EditTaskDescription is the description editor's write
 	// (store.Store.EditTaskDescription).
 	EditTaskDescription(ctx context.Context, id int64, text, by string) (bool, error)
+	// EditTaskTitle is the title editor's write
+	// (store.Store.EditTaskTitle).
+	EditTaskTitle(ctx context.Context, id int64, title, by string) (bool, error)
 	// AcceptWebCommand is the other write: the web app's commands.
 	AcceptWebCommand(ctx context.Context, c event.Command, tokenID int64) (string, bool, error)
 	// TokenStore is the API tokens' (the token settings section).

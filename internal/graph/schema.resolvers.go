@@ -157,6 +157,11 @@ func (r *mutationResolver) EditDescription(ctx context.Context, id ID, descripti
 	return r.editDescription(ctx, int64(id), description)
 }
 
+// EditTitle is the resolver for the editTitle field.
+func (r *mutationResolver) EditTitle(ctx context.Context, id ID, title string) (*Task, error) {
+	return r.editTitle(ctx, int64(id), title)
+}
+
 // Task is the resolver for the task field.
 func (r *queryResolver) Task(ctx context.Context, id ID) (*Task, error) {
 	return r.task(ctx, int64(id))

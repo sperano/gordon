@@ -24,9 +24,22 @@ type minter struct{}
 
 func (minter) Mint(task int64) string { return tokenPrefix + strconv.FormatInt(task, 10) }
 
+// MintPlan mints "plan-<task>-<agent>-<request>", and fails for
+// refusedPlanRequest.
+func (minter) MintPlan(task int64, agent, request string) (string, error) {
+	if request == refusedPlanRequest {
+		return "", errors.New("no planning token")
+	}
+	return "plan-" + strconv.FormatInt(task, 10) + "-" + agent + "-" + request, nil
+}
+
+// refusedPlanRequest is the planning request minter refuses a token for.
+const refusedPlanRequest = "refused-request"
+
 // applied is one ApplySecret call, and how many Tasks existed by then.
 type applied struct {
 	name    string
+	manager string
 	data    map[string][]byte
 	creates int
 }
@@ -38,8 +51,8 @@ type secrets struct {
 	calls []applied
 }
 
-func (s *secrets) ApplySecret(_ context.Context, name string, data map[string][]byte) error {
-	s.calls = append(s.calls, applied{name, data, len(s.env.kelos.Creates())})
+func (s *secrets) ApplySecret(_ context.Context, name, manager string, data map[string][]byte) error {
+	s.calls = append(s.calls, applied{name, manager, data, len(s.env.kelos.Creates())})
 	return s.err
 }
 
@@ -69,7 +82,7 @@ func TestTheTokenSecretIsAppliedBeforeTheTask(t *testing.T) {
 		t.Fatalf("submission %s (%s), want done", st, msg)
 	}
 	token := minter{}.Mint(implementID)
-	want := []applied{{dispatch.MCPTokenSecret(implementID),
+	want := []applied{{dispatch.MCPTokenSecret(implementID), kelos.SecretManager,
 		map[string][]byte{dispatch.MCPTokenSecretKey: []byte(token)}, 0}}
 	if !reflect.DeepEqual(s.calls, want) {
 		t.Fatalf("applied %+v, want %+v", s.calls, want)

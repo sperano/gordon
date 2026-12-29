@@ -58,7 +58,9 @@ type SettingsConfig struct {
 // merge, null following the global setting (GlobalSettings);
 // DefaultCores and DefaultMemory the project's cores and memory defaults,
 // "" following the global ones, which only the web app's settings page
-// edits (a PUT keeps them); an empty UpdatedBy is a row never edited
+// edits (a PUT keeps them); ChatAgent and PlanAgent the agents of the
+// project's ask Sessions that answer its asks and its planning, ""
+// following the global ones; an empty UpdatedBy is a row never edited
 // since its seed.
 type ProjectSettings struct {
 	Project          string    `json:"project"`
@@ -72,6 +74,8 @@ type ProjectSettings struct {
 	AutoMerge        *bool     `json:"auto_merge"`
 	DefaultCores     string    `json:"default_cores"`
 	DefaultMemory    string    `json:"default_memory"`
+	ChatAgent        string    `json:"chat_agent"`
+	PlanAgent        string    `json:"plan_agent"`
 	UpdatedAt        time.Time `json:"updated_at"`
 	UpdatedBy        string    `json:"updated_by"`
 }
@@ -79,6 +83,8 @@ type ProjectSettings struct {
 // settingsEdit is a PUT body. Color is optional for clients written before
 // project colors; when omitted, the existing color is preserved.
 // AutoMerge is required, and may be null (follow the global setting).
+// ChatAgent and PlanAgent are optional, for clients written before them,
+// but go together: both kept when omitted, "" following the global one.
 type settingsEdit struct {
 	Color            *string   `json:"color"`
 	DefaultAgent     *string   `json:"default_agent"`
@@ -88,6 +94,17 @@ type settingsEdit struct {
 	ConcurrencySlots *int      `json:"concurrency_slots"`
 	FixSuggestions   *bool     `json:"fix_suggestions"`
 	AutoMerge        nullBool  `json:"auto_merge"`
+	ChatAgent        *string   `json:"chat_agent"`
+	PlanAgent        *string   `json:"plan_agent"`
+}
+
+// sessionAgents are the edit's chat and planning agents; nil (the stored
+// ones kept) when it gives none.
+func (e settingsEdit) sessionAgents() *store.SessionAgents {
+	if e.ChatAgent == nil {
+		return nil
+	}
+	return &store.SessionAgents{Chat: *e.ChatAgent, Plan: *e.PlanAgent}
 }
 
 // nullBool is a JSON boolean that may be null, and reports whether the
@@ -149,7 +166,7 @@ func (a *API) putSettings(ctx context.Context, w http.ResponseWriter, r *http.Re
 	p := store.ProjectSettings{Project: name, Color: color, DefaultAgent: *edit.DefaultAgent,
 		DefaultMode: store.TaskMode(*edit.DefaultMode), DefaultEffort: *edit.DefaultEffort,
 		Reviewers: *edit.Reviewers, ConcurrencySlots: *edit.ConcurrencySlots, FixSuggestions: *edit.FixSuggestions,
-		AutoMerge: edit.AutoMerge.Value, UpdatedBy: Caller(r.Context())}
+		AutoMerge: edit.AutoMerge.Value, SessionAgents: edit.sessionAgents(), UpdatedBy: Caller(r.Context())}
 	got, err := settings.Apply(ctx, a.settings.Routing, p, update)
 	if errors.Is(err, settings.ErrInvalid) {
 		writeJSON(w, http.StatusBadRequest, Error{Error: err.Error()})
@@ -211,6 +228,10 @@ func (e settingsEdit) missing() string {
 		return "fix_suggestions"
 	case !e.AutoMerge.Set:
 		return "auto_merge"
+	case e.ChatAgent == nil && e.PlanAgent != nil:
+		return "chat_agent"
+	case e.PlanAgent == nil && e.ChatAgent != nil:
+		return "plan_agent"
 	}
 	return ""
 }
@@ -229,9 +250,11 @@ func writeSettings(w http.ResponseWriter, p store.ProjectSettings, err error) {
 			reviewers = []string{}
 		}
 		d := resourceDefaults(p.Resources)
+		a := sessionAgents(p.SessionAgents)
 		writeJSON(w, http.StatusOK, ProjectSettings{Project: p.Project, Color: p.Color, DefaultAgent: p.DefaultAgent,
 			DefaultMode: string(p.DefaultMode), DefaultEffort: p.DefaultEffort, Reviewers: reviewers,
 			ConcurrencySlots: p.ConcurrencySlots, FixSuggestions: p.FixSuggestions, AutoMerge: p.AutoMerge,
-			DefaultCores: d.Cores, DefaultMemory: d.Memory, UpdatedAt: p.UpdatedAt, UpdatedBy: p.UpdatedBy})
+			DefaultCores: d.Cores, DefaultMemory: d.Memory, ChatAgent: a.Chat, PlanAgent: a.Plan,
+			UpdatedAt: p.UpdatedAt, UpdatedBy: p.UpdatedBy})
 	}
 }

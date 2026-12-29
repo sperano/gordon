@@ -69,6 +69,9 @@ type Decision struct {
 	// Plan is an approve-plan's approval; the store records it in the
 	// decision's transaction, before the subtask writes.
 	Plan *PlanApproval `json:"plan,omitempty"`
+	// PlanKept is a keep-plan's keep; the store records it in the
+	// decision's transaction, before the status change.
+	PlanKept *PlanKeep `json:"plan_kept,omitempty"`
 	// Planning is the task's planning write (a plan-now's request, the
 	// supersede of an open one); the store makes it in the decision's
 	// transaction once the decision acts.
@@ -199,6 +202,11 @@ type State struct {
 	// (Reads.ProjectDefaults);
 	// "" when unread or unset.
 	DefaultAgent string `json:"default_agent,omitempty"`
+	// AskAgents are the chat and planning agent settings of the task's
+	// project, read only for an ask or a plan-now (Reads.AskAgents); nil
+	// when unread or the project is not configured: its ask_session
+	// answers.
+	AskAgents *AskAgents `json:"ask_agents,omitempty"`
 	// RelationCycle is whether the relation a set-relation adds would
 	// close a cycle through Gordon's stored relations
 	// (Reads.RelationCycle); nil when unread.

@@ -213,7 +213,7 @@ func TestPasses(t *testing.T) {
 		t.Errorf("complete parents sweep %+v, want the store, the projects and a logger", got[5])
 	}
 	obs, ok := got[0].(*submit.Observer)
-	if !ok || len(obs.Finished) != 4 || len(obs.Ended) != 1 {
+	if !ok || len(obs.Finished) != 5 || len(obs.Ended) != 1 {
 		t.Fatalf("observer %+v", got[0])
 	}
 	if w, ok := got[3].(*worker.SlotWake); !ok || obs.Freed != w || w.Interval != 2*time.Minute || w.Now == nil ||

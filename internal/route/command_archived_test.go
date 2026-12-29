@@ -32,6 +32,8 @@ func withArguments(name event.CommandName) event.Command {
 		c.Proposals = []int64{1}
 	case event.CommandWake:
 		c.Wake = 1
+	case event.CommandPlanRun:
+		c.PlanRequest = "web-plan"
 	case event.CommandCreateSubtask:
 		c.Subtask = &event.CommandSubtask{Title: "sub"}
 	case event.CommandSetFlag:
@@ -102,9 +104,9 @@ func TestCommandsRefuseAnArchivedTask(t *testing.T) {
 				d = router().DecideAuthenticated(webCmd(t, c), st, archived(route.StatusDone))
 				fd = family(t, d)
 			}
-			if c.Name == event.CommandWake {
+			if slices.Contains(event.GordonCommands, c.Name) {
 				// Gordon's own: only a synthetic command carries it.
-				c.Key = "gordon-wake-1"
+				c.Key = "gordon-" + string(c.Name) + "-1"
 				d = router().DecideAuthenticated(gordonCmd(t, c), st, archived(route.StatusDone))
 				fd = route.FamilyDecision{}
 				if len(d.Families) == 1 {

@@ -33,6 +33,7 @@
 					<span class="meta">
 						<span class="chip">{task.project}</span>
 						<span class="chip info">{modeLabel(task.mode)}</span>
+						{#if task.planAwaitingApproval}<span class="chip attention">plan</span>{/if}
 						{#if task.agent}<span class="chip">{task.agent}</span>{/if}
 						{#if task.effort}<span class="chip">effort {task.effort}</span>{/if}
 						{#if task.local}<span class="chip warning">local</span>{/if}

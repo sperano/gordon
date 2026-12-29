@@ -2,7 +2,7 @@
 // task's latest plan, sends approvePlan/keepPlan/planNow with the real
 // task id and a fresh key, and reads what became of a sent one back from
 // the transcript (commandOutcome's fallback, the same the other commands take).
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/svelte';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/svelte';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { CommandsApi, Outcome, Receipt } from './commands';
 import { fakeApi } from './newtask.fixture';
@@ -30,7 +30,8 @@ const PLAN: PlanRevision = {
 	rationale: null,
 	children: [],
 	author: 'session',
-	createdAt: '2026-12-28T00:00:00Z'
+	createdAt: '2026-12-28T00:00:00Z',
+	keptAt: null
 };
 
 function withPlan(over: Partial<Thread> = {}): Thread {
@@ -109,7 +110,7 @@ describe('TaskPage plan', () => {
 	it('approves the plan with the task’s id and a fresh key', async () => {
 		const { commands } = setup(withPlan());
 		await settle();
-		await fireEvent.click(screen.getByRole('button', { name: 'Approve and start' }));
+		await fireEvent.click(screen.getByRole('button', { name: 'Approve plan and start' }));
 		expect(commands.approvePlan).toHaveBeenCalledWith('1', 'k1', 1);
 	});
 
@@ -123,7 +124,7 @@ describe('TaskPage plan', () => {
 	it('shows nothing without a plan', async () => {
 		setup(thread());
 		await settle();
-		expect(screen.queryByRole('button', { name: 'Approve and start' })).toBeNull();
+		expect(screen.queryByRole('button', { name: 'Approve plan and start' })).toBeNull();
 	});
 
 	it('shows no action once the revision is already approved', async () => {
@@ -138,7 +139,69 @@ describe('TaskPage plan', () => {
 		};
 		setup(withPlan({ planApproval: approval }));
 		await settle();
-		expect(screen.queryByRole('button', { name: 'Approve and start' })).toBeNull();
+		expect(screen.queryByRole('button', { name: 'Approve plan and start' })).toBeNull();
+	});
+
+	it('offers the subtasks no start while the plan waits, and offers it again once the plan is approved', async () => {
+		const agentSubtasks = {
+			proposals: [{ id: '5', title: 'P1', mode: 'DO' as const, state: 'PROPOSED' as const, task: '21', blockedBy: [], outcome: null }],
+			wake: null
+		};
+		setup(withPlan({ agentSubtasks }));
+		await settle();
+		expect(screen.getByRole('button', { name: 'Approve plan and start' })).toBeTruthy();
+		expect(screen.getByRole('button', { name: 'Approve subtask' })).toBeTruthy();
+		expect(screen.queryByRole('button', { name: 'Approve all and start' })).toBeNull();
+		cleanup();
+		const approval: PlanApproval = {
+			revision: 1,
+			approvedAt: '2026-12-28T00:00:00Z',
+			resolved: [],
+			applied: true,
+			originalTitle: null,
+			originalDescription: null,
+			originalDescriptionFormat: null
+		};
+		setup(withPlan({ agentSubtasks, planApproval: approval }));
+		await settle();
+		expect(screen.getByRole('button', { name: 'Approve all and start' })).toBeTruthy();
+	});
+
+	it('shows the description above the planning and plan sections, which do not repeat it', async () => {
+		setup(
+			withPlan({
+				description: 'Let’s use **bold** text.',
+				descriptionFormat: 'MARKDOWN',
+				planning: { state: 'PLAN_READY', reason: null, requestedAt: '2026-12-28T00:00:00Z', updatedAt: '2026-12-28T00:00:00Z' }
+			})
+		);
+		await settle();
+		const description = screen.getByRole('region', { name: 'Description' });
+		const planning = screen.getByRole('region', { name: 'Planning' });
+		const plan = screen.getByRole('region', { name: 'Plan' });
+		expect(description.compareDocumentPosition(planning) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+		expect(planning.compareDocumentPosition(plan) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+		expect(within(description).getByText('bold').tagName).toBe('STRONG');
+		expect(within(plan).queryByText('bold')).toBeNull();
+		expect(screen.getAllByText('bold')).toHaveLength(1);
+		expect(screen.queryByText('Original idea')).toBeNull();
+	});
+
+	it('shows no original idea once the plan is applied, only the task’s current description', async () => {
+		const approval: PlanApproval = {
+			revision: 1,
+			approvedAt: '2026-12-28T00:00:00Z',
+			resolved: [{ agent: 'claude-opus', effort: 'high', cores: null, memory: null }],
+			applied: true,
+			originalTitle: 'Add retry',
+			originalDescription: '<p>too much text</p>',
+			originalDescriptionFormat: 'HTML'
+		};
+		setup(withPlan({ planApproval: approval, description: 'The applied brief.', descriptionFormat: 'MARKDOWN' }));
+		await settle();
+		expect(screen.queryByText('too much text')).toBeNull();
+		expect(screen.queryByText('Original idea')).toBeNull();
+		expect(within(screen.getByRole('region', { name: 'Description' })).getByText('The applied brief.')).toBeTruthy();
 	});
 
 	it('loads the plan’s project options once, not again on every later refresh once the load fails', async () => {
@@ -195,7 +258,7 @@ describe('TaskPage plan, approve and start', () => {
 		vi.useFakeTimers();
 		try {
 			await settleFake();
-			await fireEvent.click(screen.getByRole('button', { name: 'Approve and start' }));
+			await fireEvent.click(screen.getByRole('button', { name: 'Approve plan and start' }));
 			await settleFake();
 			await act(() => vi.advanceTimersByTimeAsync(waitMs));
 			check();
@@ -224,7 +287,7 @@ describe('TaskPage plan, approve and start', () => {
 			const { emit } = setup(withPlan());
 			await settle();
 			await emit('run', stream('aa', { runName: 'run-a' }));
-			await fireEvent.click(screen.getByRole('button', { name: 'Approve and start' }));
+			await fireEvent.click(screen.getByRole('button', { name: 'Approve plan and start' }));
 			await settle();
 			await emit('run', stream('bb', { runName: 'run-b', createdAt: '2026-12-06T12:02:00Z' }));
 			await settle();
@@ -263,7 +326,7 @@ describe('TaskPage plan, approve and start', () => {
 			const { commands, emit } = setup(withPlan());
 			vi.mocked(commands.approvePlan).mockRejectedValueOnce(new Error('offline'));
 			await settle();
-			await fireEvent.click(screen.getByRole('button', { name: 'Approve and start' }));
+			await fireEvent.click(screen.getByRole('button', { name: 'Approve plan and start' }));
 			await settle();
 			expect(screen.getByRole('alert').textContent).toBe('Could not send the plan command: offline');
 			await emit('run', stream('bb', { runName: 'run-b' }));

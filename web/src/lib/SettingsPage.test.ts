@@ -43,7 +43,7 @@ describe('SettingsPage', () => {
 		const { api } = await mount();
 		expect(api.load).toHaveBeenCalledWith('gordon');
 		expect(screen.getByRole('heading', { level: 2, name: 'gordon · project settings' })).toBeTruthy();
-		expect(field<HTMLSelectElement>('Agent').value).toBe('gpt-sol');
+		expect(field<HTMLSelectElement>('Implementation agent').value).toBe('gpt-sol');
 		expect(field<HTMLSelectElement>('Mode').value).toBe('DO');
 		expect([...field<HTMLSelectElement>('Mode').options].map((o) => o.textContent)).toEqual(['chat', 'do']);
 		expect(efforts()).toEqual(["The agent's own", 'low', 'medium', 'high', 'xhigh']);
@@ -175,17 +175,17 @@ describe('SettingsPage', () => {
 
 	it('follows the agent: its efforts, and an effort it does not take is dropped', async () => {
 		await mount();
-		await choose('Agent', 'deepseek');
+		await choose('Implementation agent', 'deepseek');
 		expect(efforts()).toEqual([]);
 		expect(screen.getByText('deepseek takes no effort setting.')).toBeTruthy();
-		await choose('Agent', 'claude-opus');
+		await choose('Implementation agent', 'claude-opus');
 		expect(efforts()).toEqual(["The agent's own", 'low', 'medium', 'high', 'xhigh', 'max']);
 		expect(screen.getByRole<HTMLInputElement>('radio', { name: "The agent's own" }).checked).toBe(true);
 	});
 
 	it('saves each change against the settings the last save returned', async () => {
 		const { saves } = await mount();
-		await choose('Agent', 'claude-opus');
+		await choose('Implementation agent', 'claude-opus');
 		await settle();
 		await choose('Mode', 'ASK');
 		await settle();
@@ -213,7 +213,9 @@ describe('SettingsPage', () => {
 				fixSuggestions: false,
 				autoMerge: null,
 				defaultCores: null,
-				defaultMemory: null
+				defaultMemory: null,
+				chatAgent: null,
+				planAgent: null
 			},
 			readAt: SAVED_AT
 		});
@@ -259,7 +261,7 @@ describe('SettingsPage', () => {
 		await fireEvent.click(button('Reload the settings'));
 		await settle();
 		expect(api.load).toHaveBeenCalledTimes(2);
-		expect(field<HTMLSelectElement>('Agent').value).toBe('claude-opus');
+		expect(field<HTMLSelectElement>('Implementation agent').value).toBe('claude-opus');
 		expect(field<HTMLSelectElement>('Mode').value).toBe('DO');
 		expect(screen.queryByRole('alert')).toBeNull();
 	});
@@ -282,7 +284,7 @@ describe('SettingsPage', () => {
 
 	it('keeps an agent the configuration lost on show, and asks for another', async () => {
 		const { saves } = await mount(page({ settings: settings({ defaultAgent: 'retired', defaultEffort: null }) }));
-		expect(field<HTMLSelectElement>('Agent').value).toBe('retired');
+		expect(field<HTMLSelectElement>('Implementation agent').value).toBe('retired');
 		await choose('Mode', 'ASK');
 		await settle();
 		expect(saves).toEqual([]);

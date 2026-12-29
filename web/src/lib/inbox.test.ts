@@ -58,7 +58,8 @@ describe('INBOX_QUERY', () => {
 		'local',
 		'manualSteps',
 		'origin',
-		'updatedAt'
+		'updatedAt',
+		'planAwaitingApproval'
 	] as const satisfies readonly (keyof InboxTask)[];
 
 	it('selects both lists through the row fragment', () => {

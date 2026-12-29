@@ -9,10 +9,12 @@ import (
 )
 
 // planningReads are the commands that read their task's planning
-// (Reads.Planning): the planning commands, and those that end its open
-// request (a start, a close, a complete, a delete, a plan's approval).
+// (Reads.Planning): the planning commands, those that end its open
+// request (a start, a close, a complete, a delete, a plan's approval or
+// its keep), and Gordon's hand-off of a request to a plan run.
 var planningReads = []event.CommandName{event.CommandPlanNow, event.CommandCancelPlanning, event.CommandStart,
-	event.CommandClose, event.CommandComplete, event.CommandDelete, event.CommandApprovePlan}
+	event.CommandClose, event.CommandComplete, event.CommandDelete, event.CommandApprovePlan, event.CommandKeepPlan,
+	event.CommandPlanRun}
 
 // supersedeReasons are the reasons each command that ends an open
 // planning request records.
@@ -28,14 +30,17 @@ func (r Router) runPlanningCommand(res *commanded, c event.Command, proj profile
 	case event.CommandPlanNow:
 		r.cmdPlanNow(res, proj, c, t, st, led)
 	case event.CommandCancelPlanning:
-		cmdCancelPlanning(res, t, st)
+		cmdCancelPlanning(res, t, st, led)
+	case event.CommandPlanRun:
+		r.cmdPlanRun(res, proj, c, t, st, led)
 	default:
 		return false
 	}
 	return true
 }
 
-// cmdPlanNow asks t's project Session for t's plan: an ask-session
+// cmdPlanNow asks t's project planning Session (AskAgents) for t's
+// plan: an ask-session
 // action whose spec carries the request (AskSpec.PlanRequest, the
 // command's key), and the new request, waiting (Decision.Planning).
 // Refused on a closed task, one that is not a do task, without an ask
@@ -64,7 +69,7 @@ func (r Router) cmdPlanNow(res *commanded, proj profile.Project, c event.Command
 		refuse(fd, ReasonPlanApproved)
 	default:
 		fd.Outcome = Act
-		fd.Actions = append(fd.Actions, askAction(proj, c, t, *proj.AskSession))
+		fd.Actions = append(fd.Actions, askAction(proj, c, t, *proj.AskSessionFor(st.AskAgents.plan()...)))
 		res.planning = &PlanningChange{Task: t.ID, Request: c.Key}
 		if status == StatusWaitingOnYou {
 			res.status = change(t.ID, StatusBacklog, StatusWaitingOnYou)
@@ -76,17 +81,23 @@ func (r Router) cmdPlanNow(res *commanded, proj profile.Project, c event.Command
 // (PlanningOpen): its late reply is archived as superseded, and a task
 // its answered request put in waiting on the owner goes back to the
 // backlog. The supersede ends the request only in the states the
-// decision read (pending, or answered: From), so a reply that answered
-// it meanwhile is not superseded with its task left waiting on the
-// owner. Refused on a closed task (its close superseded it) and without
-// an open request (ReasonNoPlanning).
-func cmdCancelPlanning(res *commanded, t event.Task, st State) {
+// decision read (pending, answered or failed: From), so a reply that
+// answered it meanwhile is not superseded with its task left waiting on
+// the owner. A failed request, its task still in the backlog, is ended
+// the same way: the owner keeps the task for later rather than retry
+// it. Refused on a closed task (its close superseded it) and without an
+// open request, or a failed one of a task no longer in the backlog
+// (ReasonNoPlanning).
+func cmdCancelPlanning(res *commanded, t event.Task, st State, led Ledger) {
 	fd, p := &res.fd, st.Planning
 	switch {
 	case t.Done:
 		refuse(fd, ReasonTaskDone)
 	case p == nil:
 		fd.Outcome, fd.Reason = Retry, ReasonStateUnavailable
+	case p.State == PlanningFailed && led.TaskStatus(t.ID) == StatusBacklog:
+		fd.Outcome = Act
+		res.planning = &PlanningChange{Task: t.ID, Reason: PlanningReasonCancelled, From: []string{PlanningFailed}}
 	case !p.In(PlanningOpen):
 		refuse(fd, ReasonNoPlanning)
 	case p.In(PlanningAnswered):
@@ -102,12 +113,19 @@ func cmdCancelPlanning(res *commanded, t event.Task, st State) {
 // planningSuperseded is the planning change of command c that acted on
 // t: a start, a close, a complete or a delete supersedes t's open
 // request, and a plan's approval its pending one (an answered request's
-// plan is the one approved). Gordon's own start of an approved plan
+// plan is the one approved); the approval of the revision kept for
+// later relabels its kept request approved (FromReason), so the board's
+// kept mark ends with it, a children plan's task staying in the backlog.
+// Gordon's own start of an approved plan
 // (PlanStartKey) leaves it: its approval did. nil for any other command,
 // a refused one, or a task with no open request.
 func planningSuperseded(c event.Command, t event.Task, st State, res commanded) *PlanningChange {
 	reason, ok := supersedeReasons[c.Name]
 	switch {
+	case c.Name == event.CommandApprovePlan && (res.fd.Outcome == Act || res.fd.Outcome == Dispatch) &&
+		st.Plan != nil && st.Plan.Kept != 0 && st.Plan.Kept == c.Revision && st.Planning.In([]string{PlanningSuperseded}):
+		return &PlanningChange{Task: t.ID, Reason: reason, From: []string{PlanningSuperseded},
+			FromReason: PlanningReasonKept}
 	case !ok || c.Key == PlanStartKey || !st.Planning.In(PlanningOpen):
 		return nil
 	case res.fd.Outcome != Act && res.fd.Outcome != Dispatch:

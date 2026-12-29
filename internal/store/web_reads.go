@@ -39,6 +39,10 @@ type TaskView struct {
 	// the owner's go (agent_subtasks state proposed): it never starts
 	// before it.
 	AwaitingApproval bool
+	// PlanAwaitingApproval is a task whose plan waits for the owner's
+	// go (planAwaitingApproval): kept apart from AwaitingApproval, which
+	// gates subtask approvals and the board's needs-approval lane.
+	PlanAwaitingApproval bool
 	// Tags are the owner's tags on the task, by name.
 	Tags []TaskTag
 }
@@ -74,6 +78,26 @@ type TaskQuery struct {
 	// read (one snapshot) has both the status lanes and the approval lane
 	// (the inbox's).
 	ApprovalAnyStatus bool
+	// PlanApproval counts a task whose plan waits for the owner's go
+	// (TaskView.PlanAwaitingApproval) as awaiting approval too, in the
+	// approval lane and in ApprovalAnyStatus's selection (the inbox's).
+	PlanApproval bool
+}
+
+// AwaitsApproval reports whether q counts v as awaiting the owner's go:
+// a proposed subtask, or, with PlanApproval, a task whose plan waits.
+func (q TaskQuery) AwaitsApproval(v TaskView) bool {
+	return v.AwaitingApproval || (q.PlanApproval && v.PlanAwaitingApproval)
+}
+
+// LaneOf is the lane of task v in q's read: ApprovalLane when q splits
+// them (SplitApproval) and v awaits approval (AwaitsApproval), else its
+// status's.
+func (q TaskQuery) LaneOf(v TaskView) TaskLane {
+	if q.SplitApproval && q.AwaitsApproval(v) {
+		return ApprovalLane
+	}
+	return TaskLane{Status: v.Row.Status}
 }
 
 // TaskLane is a group of tasks Tasks limits and counts: a status's, or,
@@ -102,13 +126,14 @@ type ParentView struct {
 
 // taskViewColumns are a TaskView's columns of tasks t, in scanTaskView's
 // order.
-const taskViewColumns = `t.id, t.id, t.project, t.title, t.status, t.mode, coalesce(t.ops_target, ''),
+var taskViewColumns = `t.id, t.id, t.project, t.title, t.status, t.mode, coalesce(t.ops_target, ''),
 	coalesce(t.agent, ''),
 	coalesce(t.effort, ''), t.flag_local, t.flag_manual_steps, t.flag_fix_suggestions, coalesce(t.cores, ''),
 	coalesce(t.memory, ''), coalesce(t.account, ''), t.flag_auto_merge, coalesce(t.origin, ''), t.created_at, t.updated_at,
 	t.archived_at IS NOT NULL, t.deleted_at IS NOT NULL,
 	CASE WHEN t.snoozed_until > now() THEN t.snoozed_until END, t.snoozed_for_blockers, ` + openBlockers + `,
-	coalesce(t.priority, ''), ` + awaitingApproval + `, ` + taskTagNames + `, ` + taskTagColors
+	coalesce(t.priority, ''), ` + awaitingApproval + `, ` + planAwaitingApproval + `, ` + taskTagNames + `, ` +
+	taskTagColors
 
 // openBlockers is SQL counting the open tasks blocking task t: neither
 // done nor won't do.
@@ -135,7 +160,7 @@ func scanTaskView(row pgx.Row, leading ...any) (TaskView, error) {
 		&v.Row.Agent, &v.Row.Effort, &v.Row.Local, &v.Row.ManualSteps, &v.Row.FixSuggestions, &v.Row.Cores,
 		&v.Row.Memory, &v.Row.Account, &v.Row.AutoMerge, &origin, &v.CreatedAt,
 		&v.UpdatedAt, &v.Archived, &v.Deleted, &v.Snooze.Until, &v.Snooze.ForBlockers, &v.OpenBlockers, &priority,
-		&v.AwaitingApproval, &tagNames, &tagColors)
+		&v.AwaitingApproval, &v.PlanAwaitingApproval, &tagNames, &tagColors)
 	err := row.Scan(dest...)
 	v.Tags = taskTags(tagNames, tagColors)
 	v.Row.Status, v.Row.Mode, v.Row.Origin, v.Priority = TaskStatus(status), TaskMode(mode), TaskOrigin(origin),
@@ -167,7 +192,7 @@ func (s *Store) Tasks(ctx context.Context, q TaskQuery) ([]TaskView, map[TaskLan
 		statuses[i] = string(st)
 	}
 	rows, err := s.pool.Query(ctx, tasksQuery, statuses, q.Project, q.Limit, q.HideArchived, q.Actionable,
-		q.SplitApproval, q.ApprovalAnyStatus)
+		q.SplitApproval, q.ApprovalAnyStatus, q.PlanApproval)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -175,7 +200,7 @@ func (s *Store) Tasks(ctx context.Context, q TaskQuery) ([]TaskView, map[TaskLan
 	views, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (TaskView, error) {
 		var total int
 		v, err := scanTaskView(r, &total)
-		totals[LaneOf(v, q.SplitApproval)] = total
+		totals[q.LaneOf(v)] = total
 		return v, err
 	})
 	return views, totals, err
@@ -185,9 +210,13 @@ func (s *Store) Tasks(ctx context.Context, q TaskQuery) ([]TaskView, map[TaskLan
 // proposals are read once (the proposed CTE), not per task.
 const proposedAwaiting = `(t.status NOT IN ('done', 'wont_do') AND t.id IN (SELECT subtask FROM proposed))`
 
+// laneAwaiting is SQL true for a task t that Tasks counts as awaiting
+// approval (TaskQuery.AwaitsApproval; $8 PlanApproval).
+var laneAwaiting = `(` + proposedAwaiting + ` OR ($8 AND ` + planAwaitingApproval + `))`
+
 // selectedTask is SQL true for a task t that Tasks' parameters select
-// ($1 statuses, $2 project, $4 to $7 TaskQuery's flags).
-const selectedTask = `(t.status = ANY($1) OR ($7 AND ` + proposedAwaiting + `)) AND ($2 = '' OR t.project = $2)
+// ($1 statuses, $2 project, $4 to $8 TaskQuery's flags).
+var selectedTask = `(t.status = ANY($1) OR ($7 AND ` + laneAwaiting + `)) AND ($2 = '' OR t.project = $2)
 	AND t.deleted_at IS NULL AND ` + listedTask + `
 	AND NOT ($4 AND EXISTS (SELECT 1 FROM project_marks m WHERE m.project = t.project AND m.archived))
 	AND NOT ($5 AND ` + notActionable + `)`
@@ -195,22 +224,25 @@ const selectedTask = `(t.status = ANY($1) OR ($7 AND ` + proposedAwaiting + `)) 
 // tasksQuery is Tasks' read, in one snapshot: each lane's count of the
 // selected tasks (a GROUP BY), then, per lane, its $3 most recently
 // changed ones, a status lane's read in order from tasks_lane_order and
-// the approval lane's from the proposals; taskViewColumns, the
-// awaitingApproval EXISTS included, are computed for those rows alone.
-const tasksQuery = `WITH proposed AS MATERIALIZED (
+// the approval lane's from the proposals and, with $8, the unapproved
+// plans; taskViewColumns, the awaitingApproval EXISTS included, are
+// computed for those rows alone.
+var tasksQuery = `WITH proposed AS MATERIALIZED (
 		SELECT subtask FROM agent_subtasks WHERE state = 'proposed' AND subtask IS NOT NULL
 	), totals AS (
-		SELECT CASE WHEN $6 AND ` + proposedAwaiting + ` THEN '' ELSE t.status END AS lane, count(*) AS total
+		SELECT CASE WHEN $6 AND ` + laneAwaiting + ` THEN '' ELSE t.status END AS lane, count(*) AS total
 		FROM tasks t WHERE ` + selectedTask + ` GROUP BY 1
 	)
 	SELECT l.total, ` + taskViewColumns + `
 	FROM totals l CROSS JOIN LATERAL (
 		(SELECT t.id, t.updated_at FROM tasks t
-			WHERE l.lane <> '' AND t.status = l.lane AND NOT ($6 AND ` + proposedAwaiting + `) AND ` + selectedTask + `
+			WHERE l.lane <> '' AND t.status = l.lane AND NOT ($6 AND ` + laneAwaiting + `) AND ` + selectedTask + `
 			ORDER BY t.updated_at DESC, t.id DESC LIMIT $3)
 		UNION ALL
-		(SELECT t.id, t.updated_at FROM proposed p JOIN tasks t ON t.id = p.subtask
-			WHERE l.lane = '' AND ` + proposedAwaiting + ` AND ` + selectedTask + `
+		(SELECT t.id, t.updated_at FROM (SELECT subtask AS id FROM proposed
+				UNION SELECT task_id FROM task_plans WHERE $8 AND approved_revision IS NULL) a
+			JOIN tasks t ON t.id = a.id
+			WHERE l.lane = '' AND ` + laneAwaiting + ` AND ` + selectedTask + `
 			ORDER BY t.updated_at DESC, t.id DESC LIMIT $3)
 	) r JOIN tasks t ON t.id = r.id
 	ORDER BY t.status, t.updated_at DESC, t.id DESC`
@@ -218,15 +250,6 @@ const tasksQuery = `WITH proposed AS MATERIALIZED (
 // listedTask excludes internal orchestration records from task and project
 // lists. Their direct pages and relations remain readable.
 const listedTask = notChatT + ` AND (t.create_key IS NULL OR t.create_key NOT LIKE '` + AlertCreateKind + `:%')`
-
-// LaneOf is the lane of task v: ApprovalLane when split is set
-// (TaskQuery.SplitApproval) and v awaits approval, else its status's.
-func LaneOf(v TaskView, split bool) TaskLane {
-	if split && v.AwaitingApproval {
-		return ApprovalLane
-	}
-	return TaskLane{Status: v.Row.Status}
-}
 
 // RelatedViews reads every task related to Gordon task id, from both
 // sides of the stored relations, ordered by kind and then id (the

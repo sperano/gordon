@@ -241,9 +241,18 @@ type Mutation {
   KiB) and answers the task. Not a command: it is written at once, and
   the task's transcript records it (a command entry, detail
   edit-description, body the new text) unless it changed nothing. Refused
-  on an archived task.
+  on an archived task, and on one planned (a plan revision proposed or a
+  plan asked for) or out of the backlog: its plan or its run read it.
   """
   editDescription(id: ID!, description: String!): Task!
+  """
+  Replaces the task's title with title (one line, at most 250 bytes,
+  surrounding spaces trimmed) and answers the task. Not a command: it is
+  written at once, and the task's transcript records it (a command
+  entry, detail edit-title, body the new title) unless it changed
+  nothing. Refused on an archived task.
+  """
+  editTitle(id: ID!, title: String!): Task!
 }
 
 "How a task's description is written."
@@ -277,6 +286,22 @@ input ProjectSettingsInput {
   autoMerge: Boolean
   "The project's cores and memory defaults, each null following the global setting (globalSettings.resourceDefaults); null keeps the stored ones."
   resourceDefaults: ResourceDefaultsInput
+  "The project's chat and planning agents; null keeps the stored ones."
+  sessionAgents: SessionAgentsInput
+}
+
+"A project's chat and planning agents, as an edit replaces them both: a field left out is null, as in ResourceDefaultsInput."
+input SessionAgentsInput {
+  "The agent of one of the project's ask Sessions (ProjectSettingsPage.sessions) that answers its tasks' asks and its chat; null follows the global setting (globalSettings.agentDefaults.chat). Refused for an agent none of its Sessions runs."
+  chat: String
+  "The agent of one of the project's ask Sessions that answers a plan-now and an ask-first ask; null follows the global setting (globalSettings.agentDefaults.plan). Refused for an agent none of its Sessions runs."
+  plan: String
+}
+
+"A project's chat and planning agents (SessionAgentsInput)."
+type SessionAgents {
+  chat: String
+  plan: String
 }
 
 "A project's settings (the project_settings row)."
@@ -297,6 +322,8 @@ type ProjectSettings {
   autoMerge: Boolean
   "The project's cores and memory defaults; each null follows the global setting."
   resourceDefaults: ResourceDefaults!
+  "The project's chat and planning agents; each null follows the global setting."
+  sessionAgents: SessionAgents!
   "When the settings were last written: what updateProjectSettings takes as ifUpdatedAt."
   updatedAt: Time!
   "Who last edited them; null for settings nobody edited since the worker seeded them."
@@ -315,6 +342,10 @@ type GlobalSettings {
   coreChoices: [CoreChoice!]!
   "The configured memory limit choices a default may name, smallest first (then by name), the deployment's default marked; empty when the deployment gives the web app none."
   memoryChoices: [MemoryChoice!]!
+  "The default agents of every project."
+  agentDefaults: AgentDefaults!
+  "Every configured agent, by name: what a default agent may name."
+  agents: [String!]!
   updatedAt: Time!
   "Who last edited them; null for settings nobody edited."
   updatedBy: String
@@ -325,6 +356,34 @@ input GlobalSettingsInput {
   autoMerge: Boolean!
   "The cores and memory defaults, each null leaving the deployment's default to decide; null keeps the stored ones."
   resourceDefaults: ResourceDefaultsInput
+  "The default agents; null keeps the stored ones."
+  agentDefaults: AgentDefaultsInput
+}
+
+"""
+The default agents of every project (AgentDefaultsInput): each a configured
+agent, or null for none.
+"""
+type AgentDefaults {
+  "The agent a new task takes when its creation names none, in a project without settings, and the agent the worker seeds a new project's settings with; null leaves the configuration's auto_assign_variant, then default_variant, to decide."
+  implementation: String
+  "The agent that answers a task's asks and the project chat, in every project whose own chat agent is null and one of whose ask Sessions runs it; null, or in a project none of whose Sessions runs it, its ask_session answers."
+  chat: String
+  "The agent that answers a plan-now and an ask-first ask, as chat."
+  plan: String
+}
+
+"The default agents, as an edit replaces them all: each a configured agent, or null (a field left out included) for none."
+input AgentDefaultsInput {
+  implementation: String
+  chat: String
+  plan: String
+}
+
+"One of a project's ask Sessions and the agent it runs."
+type AskSessionChoice {
+  session: String!
+  agent: String!
 }
 
 "The project settings page."
@@ -348,6 +407,12 @@ type ProjectSettingsPage {
   colorPresets: [String!]!
   "The project's ask lane; null when the configuration gives it none."
   askLane: AskLane
+  "The project's ask Sessions, its ask_session first then its fan_out_sessions: the agents its chat and planning agents may name; empty without an ask lane."
+  sessions: [AskSessionChoice!]!
+  "The Session that answers the project's asks and chat now: its chat agent's, else the global chat agent's, else its ask_session; null without an ask lane."
+  chatSession: AskSessionChoice
+  "The Session that answers the project's plan-now and ask-first asks now, as chatSession."
+  planSession: AskSessionChoice
 }
 
 """
@@ -616,6 +681,8 @@ type TaskSummary {
   tags: [TaskTag!]!
   "Whether the task is an open agent's subtask still waiting for the owner's go (approveSubtasks on its parent): it never starts before it."
   awaitingApproval: Boolean!
+  "Whether the task's plan waits for the owner's go (approvePlan): a do task neither closed nor ever started (no status or recorded run approvePlan refuses as in progress), no revision of its plan approved and no planning request under way."
+  planAwaitingApproval: Boolean!
 }
 
 "A task with what the thread page shows around it."
@@ -718,7 +785,8 @@ type OwnProposal {
 
 """
 The subtasks an agent created on its task, and the standalone tasks an
-ask filed from it (its create_task): each is PROPOSED until the owner's
+ask filed from it before an ask's create_task filed a backlog task
+instead (nothing files them now): each is PROPOSED until the owner's
 approveSubtasks or rejectSubtasks.
 """
 type AgentSubtasks {
@@ -975,7 +1043,8 @@ type Inbox {
   waitingOnYou: [TaskSummary!]!
   """
   An agent's open subtask whose proposal waits for the owner's go,
-  whatever its status: it is in no other list.
+  whatever its status, or a task whose plan does (planAwaitingApproval):
+  it is in no other list.
   """
   awaitingApproval: [TaskSummary!]!
   "In review, the pull request's head ready to merge, not awaiting approval."
