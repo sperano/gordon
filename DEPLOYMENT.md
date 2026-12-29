@@ -830,7 +830,8 @@ profile's, else the `task.spe.quebec/variant` label), the copy takes
 the variant's current `model` (`spec.worker.model` and every
 `AGENT_MODEL` env entry, the init containers' included), its runner's
 current `image` (its `arch_images` entry when the stopped Task ran
-one; of arches sharing that image, the first by name) and
+one: that of the arch its pod's affinity pins, else, of arches sharing
+that image, the first by name) and
 `credential_type`, and the Secret of its account label (its
 `credential_secret` without accounts, no Secret for an account the
 runner no longer lists); `gordon.spe.quebec/config-version`
