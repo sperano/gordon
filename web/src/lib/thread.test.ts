@@ -31,7 +31,7 @@ function api(...answers: unknown[]): { fetchFn: Fetch; requests: { query: string
 	return { fetchFn, requests };
 }
 
-/** TaskSummary fields only the board's query selects (on TaskSummary, not Task). */
+/** TaskSummary fields the board and inbox queries select on TaskSummary, which Task lacks. */
 type BoardOnlyField = 'planAwaitingApproval';
 
 /** A build a task's merge started. */
@@ -82,8 +82,9 @@ describe('task field list', () => {
 	// selection in both queries the page reads, so a dropped or misspelt
 	// one (origin's chip) fails here rather than rendering blank. Keyed by
 	// TaskSummary, so a field added to the type and left out of this list
-	// fails svelte-check. planAwaitingApproval is the board's alone: Task
-	// has no such field, so selecting it fails the whole task query.
+	// fails svelte-check. planAwaitingApproval is left out: the board and
+	// inbox select it on TaskSummary, but Task has no such field, so
+	// selecting it fails the whole task query.
 	const SUMMARY_FIELDS: Record<keyof Omit<TaskSummary, BoardOnlyField>, true> = {
 		id: true,
 		
