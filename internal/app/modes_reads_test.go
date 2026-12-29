@@ -27,7 +27,7 @@ func TestWorkerReadsWiresEveryReader(t *testing.T) {
 	r := workerReads(cfg, s, true)
 	readers := map[string]any{"Store": r.Store, "Steps": r.Steps, "Commands": r.Commands,
 		"Descriptions": r.Descriptions, "Plans": r.Plans, "Subtasks": r.Subtasks, "RateLimits": r.RateLimits, "Requests": r.Requests,
-		"Usage": r.Usage}
+		"Usage": r.Usage, "Images": r.Images}
 	for name, got := range readers {
 		if got != any(s) {
 			t.Errorf("%s = %#v, want the worker's store", name, got)

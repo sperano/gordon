@@ -27,7 +27,7 @@ var Tools = []string{ToolGetTask, ToolReadTranscript, ToolListRelations, ToolLis
 	ToolListAttachments, ToolGetAttachment, ToolSetPostMergeSteps, ToolListPostMergeSteps,
 	ToolPostComment, ToolCreateSubtask, ToolSetRelation, ToolSetFlag, ToolCreateSubtasks, ToolWaitSubtasks,
 	ToolFileTriageTask, ToolFindTriageTasks, ToolGitHubRateLimits, ToolSearchTasks, ToolMoveTask, ToolCreateTask,
-	ToolGetRequestStatus, ToolSubmitImageBuild, ToolUsageReport, ToolListAgents, ToolEditTask}
+	ToolGetRequestStatus, ToolSubmitImageBuild, ToolUsageReport, ToolListAgents, ToolEditTask, ToolAttachImage}
 
 // Tool call results, the fixed set of the result label.
 const (
@@ -109,7 +109,7 @@ var toolList = append([]tool{
 		"an image, text, or a base64 blob.", MaxAttachmentBytes), map[string]any{
 		"attachment_id": map[string]any{"type": "integer", "minimum": 1, "description": "From list_attachments."},
 	}, "attachment_id"),
-}, slices.Concat(stepTools, writeTools, subtaskTools, []tool{moveTool, editTaskTool, createTaskTool, rateLimitsTool, requestStatusTool, listAgentsTool})...)
+}, slices.Concat(stepTools, writeTools, subtaskTools, []tool{moveTool, editTaskTool, createTaskTool, rateLimitsTool, requestStatusTool, listAgentsTool, imageTool})...)
 
 // toolError is a failed call, answered as a tool result with isError so
 // the agent reads why.
@@ -188,6 +188,8 @@ func (s *Server) runners() map[string]runner {
 		// Every token reads the rate limits: they name no task.
 		ToolGitHubRateLimits: s.githubRateLimits,
 		ToolGetRequestStatus: s.getRequestStatus,
+		// An image is stored at once, not queued: its reference names it.
+		ToolAttachImage: s.attachImage,
 	}
 }
 

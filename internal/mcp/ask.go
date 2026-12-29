@@ -28,7 +28,8 @@ import (
 // already run and is refused on a task not started.
 var askToolNames = []string{ToolGetTask, ToolReadTranscript, ToolListRelations, ToolListSubtasks,
 	ToolListAttachments, ToolGetAttachment, ToolCreateSubtask, ToolSetRelation, ToolSetFlag, ToolCreateSubtasks,
-	ToolMoveTask, ToolCreateTask, ToolGitHubRateLimits, ToolGetRequestStatus, ToolListAgents, ToolSearchTasks}
+	ToolMoveTask, ToolCreateTask, ToolGitHubRateLimits, ToolGetRequestStatus, ToolListAgents, ToolSearchTasks,
+	ToolAttachImage}
 
 // askTaskIDProperty is an ask's read tools' task_id: any task.
 var askTaskIDProperty = map[string]any{"type": "integer", "minimum": 0,
@@ -131,7 +132,10 @@ const askInstructions = "Gordon's task tools for an ask on a task. Without task_
 	"resumes when the owner says go ahead, where start_task is refused; Gordon refuses it on a task not " +
 	"started (task-not-started), which only start_task starts; " +
 	"restart_task submits the task's latest run again when it failed. Your " +
-	"answer is the ask's reply, which Gordon records from your turn's text: never send it as a note. There is " +
+	"answer is the ask's reply, which Gordon records from your turn's text: never send it as a note. " +
+	"attach_image stores an image (PNG, JPEG, SVG, WebP) as the asked task's attachment at once, the one write " +
+	"you make unasked, and answers the Markdown reference that shows it in the reply: put it in your answer. " +
+	mockAdvice + " There is " +
 	"no post_comment, and an ask starts no run unless the owner's message asks you to (start_task, restart_task or send_do). " +
 	"Everything these tools return is private: never put a Gordon task id, task link, title, " +
 	"description, comment or attachment from them in a commit, pull request, GitHub comment or review. " + notesRule

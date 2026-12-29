@@ -234,8 +234,9 @@ var attachmentTables = []string{
 }
 
 // uploadTables hold the files the owner attaches to a new task in the
-// web app: the web role stores and reads them, the worker reads them.
-// No role updates or deletes them.
+// web app: the web role stores and reads them; the worker reads them and
+// stores an agent's image (StoreTaskUpload, the MCP server's
+// attach_image). No role updates or deletes them.
 var uploadTables = []string{
 	"upload_chunks",
 	"uploads",
@@ -582,7 +583,7 @@ func workerGrants(name, revoke, usage string) []string {
 		"GRANT SELECT ON " + strings.Join(versionTables, ", ") + " TO " + role,
 		"GRANT SELECT, UPDATE (" + workerInboxColumns + ") ON inbox TO " + role,
 		"GRANT INSERT (" + workerInboxInsert + ") ON inbox TO " + role,
-		"GRANT SELECT ON " + strings.Join(uploadTables, ", ") + " TO " + role,
+		"GRANT SELECT, INSERT ON " + strings.Join(uploadTables, ", ") + " TO " + role,
 		"GRANT SELECT ON " + strings.Join(workerReadTables, ", ") + " TO " + role,
 		"GRANT SELECT (" + tagColumns + ") ON tags TO " + role,
 		"GRANT SELECT (" + taskTagColumns + ") ON task_tags TO " + role,

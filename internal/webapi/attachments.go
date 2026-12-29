@@ -31,8 +31,18 @@ const (
 
 // inlineTypes are the content types shown in the page (an image a body
 // embeds); every other attachment is a download of octetStream, whatever
-// type the import recorded. No SVG: it can carry script.
-var inlineTypes = []string{"image/png", "image/jpeg", "image/gif", "image/webp"}
+// type the import recorded. An SVG can carry script: it is shown under
+// svgCSP, which runs none, and the page embeds it as an image, which
+// runs none either (an agent's mock, the MCP server's attach_image).
+var inlineTypes = []string{"image/png", "image/jpeg", "image/gif", "image/webp", svgType}
+
+// svgType is an SVG image's content type.
+const svgType = "image/svg+xml"
+
+// svgCSP is attachmentCSP with the SVG's own inline styles allowed: a
+// style runs no script, and an SVG drawn with a style element would
+// otherwise lose its colors when opened on its own.
+const svgCSP = "default-src 'none'; style-src 'unsafe-inline'; sandbox"
 
 // Attachments reads the imported attachments' content (*store.Store).
 type Attachments interface {
@@ -93,9 +103,12 @@ var errHead = errors.New("head")
 // attachmentHeaders describe at's content: an allowed image inline, all
 // else a download, under its file name.
 func attachmentHeaders(h http.Header, at store.StoredAttachment) {
-	disposition, ctype := "attachment", octetStream
+	disposition, ctype, csp := "attachment", octetStream, attachmentCSP
 	if mt, _, err := mime.ParseMediaType(at.ContentType); err == nil && slices.Contains(inlineTypes, mt) {
 		disposition, ctype = "inline", mt
+	}
+	if ctype == svgType {
+		csp = svgCSP
 	}
 	if d := mime.FormatMediaType(disposition, map[string]string{"filename": at.FileName}); d != "" {
 		disposition = d
@@ -103,6 +116,6 @@ func attachmentHeaders(h http.Header, at store.StoredAttachment) {
 	h.Set("Content-Type", ctype)
 	h.Set("Content-Disposition", disposition)
 	h.Set("Content-Length", strconv.FormatInt(at.Bytes, 10))
-	h.Set("Content-Security-Policy", attachmentCSP)
+	h.Set("Content-Security-Policy", csp)
 	h.Set("Cache-Control", attachmentCache)
 }

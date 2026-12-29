@@ -88,7 +88,7 @@ func TestPlanningTokenRefusesEveryOtherAskTool(t *testing.T) {
 		"complete_task", "cancel_task", "restart_task", "delete_task", "set_agent", "set_resources", "set_account",
 		"set_fix_suggestions", "edit_description", "add_note", "retract", "rereview", "merge_when_green", "run_steps",
 		"create_subtasks", "create_subtask", "create_task", "set_relation", "set_flag", "move_task",
-		"submit_image_build"}
+		"submit_image_build", "attach_image"}
 	for name := range f.server.askRunners() {
 		if !slices.Contains(planToolNames, name) && !slices.Contains(refused, name) {
 			t.Errorf("ask tool %s is neither listed nor checked refused", name)

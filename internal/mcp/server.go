@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/sperano/gordon/internal/auth"
+	"github.com/sperano/gordon/internal/store"
 )
 
 // Path is the MCP endpoint, on the server's own listener.
@@ -20,6 +21,14 @@ const Path = "/v2/mcp"
 const (
 	// maxBody caps one request body: a tool call's arguments are a few ids.
 	maxBody = 64 << 10
+	// maxImageBody caps the body of an attach_image call: its image in
+	// base64, and the rest of the call. Only maxLargeBodies such bodies
+	// are read at once.
+	maxImageBody = (store.MaxUploadBytes+2)/3*4 + maxBody
+	// maxLargeBodies bounds the bodies over maxBody held at once: each
+	// holds an image of up to store.MaxUploadBytes, twice (base64, then
+	// decoded).
+	maxLargeBodies = 2
 	// maxRequests bounds the requests in flight; more answer 503.
 	maxRequests = 8
 	// maxRequestsPerToken bounds one token's requests in flight (its
@@ -73,7 +82,9 @@ const instructions = "Gordon's task tools. Without task_id a tool reads your own
 	"backlog for the owner. A do subtask you " +
 	"create waits for the owner's go; to continue once your subtasks are settled, ask for a wake " +
 	"(wait_for_subtasks, or wake_when_done) and end your run. github_rate_limits reads the GitHub App's " +
-	"rate limits that Gordon and every agent's GH_TOKEN share. " + notesRule
+	"rate limits that Gordon and every agent's GH_TOKEN share. attach_image stores an image (PNG, JPEG, SVG, " +
+	"WebP) as your own task's attachment at once and answers the Markdown reference that shows it in the task's " +
+	"thread. " + mockAdvice + " " + notesRule
 
 // Server serves the MCP endpoint.
 type Server struct {
@@ -86,6 +97,8 @@ type Server struct {
 	mu       sync.Mutex
 	inFlight map[Principal]int
 	slots    chan struct{}
+	// largeSlots are the slots of the bodies over maxBody (readBody).
+	largeSlots chan struct{}
 	// newRequestID picks the request id of a write call without one.
 	newRequestID func() string
 	// now is the clock usage_report's window ends at.
@@ -104,7 +117,7 @@ func New(tokens *Keyring, reads Reads, build string, observe Observer, log *slog
 		observe = func(string, string) {}
 	}
 	return &Server{tokens: tokens, reads: reads, build: build, observe: observe, log: log,
-		slots: make(chan struct{}, maxRequests), inFlight: map[Principal]int{}, newRequestID: RandomRequestID, now: time.Now}
+		slots: make(chan struct{}, maxRequests), largeSlots: make(chan struct{}, maxLargeBodies), inFlight: map[Principal]int{}, newRequestID: RandomRequestID, now: time.Now}
 }
 
 // Handler routes Path; every other path answers 404.
@@ -168,14 +181,43 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer s.release(who)
-	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxBody))
-	if err != nil {
-		http.Error(w, errTooLarge, http.StatusRequestEntityTooLarge)
+	body, release, ok := s.readBody(w, r)
+	if !ok {
 		return
 	}
+	defer release()
 	ctx, cancel := context.WithTimeout(r.Context(), CallTimeout)
 	defer cancel()
 	s.message(ctx, w, who, body)
+}
+
+// readBody reads the request's body: up to maxBody bytes in any
+// request's slot, up to maxImageBody (an attach_image call's image)
+// holding one of the large slots too, until release: the body stays in
+// memory while it is answered. false once it answered the request (a
+// body too large, or every large slot taken).
+func (s *Server) readBody(w http.ResponseWriter, r *http.Request) (body []byte, release func(), ok bool) {
+	release = func() {}
+	limited := http.MaxBytesReader(w, r.Body, maxImageBody)
+	body, err := io.ReadAll(io.LimitReader(limited, maxBody+1))
+	if err == nil && len(body) > maxBody {
+		select {
+		case s.largeSlots <- struct{}{}:
+			release = func() { <-s.largeSlots }
+		default:
+			http.Error(w, errBusy, http.StatusServiceUnavailable)
+			return nil, release, false
+		}
+		var rest []byte
+		rest, err = io.ReadAll(limited)
+		body = append(body, rest...)
+	}
+	if err != nil {
+		release()
+		http.Error(w, errTooLarge, http.StatusRequestEntityTooLarge)
+		return nil, func() {}, false
+	}
+	return body, release, true
 }
 
 // acquire takes one of who's slots and one of the shared slots, or

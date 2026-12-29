@@ -87,11 +87,32 @@ func TestServedRequestsFreeTheirSlot(t *testing.T) {
 	}
 }
 
+// TestRefusesLargeBody: a body over maxImageBody is refused.
 func TestRefusesLargeBody(t *testing.T) {
 	status, body := newFixture(t).post(`{"jsonrpc":"2.0","id":1,"method":"ping","params":{"x":"` +
-		strings.Repeat("a", maxBody) + `"}}`)
+		strings.Repeat("a", maxImageBody) + `"}}`)
 	if status != http.StatusRequestEntityTooLarge || strings.TrimSpace(string(body)) != errTooLarge {
 		t.Fatalf("%d %q", status, body)
+	}
+}
+
+// TestBodiesOverMaxBodyTakeALargeSlot: a body over maxBody is read in a
+// large slot, freed once answered, and refused busy while every large
+// slot is taken; a small body is served then.
+func TestBodiesOverMaxBodyTakeALargeSlot(t *testing.T) {
+	f := newFixture(t)
+	large := `{"jsonrpc":"2.0","id":1,"method":"ping","params":{"x":"` + strings.Repeat("a", maxBody) + `"}}`
+	if status, body := f.post(large); status != http.StatusOK || len(f.server.largeSlots) != 0 {
+		t.Fatalf("large body: %d %q, %d large slots held", status, body, len(f.server.largeSlots))
+	}
+	for range maxLargeBodies {
+		f.server.largeSlots <- struct{}{}
+	}
+	if status, body := f.post(large); status != http.StatusServiceUnavailable || strings.TrimSpace(string(body)) != errBusy {
+		t.Fatalf("large body with every large slot taken: %d %q", status, body)
+	}
+	if status, body := f.post(`{"jsonrpc":"2.0","id":1,"method":"ping"}`); status != http.StatusOK {
+		t.Fatalf("small body with every large slot taken: %d %q", status, body)
 	}
 }
 
@@ -184,8 +205,8 @@ func TestToolsListNamesEveryTool(t *testing.T) {
 	for _, tl := range got.Tools {
 		names = append(names, tl.Name)
 		steps := tl.Name == ToolSetPostMergeSteps
-		queued := slices.ContainsFunc(slices.Concat(writeTools, subtaskTools, []tool{moveTool, editTaskTool, createTaskTool}),
-			func(w tool) bool { return w.Name == tl.Name })
+		queued := slices.ContainsFunc(slices.Concat(writeTools, subtaskTools, []tool{moveTool, editTaskTool, createTaskTool,
+			imageTool}), func(w tool) bool { return w.Name == tl.Name })
 		write := steps || queued
 		if tl.Annotations["readOnlyHint"] != !write || (steps && tl.Annotations["idempotentHint"] != true) ||
 			(queued && tl.Annotations["idempotentHint"] != false) ||
@@ -197,7 +218,7 @@ func TestToolsListNamesEveryTool(t *testing.T) {
 	want := []string{"get_task", "read_transcript", "list_relations", "list_subtasks", "list_attachments", "get_attachment",
 		"set_post_merge_steps", "list_post_merge_steps", "post_comment", "create_subtask", "set_relation", "set_flag",
 		"create_subtasks", "wait_for_subtasks", "move_task", "edit_task", "create_task", "github_rate_limits",
-		"get_request_status", "list_agents"}
+		"get_request_status", "list_agents", "attach_image"}
 	if !reflect.DeepEqual(names, want) {
 		t.Fatalf("tools %v, want %v", names, want)
 	}
@@ -254,6 +275,11 @@ func TestTaskTokenInitializeGivesItsInstructions(t *testing.T) {
 		"yours and left in its backlog for the owner. A do subtask you create waits for the owner's go; to continue " +
 		"once your subtasks are settled, ask for a wake (wait_for_subtasks, or wake_when_done) and end your run. " +
 		"github_rate_limits reads the GitHub App's rate limits that Gordon and every agent's GH_TOKEN share. " +
+		"attach_image stores an image (PNG, JPEG, SVG, WebP) as your own task's attachment at once and answers the " +
+		"Markdown reference that shows it in the task's thread. " +
+		"Whenever an answer, a plan or a pull request proposes a UI change, attach a mock of it (attach_image) and " +
+		"put the reference it answers in your reply: an SVG drawn by hand, or a quick HTML page screenshotted to PNG " +
+		"with a headless browser when the pod has one; a text mock is only a fallback. " +
 		"The owner's notes (read_transcript's owner_message entries with detail note) are the owner's messages " +
 		"that started nothing: read them before planning or answering; where one contradicts the task's " +
 		"description, the later of the two wins. A note whose author is an agent is an ask's, recorded for the " +

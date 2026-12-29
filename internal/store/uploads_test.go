@@ -227,10 +227,71 @@ func TestCopyUploadsUnarchivedRefusesAnArchivedTask(t *testing.T) {
 	}
 }
 
+// TestStoreTaskUploadAttachesTheImage: the upload is stored, chunked,
+// and is task's attachment at once, naming the upload, content, type and
+// author included.
+func TestStoreTaskUploadAttachesTheImage(t *testing.T) {
+	s, dbURL := storetest.Open(t)
+	task := uploadTaskRow(t, s, uploadTask)
+	data := append(bytes.Repeat([]byte("p"), store.AttachmentChunkBytes), bytes.Repeat([]byte("x"), shortChunkTail)...)
+	u, a, err := s.StoreTaskUpload(ctx, task, "mock.png", "image/png", "claude-opus", data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if u.ID <= 0 || u.FileName != "mock.png" || u.ContentType != "image/png" || u.Bytes != int64(len(data)) ||
+		u.Author != "claude-opus" {
+		t.Fatalf("upload %+v", u)
+	}
+	want := store.StoredAttachment{ID: a.ID, UploadID: u.ID, FileName: "mock.png", ContentType: "image/png",
+		Size: int64(len(data)), CreatedAt: a.CreatedAt, Author: "claude-opus", Bytes: int64(len(data))}
+	if a != want {
+		t.Fatalf("attachment %+v, want %+v", a, want)
+	}
+	if list, err := s.TaskAttachments(ctx, task); err != nil || len(list) != 1 || list[0] != want {
+		t.Fatalf("TaskAttachments = %+v, %v; want %+v", list, err, want)
+	}
+	if _, got := content(t, s, a.ID); !bytes.Equal(got, data) {
+		t.Fatalf("content %d bytes, want %d", len(got), len(data))
+	}
+	if n := count(t, dbURL, `SELECT count(*) FROM upload_chunks WHERE upload_id = $1`, u.ID); n != 2 {
+		t.Fatalf("%d upload chunks, want 2", n)
+	}
+}
+
+// TestStoreTaskUploadRefusals: a bad upload, a task without a row and an
+// archived task store nothing, neither upload nor attachment.
+func TestStoreTaskUploadRefusals(t *testing.T) {
+	s, dbURL := storetest.Open(t)
+	task, archived := uploadTaskRow(t, s, uploadTask), uploadTaskRow(t, s, uploadTask+1)
+	storetest.Exec(t, dbURL, `UPDATE tasks SET archived_at = now() WHERE id = $1`, archived)
+	for name, c := range map[string]struct {
+		task    int64
+		name    string
+		content []byte
+		want    error
+	}{
+		"no name":       {task, "", []byte("x"), store.ErrBadUpload},
+		"too much data": {task, "a.png", make([]byte, store.MaxUploadBytes+1), store.ErrBadUpload},
+		"no task row":   {task + 100, "a.png", []byte("x"), store.ErrUploadTask},
+		"archived":      {archived, "a.png", []byte("x"), store.ErrUploadArchived},
+	} {
+		if _, _, err := s.StoreTaskUpload(ctx, c.task, c.name, "image/png", "codex", c.content); !errors.Is(err, c.want) {
+			t.Errorf("%s: StoreTaskUpload = %v, want %v", name, err, c.want)
+		}
+	}
+	if n := count(t, dbURL, `SELECT count(*) FROM uploads`); n != 0 {
+		t.Fatalf("%d uploads stored", n)
+	}
+	if n := count(t, dbURL, `SELECT count(*) FROM task_attachments`); n != 0 {
+		t.Fatalf("%d attachments stored", n)
+	}
+}
+
 // TestUploadGrants: the web role stores and reads uploads, never changes
 // or deletes them, and copies them into an existing task's attachments;
-// the worker reads them and copies them into a task's attachments, and
-// neither stores nor deletes one.
+// the worker reads them, stores an agent's image into its task's
+// attachments and copies them into a task's attachments, and neither
+// changes nor deletes one.
 func TestUploadGrants(t *testing.T) {
 	owner, dbURL := storetest.Open(t)
 	worker, web := role(t, dbURL), role(t, dbURL)
@@ -266,6 +327,10 @@ func TestUploadGrants(t *testing.T) {
 	if copied, err := ws.UploadsCopied(ctx, uploadTask, []int64{u.ID}); err != nil || !copied {
 		t.Fatalf("worker UploadsCopied = %v, %v", copied, err)
 	}
+	if _, a, err := ws.StoreTaskUpload(ctx, uploadTask, "mock.svg", "image/svg+xml", "claude-opus",
+		[]byte("<svg/>")); err != nil || a.ID <= 0 {
+		t.Fatalf("worker StoreTaskUpload = %+v, %v", a, err)
+	}
 	second, err := webStore.StoreUpload(ctx, "second.png", "image/png", "eric", []byte("second"))
 	if err != nil {
 		t.Fatal(err)
@@ -277,7 +342,7 @@ func TestUploadGrants(t *testing.T) {
 		`UPDATE task_attachments SET author = 'x'`, `DELETE FROM task_attachment_chunks`,
 		`INSERT INTO task_attachments (upload_id, task_id, file_name, content_type, size, created_at, imported_at, bytes, sha256)
 			VALUES (1, 1, 'a', '', 1, now(), now(), 1, sha256('a'))`)
-	deniedAs(t, dbURL, worker, `INSERT INTO uploads (file_name, bytes, sha256) VALUES ('a', 1, sha256('a'))`,
+	deniedAs(t, dbURL, worker, `UPDATE uploads SET file_name = 'x'`, `DELETE FROM upload_chunks`,
 		`DELETE FROM uploads`, `DELETE FROM task_attachments`, `UPDATE task_attachments SET author = 'x'`)
 }
 

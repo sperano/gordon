@@ -296,7 +296,9 @@ worker unfinished_check_runs SELECT all
 worker unfinished_check_runs INSERT all
 worker unfinished_check_runs DELETE
 worker upload_chunks SELECT all
+worker upload_chunks INSERT all
 worker uploads SELECT all
+worker uploads INSERT all
 worker web_push_sends SELECT all
 worker web_push_sends INSERT all
 worker web_push_sends UPDATE outcome, updated_at; not attempt, notification_id, reserved_at, subscription_id
