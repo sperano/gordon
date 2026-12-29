@@ -5,7 +5,7 @@
 import { pollOutcomes } from './outbox.svelte';
 import type { Outcome } from './commands';
 
-export type PlanCommandKind = 'approve' | 'keep' | 'request-changes' | 'edit-plan';
+export type PlanCommandKind = 'approve' | 'keep' | 'request-changes';
 
 /** A plan command Gordon stored. */
 export interface SentPlanCommand {
@@ -86,5 +86,5 @@ export class CommandTracker<TSent extends SentCommand> {
 	}
 }
 
-/** The plan commands' tracker (approve, keep, request changes, edit). */
+/** The plan commands' tracker (approve, keep, request changes). */
 export class PlanCommandTracker extends CommandTracker<SentPlanCommand> {}

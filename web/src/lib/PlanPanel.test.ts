@@ -156,16 +156,6 @@ describe('PlanPanel', () => {
 		expect(planNow).toHaveBeenCalledWith('1', 'key-1', 'Drop the CLI exclusion.');
 	});
 
-	it('sends Edit plan text through planNow too, under its own label', async () => {
-		const planNow = vi.fn(async () => receipt('plan-now'));
-		render(PlanPanel, base({ planNow }));
-		await fireEvent.click(screen.getByRole('button', { name: 'Edit plan' }));
-		expect(screen.getByLabelText('Describe the edits')).toBeTruthy();
-		await fireEvent.input(screen.getByLabelText('Describe the edits'), { target: { value: 'Rename the title.' } });
-		await fireEvent.click(screen.getByRole('button', { name: 'Send' }));
-		expect(planNow).toHaveBeenCalledWith('1', 'key-1', 'Rename the title.');
-	});
-
 	it('disables Send until the composed text is non-blank', async () => {
 		render(PlanPanel, base({ planNow: vi.fn(async () => receipt('plan-now')) }));
 		await fireEvent.click(screen.getByRole('button', { name: 'Request changes' }));

@@ -179,7 +179,7 @@
 
 	<p>
 		Then, on the task's plan, approve and start it (<strong>Approve plan and start</strong>), ask for changes
-		(<strong>Request changes</strong> or <strong>Edit plan</strong>), or keep it for later.
+		(<strong>Request changes</strong>), or keep it for later.
 	</p>
 
 	<h2 id="pull-requests">{SECTIONS[5].title}</h2>

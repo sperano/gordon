@@ -103,8 +103,8 @@
 	const tracker = new PlanCommandTracker();
 	let sending = $state(false);
 	let error = $state<string | undefined>();
-	/** "request" composes Request changes' text, "edit" Edit plan's; undefined while neither is open. */
-	let composing = $state<'request' | 'edit' | undefined>();
+	/** Whether Request changes' composer is open. */
+	let composing = $state(false);
 	let composedText = $state('');
 
 	onDestroy(() => tracker.close());
@@ -162,8 +162,8 @@
 		}
 	}
 
-	function openComposer(which: 'request' | 'edit') {
-		composing = which;
+	function openComposer() {
+		composing = true;
 		composedText = '';
 	}
 
@@ -174,9 +174,8 @@
 			return;
 		}
 		const revision = plan.revision;
-		const kind: PlanCommandKind = composing === 'edit' ? 'edit-plan' : 'request-changes';
-		send(kind, revision, (key) => call(id, key, text));
-		composing = undefined;
+		send('request-changes', revision, (key) => call(id, key, text));
+		composing = false;
 	}
 
 	/**
@@ -291,12 +290,12 @@
 					}}
 				>
 					<label>
-						<span>{composing === 'edit' ? 'Describe the edits' : 'What should change?'}</span>
+						<span>What should change?</span>
 						<textarea bind:value={composedText} disabled={busy} rows="4"></textarea>
 					</label>
 					<p class="actions">
 						<button type="submit" disabled={busy || composedText.trim() === ''}>Send</button>
-						<button type="button" disabled={busy} onclick={() => (composing = undefined)}>Cancel</button>
+						<button type="button" disabled={busy} onclick={() => (composing = false)}>Cancel</button>
 					</p>
 				</form>
 			{:else}
@@ -304,8 +303,7 @@
 					<button type="button" class="primary" disabled={busy || !approvePlan} onclick={approve}>
 						Approve plan and start
 					</button>
-					<button type="button" disabled={busy || !planNow} onclick={() => openComposer('request')}>Request changes</button>
-					<button type="button" disabled={busy || !planNow} onclick={() => openComposer('edit')}>Edit plan</button>
+					<button type="button" disabled={busy || !planNow} onclick={openComposer}>Request changes</button>
 					{#if !kept}
 						<button type="button" disabled={busy || !keepPlan} onclick={keep}>Keep for later</button>
 					{/if}
