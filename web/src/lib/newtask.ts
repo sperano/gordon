@@ -37,6 +37,7 @@ export const TASKS_QUERY = `query RelationTasks {
   board(project: null) {
     columns { tasks { id project title status } }
     needsApproval { tasks { id project title status } }
+    blocked { tasks { id project title status } }
   }
 }`;
 
@@ -202,7 +203,7 @@ export async function parseLine(
   ).parseQuickAdd;
 }
 
-/** Every project's most recent tasks (the ones awaiting approval first), for the relation picker. */
+/** Every project's most recent tasks (the ones awaiting approval first, then the blocked ones), for the relation picker. */
 export async function loadRelationTasks(
   fetchFn: Fetch,
 ): Promise<RelationTask[]> {
@@ -210,10 +211,12 @@ export async function loadRelationTasks(
     board: {
       columns: { tasks: RelationTask[] }[];
       needsApproval: { tasks: RelationTask[] };
+      blocked: { tasks: RelationTask[] };
     };
   }>(fetchFn, TASKS_QUERY);
   return [
     ...data.board.needsApproval.tasks,
+    ...data.board.blocked.tasks,
     ...data.board.columns.flatMap((c) => c.tasks),
   ];
 }

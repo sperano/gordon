@@ -151,17 +151,19 @@ describe('the API calls', () => {
 		expect(bodies[0].variables).toEqual({ line: 'T @x', project: 'wiki' });
 	});
 
-	it('reads the tasks a relation may name from every board column, those awaiting approval first', async () => {
+	it('reads the tasks a relation may name from every board column and lane, those awaiting approval first, then the blocked ones', async () => {
 		const { fetchFn, bodies } = answering({
 			board: {
-				columns: [{ tasks: [TASKS[0]] }, { tasks: [] }, { tasks: [TASKS[2]] }],
-				needsApproval: { tasks: [TASKS[1]] }
+				columns: [{ tasks: [TASKS[0]] }, { tasks: [] }],
+				needsApproval: { tasks: [TASKS[1]] },
+				blocked: { tasks: [TASKS[2]] }
 			}
 		});
-		expect(await loadRelationTasks(fetchFn)).toEqual([TASKS[1], TASKS[0], TASKS[2]]);
+		expect(await loadRelationTasks(fetchFn)).toEqual([TASKS[1], TASKS[2], TASKS[0]]);
 		expect(bodies[0].query).toBe(TASKS_QUERY);
 		expect(TASKS_QUERY).toContain('columns { tasks { id project title status } }');
 		expect(TASKS_QUERY).toContain('needsApproval { tasks { id project title status } }');
+		expect(TASKS_QUERY).toContain('blocked { tasks { id project title status } }');
 	});
 });
 

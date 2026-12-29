@@ -108,6 +108,7 @@ describe('task field list', () => {
 		deleted: true,
 		priority: true,
 		awaitingApproval: true,
+		planAwaitingApproval: true,
 		tags: true
 	};
 

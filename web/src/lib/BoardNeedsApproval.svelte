@@ -1,20 +1,24 @@
 <script lang="ts">
-	// The board's counted view of the open tasks awaiting the owner's go
-	// (an agent's do subtask, proposed until approved): a card per parent
-	// plan, counting its proposed children once, and the standalone
-	// proposals (an ask's create_task, no parent) each with their own
-	// individual flow. Its cards take no drop and never drag (draggable:
-	// BoardCard's own awaitingApproval check already refuses them).
+	// The board's counted view of the open tasks awaiting the owner's go:
+	// an agent's do subtask, proposed until approved, has a card per
+	// parent plan, counting its proposed children once; the standalone
+	// proposals (an ask's create_task, no parent) and the tasks whose own
+	// plan waits each have their own card and flow. Its cards take no
+	// drop and never drag (BoardCard's fixed: no card starts a drag, and
+	// its drag handlers do nothing).
 	import BoardCard from './BoardCard.svelte';
 	import type { BoardLane, BoardParentTask } from './board';
 	import type { ProjectDefaults } from './boardaction';
 	import { taskHref } from './inbox';
+	import type { PlanningActivity } from './planning';
 	import type { PullRequest, TaskSummary } from './thread';
 
 	interface Props {
 		lane: BoardLane;
 		parents: Map<string, BoardParentTask>;
 		pullRequests: Map<string, PullRequest[]>;
+		/** Each Backlog or Waiting on you task's planning activity, by task id: a waiting plan's badge. */
+		planning: Map<string, PlanningActivity>;
 		defaults: Map<string, ProjectDefaults>;
 		projectColors: Map<string, string>;
 		showProject: boolean;
@@ -22,21 +26,22 @@
 		onopen: (task: TaskSummary) => void;
 	}
 
-	let { lane, parents, pullRequests, defaults, projectColors, showProject, now, onopen }: Props = $props();
+	let { lane, parents, pullRequests, planning, defaults, projectColors, showProject, now, onopen }: Props = $props();
 
 	interface ParentGroup {
 		parent: BoardParentTask;
 		tasks: TaskSummary[];
 	}
 
-	/** lane's tasks grouped by their lowest-id parent (boardParents), in the
-	 * groups' first-seen order; a task with none stands on its own
-	 * (standalone), keeping its existing individual approval flow. */
+	/** lane's proposed subtasks grouped by their lowest-id parent
+	 * (boardParents), in the groups' first-seen order; a task with none,
+	 * or one whose own plan waits rather than its proposal, stands on its
+	 * own (standalone), keeping its individual approval flow. */
 	const groups = $derived.by((): { grouped: ParentGroup[]; standalone: TaskSummary[] } => {
 		const byParent = new Map<string, ParentGroup>();
 		const standalone: TaskSummary[] = [];
 		for (const task of lane.tasks) {
-			const parent = parents.get(task.id);
+			const parent = task.awaitingApproval ? parents.get(task.id) : undefined;
 			if (!parent) {
 				standalone.push(task);
 				continue;
@@ -76,13 +81,15 @@
 		{#each groups.standalone as task (task.id)}
 			<BoardCard
 				{task}
-				parent={undefined}
+				parent={parents.get(task.id)}
 				pullRequests={pullRequests.get(task.id) ?? []}
+				planning={planning.get(task.id)}
 				{defaults}
 				projectColor={projectColors.get(task.project) ?? ''}
 				{showProject}
 				{now}
 				sending={false}
+				fixed
 				ondragstart={noop}
 				ondragend={noop}
 				{onopen}

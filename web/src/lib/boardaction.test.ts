@@ -48,6 +48,35 @@ describe('cardBadge', () => {
 		});
 	});
 
+	it('says a blocked Queued card starts by itself, naming its blocker when the board has it', () => {
+		expect(cardBadge({ status: 'QUEUED' }, undefined, { id: '9', title: 'Locale infrastructure' }, true)).toEqual({
+			text: 'Starts when unblocked: Locale infrastructure',
+			tone: 'warning'
+		});
+		expect(cardBadge({ status: 'QUEUED' }, undefined, undefined, true)).toEqual({ text: 'Starts when unblocked', tone: 'warning' });
+	});
+
+	it.each(['WAITING_ON_YOU', 'BACKLOG'] as const)('says a blocked %s card still needs the owner\'s go', (status) => {
+		expect(cardBadge({ status }, undefined, { id: '9', title: 'Locale infrastructure' }, true)).toEqual({
+			text: 'Needs your go once unblocked',
+			tone: 'warning'
+		});
+	});
+
+	it("keeps a blocked card's planning badge: the lane already says it is blocked", () => {
+		expect(cardBadge({ status: 'BACKLOG' }, planning('PLANNING'), undefined, true)?.text).toBe('Planning · Session');
+	});
+
+	it('badges a timed snooze with the day it ends, in neutral tone', () => {
+		const until = '2026-12-31T12:00:00Z';
+		const day = new Date(until).toLocaleDateString(undefined, { dateStyle: 'medium' });
+		expect(cardBadge({ status: 'WAITING_ON_YOU', snoozedUntil: until }, undefined, undefined)).toEqual({
+			text: `Snoozed until ${day}`,
+			tone: 'neutral'
+		});
+		expect(cardBadge({ status: 'WAITING_ON_YOU', snoozedUntil: null }, undefined, undefined)).toBeUndefined();
+	});
+
 	it('reads a Queued task with no blocker as waiting for a slot, not a dependency', () => {
 		expect(cardBadge({ status: 'QUEUED' }, undefined, undefined)).toEqual({
 			text: 'Waiting for an execution slot',

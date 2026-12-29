@@ -40,6 +40,16 @@ function storage(items: Record<string, string> = {}, throws = false): Storage {
 }
 
 describe('rowsOf', () => {
+	it('lists the blocked tasks after those awaiting approval, before the columns', () => {
+		const b = board([
+			summary({ id: '1', status: 'BACKLOG' }),
+			summary({ id: '2', status: 'WAITING_ON_YOU', openBlockers: 1 }),
+			summary({ id: '3', status: 'BACKLOG', awaitingApproval: true })
+		]);
+		expect(rowsOf(b).map((r) => r.task.id)).toEqual(['3', '2', '1']);
+	});
+
+
 	it('lists every task of the columns, in column order, each with its parent', () => {
 		const b = board(
 			[
@@ -239,6 +249,12 @@ describe('unlisted', () => {
 		const b = board([summary({ awaitingApproval: true })]);
 		b.needsApproval.total = 3;
 		expect(unlisted(b, false)).toBe(2);
+	});
+
+	it('counts the blocked tasks the board did not read', () => {
+		const b = board([summary({ status: 'QUEUED', openBlockers: 1 })]);
+		b.blocked.total = 4;
+		expect(unlisted(b, false)).toBe(3);
 	});
 
 	it('is 0 when every task was read', () => {

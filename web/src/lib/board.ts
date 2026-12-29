@@ -1,9 +1,10 @@
 // The board page's data: one project's tasks (every project's but the
-// archived ones' without one) in a column per Gordon status, the agents'
-// subtasks awaiting the owner's go in a lane of their own, each task's
+// archived ones' without one) in a column per Gordon status, the tasks
+// awaiting the owner's go (agents' subtasks and unapproved plans) and
+// those waiting on another task each in a lane of their own, each task's
 // parent for its color stripe, its agent pull requests for its links, its
-// planning badge and its Queued column's exact wait reason, and the
-// commands a card's direct action or a drag sends.
+// planning badge and its exact wait reason, and the commands a card's
+// direct action or a drag sends.
 import { graphql, type Fetch } from './api';
 import { PLAN_NOW_MUTATION, type Receipt } from './commands';
 import type { PlanningActivity } from './planning';
@@ -14,6 +15,7 @@ export const BOARD_QUERY = `query Board($project: String) {
     project
     columns { status total tasks { ...BoardTask } }
     needsApproval { total tasks { ...BoardTask } }
+    blocked { total tasks { ...BoardTask } }
     parents { task parent { id title } }
     pullRequests { task pullRequests { repository number url } }
     planning { task planning { state reason requestedAt updatedAt } }
@@ -22,7 +24,7 @@ export const BOARD_QUERY = `query Board($project: String) {
   projectList { name favorite archived color }
 }
 fragment BoardTask on TaskSummary {
-  id project title status mode agent effort cores memory local manualSteps origin archived createdAt updatedAt priority awaitingApproval autoMerge tags { name color }
+  id project title status mode agent effort cores memory local manualSteps origin archived createdAt updatedAt priority awaitingApproval planAwaitingApproval snoozedUntil snoozedUntilUnblocked openBlockers autoMerge tags { name color }
 }`;
 
 export const START_MUTATION = `mutation Start($id: ID!, $key: String!) {
@@ -45,8 +47,8 @@ export interface BoardColumn {
 	tasks: TaskSummary[];
 }
 
-/** The board's agents' subtasks awaiting the owner's go, whatever their
- * status: out of their status's column. */
+/** Tasks of the board out of their status's column: those awaiting the
+ * owner's go, or those waiting on another task. */
 export interface BoardLane {
 	/** Every task of the lane; tasks holds the most recent of them. */
 	total: number;
@@ -58,7 +60,13 @@ export type BoardParentTask = Pick<TaskSummary, 'id' | 'title'>;
 export interface Board {
 	project: string | null;
 	columns: BoardColumn[];
+	/** The tasks awaiting the owner's go, whatever their status: agents'
+	 * proposed subtasks and tasks whose plan waits. */
 	needsApproval: BoardLane;
+	/** The Backlog, Queued and Waiting on you tasks an open task blocks,
+	 * or snoozed until none does, but those of needsApproval: out of
+	 * their status's column. */
+	blocked: BoardLane;
 	parents: { task: string; parent: BoardParentTask }[];
 	/** The tasks' agent pull requests: an entry per task with any, each
 	 * task's highest number first. */
@@ -66,9 +74,10 @@ export interface Board {
 	/** The planning activity of the Backlog and Waiting on you tasks that
 	 * have one: the planning badge, never a claim that a pod is running. */
 	planning: { task: string; planning: PlanningActivity }[];
-	/** The open blocker of each Queued task that has one: its exact wait
-	 * reason. A Queued task with no entry here waits for an execution
-	 * slot, not a prerequisite (Gordon records no capacity-hold reason). */
+	/** The open blocker of each Queued or blocked task that has one: its
+	 * exact wait reason. A Queued task with no entry here waits for an
+	 * execution slot, not a prerequisite (Gordon records no capacity-hold
+	 * reason). */
 	queueBlockers: { task: string; blocker: BoardParentTask }[];
 }
 
@@ -162,7 +171,8 @@ export function dropCommand(from: TaskStatus, to: TaskStatus): 'start' | null {
 
 /** Whether task can be dragged: an open one that is neither archived
  * (read-only) nor awaiting the owner's go (approved on its page, it
- * starts in its turn). */
+ * starts in its turn). A card of the blocked lane or of Needs approval
+ * never drags either (BoardCard's blocked and fixed). */
 export function draggable(task: Pick<TaskSummary, 'status' | 'archived' | 'awaitingApproval'>): boolean {
 	return !task.archived && !task.awaitingApproval && !CLOSED.includes(task.status);
 }
@@ -193,7 +203,7 @@ export function planningByTask(board: Board): Map<string, PlanningActivity> {
 	return new Map(board.planning.map((p) => [p.task, p.planning]));
 }
 
-/** Each Queued task's open blocker, by task id: none for a task waiting
+/** Each Queued or blocked task's open blocker, by task id: none for a task waiting
  * for an execution slot instead of a prerequisite. */
 export function blockerByTask(board: Board): Map<string, BoardParentTask> {
 	return new Map(board.queueBlockers.map((b) => [b.task, b.blocker]));
@@ -210,23 +220,24 @@ export function commandMessage(command: BoardCommand, task: Pick<TaskSummary, 't
 	return duplicate ? `${verb} of “${task.title}” was already sent.` : `${verb} of “${task.title}” sent.`;
 }
 
-/** Every task of the board: the sum of its columns' and its lane's totals. */
+/** Every task of the board: the sum of its columns' and its lanes' totals. */
 export function taskCount(b: Board): number {
-	return b.columns.reduce((n, c) => n + c.total, b.needsApproval.total);
+	return b.columns.reduce((n, c) => n + c.total, b.needsApproval.total + b.blocked.total);
+}
+
+/** The tasks the board read, its lanes' first, then its columns'. */
+export function boardTasks(b: Board): TaskSummary[] {
+	return [...b.needsApproval.tasks, ...b.blocked.tasks, ...b.columns.flatMap((c) => c.tasks)];
 }
 
 /** task id on the board, fresh as of this read; undefined when no column
- * holds it (one awaiting approval included, and a column past its most
- * recent tasks does not). */
+ * or lane holds it (a column past its most recent tasks does not). */
 export function taskById(b: Board, id: string): TaskSummary | undefined {
-	return (
-		b.needsApproval.tasks.find((t) => t.id === id) ??
-		b.columns.flatMap((c) => c.tasks).find((t) => t.id === id)
-	);
+	return boardTasks(b).find((t) => t.id === id);
 }
 
-/** The status of task id on the board; undefined when no column holds it
- * (one awaiting approval included). */
+/** The status of task id on the board; undefined when no column or lane
+ * holds it. */
 export function statusOf(b: Board, id: string): TaskStatus | undefined {
 	return taskById(b, id)?.status;
 }

@@ -20,7 +20,7 @@ export const PAGE_LIMIT = 1000;
 const SUMMARY =
 	'id kind project title status mode opsTarget agent effort cores memory account local manualSteps fixSuggestions origin autoMerge archived ' +
 	'deleted createdAt updatedAt ' +
-	'snoozedUntil snoozedUntilUnblocked openBlockers priority awaitingApproval ' +
+	'snoozedUntil snoozedUntilUnblocked openBlockers priority awaitingApproval planAwaitingApproval ' +
 	TASK_TAG_FIELDS;
 
 /** An attachment's fields, as the task query and attachUploads read them. */
@@ -158,16 +158,18 @@ export interface TaskSummary {
 	deleted?: boolean;
 	createdAt: string;
 	updatedAt: string;
-	/** When the owner's timed snooze ends; null without one or once over. Read by the task page only. */
+	/** When the owner's timed snooze ends; null without one or once over. Read by the task page and the board. */
 	snoozedUntil?: string | null;
-	/** Whether the task is snoozed until no open task blocks it. Read by the task page only. */
+	/** Whether the task is snoozed until no open task blocks it. Read by the task page and the board. */
 	snoozedUntilUnblocked?: boolean;
-	/** How many open tasks block it. Read by the task page only. */
+	/** How many open tasks block it. Read by the task page and the board. */
 	openBlockers?: number;
 	/** The owner's priority of the task, normal by default. Read by the task page and the board. */
 	priority?: TaskPriority;
 	/** An open agent's subtask waiting for the owner's go. Read by the board. */
 	awaitingApproval?: boolean;
+	/** The task's plan waits for the owner's go. Read by the board. */
+	planAwaitingApproval?: boolean;
 	/** The owner's tags on the task, by name. Read by the task page, the board and the list. */
 	tags?: TaskTag[];
 }

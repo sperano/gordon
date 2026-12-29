@@ -2623,9 +2623,9 @@ server do not change.
 - **`POST /api/graphql`**: GraphQL over a JSON body
   (`Content-Type: application/json`; no GET, so a cross-site form or link
   cannot run a query or a mutation), at most 64 KiB (413 above with a length; the
-  transport's error without one), complexity at most 6600 (each field
+  transport's error without one), complexity at most 7600 (each field
   counts one, aliases included, and `transcript` and `runEvents` their
-  limit, `inbox` 800, its `readyToMergePullRequests` 200 and its `unreadChats` 50, `board` 3600 and its `pullRequests` 1800, its `queueBlockers` 200 and its `planning` 400, `runStreams` 100 and `cost` 200 more: the rows
+  limit, `inbox` 800, its `readyToMergePullRequests` 200 and its `unreadChats` 50, `board` 4000 and its `pullRequests` 2000, its `queueBlockers` 400 and its `planning` 800, `runStreams` 100 and `cost` 200 more: the rows
   they can read; each mutation 1000, so a request holds at most four), 10 s, at most eight requests in flight (503
   `busy`). Introspection is on. The schema is
   `internal/graph/schema.graphqls`, one query per screen: `task(id)` (the
@@ -2660,9 +2660,16 @@ server do not change.
   with agent replies past the owner's read mark, at most 50, the most
   recent reply first, each with its count of unread replies), `board(project)` (one column per status in schema
   order, each with its `total` and its 200 most recently changed tasks,
-  without the tasks awaiting approval,
+  without the tasks of its two lanes,
   `needsApproval`: the open tasks waiting for the owner's go, whatever
-  their status, with its `total` and its 200 most recently changed,
+  their status (the inbox's `awaitingApproval` rule, unapproved plans
+  included),
+  but a plan kept for later, which stays in its status's column while
+  the inbox still lists it,
+  with its `total` and its 200 most recently changed,
+  `blocked`: the Backlog, Queued and Waiting on you tasks an open task
+  blocks or snoozed until none does, but those of `needsApproval`, with
+  its `total` and its 200 most recently changed,
   `parents`: each of those tasks' parent, the lowest id when it has
   several,
   and `pullRequests`: those tasks' agent pull requests, read at once,

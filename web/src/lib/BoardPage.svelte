@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { onDestroy, onMount } from 'svelte';
+	import BoardBlocked from './BoardBlocked.svelte';
 	import BoardClosed from './BoardClosed.svelte';
 	import BoardColumn from './BoardColumn.svelte';
 	import BoardDrawer from './BoardDrawer.svelte';
@@ -32,9 +33,10 @@
 	import { poll } from './poll';
 	import type { TaskStatus, TaskSummary } from './thread';
 
-	/** The default desktop board's lanes, in order: the owner's active
-	 * work. Needs approval, Done and Won't do are counted views
-	 * (BoardNeedsApproval, BoardClosed), not lanes here. */
+	/** The default desktop board's status lanes, in order: the owner's
+	 * active work, after the Blocked lane (BoardBlocked). Needs approval,
+	 * Done and Won't do are counted views (BoardNeedsApproval,
+	 * BoardClosed), not lanes here. */
 	const ACTIVE_STATUSES: TaskStatus[] = ['BACKLOG', 'QUEUED', 'RUNNING', 'WAITING_ON_YOU', 'REVIEW', 'READY_TO_MERGE'];
 
 	interface Props {
@@ -109,7 +111,8 @@
 			return undefined;
 		}
 		const task = (reader.page && taskById(reader.page.board, snapshot.id)) ?? snapshot;
-		return { task, parent: parents.get(task.id), planning: planning.get(task.id), blocker: blockers.get(task.id) };
+		const blocked = reader.page?.board.blocked.tasks.some((t) => t.id === task.id) ?? false;
+		return { task, parent: parents.get(task.id), planning: planning.get(task.id), blocker: blockers.get(task.id), blocked };
 	});
 
 	/** A task was stored for creation in taskProject: when this board
@@ -251,6 +254,7 @@
 				lane={reader.page.board.needsApproval}
 				{parents}
 				{pullRequests}
+				{planning}
 				{defaults}
 				{projectColors}
 				showProject={project === null}
@@ -273,6 +277,18 @@
 		{/if}
 		<div class="columns">
 			<div class="lanes">
+				<BoardBlocked
+					lane={reader.page.board.blocked}
+					{parents}
+					{pullRequests}
+					{planning}
+					{blockers}
+					{defaults}
+					{projectColors}
+					showProject={project === null}
+					now={reader.readAt}
+					onopen={openDrawer}
+				/>
 				{#each activeColumns as column (column.status)}
 					<BoardColumn
 						{column}
@@ -309,6 +325,7 @@
 						pullRequests={pullRequests.get(drawerInfo.task.id) ?? []}
 						planning={drawerInfo.planning}
 						blocker={drawerInfo.blocker}
+						blocked={drawerInfo.blocked}
 						{defaults}
 						api={commands}
 						{newKey}
