@@ -86,10 +86,10 @@ const (
 	// comment would start. Its inbox row is the message, and that row's id
 	// the message id its run is named after.
 	CommandDo CommandName = "do"
-	// CommandNote is the owner's note on the task, for the record: its
-	// text joins the transcript as the owner's message and nothing else
-	// happens. No model reads it: no run, no ask, and run prompts and the
-	// MCP server's read_transcript leave it out.
+	// CommandNote is the owner's note on the task: its text joins the
+	// transcript as the owner's message and nothing else happens (no
+	// run, no ask). Agents read it: run prompts and the MCP server's
+	// read_transcript quote it as the owner's, marked as a note.
 	CommandNote CommandName = "note"
 	// CommandMove moves the task to another configured project, its
 	// Project: its project and its row's. The owner sends

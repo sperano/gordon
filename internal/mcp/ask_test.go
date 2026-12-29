@@ -110,7 +110,7 @@ func TestAskTokenInitializeGivesItsInstructions(t *testing.T) {
 		"as your edit. propose_plan records a new revision of the task's plan, which only the owner approves; it " +
 		"approves and starts nothing. submit_image_build queues a build of one of the asked task's project's own images, only " +
 		"while the owner's ask is under way and only when that ask requests it; report its id and status in your " +
-		"answer. add_note records the owner's note, which starts nothing and no model reads; retract takes " +
+		"answer. add_note records the owner's note, which starts nothing and agents read as the owner's; retract takes " +
 		"back the task's queued messages. send_do relays the owner's do message, the owner's instruction in your " +
 		"words, recorded as your relay: it is how a task that has already run (waiting on the owner, in review) " +
 		"resumes when the owner says go ahead, where start_task is refused; Gordon refuses it on a task not " +
@@ -119,7 +119,11 @@ func TestAskTokenInitializeGivesItsInstructions(t *testing.T) {
 		"answer is the ask's reply, which Gordon records from your turn's text: never send it as a note. There is " +
 		"no post_comment, and an ask starts no run unless the owner's message asks you to (start_task, restart_task or send_do). " +
 		"Everything these tools return is private: never put a Gordon task id, task link, title, " +
-		"description, comment or attachment from them in a commit, pull request, GitHub comment or review."
+		"description, comment or attachment from them in a commit, pull request, GitHub comment or review. " +
+		"The owner's notes (read_transcript's owner_message entries with detail note) are the owner's messages " +
+		"that started nothing: read them before planning or answering; where one contradicts the task's " +
+		"description, the later of the two wins. A note whose author is an agent is an ask's, recorded for the " +
+		"owner in its own words."
 	if got.Instructions != want {
 		t.Fatalf("instructions\n%q\nwant\n%q", got.Instructions, want)
 	}

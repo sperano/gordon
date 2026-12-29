@@ -40,9 +40,17 @@ const (
 const relayedFor = " (ask, relaying the owner's instruction in its own words)"
 
 // askFor follows the agent of any other owner's message an ask sent for
-// the owner (a note, ref RefAskForOwner alone): the ask's own text,
-// relaying no instruction.
+// the owner (ref RefAskForOwner alone): the ask's own text, relaying no
+// instruction.
 const askFor = " (ask, for the owner)"
+
+// askNoteFor follows the agent of a note an ask recorded for the owner
+// (ref RefAskForOwner alone): the ask's own text, starting nothing.
+const askNoteFor = " (ask, note for the owner)"
+
+// ownerNote follows the author of the owner's note (store.DetailNote):
+// the owner's message, which started nothing.
+const ownerNote = " (owner, note)"
 
 // MinMaxBytes is the smallest positive cap Prompt keeps within: below
 // it, a truncated newest entry (NoteTruncated alone) is over the cap.
@@ -140,6 +148,22 @@ func Untrusted(e store.TranscriptRecord) bool {
 	return e.Kind == store.KindComment && e.Source == store.SourceGitHub
 }
 
+// ownerMessage is the header and body of an owner_message entry e by
+// who: the owner's, an ask's for the owner, or either one's note.
+func ownerMessage(e store.TranscriptRecord, who string) (head, body string) {
+	switch {
+	case e.Ref == RefAskForOwner && e.Note():
+		return who + askNoteFor, e.Body
+	case e.Ref == RefAskForOwner:
+		return who + askFor, e.Body
+	case IsAskRelay(e.Ref):
+		return who + relayedFor, e.Body
+	case e.Note():
+		return who + ownerNote, e.Body
+	}
+	return who + " (owner)", e.Body
+}
+
 // describe is an entry's header, without its time and ref, and the body
 // it quotes.
 func describe(e store.TranscriptRecord) (head, body string) {
@@ -153,13 +177,7 @@ func describe(e store.TranscriptRecord) (head, body string) {
 		// was created with may be stale.
 		return fmt.Sprintf("%s created the task %q", who, e.Detail), ""
 	case store.KindOwnerMessage:
-		switch {
-		case e.Ref == RefAskForOwner:
-			return who + askFor, e.Body
-		case IsAskRelay(e.Ref):
-			return who + relayedFor, e.Body
-		}
-		return who + " (owner)", e.Body
+		return ownerMessage(e, who)
 	case store.KindAgentReply:
 		return who + " (agent)", e.Body
 	case store.KindNotice:

@@ -133,8 +133,8 @@ func TestMessageToolDefinitions(t *testing.T) {
 		says        string
 	}{
 		{ToolAddNote, []string{"request_id", "task_id", "text"}, []string{"text"}, false,
-			"starts nothing: no run, no ask, and no model reads it (read_transcript leaves notes out). It is not " +
-				"your answer: your reply is the ask's, which Gordon records from your turn's text."},
+			"starts nothing: no run, no ask; agents read it as the owner's (read_transcript and run prompts quote " +
+				"notes). It is not your answer: your reply is the ask's, which Gordon records from your turn's text."},
 		{ToolRetract, []string{"message", "request_id", "task_id"}, nil, true,
 			"with nothing queued, Gordon refuses it (nothing-queued)."},
 	}

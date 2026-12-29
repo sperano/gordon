@@ -253,7 +253,11 @@ func TestTaskTokenInitializeGivesItsInstructions(t *testing.T) {
 		"create_task files a standalone task, in any configured project, related to " +
 		"yours and left in its backlog for the owner. A do subtask you create waits for the owner's go; to continue " +
 		"once your subtasks are settled, ask for a wake (wait_for_subtasks, or wake_when_done) and end your run. " +
-		"github_rate_limits reads the GitHub App's rate limits that Gordon and every agent's GH_TOKEN share."
+		"github_rate_limits reads the GitHub App's rate limits that Gordon and every agent's GH_TOKEN share. " +
+		"The owner's notes (read_transcript's owner_message entries with detail note) are the owner's messages " +
+		"that started nothing: read them before planning or answering; where one contradicts the task's " +
+		"description, the later of the two wins. A note whose author is an agent is an ask's, recorded for the " +
+		"owner in its own words."
 	if got.Instructions != want {
 		t.Fatalf("instructions\n%q\nwant\n%q", got.Instructions, want)
 	}

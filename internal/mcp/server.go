@@ -73,7 +73,7 @@ const instructions = "Gordon's task tools. Without task_id a tool reads your own
 	"backlog for the owner. A do subtask you " +
 	"create waits for the owner's go; to continue once your subtasks are settled, ask for a wake " +
 	"(wait_for_subtasks, or wake_when_done) and end your run. github_rate_limits reads the GitHub App's " +
-	"rate limits that Gordon and every agent's GH_TOKEN share."
+	"rate limits that Gordon and every agent's GH_TOKEN share. " + notesRule
 
 // Server serves the MCP endpoint.
 type Server struct {

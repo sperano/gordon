@@ -89,20 +89,32 @@ func TestReadTranscriptFullPageNamesTheNext(t *testing.T) {
 	}
 }
 
-// TestReadTranscriptLeavesNotesOut: the owner's note is no agent's to
-// read, and a page whose last entry is one still names the next page
-// after it.
-func TestReadTranscriptLeavesNotesOut(t *testing.T) {
-	f := newFixture(t)
-	f.store.transcript = transcriptEntries(3)
-	f.store.transcript[1].Source, f.store.transcript[1].Detail = store.SourceGordon, store.DetailNote
-	r := f.call(ToolReadTranscript, `{"limit":2}`)
-	var got Transcript
-	if err := json.Unmarshal(r.StructuredContent, &got); err != nil {
-		t.Fatal(err)
+// TestReadTranscriptKeepsNotes: the owner's note is read like any
+// owner's message, marked by its detail, under a task, an ask and a
+// planning token, and a page holding one is a whole page.
+func TestReadTranscriptKeepsNotes(t *testing.T) {
+	fixtures := map[string]func(*testing.T) *fixture{
+		"task":     newFixture,
+		"ask":      newAskFixture,
+		"planning": func(t *testing.T) *fixture { f, _, _ := planningFixture(t); return f },
 	}
-	if len(got.Entries) != 1 || got.Entries[0].ID != 1 || got.Next != 2 {
-		t.Fatalf("%+v, want entry 1 alone and next 2", got)
+	for name, open := range fixtures {
+		t.Run(name, func(t *testing.T) {
+			f := open(t)
+			f.store.transcript = transcriptEntries(3)
+			note := &f.store.transcript[1]
+			note.Source, note.Detail, note.Body = store.SourceGordon, store.DetailNote, "answer: use port 8080"
+			r := f.call(ToolReadTranscript, `{"limit":2}`)
+			var got Transcript
+			if err := json.Unmarshal(r.StructuredContent, &got); err != nil {
+				t.Fatal(err)
+			}
+			want := TranscriptEntry{ID: 2, At: note.At, Source: "gordon", Kind: "owner_message", Author: "eric",
+				Detail: "note", Body: "answer: use port 8080"}
+			if len(got.Entries) != 2 || got.Entries[0].ID != 1 || got.Entries[1] != want || got.Next != 2 {
+				t.Fatalf("%+v, want entry 1, then the note %+v, and next 2", got, want)
+			}
+		})
 	}
 }
 
@@ -163,5 +175,20 @@ func TestListSubtasks(t *testing.T) {
 	// A task without subtasks lists an empty array, not null.
 	if r := f.call(ToolListSubtasks, `{"task_id":9}`); string(r.StructuredContent) != `{"task_id":9,"subtasks":[]}` {
 		t.Fatalf("%s", r.StructuredContent)
+	}
+}
+
+// TestNotesRuleReachesEveryReader: the instructions of the tokens that
+// plan or answer, and read_transcript's description, tell the agent to
+// read the owner's notes.
+func TestNotesRuleReachesEveryReader(t *testing.T) {
+	for name, text := range map[string]string{"task": instructions, "ask": askInstructions, "planning": planInstructions} {
+		if !strings.HasSuffix(text, " "+notesRule) {
+			t.Errorf("%s instructions lack the notes rule: %q", name, text)
+		}
+	}
+	if d := toolNamed(toolList, ToolReadTranscript).Description; !strings.Contains(d, "(the owner's notes included)") ||
+		!strings.Contains(d, notesRule) {
+		t.Errorf("read_transcript description %q lacks the notes rule", d)
 	}
 }
