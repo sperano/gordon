@@ -22,7 +22,7 @@ export interface PlanningActivity {
 /** The planning fields the task query and its side query read. */
 export const PLANNING_FIELDS = 'planning { state reason requestedAt updatedAt }';
 
-/** The panel's steps, in order, while a request is open (not superseded or failed). */
+/** The panel's steps, in order, while a request is open (not superseded or failed); the panel itself hides once PLAN_READY is reached, so that step shows as upcoming but is never current. */
 export const PLANNING_STEPS: readonly { state: PlanningState; label: string }[] = [
 	{ state: 'WAITING_FOR_SESSION', label: 'Waiting for project Session' },
 	{ state: 'PLANNING', label: 'Planning' },
