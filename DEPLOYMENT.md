@@ -4518,7 +4518,8 @@ as `askFirst` takes them, then Gordon's own `plan-now` under
 behaviour. A planning request is an ask whose message carries the
 planning rules (prefer one task when one pull request can deliver and
 verify the outcome, split only when justified, write the plan with
-`propose_plan`, ask only the questions that change the work) and runs
+`propose_plan`, ask only the questions that change the work, reply in at
+most two short lines without restating the plan) and runs
 under a planning token ("Ask token"), which reads and proposes the plan
 and is refused every other write at the call, whatever the message says:
 planning never starts, approves, closes or relays anything, and only the
