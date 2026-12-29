@@ -45,6 +45,16 @@ describe('HelpPage', () => {
 		]);
 	});
 
+	it('describes the blocked lane, its snoozed tasks and its badges', () => {
+		render(HelpPage);
+		const paragraph = document.querySelector('#start + p')!;
+		expect(paragraph.textContent!.replace(/\s+/g, ' ')).toContain(
+			'the backlog, queued and waiting tasks another open task blocks or that are snoozed until unblocked, each badge ' +
+				'saying what happens once the blocker settles (a queued task starts by itself, any other needs your go), ' +
+				"unless the card's planning badge takes its place."
+		);
+	});
+
 	it('lists the three message modes, with no plan, and says what a do does', () => {
 		render(HelpPage);
 		const section = document.getElementById('messages')!;
