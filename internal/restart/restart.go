@@ -94,8 +94,10 @@ type AccountSettingsReader interface {
 
 // Reaper is the limit restart pass (a worker.Pass).
 type Reaper struct {
-	Store  Store
-	Kelos  TaskLister
+	Store Store
+	Kelos TaskLister
+	// Config is the routing a restart's copy is re-pinned to: its
+	// variant's current model and image (dispatch.Repinned).
 	Config profile.Config
 	// Accounts reads the accounts' settings, so a restart leaves an
 	// account the owner turned off (dispatch.OffAccountMoved); without
@@ -275,7 +277,8 @@ func (r *Reaper) newest(ctx context.Context, s stopped) error {
 		return fmt.Errorf("limit stop %s: account settings: %w", s.run.Name, err)
 	}
 	rn := route.Run{Name: id.Name(), Branch: id.Branch(), Identity: id}
-	task, prof := dispatch.OffAccountMoved(Task(s.task, rn.Name, attempt), s.run.Profile, r.Config, off)
+	task, prof := dispatch.Repinned(Task(s.task, rn.Name, attempt), s.run.Profile, r.Config)
+	task, prof = dispatch.OffAccountMoved(task, prof, r.Config, off)
 	rn.Task, rn.Profile = &task, prof
 	r.Log.Info("limit stop restarted", "task", s.run.Name, "restart", rn.Name)
 	return r.decide(ctx, s.run, store.LimitRestarted, &rn, r.restartWrites(s.run, rn))

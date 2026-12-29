@@ -38,7 +38,7 @@ type Preparer struct {
 
 // Prepare sets each run's Task: a restart command's run copies the
 // failed run's (route.Run.RestartOf), as the generation of inboxID,
-// moved off an account the settings no longer offer (OffAccountMoved);
+// re-pinned to its variant's current model and image (Repinned), moved off an account the settings no longer offer (OffAccountMoved);
 // every other run's is built. A family one of whose runs cannot be
 // built is a reject naming why, with no run and no write, as a profile
 // refusal is: half a family is never submitted. A decision left with no
@@ -53,6 +53,7 @@ func (p Preparer) Prepare(ctx context.Context, inboxID int64, ev event.Event, st
 			rn := &fd.Runs[j]
 			if rn.RestartOf != nil {
 				t := Regenerated(RestartTask(*rn.RestartOf, rn.Name, rn.Identity.Retry), inboxID)
+				t, rn.Profile = Repinned(t, rn.Profile, p.Builder.Routing)
 				t, rn.Profile = OffAccountMoved(t, rn.Profile, p.Builder.Routing, st.OffAccounts)
 				rn.Task = &t
 				continue
