@@ -181,7 +181,7 @@
 	</p>
 
 	<p>
-		Then, on the task's plan, approve and start it (<strong>Approve plan and start</strong>), ask for changes
+		Then, on the task's plan, approve and dispatch it (<strong>Approve and dispatch</strong>), ask for changes
 		(<strong>Request changes</strong>), or keep it for later.
 		Once you request changes, these actions hide until the revised plan is ready, and come back if the request is refused, fails or is cancelled.
 	</p>
@@ -224,7 +224,7 @@
 			An agent may split its task into subtasks. Every subtask is a proposal the owner approves: it waits on the
 			parent's Subtasks page for <strong>Approve subtask</strong> or Reject. <strong>Approve all and start</strong>
 			approves the ones waiting and starts the parent's chain in one go, so they run in their blocked-by order. It is
-			not offered while the task's own plan waits for its decision: <strong>Approve plan and start</strong> approves
+			not offered while the task's own plan waits for its decision: <strong>Approve and dispatch</strong> approves
 			the plan, and no subtask button does.
 		</li>
 		<li>
