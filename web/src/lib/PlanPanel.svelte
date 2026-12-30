@@ -2,7 +2,7 @@
 	// The task's latest plan revision, reviewed above the thread: its
 	// brief, acceptance criteria, exclusions and assumptions, its execution
 	// choices (resolved, never the bare word "Default"), and the owner's
-	// decision. Either plan shape offers "Approve plan and start" (the one
+	// decision. Either plan shape offers "Approve and dispatch" (the one
 	// approve button naming the plan, apart from the proposals') and, on the task
 	// itself (already a row of this page, so its own agent, cores and
 	// memory may already be set before this review), overrides through the
@@ -301,7 +301,7 @@
 			{:else}
 				<p class="actions">
 					<button type="button" class="primary" disabled={busy || !approvePlan} onclick={approve}>
-						Approve plan and start
+						Approve and dispatch
 					</button>
 					<button type="button" disabled={busy || !planNow} onclick={openComposer}>Request changes</button>
 					{#if !kept}
