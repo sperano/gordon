@@ -1,7 +1,8 @@
 <script lang="ts">
 	// The read-only rendering of description-shaped text, in its format: an
-	// imported HTML body (made safe, EntryBody) or Markdown, the attached
-	// images it names shown (descriptionimages). TaskDescription renders
+	// HTML body (imported, or Gordon's rendering of a web-app description;
+	// made safe, EntryBody) or Markdown, the attached images it names shown
+	// (descriptionimages). TaskDescription renders
 	// the task's own description with it.
 	import Markdown from '../run/conversation/Markdown.svelte';
 	import { parseMarkdown } from '../run/lib/markdown';
@@ -13,20 +14,21 @@
 	interface Props {
 		text: string;
 		format: DescriptionFormat;
-		/** The attachments a Markdown body's image references name among them are shown. */
+		/** The attachments a body's image references name among them are shown. */
 		attachments?: Attachment[];
 	}
 
 	let { text, format, attachments = [] }: Props = $props();
 
-	const blocks = $derived(format === 'MARKDOWN' ? withImages(parseMarkdown(text), attachmentSources(attachments)) : []);
+	const images = $derived(attachmentSources(attachments));
+	const blocks = $derived(format === 'MARKDOWN' ? withImages(parseMarkdown(text), images) : []);
 </script>
 
 <div class="body">
 	{#if format === 'MARKDOWN'}
 		<Markdown {blocks} />
 	{:else}
-		<EntryBody entry={{ source: 'vikunja', body: text }} />
+		<EntryBody entry={{ source: 'vikunja', body: text }} {images} />
 	{/if}
 </div>
 
