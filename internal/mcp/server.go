@@ -60,9 +60,12 @@ const (
 
 // HTTP refusals, the text of their body.
 const (
-	errMethod   = "method not allowed: POST JSON-RPC messages"
-	errOrigin   = "requests from a browser origin are refused"
-	errAuth     = "a task, identity or ask token is required: Authorization: Bearer <token>"
+	errMethod  = "method not allowed: POST JSON-RPC messages"
+	errOrigin  = "requests from a browser origin are refused"
+	errAuth    = "a task, identity or ask token is required: Authorization: Bearer <token>"
+	errAskOver = "this ask token's ask is not under way (not delivered yet, answered or failed): its token is " +
+		"no longer accepted"
+	errAskState = "the ask's state could not be read"
 	errBusy     = "busy"
 	errTooLarge = "request body too large"
 	errBatch    = "batches are not supported"
@@ -181,6 +184,9 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		w.Header().Set("WWW-Authenticate", `Bearer realm="gordon-mcp"`)
 		http.Error(w, errAuth, http.StatusUnauthorized)
+		return
+	}
+	if !s.askLive(w, r, who) {
 		return
 	}
 	if !s.acquire(who) {

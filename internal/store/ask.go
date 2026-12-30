@@ -40,7 +40,8 @@ type AskAnswer struct {
 // second Session still at work). The task row is locked before the
 // transcript lock, the order every writer takes them in, so of two
 // replies recorded at once the later sees the earlier. The reply's
-// draft (ask_drafts) goes in the same transaction.
+// draft (ask_drafts) goes in the same transaction, and its delivery
+// (ask_deliveries) is marked answered there: the ask's token dies.
 func (s *Store) RecordAskReply(ctx context.Context, e TranscriptEntry, then *AskAnswer) error {
 	e = withoutNUL(e)
 	return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
@@ -52,6 +53,9 @@ func (s *Store) RecordAskReply(ctx context.Context, e TranscriptEntry, then *Ask
 		added, err := addKeyedEntry(ctx, tx, e)
 		if err == nil {
 			err = deleteAskDraft(ctx, tx, e.Key)
+		}
+		if err == nil {
+			err = answerAskDelivery(ctx, tx, e.Key)
 		}
 		if err != nil || !added || then == nil {
 			return err

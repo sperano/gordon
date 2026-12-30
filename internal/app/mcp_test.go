@@ -7,8 +7,11 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"reflect"
+	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/prometheus/client_golang/prometheus/testutil"
 	"github.com/sperano/gordon/internal/config"
@@ -17,6 +20,7 @@ import (
 	"github.com/sperano/gordon/internal/kelos"
 	"github.com/sperano/gordon/internal/mcp"
 	"github.com/sperano/gordon/internal/metrics"
+	"github.com/sperano/gordon/internal/profile"
 	"github.com/sperano/gordon/internal/session"
 	"github.com/sperano/gordon/internal/store"
 	"github.com/sperano/gordon/internal/upstream"
@@ -123,6 +127,22 @@ func (sessionStub) SessionOf(context.Context, int64, string) (store.Session, err
 	return store.Session{}, store.ErrNoSession
 }
 
+// AskTokenLive reports no ask under way.
+func (sessionStub) AskTokenLive(context.Context, store.AskTokenClaim, time.Duration) (bool, error) {
+	return false, nil
+}
+
+// OpenAskDeliveries holds task 5's ask k1, delivered to Session
+// ask-gordon.
+func (sessionStub) OpenAskDeliveries(_ context.Context, task int64, request string,
+	sessions []string) ([]store.AskDelivery, error) {
+	if task != 5 || request != "k1" || !slices.Contains(sessions, "ask-gordon") {
+		return nil, nil
+	}
+	return []store.AskDelivery{{Key: "ask/ask-gordon/5/k1", TaskID: 5, Request: "k1", Session: "ask-gordon",
+		Variant: "claude-opus"}}, nil
+}
+
 func (sessionStub) LatestSession(_ context.Context, task int64) (store.Session, error) {
 	if task != 5 {
 		return store.Session{}, store.ErrNoSession
@@ -210,7 +230,7 @@ func TestAgentHandlerServesMessagesWithASource(t *testing.T) {
 		t.Fatal(err)
 	}
 	m := metrics.New()
-	w := postMessages(t, agentHandler(slog.New(slog.DiscardHandler), mcp.Reads{}, sessionStub{}, messagesStub{}, k, m), k)
+	w := postMessages(t, agentHandler(slog.New(slog.DiscardHandler), mcp.Reads{}, sessionStub{}, nil, messagesStub{}, k, m), k)
 	want := `{"messages":[{"id":1,"run":"fu","source":"gordon","ref":"","body":"hi","delivered_at":"0001-01-01T00:00:00Z"}]}` + "\n"
 	if w.Code != http.StatusOK || w.Body.String() != want {
 		t.Fatalf("%d %q", w.Code, w.Body.String())
@@ -218,7 +238,7 @@ func TestAgentHandlerServesMessagesWithASource(t *testing.T) {
 	if got := testutil.ToFloat64(m.MessageRequests.WithLabelValues(inject.ResultOK)); got != 1 {
 		t.Fatalf("agent_message_requests_total{ok} = %v", got)
 	}
-	w = postMessages(t, agentHandler(slog.New(slog.DiscardHandler), mcp.Reads{}, sessionStub{}, nil, k, m), k)
+	w = postMessages(t, agentHandler(slog.New(slog.DiscardHandler), mcp.Reads{}, sessionStub{}, nil, nil, k, m), k)
 	if w.Code != http.StatusNotFound {
 		t.Fatalf("without a source: %d, want 404", w.Code)
 	}
@@ -232,5 +252,61 @@ func TestMessageSourceNeedsKelos(t *testing.T) {
 	d, ok := messageSource(s, k).(*inject.Deliverer)
 	if !ok || d.Store != s || d.Kelos != k {
 		t.Fatalf("messageSource = %#v, want a Deliverer over the store and Kelos", d)
+	}
+}
+
+// askRouting is a routing file whose gordon project has an ask session
+// and a fan-out one, and whose docs project has none.
+var askRouting = profile.Config{Projects: []profile.Project{
+	{Name: "gordon", AskSession: &profile.AskSession{Name: "ask-gordon", Variant: "claude-opus"},
+		FanOutSessions: []profile.AskSession{{Name: "ask-gordon-gpt", Variant: "gpt-sol"}}},
+	{Name: "docs"},
+}}
+
+// TestAskSessionsAreEachProjectsFanOut: a project's ask Sessions are its
+// ask session then its fan-out ones; a project without one, or not
+// configured, has none.
+func TestAskSessionsAreEachProjectsFanOut(t *testing.T) {
+	sessions := askSessions(config.Worker{Routing: askRouting})
+	for project, want := range map[string][]string{"gordon": {"ask-gordon", "ask-gordon-gpt"}, "docs": nil,
+		"elsewhere": nil} {
+		if got := sessions(project); !reflect.DeepEqual(got, want) {
+			t.Errorf("askSessions(%q) = %v, want %v", project, got, want)
+		}
+	}
+}
+
+// TestAgentListenerAnswersAProjectSessionsAskToken: the agent listener's
+// ask-token route reads the project's Sessions from the routing file:
+// gordon's credential gets the token of the ask delivered to ask-gordon,
+// the docs project's none.
+func TestAgentListenerAnswersAProjectSessionsAskToken(t *testing.T) {
+	k, err := mcp.NewKeyring(mcpKey)
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := agentHandler(slog.New(slog.DiscardHandler), mcp.Reads{}, sessionStub{},
+		askSessions(config.Worker{Routing: askRouting}), nil, k, metrics.New())
+	pull := func(project string) *httptest.ResponseRecorder {
+		credential, err := k.MintSession(project)
+		if err != nil {
+			t.Fatal(err)
+		}
+		req := httptest.NewRequest(http.MethodPost, session.Prefix+"ask-token",
+			strings.NewReader(`{"task_id":5,"request_key":"k1"}`))
+		req.Header.Set("Authorization", "Bearer "+credential)
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, req)
+		return w
+	}
+	token, err := k.MintAskFor(5, "claude-opus", "k1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if w := pull("gordon"); w.Code != http.StatusOK || w.Body.String() != `{"token":"`+token+`"}`+"\n" {
+		t.Errorf("gordon: %d %q", w.Code, w.Body.String())
+	}
+	if w := pull("docs"); w.Code != http.StatusNotFound {
+		t.Errorf("docs: %d %q, want 404", w.Code, w.Body.String())
 	}
 }

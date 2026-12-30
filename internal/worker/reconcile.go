@@ -120,7 +120,15 @@ func (r *Reconciler) checkStats(ctx context.Context) error {
 
 // prune runs each retention whatever another's outcome.
 func (r *Reconciler) prune(ctx context.Context) error {
-	return errors.Join(r.pruneBodies(ctx), r.pruneSessions(ctx), r.pruneChecks(ctx), r.prunePageViews(ctx))
+	return errors.Join(r.pruneBodies(ctx), r.pruneSessions(ctx), r.pruneChecks(ctx), r.prunePageViews(ctx),
+		r.pruneAskDeliveries(ctx))
+}
+
+// pruneAskDeliveries deletes the ask deliveries answered past
+// store.AskUploadGrace: nothing accepts their tokens any more.
+func (r *Reconciler) pruneAskDeliveries(ctx context.Context) error {
+	_, err := r.Store.PruneAskDeliveries(ctx, store.AskUploadGrace)
+	return err
 }
 
 // prunePageViews deletes the web app's page views past

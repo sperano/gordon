@@ -12,6 +12,7 @@ import (
 	"github.com/sperano/gordon/internal/event"
 	"github.com/sperano/gordon/internal/logging"
 	"github.com/sperano/gordon/internal/pageview"
+	"github.com/sperano/gordon/internal/store"
 	"github.com/sperano/gordon/internal/store/storetest"
 )
 
@@ -249,6 +250,27 @@ func TestReconcilePrunesSessionsWhenBodyPruneFails(t *testing.T) {
 	}
 	if n := e.count(t, `SELECT count(*) FROM agent_sessions`); n != 0 {
 		t.Fatalf("%d sessions left past their retention after a failed body prune, want 0", n)
+	}
+}
+
+// TestReconcilePrunesAskDeliveriesPastTheGrace: an ask delivery
+// answered past store.AskUploadGrace is deleted; one answered within it
+// and an unanswered one stay.
+func TestReconcilePrunesAskDeliveriesPastTheGrace(t *testing.T) {
+	e := newEnv(t)
+	storetest.Exec(t, e.dbURL, `INSERT INTO ask_deliveries (key, task_key, request, session, variant, answered_at)
+		VALUES ('ask/a/5/k1', 5, 'k1', 'a', 'x', now() - make_interval(secs => $1)),
+			('ask/b/5/k1', 5, 'k1', 'b', 'x', now()), ('ask/c/5/k1', 5, 'k1', 'c', 'x', NULL)`,
+		(store.AskUploadGrace + time.Minute).Seconds())
+	r := &Reconciler{Store: e.store, Metrics: e.metric, Log: logging.New(e.logs, slog.LevelInfo)}
+	if err := r.Once(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if n := e.count(t, `SELECT count(*) FROM ask_deliveries WHERE key IN ('ask/b/5/k1', 'ask/c/5/k1')`); n != 2 {
+		t.Fatalf("%d of the deliveries within the grace or unanswered kept, want 2", n)
+	}
+	if n := e.count(t, `SELECT count(*) FROM ask_deliveries`); n != 2 {
+		t.Fatalf("%d deliveries left, want the one past the grace deleted", n)
 	}
 }
 

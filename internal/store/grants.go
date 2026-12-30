@@ -38,6 +38,7 @@ var workerTables = []string{
 	"alert_firings",
 	"agent_sessions",
 	"agent_subtasks",
+	"ask_deliveries",
 	"ask_drafts",
 	"builder_probes",
 	"decisions",
@@ -90,6 +91,9 @@ var workerUpdates = map[string]string{
 	// A task's Doing state, which releases before the Doing routing went
 	// wrote with every decision of it: kept while their pods may run.
 	"doing_entries": "entry, in_doing, updated_at",
+	// An ask's delivery is marked answered with its reply; the rest of
+	// the row is fixed.
+	"ask_deliveries": "answered_at",
 	// An ask's draft is replaced by the text its turn streamed since;
 	// its key, task and author are fixed.
 	"ask_drafts": "body, updated_at",
@@ -210,6 +214,7 @@ var workerUpdates = map[string]string{
 var workerDeletes = []string{
 	"agent_sessions",
 	"alert_firings",
+	"ask_deliveries",
 	"ask_drafts",
 	"builder_probes",
 	"github_rate_limit_readings",

@@ -73,7 +73,7 @@ func planHarness(rt *fakeRuntime) (*harness, *fakeTokens) {
 // none of ask-first's demand for subtasks) before the owner's text, or
 // alone without one, after the header lines the Session's hook reads.
 func TestPlanNowMessage(t *testing.T) {
-	head := "Ask from the owner on Gordon task 2077 \"Fix it\" (project gordon):\n\n"
+	head := "Ask from the owner on Gordon task 2077 \"Fix it\" (project gordon, ask k1):\n\n"
 	for _, c := range []struct {
 		name, text, want string
 	}{
@@ -81,7 +81,7 @@ func TestPlanNowMessage(t *testing.T) {
 		{"without a text", "", head + planNowWant},
 	} {
 		t.Run(c.name, func(t *testing.T) {
-			if got := Message(planSpec(c.text), 2077, ""); got != c.want {
+			if got := Message(planSpec(c.text), 2077, "k1", ""); got != c.want {
 				t.Errorf("Message = %q\nwant %q", got, c.want)
 			}
 		})
@@ -244,7 +244,7 @@ func TestPlanRequestWithoutAPlanningToken(t *testing.T) {
 		t.Fatal(err)
 	}
 	if len(tokens.minted) != 0 || len(rt.requests) != 2 ||
-		rt.requests[1].Text != "Ask from the owner on Gordon task 2077 \"Fix it\" (project gordon):\n\n"+planNowWant {
+		rt.requests[1].Text != "Ask from the owner on Gordon task 2077 \"Fix it\" (project gordon, ask k1):\n\n"+planNowWant {
 		t.Errorf("minted %v, requests %+v; want no token", tokens.minted, rt.requests)
 	}
 }

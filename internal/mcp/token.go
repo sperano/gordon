@@ -68,6 +68,18 @@ const planMACContext = "gordon-mcp/v2/plan/"
 // token's middle part: no agent name holds it.
 const planSep = "/"
 
+// askRequestMACContext is what the MAC of an ask token tied to its ask
+// (MintAskFor) signs before the task id, a slash, the agent ("" for
+// none), a slash and the ask's request key: distinct from the other ask
+// contexts, so no token of another kind passes for one tied to its ask,
+// nor the reverse.
+const askRequestMACContext = "gordon-mcp/v2/ask-request/"
+
+// askRequestSep separates an ask-tied token's agent from its request key
+// in the token's middle part: neither an agent name nor a command key
+// holds it, nor planSep, so the two kinds never read as each other.
+const askRequestSep = "|"
+
 // AskTokenPrefix starts an ask token's task part:
 // gmcp1_ask-<task id>_<MAC>. No identity starts with it.
 const AskTokenPrefix = "ask-"
@@ -124,13 +136,18 @@ var ErrUnknownIdentity = errors.New("unknown MCP identity")
 // request a planning token (MintPlan) was minted for, Ask and Agent set
 // too: such a token reads, moves a misfiled task (move_task) and
 // proposes the task's plan, nothing else (planToolNames); "" for any
-// other token.
+// other token. Request is the request key of the ask an ask token tied
+// to its ask (MintAskFor) was minted for, Ask set too and Agent the
+// ask's agent ("" when its Session's variant is no agent name): the token
+// is accepted only while that ask is delivered and unanswered
+// (AskTokens); "" for any other token.
 type Principal struct {
 	Task     int64
 	Identity string
 	Ask      bool
 	Agent    string
 	Plan     string
+	Request  string
 }
 
 // ErrShortKey refuses a key shorter than MinKeyBytes.
@@ -225,16 +242,6 @@ func (k *Keyring) Verify(token string) (int64, error) {
 	return p.Task, nil
 }
 
-// VerifyAsk returns the task an ask token (MintAsk or MintAskAs) was
-// minted for; a task or identity token is refused.
-func (k *Keyring) VerifyAsk(token string) (int64, error) {
-	p, err := k.Authenticate(token)
-	if err != nil || p.Task == 0 || !p.Ask {
-		return 0, errBadToken
-	}
-	return p.Task, nil
-}
-
 // Authenticate returns the principal a task, identity or ask token was
 // minted for.
 func (k *Keyring) Authenticate(token string) (Principal, error) {
@@ -268,8 +275,10 @@ func (k *Keyring) Authenticate(token string) (Principal, error) {
 }
 
 // authenticateAskAs returns the principal of an ask token naming its
-// agent (MintAskAs), rest <agent in base64url>_<MAC>, or of a planning
-// token (MintPlan), rest <agent/request in base64url>_<MAC>.
+// agent (MintAskAs), rest <agent in base64url>_<MAC>, of a planning
+// token (MintPlan), rest <agent/request in base64url>_<MAC>, or of an ask
+// token tied to its ask (MintAskFor), rest <agent|request in
+// base64url>_<MAC>.
 func (k *Keyring) authenticateAskAs(id, rest string) (Principal, error) {
 	cut := len(rest) - macLength - len(tokenSep)
 	if cut <= 0 || rest[cut:cut+len(tokenSep)] != tokenSep {
@@ -283,6 +292,9 @@ func (k *Keyring) authenticateAskAs(id, rest string) (Principal, error) {
 	task, perr := strconv.ParseInt(id, 10, 64)
 	if err != nil || perr != nil || task <= 0 || strconv.FormatInt(task, 10) != id {
 		return Principal{}, errBadToken
+	}
+	if agent, request, ok := strings.Cut(string(raw), askRequestSep); ok {
+		return k.authenticateAskFor(task, id, agent, request, mac)
 	}
 	agent, request, plan := strings.Cut(string(raw), planSep)
 	switch {

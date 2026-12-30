@@ -22,15 +22,15 @@ func TestAskFirstMessage(t *testing.T) {
 	for _, c := range []struct {
 		name, token, want string
 	}{
-		{"without a token", "", "Ask from the owner on Gordon task 2077 \"Fix it\" (project gordon):\n\n" +
+		{"without a token", "", "Ask from the owner on Gordon task 2077 \"Fix it\" (project gordon, ask k1):\n\n" +
 			askFirstWant + "\n\n" + spec.Text},
-		{"with a token", "tok", "Ask from the owner on Gordon task 2077 \"Fix it\" (project gordon).\n" +
+		{"with a token", "tok", "Ask from the owner on Gordon task 2077 \"Fix it\" (project gordon, ask k1).\n" +
 			"Read it with the gordon MCP tools (task_id 2077), with this ask's token as `Authorization: Bearer tok`\n" +
 			"This task's conversation is Claude Code session " + task2077Session + ", which its runs resume too.\n\n" +
 			askFirstWant + "\n\n" + spec.Text},
 	} {
 		t.Run(c.name, func(t *testing.T) {
-			if got := Message(s, 2077, c.token); got != c.want {
+			if got := Message(s, 2077, "k1", c.token); got != c.want {
 				t.Errorf("Message = %q\nwant %q", got, c.want)
 			}
 		})
@@ -39,7 +39,7 @@ func TestAskFirstMessage(t *testing.T) {
 
 // TestAskMessageWithoutAskFirst: any other ask carries no instructions.
 func TestAskMessageWithoutAskFirst(t *testing.T) {
-	if got := Message(spec, 2077, "tok"); strings.Contains(got, "asked you first") {
+	if got := Message(spec, 2077, "k1", "tok"); strings.Contains(got, "asked you first") {
 		t.Errorf("Message = %q, want no ask-first instructions", got)
 	}
 }

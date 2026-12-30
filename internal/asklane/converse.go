@@ -74,7 +74,8 @@ func (e *Executor) converse(ctx context.Context, target string, q ask, s kelos.S
 // Session (its pod pod) has no other turn under way or waiting, after
 // its refresh command when it has one; a planning request only while it
 // is pending and not handed off (planPostable), marked planning just
-// before it is posted, or when found; one the Session is too busy for
+// before it is posted, or when found; an ask (not a chat) is marked
+// delivered at the same points, so its token is accepted (markDelivered); one the Session is too busy for
 // goes to a plan run when its project runs plans so (handOff). The pending
 // check is a read before the post, not a lock across it: a request
 // superseded in between is still sent, and its reply archived as
@@ -84,6 +85,9 @@ func (e *Executor) post(ctx, waitCtx context.Context, rt *runtime, q ask, pod st
 		return nil, err
 	}
 	if t := rt.conv.byRequest(q.id); t != nil {
+		if err := e.markDelivered(ctx, q); err != nil {
+			return nil, err
+		}
 		return t, e.markPlanning(ctx, q)
 	}
 	if b := rt.conv.blocker(); b != nil {
@@ -99,18 +103,18 @@ func (e *Executor) post(ctx, waitCtx context.Context, rt *runtime, q ask, pod st
 	if err := e.planPostable(ctx, q); err != nil {
 		return nil, err
 	}
-	var token string
-	if q.plan != "" {
-		token = e.planToken(q)
-	} else {
-		token = e.askToken(q.spec.Task, q.spec.Variant)
-	}
+	token := e.turnToken(q)
 	// Marked before the send: a request marked planning may be in the
-	// journal, and is never handed to a plan run (handOff).
+	// journal, and is never handed to a plan run (handOff); an ask marked
+	// delivered has its token accepted from the moment the Session may
+	// read the message.
 	if err := e.markPlanning(ctx, q); err != nil {
 		return nil, err
 	}
-	return rt.send(q.id, Message(q.spec, q.spec.Task, token))
+	if err := e.markDelivered(ctx, q); err != nil {
+		return nil, err
+	}
+	return rt.send(q.id, Message(q.spec, q.spec.Task, q.request, token))
 }
 
 // await reads until t ends, interrupting it once it runs past its

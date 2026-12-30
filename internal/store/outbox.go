@@ -213,8 +213,8 @@ func (s *Store) cancelOrphanLevel(ctx context.Context) (int64, error) {
 // cancel-image-build's command is noted NoteFailed and reason, and the agent subtask it was to create is failed
 // with reason (failUncreated), and an ask task the last ask under way on
 // which failed waits on the owner (settleFailedAsk), and an ask's or a
-// chat's draft is deleted (deleteFailedAskDraft), in the same
-// transaction.
+// chat's draft and an ask's delivery are deleted (deleteFailedAskDraft,
+// deleteFailedAskDelivery), in the same transaction.
 func (s *Store) ActionFailed(ctx context.Context, l Lease, reason string) error {
 	return s.finishAction(ctx, actionEnd{note: NoteFailed + " " + reason, failure: reason, askFailed: true,
 		failedID: l.ID},

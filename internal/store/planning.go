@@ -186,8 +186,9 @@ func (s *Store) MarkPlanning(ctx context.Context, task int64, request string) er
 }
 
 // RecordPlanReply records a planning request's reply e (its key is
-// recorded once, as RecordAskReply's) and what it does to its task, in
-// one transaction, the task row locked first. A current reply (its
+// recorded once, as RecordAskReply's, its delivery marked answered) and
+// what it does to its task, in one transaction, the task row locked
+// first. A current reply (its
 // request the task's latest and pending, the task open, in the backlog,
 // neither archived nor deleted) answers the request: plan_ready when a
 // revision was proposed since it was made, needs_answer otherwise, or
@@ -220,6 +221,9 @@ func (s *Store) recordPlanReply(ctx context.Context, e TranscriptEntry, request 
 		added, err := addKeyedEntry(ctx, tx, e)
 		if err == nil {
 			err = deleteAskDraft(ctx, tx, e.Key)
+		}
+		if err == nil {
+			err = answerAskDelivery(ctx, tx, e.Key)
 		}
 		if err != nil || !added {
 			return err

@@ -88,18 +88,3 @@ func planDone(err error) error {
 	}
 	return err
 }
-
-// planToken is the planning token of q's task and request for its
-// Session's agent; "" (no token: the message names none) when it cannot
-// be minted, never an ask token, which would grant what planning must
-// not.
-func (e *Executor) planToken(q ask) string {
-	if e.Tokens == nil {
-		return ""
-	}
-	token, err := e.Tokens.MintPlan(q.spec.Task, q.spec.Variant, q.plan)
-	if err != nil {
-		return ""
-	}
-	return token
-}

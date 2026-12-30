@@ -152,29 +152,3 @@ func TestAuthenticateRefusesVersion1AskTokens(t *testing.T) {
 		}
 	}
 }
-
-func TestVerifyAskReturnsTheAskTokensTask(t *testing.T) {
-	k := keyring(t)
-	as, err := k.MintAskAs(2080, "claude-opus")
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, token := range []string{k.MintAsk(2080), as} {
-		if task, err := k.VerifyAsk(token); err != nil || task != 2080 {
-			t.Errorf("VerifyAsk(%q) = %d, %v; want 2080", token, task, err)
-		}
-	}
-}
-
-func TestVerifyAskRefusesEveryOtherToken(t *testing.T) {
-	k := keyring(t)
-	identity, err := k.MintIdentity(IdentityGlobalChat)
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, token := range []string{k.Mint(2080), identity, k.MintAsk(2080) + "x", ""} {
-		if task, err := k.VerifyAsk(token); !errors.Is(err, errBadToken) || task != 0 {
-			t.Errorf("VerifyAsk(%q) = %d, %v; want errBadToken", token, task, err)
-		}
-	}
-}

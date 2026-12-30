@@ -26,14 +26,14 @@ func TestProjectChatMessage(t *testing.T) {
 		tokens bool
 		want   string
 	}{
-		{"without a token", false, "Ask from the owner on Gordon task 2077 \"gordon chat\" (project gordon), sent " +
+		{"without a token", false, "Ask from the owner on Gordon task 2077 \"gordon chat\" (project gordon, ask k1), sent " +
 			"in the project's chat, about no task in particular: this task is the chat's thread, whose earlier " +
 			"turns read_transcript reads:\n\n/clear why?"},
-		{"with its token", true, "Ask from the owner on Gordon task 2077 \"gordon chat\" (project gordon), sent " +
+		{"with its token", true, "Ask from the owner on Gordon task 2077 \"gordon chat\" (project gordon, ask k1), sent " +
 			"in the project's chat, about no task in particular: this task is the chat's thread, whose earlier " +
 			"turns read_transcript reads.\n" +
 			"Read it with the gordon MCP tools (task_id 2077), with this ask's token as `Authorization: Bearer " +
-			"tok-2077-claude-opus`\n\n/clear why?"},
+			"tok-2077-claude-opus-k1`\n\n/clear why?"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			rt := &fakeRuntime{onMessage: answer("turn-1", StatusCompleted)}
@@ -68,10 +68,10 @@ var (
 func TestProjectChatNamesNoConversation(t *testing.T) {
 	chat := spec
 	chatSpec(&chat)
-	if got := Message(chat, 2077, "tok"); strings.Contains(got, "Claude Code session") {
+	if got := Message(chat, 2077, "k1", "tok"); strings.Contains(got, "Claude Code session") {
 		t.Fatalf("project chat message %q names a conversation", got)
 	}
-	lines := strings.SplitN(Message(spec, 2077, "tok"), "\n", 4)
+	lines := strings.SplitN(Message(spec, 2077, "k1", "tok"), "\n", 4)
 	want := "This task's conversation is Claude Code session " + task2077Session + ", which its runs resume too."
 	if len(lines) < 3 || lines[2] != want {
 		t.Fatalf("task ask lines %q, want a third line %q", lines, want)
@@ -81,7 +81,7 @@ func TestProjectChatNamesNoConversation(t *testing.T) {
 // TestAskWithoutATokenNamesNoConversation: without a token the Session
 // can reach no session store, so the message names no conversation.
 func TestAskWithoutATokenNamesNoConversation(t *testing.T) {
-	if got, want := Message(spec, 2077, ""), "Ask from the owner on Gordon task 2077 \"Fix it\" (project gordon):\n\n"+
+	if got, want := Message(spec, 2077, "k1", ""), "Ask from the owner on Gordon task 2077 \"Fix it\" (project gordon, ask k1):\n\n"+
 		spec.Text; got != want {
 		t.Fatalf("Message = %q, want %q", got, want)
 	}
@@ -101,7 +101,7 @@ func TestMessageCarriesTheTokenTheHookReads(t *testing.T) {
 			if c.chat {
 				chatSpec(&s)
 			}
-			lines := strings.SplitN(Message(s, 2077, token), "\n", 3)
+			lines := strings.SplitN(Message(s, 2077, "k1", token), "\n", 3)
 			if len(lines) < 2 {
 				t.Fatalf("message %q has no second line", lines)
 			}

@@ -9,7 +9,7 @@ first argument. Nothing here is deployed by this repository.
 | Mode | Runs as | Database role | Secrets | Kubernetes rights |
 |---|---|---|---|---|
 | `gordon migrate` | Job or init container, before each rollout | schema owner (DDL) | owner URL | none |
-| `gordon mcp-token <identity>` | the owner's shell (or `kubectl exec` into the worker), once per key, to fill the identity's Secret or a workstation agent's MCP configuration; see "Cluster triage identity" and "Workstation agents" | none (no database) | the MCP signing key | none |
+| `gordon mcp-token <identity>` | the owner's shell (or `kubectl exec` into the worker), once per key, to fill the identity's Secret, a workstation agent's MCP configuration or a project's ask Session credential Secret (`session-<project>`); see "Cluster triage identity", "Workstation agents" and "Ask Session credential" | none (no database) | the MCP signing key | none |
 | `gordon receiver` | Deployment behind the webhook ingress | receiver: see "Database rights" below | receiver URL, webhook keys, the routing file (the `/v2/` owner and settings checks) | none (no ServiceAccount token: `automountServiceAccountToken: false`) |
 | `gordon worker` | Deployment, no ingress (the agent MCP listener, when on, is reached in-cluster) | worker: see "Database rights" below | worker URL, the GitHub App's keys, the ntfy token, the VAPID private key when Web Push is on (`GORDON_WEB_PUSH_KEY_FILE`, see "Web Push"), the MCP signing key, the BuildKit client certificate when the probes are on (`GORDON_BUILDKIT_CERT_DIR`, see "Builder probes") | `get`, `list`, `create` and `delete` (cancel commands, superseded reviews, image build Tasks, a restart's failed Task) on `kelos.dev` `tasks` in `kelos-agents`; once a project has an `ask_session` or the routing file has a `global_session` (see "Ask lane"), also `get` and `patch` on `kelos.dev` `sessions` and `get` and `create` on `pods/exec` there; once `global_session` has `templates` (see "Global conversation"), also `create` and `delete` on `kelos.dev` `sessions` and `get` on `persistentvolumeclaims` there (`delete`, `get` and `patch` can be scoped to the global Session with `resourceNames`, and the claim's `get` to `workspace-<name>-0`; `create` cannot be name-scoped); once a project's ask or fan-out Session has `on_demand` (see "Ask lane"), also `create` on `kelos.dev` `sessions`, `get` on `persistentvolumeclaims` (scopable to each Session's `workspace-<name>-0`) and `get` on the `ask-session-templates` `configmaps` (by `resourceNames`) there; to restart the chats' Sessions (see "Restarting a chat's Session"), also `get` and `delete` on `pods` there, scopable with `resourceNames` to each chat Session's pod `<name>-0` (without them a restart records its refusal); with `GORDON_RUN_EVENTS=on` (see "Run events"), also `get` on `batch` `jobs`, `get` and `list` on `pods` and `get` on `pods/log` there; nothing else (no Secrets, no other pod access) |
 | `gordon web` | Deployment behind the owner's ingress and its forward auth (the API answers only the owner the forward auth names; see "Web API"), and, with `GORDON_API_LISTEN_ADDR`, a second route without forward auth to its token listener alone (see "API tokens") | web (only with `GORDON_DATABASE_URL_FILE`): see "Database rights" below | its database URL, when the API is on; with `GORDON_ACCOUNT_USAGE_DIR`, the subscription accounts' tokens (read only, to ask their providers for their usage) | none (`automountServiceAccountToken: false`), unless `GORDON_PODS_NAMESPACE` is set: then its ServiceAccount token, with `list` on `pods` and `pods.metrics.k8s.io` in that namespace alone (see "Pods") |
@@ -113,6 +113,10 @@ so that two changes granting different tables edit different lines.
   - `ask_drafts` (an ask's reply while its turn streams: "Ask lane";
     `UPDATE` of `body` and `updated_at` only, and `DELETE` with the
     reply's record or the ask's or chat's dead-letter)
+  - `ask_deliveries` (the asks delivered to their Session, whose tokens
+    are accepted: "Ask token"; `UPDATE` of `answered_at` only, with the
+    reply's record, and `DELETE` with the ask's dead-letter and of the
+    rows answered past `store.AskUploadGrace` by the reconciliation)
   - `worker_leases` (the image build scheduler's lease: `UPDATE` of
     `owner`, `token` and `lease_until`, never its `name`; nothing deleted)
   - `alert_firings` (each Alertmanager firing once: "Alert triage";
@@ -218,8 +222,8 @@ so that two changes granting different tables edit different lines.
   `post_merge_steps` (declared steps a new declaration replaces), besides
   the `run_streams`, `run_attempts`, `run_events`, `agent_sessions`,
   `pull_request_drafts`, `github_rate_limit_readings`, `task_labels`,
-  `unfinished_check_runs`, `alert_firings` and `ask_drafts` deletes
-  above, and on no other table
+  `unfinished_check_runs`, `alert_firings`, `ask_drafts` and
+  `ask_deliveries` deletes above, and on no other table
 - no DDL
 - a role distinct from the receiver's (`migrate` refuses one role for both)
 
@@ -521,7 +525,7 @@ at start (`ignoring removed settings`, `config.RemovedReceiverVars`).
 | `GORDON_NTFY_URL`, `GORDON_NTFY_TOPIC`, `GORDON_NTFY_TOKEN_FILE` | empty | the private ntfy publisher of a ready head (`prReadiness.notify`): an HTTPS base URL (refused otherwise), the topic and its bearer token; required while `policy.readiness.notify` is on |
 | `GORDON_WEB_PUSH_KEY_FILE` | empty (off) | the VAPID private key the worker signs web pushes with (see "Web Push"): a PEM P-256 key, SEC 1 (`EC PRIVATE KEY`) or PKCS #8 (`PRIVATE KEY`); refused at start when it does not parse. Unset, a web-push action fails, saying so |
 | `GORDON_WEB_PUSH_SUBJECT` | empty | with `GORDON_WEB_PUSH_KEY_FILE` (required then, refused without it): the VAPID contact push services may write to, a `mailto:` or `https:` URL |
-| `GORDON_MCP_KEY_FILE` | empty (no tokens) | the agent MCP server's signing key (at least 32 bytes; see "Agent MCP server"): each run of a task gets its task's token as the `mcp_token` template variable and, in the Secret `mcp_token_secret` names, applied before its Task (its pod reads it as `GORDON_MCP_TOKEN`, a variable the agent reads, not Gordon), each ask-lane message carries its task's ask token (see "Ask token"), and `gordon mcp-token cluster-triage` (or `workstation-<agent>`) prints an identity token. Read once at start: a rotated key applies on the next rollout and revokes every token minted before |
+| `GORDON_MCP_KEY_FILE` | empty (no tokens) | the agent MCP server's signing key (at least 32 bytes; see "Agent MCP server"): each run of a task gets its task's token as the `mcp_token` template variable and, in the Secret `mcp_token_secret` names, applied before its Task (its pod reads it as `GORDON_MCP_TOKEN`, a variable the agent reads, not Gordon), each ask-lane message carries its ask's token (see "Ask token"), and `gordon mcp-token cluster-triage` (or `workstation-<agent>`) prints an identity token, `gordon mcp-token session-<project>` a project's ask Session credential. Read once at start: a rotated key applies on the next rollout and revokes every token minted before |
 | `GORDON_MCP_LISTEN_ADDR` | empty (off) | the agent listener: the MCP server (`POST /v2/mcp`), the session store (`/v2/sessions/`) and, with a dispatch configuration, the live runs' messages (`/v2/runs/`), for example `:8082`; needs `GORDON_MCP_KEY_FILE` |
 | `GORDON_SESSION_RETENTION` | `720h` | how long a stored agent session file is kept after its last upload ("Agent session store"); positive |
 | `GORDON_IMAGE_BUILD_CATALOG_FILE` | empty (off) | the image catalogue: `helm/kelos`' `catalog.json` (`imageBuilds.images` as JSON), the file the runner reads; read and validated once at start (an unreadable or invalid one refuses the worker). Unset, image builds are off: no scheduler tick runs ("Image build queue") |
@@ -2331,7 +2335,7 @@ behaviour.
   `gordon_run_stream_follows_total{result}` (`ended`, `error`, `lease_lost`, `stopped`), `gordon_run_streams_pruned_total`,
   `gordon_run_streams_waiting{class}` and `gordon_run_streams_waiting_oldest_age_seconds{class}` (`task`, `other`,
   `backfill`: the streams a claim could take now and the longest wait of each class; see "Run events"),
-  `gordon_agent_session_requests_total{op,result}` (`put`, `get`, `latest`, `ask_put`, `ask_latest`; `ok`, `invalid`, `refused`, `not_found`, `unavailable`), `gordon_agent_sessions_pruned_total`,
+  `gordon_agent_session_requests_total{op,result}` (`put`, `get`, `latest`, `ask_put`, `ask_latest`, `ask_token`; `ok`, `invalid`, `refused`, `not_found`, `unavailable`), `gordon_agent_sessions_pruned_total`,
   `gordon_agent_message_requests_total{result}` (`ok`, `invalid`, `refused`, `not_found`, `unavailable`),
   `gordon_runs_ended_total{family,phase}` (`Succeeded`, `Failed`, `gone`: its Task deleted before it was seen
   finish), `gordon_review_run_checks_total{result}` (each ended review run's `review/<reviewer>` check on its
@@ -4175,21 +4179,45 @@ Clicks and time spent on a page are not covered; `note` says so.
 ### Ask token
 
 A project's warm ask Session (see "Ask lane") serves every task of its
-project, so it gets no token of its own: each ask hands it the asked
-task's ask token in the message, `gmcp1_ask-<task id>_<MAC>`,
-the MAC an HMAC-SHA256 of `gordon-mcp/v2/ask/<task id>` under
-the same key (no task or identity token is an ask token, nor the
+project, so it gets no token reaching tasks of its own: each ask's turn
+carries a token tied to that ask,
+`gmcp1_ask-<task id>_<agent|request in base64url>_<MAC>`, the MAC an
+HMAC-SHA256 of `gordon-mcp/v2/ask-request/<task id>/<agent>/<request>`
+under the same key, `<agent>` the Session's variant (empty when the
+variant is no agent name) and `<request>` the ask's request key: the
+ask command's key, the ask-session action's value after `<task id>/`
+(no task, identity, planning or other ask token is one, nor the
 reverse). The Session sends it as `Authorization: Bearer` on Gordon's MCP
-endpoint. Deterministic per task and revoked by rotating the key like
-the others; the live-run message route and the session store's run
-routes refuse it, and the store's ask routes take only it ("Ask
-conversations").
+endpoint.
+Gordon accepts it only while its ask is delivered and unanswered: the
+worker records the ask delivered (`ask_deliveries`, keyed by the reply's
+key) just before it posts the message, and again (a no-op) when it
+finds the message in the Session's journal; the transaction recording
+the reply marks the row answered, and the one dead-lettering the ask
+deletes it. The MCP server then refuses the token (401, `this ask
+token's ask is not under way (not delivered yet, answered or failed):
+its token is no longer accepted`; 503 when the state cannot be read).
+The session store's ask routes take it until `store.AskUploadGrace`
+(10 minutes) after the reply ("Ask conversations"); the live-run
+message route and the store's run routes refuse it. Revoked by rotating
+the key like the others. The reconciliation deletes the rows answered
+past the grace.
 Without `GORDON_MCP_KEY_FILE` the messages carry none.
+The earlier shapes, deterministic per task and tied to no ask,
+`gmcp1_ask-<task id>_<MAC>` (the MAC of `gordon-mcp/v2/ask/<task id>`)
+and `gmcp1_ask-<task id>_<agent in base64url>_<MAC>` (the MAC of
+`gordon-mcp/v2/ask-agent/<task id>/<agent>`), are no longer minted but
+still accepted, as before, until the Session's hook pulls its turn's
+token from the ask-token route ("Ask Session credential").
 The token is on the message's second line, `Read it with the gordon MCP
 tools (task_id <id>), with this ask's token as ...`, and every message's
 first line, a project chat's included, opens `Ask from the owner on
 Gordon task <id> "`: Hollingsworth's Session hook (`ask_token.py`) hands
-the token to its gordon MCP server only from those two lines. A task's
+the token to its gordon MCP server only from those two lines. The first
+line goes on with the title, Go-quoted, then `(project <name>, ask
+<request key>)`: the ask's request key, which the Session passes to the
+ask-token route. It is on the first line because the deployed hook reads
+the second line whole. A task's
 ask (not a project chat's) names the task's conversation on the third
 line: `This task's conversation is Claude Code session <session id>,
 which its runs resume too.` ("Ask conversations").
@@ -4211,7 +4239,9 @@ writes, `edit_description` and `submit_image_build` included, is
 refused at the call (`refused`, `a planning request only reads, moves a
 misfiled task (move_task) and proposes the task's plan`). An agent no planning token can be minted
 for gets the message with no token at all. The session store's ask
-routes take it as an ask token. A plan run ("Plan runs") carries the same
+routes take it as an ask token, and the ask-token route answers it for
+the planning request's turn; it is not tied to the request's delivery
+(its `propose_plan` still requires the request pending). A plan run ("Plan runs") carries the same
 planning token, read from its task's MCP token Secret under `plan-token`.
 
 It reads every task (`task_id` optional, defaulting to the asked task;
@@ -4248,12 +4278,11 @@ schema leaves it out).
 `post_comment` (the ask's reply is its comment), `wait_for_subtasks`,
 the steps tools and the triage and global chat tools are unknown to it
 (a `-32602` error).
-An ask message's token names the Session's agent (its variant) too:
-`gmcp1_ask-<task id>_<agent in base64url>_<MAC>`, the MAC an
-HMAC-SHA256 of `gordon-mcp/v2/ask-agent/<task id>/<agent>` (the
-hollingsworth ask hook's pattern, `gmcp1_ask-<id>_[A-Za-z0-9_-]+`, still
-takes it). A variant that is no agent name gets the token without one.
-Only such a token reaches the ask-only tools that send the owner's
+An ask message's token names the Session's agent (its variant), as the
+earlier `gmcp1_ask-<task id>_<agent in base64url>_<MAC>` does (the
+hollingsworth ask hook's pattern, `gmcp1_ask-<id>_[A-Za-z0-9_-]+`, takes
+both). A variant that is no agent name gets a token naming none.
+Only a token naming its agent reaches the ask-only tools that send the owner's
 commands, but for the lifecycle tools a workstation agent's identity
 also gets (see "Workstation agents") (`event.AskOwnerCommands`: `start`, `cancel`, `restart`, `close`,
 `complete`, `delete`, `re-review`, `merge-when-green`,
@@ -4834,7 +4863,13 @@ session id (the one its runs use), instead of the Session's one shared
 conversation. A task's ask names it on its message's third line ("Ask
 token"); the Session resumes the task's latest file before the turn and
 uploads it when the turn ends, with the ask token the message carries
-(an ask token only: a task token is refused, 401):
+(an ask token only: a task token is refused, 401). A token tied to its
+ask ("Ask token") is taken while the ask is delivered and unanswered,
+and for `store.AskUploadGrace` (10 minutes) after its reply: the Session
+uploads once the turn's result reached its runtime, by when Gordon may
+have recorded the reply. Past that, or for an ask not delivered or
+dead-lettered, it is refused like any other token (401); a state that
+cannot be read answers 503:
 
 | Route | Answer |
 | --- | --- |
@@ -4857,6 +4892,46 @@ once the file passes the cap. Gordon still posts to a Session only while
 it has no other turn under way (the Kelos runtime runs one turn at a
 time, and steers a message posted during a turn into it), so asks on
 different tasks of one project still run one after the other.
+
+### Ask Session credential
+
+A project's ask Session pulls its turn's token instead of reading it
+from the message: `POST /v2/sessions/ask-token` on the agent listener,
+authenticated by the project's ask Session credential,
+`gmcp1_session-<project>_<MAC>`, the MAC an HMAC-SHA256 of
+`gordon-mcp/v1/ask-session/<project>` under the same key (the project
+name may hold `_`: the MAC is read off the end by its length). Print it
+with `gordon mcp-token session-<project>` (reads `GORDON_MCP_KEY_FILE`;
+the credential alone on stdout; any project name, configured or not)
+and store it in a Secret the project's Session pod mounts. Deterministic
+and revoked by rotating the key like every token. It reaches this route
+alone: the MCP server, the run and ask routes and the live-run message
+route refuse it (401), and this route refuses every other token.
+
+The body is one JSON object, `{"task_id": <Gordon id>, "request_key":
+"<request key>"}`, the two values the ask's first line names ("Ask
+token"), neither secret, and `"session": "<Session name>"` when the
+project has several ask Sessions (its fan-out) holding the ask. The
+answer is `{"token": "<token>"}` (`Cache-Control: no-store`): the token
+the turn's message carries, the ask's own or a planning request's
+planning token, for an ask on that task under that request key
+delivered to one of the project's ask Sessions (its `ask_session` and
+`fan_out_sessions` in the routing file: a Session shared with another
+project, like hollingsworth's with portal's, answers that project's asks
+too) and not answered yet.
+
+| Status | Body |
+| --- | --- |
+| 200 | `{"token": ...}` |
+| 400 | `the body must be {"task_id": <Gordon task id>, "request_key": "<the ask's request key>"}, ...`: not one such object (an unknown field, a second value, over 4 KiB), a task id that is not positive, a request key that is not a command key, a `session` that is not a Kubernetes name |
+| 401 | `an ask Session credential is required: Authorization: Bearer <token>` (`WWW-Authenticate: Bearer`) |
+| 403 | a browser `Origin` |
+| 404 | `no ask on this task under this request key is delivered to the project's ask Session and unanswered`: none, answered, dead-lettered, another project's Session's, a project with no ask Session, or a `session` that is not the project's; `this ask's turn carries no token`: a planning request of a variant that is no agent name |
+| 409 | `the ask is delivered to several of the project's ask Sessions and unanswered: name the Session (session)` |
+| 500 | a database failure |
+
+Each request is counted as `gordon_agent_session_requests_total{op="ask_token"}`.
+Nothing logs a token or the credential.
 
 ### Ask-first tasks
 
@@ -5275,10 +5350,14 @@ key>`. Each attempt:
    pending message into it), the ask is deferred (`gordon_deferred_total`
    limit `session`), else it is posted as its own turn as
    `Ask from the owner on Gordon task <gordon id>
-   "<title>" (project <name>).`, then, on its own line, ``Read it with
+   "<title>" (project <name>, ask <request key>).`, then, on its own
+   line, ``Read it with
    the gordon MCP tools (task_id <gordon id>), with this ask's token as
    `Authorization: Bearer <ask token>` `` (see "Ask token"), a blank
-   line, then the text. Without an MCP key the first line ends in `:`
+   line, then the text. Just before it is posted, or once it is found
+   in the journal, the ask is recorded delivered (`ask_deliveries`), from
+   when its token is accepted; a failed record fails the attempt
+   (retried) with nothing posted. Without an MCP key the first line ends in `:`
    and there is no token line. The Gordon id is read from the task's row
    on each attempt, before the Session is touched; a task without a row
    yet fails the attempt, retried.
