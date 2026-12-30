@@ -182,7 +182,7 @@
 	<p>
 		Then, on the task's plan, approve and start it (<strong>Approve plan and start</strong>), ask for changes
 		(<strong>Request changes</strong>), or keep it for later.
-		Once you request changes, these actions hide until the revised plan is ready.
+		Once you request changes, these actions hide until the revised plan is ready, and come back if the request is refused, fails or is cancelled.
 	</p>
 
 	<h2 id="pull-requests">{SECTIONS[5].title}</h2>

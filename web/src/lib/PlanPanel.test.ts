@@ -47,8 +47,8 @@ function childrenPlan(over: Partial<PlanRevision> = {}): PlanRevision {
 	});
 }
 
-function planning(state: PlanningState): PlanningActivity {
-	return { state, reason: null, requestedAt: '2026-12-30T00:00:00Z', updatedAt: '2026-12-30T00:00:00Z' };
+function planning(state: PlanningState, updatedAt = '2026-12-30T00:00:00Z'): PlanningActivity {
+	return { state, reason: null, requestedAt: '2026-12-30T00:00:00Z', updatedAt };
 }
 
 const ACTIONS = ['Approve plan and start', 'Request changes', 'Keep for later'];
@@ -277,5 +277,49 @@ describe('PlanPanel', () => {
 	it.each<PlanningState>(['PLAN_READY', 'FAILED'])('offers every action while the latest planning request is %s', (state) => {
 		render(PlanPanel, base({ planning: planning(state), approvePlan: vi.fn(), keepPlan: vi.fn(), planNow: vi.fn() }));
 		expect(actionsShown()).toEqual(ACTIONS);
+	});
+	it('gives the actions back once the requested changes fail', async () => {
+		vi.useFakeTimers();
+		const planNow = vi.fn(async () => receipt('plan-now'));
+		const outcome = vi.fn(async () => ({ state: 'failed' as const, reason: 'run-failed' }));
+		render(PlanPanel, base({ planNow, outcome, pollMs: 1000, pollLimitMs: 3000 }));
+		await requestChanges();
+		await vi.advanceTimersByTimeAsync(1000);
+		expect(actionsShown()).toEqual(ACTIONS);
+		vi.useRealTimers();
+	});
+
+	it.each<PlanningState>(['SUPERSEDED', 'FAILED'])(
+		'gives the actions back once the recorded request for changes is %s in the same visit',
+		async (state) => {
+			vi.useFakeTimers();
+			const planNow = vi.fn(async () => receipt('plan-now'));
+			const outcome = vi.fn(async () => ({ state: 'recorded' as const }));
+			const props = { planNow, outcome, pollMs: 1000, pollLimitMs: 3000 };
+			const { rerender } = render(PlanPanel, base({ ...props, planning: planning('PLAN_READY') }));
+			await requestChanges();
+			await vi.advanceTimersByTimeAsync(1000);
+			expect(actionsShown()).toEqual([]);
+			expect(screen.getByRole('status').textContent).toBe(SENT_TEXT);
+			await rerender(base({ ...props, planning: planning('PLANNING', '2026-12-30T00:01:00Z') }));
+			expect(actionsShown()).toEqual([]);
+			await rerender(base({ ...props, planning: planning(state, '2026-12-30T00:02:00Z') }));
+			expect(actionsShown()).toEqual(ACTIONS);
+			expect(screen.queryByRole('status')).toBeNull();
+			vi.useRealTimers();
+		}
+	);
+
+	it('keeps the actions hidden after the request is recorded until the planning request moves on', async () => {
+		vi.useFakeTimers();
+		const planNow = vi.fn(async () => receipt('plan-now'));
+		const outcome = vi.fn(async () => ({ state: 'recorded' as const }));
+		const props = { planNow, outcome, pollMs: 1000, pollLimitMs: 3000 };
+		const { rerender } = render(PlanPanel, base({ ...props, planning: planning('FAILED') }));
+		await requestChanges();
+		await vi.advanceTimersByTimeAsync(1000);
+		await rerender(base({ ...props, planning: planning('FAILED') }));
+		expect(actionsShown()).toEqual([]);
+		vi.useRealTimers();
 	});
 });

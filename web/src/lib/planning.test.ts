@@ -4,6 +4,7 @@ import {
 	planningFailedText,
 	planningInProgress,
 	planningOutcomeText,
+	planningStamp,
 	planRevisionAwaited,
 	type PlanningState
 } from './planning';
@@ -49,6 +50,19 @@ describe('planRevisionAwaited', () => {
 	it('awaits nothing without a planning request', () => {
 		expect(planRevisionAwaited(null)).toBe(false);
 		expect(planRevisionAwaited(undefined)).toBe(false);
+	});
+});
+
+describe('planningStamp', () => {
+	const at = { reason: null, requestedAt: '2026-12-30T00:00:00Z', updatedAt: '2026-12-30T00:01:00Z' };
+
+	it('names the state and both times', () => {
+		expect(planningStamp({ state: 'PLANNING', ...at })).toBe('PLANNING|2026-12-30T00:00:00Z|2026-12-30T00:01:00Z');
+	});
+
+	it('is null without a planning request', () => {
+		expect(planningStamp(null)).toBeNull();
+		expect(planningStamp(undefined)).toBeNull();
 	});
 });
 
