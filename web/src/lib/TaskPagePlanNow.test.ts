@@ -1,8 +1,9 @@
 // The task page's Plan Now, beside Start in the command row as on the
 // board card of a saved idea: offered where planNowOffered says, sent
-// with planNow (no text), then neither it nor Start offered while the
-// request is under way; the planning panel shows the new request, never
-// a stale outcome from an earlier one.
+// with planNow (no text), then no longer offered while Start stays until
+// a start is requested (the worker's start supersedes the request); the
+// planning panel shows the new request, never a stale outcome from an
+// earlier one.
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/svelte';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { fakeApi } from './newtask.fixture';
@@ -154,16 +155,64 @@ describe('TaskPage Plan Now', () => {
 		expect(tasks.options).not.toHaveBeenCalled();
 	});
 
-	it('offers neither Plan Now nor Start while a request is under way', async () => {
+	it.each<PlanningActivity['state']>(['WAITING_FOR_SESSION', 'PLANNING'])(
+		'offers Start but no Plan Now while a request is %s',
+		async (state) => {
+			vi.useFakeTimers();
+			setup(idea({ planning: activity({ state }) }));
+			await tick();
+			expect(planNowButton()).toBeNull();
+			expect(startButton()).not.toBeNull();
+			expect(screen.getByRole('button', { name: 'Cancel planning' })).not.toBeNull();
+		}
+	);
+
+	it.each<PlanningActivity['state']>(['NEEDS_YOUR_ANSWER', 'PLAN_READY'])(
+		'offers Start but no Plan Now on a task its %s request holds waiting on you',
+		async (state) => {
+			vi.useFakeTimers();
+			setup(idea({ planning: activity({ state }) }, { status: 'WAITING_ON_YOU' }));
+			await tick();
+			expect(planNowButton()).toBeNull();
+			expect(startButton()).not.toBeNull();
+		}
+	);
+
+	it('offers no Start on a task waiting on you whose work has a recorded run', async () => {
 		vi.useFakeTimers();
-		setup(idea({ planning: activity() }));
+		setup(idea({ planning: activity({ state: 'PLAN_READY' }), runs: [runOf('finished')] }, { status: 'WAITING_ON_YOU' }));
 		await tick();
-		expect(planNowButton()).toBeNull();
 		expect(startButton()).toBeNull();
-		expect(screen.getByRole('button', { name: 'Cancel planning' })).not.toBeNull();
 	});
 
-	it('sends planNow with no text, then shows the request under way without offering either again', async () => {
+	it('offers no Start on a task waiting on you with no answered request', async () => {
+		vi.useFakeTimers();
+		setup(idea({}, { status: 'WAITING_ON_YOU' }));
+		await tick();
+		expect(startButton()).toBeNull();
+	});
+
+	it('offers no Start on an archived task its answered request holds waiting on you', async () => {
+		vi.useFakeTimers();
+		setup(idea({ planning: activity({ state: 'PLAN_READY' }) }, { status: 'WAITING_ON_YOU', archived: true }));
+		await tick();
+		expect(startButton()).toBeNull();
+	});
+
+	it('sends startTask from the Start kept after Plan Now, then offers neither', async () => {
+		vi.useFakeTimers();
+		const { commands } = setup(idea(), { k1: { state: 'recorded' }, k2: { state: 'recorded' } });
+		await tick();
+		await fireEvent.click(planNowButton()!);
+		await tick(POLL_MS);
+		await fireEvent.click(startButton()!);
+		expect(commands.command).toHaveBeenCalledWith('startTask', '1', 'k2');
+		await tick(POLL_MS);
+		expect(planNowButton()).toBeNull();
+		expect(startButton()).toBeNull();
+	});
+
+	it('sends planNow with no text, then shows the request under way offering Start alone', async () => {
 		vi.useFakeTimers();
 		const { commands, now } = setup(idea(), { k1: { state: 'recorded' } });
 		await tick();
@@ -176,13 +225,13 @@ describe('TaskPage Plan Now', () => {
 		await tick(POLL_MS);
 		expect(within(sentList()!).getByRole('status').textContent).toBe('done');
 		expect(planNowButton()).toBeNull();
-		expect(startButton()).toBeNull();
+		expect(startButton()).not.toBeNull();
 		expect(screen.getByRole('heading', { name: 'Planning' })).not.toBeNull();
-		// Its line gone, the request still pending: neither comes back.
+		// Its line gone, the request still pending: Plan Now does not come back.
 		await tick(CREATED_NOTICE_MS);
 		expect(sentList()).toBeNull();
 		expect(planNowButton()).toBeNull();
-		expect(startButton()).toBeNull();
+		expect(startButton()).not.toBeNull();
 	});
 
 	it('shows why Gordon refused it, and offers it again', async () => {

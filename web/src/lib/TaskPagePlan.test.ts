@@ -110,7 +110,7 @@ describe('TaskPage plan', () => {
 	it('approves the plan with the task’s id and a fresh key', async () => {
 		const { commands } = setup(withPlan());
 		await settle();
-		await fireEvent.click(screen.getByRole('button', { name: 'Approve plan and start' }));
+		await fireEvent.click(screen.getByRole('button', { name: 'Approve and dispatch' }));
 		expect(commands.approvePlan).toHaveBeenCalledWith('1', 'k1', 1);
 	});
 
@@ -124,7 +124,7 @@ describe('TaskPage plan', () => {
 	it('shows nothing without a plan', async () => {
 		setup(thread());
 		await settle();
-		expect(screen.queryByRole('button', { name: 'Approve plan and start' })).toBeNull();
+		expect(screen.queryByRole('button', { name: 'Approve and dispatch' })).toBeNull();
 	});
 
 	it('shows no action once the revision is already approved', async () => {
@@ -139,7 +139,7 @@ describe('TaskPage plan', () => {
 		};
 		setup(withPlan({ planApproval: approval }));
 		await settle();
-		expect(screen.queryByRole('button', { name: 'Approve plan and start' })).toBeNull();
+		expect(screen.queryByRole('button', { name: 'Approve and dispatch' })).toBeNull();
 	});
 
 	it('offers the subtasks no start while the plan waits, and offers it again once the plan is approved', async () => {
@@ -149,7 +149,7 @@ describe('TaskPage plan', () => {
 		};
 		setup(withPlan({ agentSubtasks }));
 		await settle();
-		expect(screen.getByRole('button', { name: 'Approve plan and start' })).toBeTruthy();
+		expect(screen.getByRole('button', { name: 'Approve and dispatch' })).toBeTruthy();
 		expect(screen.getByRole('button', { name: 'Approve subtask' })).toBeTruthy();
 		expect(screen.queryByRole('button', { name: 'Approve all and start' })).toBeNull();
 		cleanup();
@@ -257,7 +257,7 @@ describe('TaskPage plan, approve and start', () => {
 		vi.useFakeTimers();
 		try {
 			await settleFake();
-			await fireEvent.click(screen.getByRole('button', { name: 'Approve plan and start' }));
+			await fireEvent.click(screen.getByRole('button', { name: 'Approve and dispatch' }));
 			await settleFake();
 			await act(() => vi.advanceTimersByTimeAsync(waitMs));
 			check();
@@ -286,7 +286,7 @@ describe('TaskPage plan, approve and start', () => {
 			const { emit } = setup(withPlan());
 			await settle();
 			await emit('run', stream('aa', { runName: 'run-a' }));
-			await fireEvent.click(screen.getByRole('button', { name: 'Approve plan and start' }));
+			await fireEvent.click(screen.getByRole('button', { name: 'Approve and dispatch' }));
 			await settle();
 			await emit('run', stream('bb', { runName: 'run-b', createdAt: '2026-12-06T12:02:00Z' }));
 			await settle();
@@ -311,7 +311,7 @@ describe('TaskPage plan, approve and start', () => {
 		const scrolled = await scrolls(async () => {
 			const { emit } = setup(withPlan({ plan: { ...PLAN, shape: 'CHILDREN' } }));
 			await settle();
-			await fireEvent.click(screen.getByRole('button', { name: 'Approve plan and start' }));
+			await fireEvent.click(screen.getByRole('button', { name: 'Approve and dispatch' }));
 			await settle();
 			await emit('run', stream('bb', { runName: 'run-b' }));
 			await settle();
@@ -325,7 +325,7 @@ describe('TaskPage plan, approve and start', () => {
 			const { commands, emit } = setup(withPlan());
 			vi.mocked(commands.approvePlan).mockRejectedValueOnce(new Error('offline'));
 			await settle();
-			await fireEvent.click(screen.getByRole('button', { name: 'Approve plan and start' }));
+			await fireEvent.click(screen.getByRole('button', { name: 'Approve and dispatch' }));
 			await settle();
 			expect(screen.getByRole('alert').textContent).toBe('Could not send the plan command: offline');
 			await emit('run', stream('bb', { runName: 'run-b' }));

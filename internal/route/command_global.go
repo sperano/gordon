@@ -14,7 +14,8 @@ import (
 const ReasonGlobalChatOff = "global-chat-off"
 
 // ReasonGlobalTask refuses every command on the global chat task but an
-// ask: the task holds the global conversation, nothing runs on it.
+// ask and a restart-session: the task holds the global conversation,
+// nothing runs on it.
 const ReasonGlobalTask = "global-task"
 
 // ChatSpec is a global Session action's fixed message and runtime contract.
@@ -36,14 +37,20 @@ func (r Router) globalCommand(ev event.Event, st State) Decision {
 }
 
 // globalTaskCommand routes a command on the global chat task t: an ask
-// goes to the global Session, any other command is refused.
+// goes to the global Session, a restart-session restarts it, any other
+// command is refused.
 func (r Router) globalTaskCommand(ev event.Event, t event.Task) Decision {
-	if ev.Command.Name != event.CommandAsk {
+	switch ev.Command.Name {
+	case event.CommandAsk:
+		return r.chat(ev, t.ID, AskValue(t.ID, ev.Command.Key))
+	case event.CommandRestartSession:
 		fd := r.family(run.TaskCommand, "")
-		refuse(&fd, ReasonGlobalTask)
+		r.globalRestart(&fd, ev, t.ID)
 		return Decision{Families: []FamilyDecision{fd}}
 	}
-	return r.chat(ev, t.ID, AskValue(t.ID, ev.Command.Key))
+	fd := r.family(run.TaskCommand, "")
+	refuse(&fd, ReasonGlobalTask)
+	return Decision{Families: []FamilyDecision{fd}}
 }
 
 // chat posts the command's text to the global Session: a chat-session
@@ -77,20 +84,24 @@ func chatAction(s profile.AskSession, task int64, text, value string) action.Act
 }
 
 // ReasonProjectChatTask refuses every command on a project's chat task
-// but an ask: the task holds the conversation with the project's ask
-// Session, nothing runs on it.
+// but an ask and a restart-session: the task holds the conversation
+// with the project's ask Session, nothing runs on it.
 const ReasonProjectChatTask = "project-chat-task"
 
 // projectChatCommand routes a command on project proj's chat task t: an
-// ask goes to the project's chat Session as a chat (AskSpec.Chat), refused
-// ask-lane-off without one; any other command is refused. Neither changes
-// the task's status.
+// ask goes to the project's chat Session as a chat (AskSpec.Chat), and a
+// restart-session restarts that Session, each refused ask-lane-off
+// without one; any other command is refused. None changes the task's
+// status.
 func (r Router) projectChatCommand(ev event.Event, proj profile.Project, t event.Task, st State) Decision {
 	fd := r.family(run.TaskCommand, proj.Name)
-	if ev.Command.Name != event.CommandAsk {
+	switch ev.Command.Name {
+	case event.CommandAsk:
+		r.cmdAsk(&fd, proj, *ev.Command, t, st)
+	case event.CommandRestartSession:
+		projectChatRestart(&fd, ev, proj, t.ID, st)
+	default:
 		refuse(&fd, ReasonProjectChatTask)
-		return Decision{Families: []FamilyDecision{fd}}
 	}
-	r.cmdAsk(&fd, proj, *ev.Command, t, st)
 	return Decision{Families: []FamilyDecision{fd}}
 }

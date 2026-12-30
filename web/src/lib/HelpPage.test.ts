@@ -79,7 +79,7 @@ describe('HelpPage', () => {
 		expect(subtasks).toBe(
 			"An agent may split its task into subtasks. Every subtask is a proposal the owner approves: it waits on the parent's Subtasks page for Approve subtask or Reject. " +
 				"Approve all and start approves the ones waiting and starts the parent's chain in one go, so they run in " +
-				"their blocked-by order. It is not offered while the task's own plan waits for its decision: Approve plan and start approves the plan, and no subtask button does."
+				"their blocked-by order. It is not offered while the task's own plan waits for its decision: Approve and dispatch approves the plan, and no subtask button does."
 		);
 		const asked = document.querySelectorAll('#subtasks ~ ul > li')[1].textContent?.replace(/\s+/g, ' ').trim();
 		expect(asked).toBe(
@@ -99,7 +99,7 @@ describe('HelpPage', () => {
 				'On the quick-add line, Enter saves the task for later instead and Shift+Enter starts it now.'
 		);
 		expect(then).toBe(
-			"Then, on the task's plan, approve and start it (Approve plan and start), ask for changes (Request changes), or keep it for later. Once you request changes, these actions hide until the revised plan is ready, and come back if the request is refused, fails or is cancelled."
+			"Then, on the task's plan, approve and dispatch it (Approve and dispatch), ask for changes (Request changes), or keep it for later. Once you request changes, these actions hide until the revised plan is ready, and come back if the request is refused, fails or is cancelled."
 		);
 	});
 
@@ -107,7 +107,7 @@ describe('HelpPage', () => {
 		render(HelpPage);
 		const items = [...document.querySelectorAll('#start ~ ul > li')].map((li) => li.textContent?.replace(/\s+/g, ' ').trim());
 		expect(items).toContain(
-			"Plan Now: a saved idea (a do task in the backlog, not archived, deleted or awaiting approval, never planned or with its last planning request cancelled, no plan approved and no run recorded) offers it beside Start, on its board card and in its task page's command row, when its project has an ask session; it asks that session for a plan without starting anything. Neither is offered while its planning request is under way."
+			"Plan Now: a saved idea (a do task in the backlog, not archived, deleted or awaiting approval, never planned or with its last planning request cancelled, no plan approved and no run recorded) offers it beside Start, on its board card and in its task page's command row, when its project has an ask session; it asks that session for a plan without starting anything. Plan Now goes once a plan is requested or a start is; while the request is under way the board card offers neither, but the task page keeps Start until a start is requested, its plan answered or not (a start then supersedes the request)."
 		);
 	});
 

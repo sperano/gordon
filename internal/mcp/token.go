@@ -122,8 +122,9 @@ var ErrUnknownIdentity = errors.New("unknown MCP identity")
 // the ask Session's: only such a token sends the owner's commands
 // (event.AskOwnerCommands); "" for any other token. Plan is the planning
 // request a planning token (MintPlan) was minted for, Ask and Agent set
-// too: such a token reads and proposes the task's plan, nothing else
-// (planToolNames); "" for any other token.
+// too: such a token reads, moves a misfiled task (move_task) and
+// proposes the task's plan, nothing else (planToolNames); "" for any
+// other token.
 type Principal struct {
 	Task     int64
 	Identity string
@@ -199,8 +200,8 @@ func (k *Keyring) MintAskAs(task int64, agent string) (string, error) {
 // of agent (event.ValidAgent): gmcp1_ask-<task>_<agent/request in
 // base64url>_<MAC>, the MAC over the task, the agent and the request
 // under planMACContext. It has an ask token's shape, which the Session's
-// hook reads as one, but reads and proposes the task's plan only, and
-// only while that request is pending.
+// hook reads as one, but reads, moves a misfiled task (move_task) and
+// proposes the task's plan only, and only while that request is pending.
 func (k *Keyring) MintPlan(task int64, agent, request string) (string, error) {
 	switch {
 	case !event.ValidAgent(agent):

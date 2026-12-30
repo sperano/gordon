@@ -37,7 +37,8 @@ type AskSpec struct {
 	AskFirst bool `json:"ask_first,omitempty"`
 	// PlanRequest is a planning request's key (a plan-now's): the
 	// message asks the Session for the task's plan, under a planning
-	// token that only reads and proposes it; "" for any other ask.
+	// token that only reads, moves a misfiled task and proposes it; ""
+	// for any other ask.
 	PlanRequest string `json:"plan_request,omitempty"`
 }
 

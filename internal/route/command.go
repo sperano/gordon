@@ -88,7 +88,7 @@ func commandReads(task int64, c event.Command) Reads {
 		// A set-account checks its account against the agent a start would run.
 		ProjectDefaults: name == event.CommandStart || name == event.CommandSetAccount || name == event.CommandPlanRun ||
 			c.Start, Steps: name == event.CommandRunSteps, RelationCycle: cycle,
-		AskAgents: name == event.CommandAsk || name == event.CommandPlanNow,
+		AskAgents: name == event.CommandAsk || name == event.CommandPlanNow || name == event.CommandRestartSession,
 		AgentSubtasks: subtasks && name != event.CommandWake || name == event.CommandStart || name == event.CommandRestart ||
 			name == event.CommandApprovePlan,
 		Wake:      name == event.CommandWake,
@@ -283,6 +283,8 @@ func (r Router) runSettingCommand(fd *FamilyDecision, c event.Command, proj prof
 		r.cmdDelete(fd, c, t, st.PullRequest, led)
 	case event.CommandEdit:
 		r.cmdEdit(fd, c, t, st.PullRequest, led)
+	case event.CommandRestartSession:
+		refuse(fd, ReasonNotChatTask) // a chat task's command: projectChatCommand, globalTaskCommand
 	}
 }
 

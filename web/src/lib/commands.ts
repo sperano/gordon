@@ -8,6 +8,7 @@ import { graphql, type Fetch } from './api';
 import { askHold } from './askhold';
 import { dropCommand } from './board';
 import type { OpsTarget, TaskMode } from './inbox';
+import type { PlanningActivity, PlanningState } from './planning';
 import type { AccountChoice, CoreChoice, Entry, MemoryChoice, PullRequest, RunSummary, TaskStatus, TaskSummary } from './thread';
 
 export type MessageMode = 'ASK' | 'DO' | 'NOTE';
@@ -62,7 +63,7 @@ export const CANCEL_PLANNING_MUTATION = `mutation CancelPlanning($id: ID!, $key:
   cancelPlanning(id: $id, key: $key) { task command duplicate }
 }`;
 
-/** The one-click commands, by the mutation that sends each. */
+/** The one-click commands, by the mutation that sends each (restartChatSession: a chat header's). */
 export type RowCommand =
 	| 'rereview'
 	| 'mergeWhenGreen'
@@ -74,6 +75,7 @@ export type RowCommand =
 	| 'startTask'
 	| 'planNow'
 	| 'restartTask'
+	| 'restartChatSession'
 	| 'deleteTask';
 
 export function commandMutation(command: RowCommand): string {
@@ -437,29 +439,68 @@ export function planNowRecorded(sent: { slot: string; outcome: Outcome }[]): boo
 	return sent.some((i) => i.slot === PLAN_NOW_SLOT && i.outcome.state === 'recorded');
 }
 
+/** The run families of a task's own work (Go's run.TaskFamilies); a plan run (task-plan) is none of them. */
+const TASK_FAMILIES = ['task-implement', 'task-followup', 'task-wake', 'alert-triage'];
+
+/** The planning states of an answered request, whose task waits on the owner (Go's route.PlanningAnswered). */
+const PLANNING_ANSWERED: PlanningState[] = ['NEEDS_YOUR_ANSWER', 'PLAN_READY'];
+
 /**
- * The task page's row commands: specs (rowCommands) with Plan Now placed
- * before Start when planNow (planNowOffered) says it applies. Once a
- * start or a Plan Now sent from the page is recorded, neither is
- * offered again: the page has yet to read the task's new status or
- * planning, and offering either then would send a second command. Start
- * is not offered while a planning request is pending (planningPending):
- * the planning panel's Cancel planning ends it first, as the board shows
- * View planning instead.
+ * Whether a start of the task is the owner's Start Now on its answered
+ * planning request (Go's route.planningHeldStart): the request holds the
+ * unarchived task in waiting on you and no run of its work was ever
+ * recorded. The worker accepts that start, superseding the request,
+ * though it refuses any other start of a task waiting on you.
+ */
+export function planningHeldStart(
+	status: TaskStatus,
+	planning: Pick<PlanningActivity, 'state'> | null | undefined,
+	runs: Pick<RunSummary, 'family'>[],
+	archived = false
+): boolean {
+	return (
+		!archived &&
+		status === 'WAITING_ON_YOU' &&
+		planning !== null &&
+		planning !== undefined &&
+		PLANNING_ANSWERED.includes(planning.state) &&
+		!runs.some((r) => TASK_FAMILIES.includes(r.family))
+	);
+}
+
+/** The row's Start: ROW_COMMANDS' own spec. */
+const START_COMMAND = ROW_COMMANDS.find((c) => c.command === START_SLOT) as RowCommandSpec;
+
+/**
+ * The task page's row commands: specs (rowCommands) with Start added when
+ * heldStart (planningHeldStart) says the worker accepts it though specs
+ * hold none, and Plan Now placed before Start when planNow
+ * (planNowOffered) says it applies. Start stays offered until a start
+ * sent from the page is recorded, a planning request under way or a
+ * recorded Plan Now included: the worker's start supersedes the request.
+ * Plan Now goes once a start or a Plan Now sent from the page is
+ * recorded: the page has yet to read the task's new status or planning,
+ * and offering it then would send a second command.
  */
 export function pageCommands(
 	specs: RowCommandSpec[],
 	planNow: boolean,
-	pending: boolean,
+	heldStart: boolean,
 	sent: { slot: string; outcome: Outcome }[]
 ): RowCommandSpec[] {
-	const sentOne = startRecorded(sent) || planNowRecorded(sent);
-	const kept = specs.filter((c) => c.command !== START_SLOT || (!sentOne && !pending));
-	if (!planNow || sentOne) {
-		return kept;
+	const started = startRecorded(sent);
+	const kept = specs.filter((c) => c.command !== START_SLOT || !started);
+	const row = heldStart && !started && !kept.some((c) => c.command === START_SLOT) ? withStart(kept) : kept;
+	if (!planNow || started || planNowRecorded(sent)) {
+		return row;
 	}
-	const at = kept.findIndex((c) => c.command === START_SLOT);
-	return at < 0 ? [PLAN_NOW_COMMAND, ...kept] : [...kept.slice(0, at), PLAN_NOW_COMMAND, ...kept.slice(at)];
+	const at = row.findIndex((c) => c.command === START_SLOT);
+	return at < 0 ? [PLAN_NOW_COMMAND, ...row] : [...row.slice(0, at), PLAN_NOW_COMMAND, ...row.slice(at)];
+}
+
+/** specs with Start first, where rowCommands places it. */
+function withStart(specs: RowCommandSpec[]): RowCommandSpec[] {
+	return [START_COMMAND, ...specs.filter((c) => c.command !== START_SLOT)];
 }
 
 /** Whether what became of a sent command is decided: the task may have changed. */

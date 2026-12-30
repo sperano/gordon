@@ -663,6 +663,11 @@ labels, ntfy and auto-merge.
   queues a replace action, and its executor, which deletes another
   Session once a dry run of the new one's create is admitted, waits for
   it and its workspace claim to go, and creates the chosen template's.
+- `internal/sessionrestart`: The restart of a chat task's Session (the
+  global chat's or a project chat's, the owner's `restart-session`
+  command): its executor deletes the Session's pod by UID unless one
+  started after the command is running already, and records a notice in
+  the chat's thread; a Session with no pod is left asleep.
 - `internal/session`: The agent session store, on the worker's agent
   listener beside the MCP server: a run's Claude Code session file put and
   read by the run's Kelos Task UID (and its task's latest), in Postgres
@@ -754,8 +759,9 @@ labels, ntfy and auto-merge.
   revision of the task's plan at once (`store.ProposePlan`) through the
   worker's `Reads.Plans`, its choices checked against the trusted
   configuration; it approves and starts nothing.
-  A planning token (`MintPlan`, `ask_planning.go`) gets the ask's reads
-  and `propose_plan` alone, on its own task while its request is
+  A planning token (`MintPlan`, `ask_planning.go`) gets the ask's reads,
+  `move_task` (a misfiled task: move it and propose no plan) and
+  `propose_plan`, on its own task while its request is
   pending; every other ask tool is refused at the call.
   `edit_description` writes the task's description at once, as the web
   app's `editDescription` (`store.EditTaskDescription`, its editor and
@@ -1212,8 +1218,10 @@ labels, ntfy and auto-merge.
   An image pasted into a description (the form's, or the task page's
   editor, which attaches it at once) is also named where it was pasted,
   `![name](/api/uploads/<upload id>)` or `/api/attachments/<id>`, and a
-  Markdown description shows each image it names that the task holds
-  (`src/lib/descriptionimages.ts`, `Attachment.uploadId`).
+  description shows each image it names that the task holds, any other
+  as its alt text: a Markdown one's references, and a web-app one's
+  rendered to HTML `<img>` (`src/lib/descriptionimages.ts`,
+  `src/lib/html.ts`, `Attachment.uploadId`).
   A file pasted into a task's reply box (a note, an ask or a do) is
   attached the same way, at once (`src/lib/pasteattach.svelte.ts`, none
   on an archived task or in a chat), an image named where it was pasted,

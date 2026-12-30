@@ -108,6 +108,24 @@ describe("TaskDescription images", () => {
     expect(region().textContent).toContain("C ![gone](/api/uploads/42)");
   });
 
+  it("shows the attached images an HTML description names, by attachment or upload", () => {
+    render(TaskDescription, {
+      description:
+        '<p>A <img src="/api/uploads/41" alt="first"> B <img src="/api/attachments/8" alt="second"> C <img src="/api/uploads/42" alt="gone"></p>',
+      format: "HTML",
+      attachments: [stored("7", "41"), stored("8", null)],
+    });
+    const images = [...region().querySelectorAll("img")].map((i) => [
+      i.getAttribute("src"),
+      i.alt,
+    ]);
+    expect(images).toEqual([
+      ["/api/attachments/7", "first"],
+      ["/api/attachments/8", "second"],
+    ]);
+    expect(region().textContent).toContain("C [gone]");
+  });
+
   it("attaches a pasted screenshot at once and names it where it was pasted", async () => {
     const api = fakeAttach();
     const { onsave, onattached } = await openWith(api);

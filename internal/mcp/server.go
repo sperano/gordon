@@ -337,7 +337,7 @@ func validID(id json.RawMessage) bool {
 // gets the task tools, the cluster triage identity its own, a
 // workstation agent's identity the task tools on the task each call
 // names, an ask token the task tools' reads (of any task) and task writes,
-// a planning token the ask's reads and propose_plan alone.
+// a planning token the ask's reads, move_task and propose_plan alone.
 func (s *Server) dispatch(ctx context.Context, who Principal, req request) (any, *rpcError) {
 	switch req.Method {
 	case "initialize":

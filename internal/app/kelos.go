@@ -19,6 +19,7 @@ import (
 	"github.com/sperano/gordon/internal/metrics"
 	"github.com/sperano/gordon/internal/restart"
 	"github.com/sperano/gordon/internal/route"
+	"github.com/sperano/gordon/internal/sessionrestart"
 	"github.com/sperano/gordon/internal/store"
 	"github.com/sperano/gordon/internal/submit"
 	"github.com/sperano/gordon/internal/taskflag"
@@ -46,8 +47,8 @@ func newKelos(cfg config.Worker, m *metrics.Metrics) (*kelos.Client, error) {
 
 // executors are the outbox executors of this release: the task flag
 // and resources writes to the store, Kelos Task submission, run cancellation and review
-// supersede, the asks and the global Session's replace when Kelos is
-// configured, the web push of the owner's notifications, the image build Tasks' creation and
+// supersede, the asks, the chat Sessions' restarts and the global
+// Session's replace when Kelos is configured, the web push of the owner's notifications, the image build Tasks' creation and
 // deletion when they are on (buildTasksOn), the task lifecycle's writer and the
 // GitHub writer with the App. A writer missing leaves its actions queued
 // (deferred), never dropped. prs is the GitHub reader the lifecycle's
@@ -72,6 +73,8 @@ func executors(cfg config.Worker, s *store.Store, k *kelos.Client, app *githubap
 		out[action.SubmitTask] = submitter
 		out[action.AskSession] = askExecutor(cfg, s, k, keys, log.With("executor", string(action.AskSession)))
 		out[action.ChatSession] = askExecutor(cfg, s, k, keys, log.With("executor", string(action.ChatSession)))
+		out[action.RestartSession] = &sessionrestart.Executor{Kelos: k, Store: s,
+			Author: cfg.Routing.Policy.ServiceUser, Log: log.With("executor", string(action.RestartSession))}
 		if g := cfg.Routing.GlobalSession; g != nil {
 			out[action.ReplaceGlobalSession] = &globalsession.Executor{Kelos: k, Store: s, Global: *g,
 				BusyDelay: cfg.Kelos.BusyDelay, Log: log.With("executor", string(action.ReplaceGlobalSession))}

@@ -56,6 +56,7 @@
 		CANCEL_MERGE_WHEN_GREEN,
 		MERGE_WHEN_GREEN,
 		pageCommands,
+		planningHeldStart,
 		PLAN_NOW_SLOT,
 		rowCommands,
 		sentThroughGordon,
@@ -66,7 +67,7 @@
 		type RowCommandSpec
 	} from './commands';
 	import { APP_TITLE, CLOCK_MS } from './inbox';
-	import { planNowOffered, planningPending } from './planning';
+	import { planNowOffered } from './planning';
 	import { MODE_SLOT, modeTargets, type ModeChoice } from './taskmode';
 	import { askFirstOffered, projectOptions, type NewTaskApi, type NewTaskProject, type RelationTask } from './newtask';
 	import { CREATED_NOTICE_MS } from './newtaskoutcome';
@@ -106,6 +107,7 @@
 	import { firstNewRun, itemKey, runKeys } from './followrun';
 	import { isChat, isGlobalChat, type Entry, type RunEventPage, type TaskSummary, type Thread, type ThreadSide } from './thread';
 	import { withoutRedundantCreationAsk } from './creationask';
+	import { withoutRedundantPlanNow } from './planningentries';
 	import { withoutHiddenNotices } from './hiddennotices';
 	import { ThreadState, type Defer } from './threadstate.svelte';
 	import { loadHidePRNotices, saveHidePRNotices, shownItems } from './threadprefs';
@@ -249,6 +251,12 @@
 	/** The task's attached images, as the thread's messages name them. */
 	const images = $derived(attachmentSources(page?.side.attachments ?? []));
 	const globalChatPage = $derived(page ? isGlobalChat(page.task) : false);
+	/** A chat's Session restart, offered while its chat takes an ask (it has a Session) and commands can be sent. */
+	const restartChat = $derived(
+		commands && page && chat && page.side.messageModes.includes('ASK')
+			? (key: string) => commands.command('restartChatSession', id, key)
+			: undefined
+	);
 	// svelte-ignore state_referenced_locally
 	let clock = $state(now());
 	let missing = $state(false);
@@ -290,7 +298,9 @@
 	const items = $derived(
 		page
 			? placeRuns(
-					withoutHiddenNotices(withoutRedundantCreationAsk(page.task, page.entries)),
+					withoutHiddenNotices(
+						withoutRedundantPlanNow(page.task, withoutRedundantCreationAsk(page.task, page.entries))
+					),
 					[...page.runs.values()].map((v) => v.header),
 					liveRuns(page.side.runs)
 				)
@@ -359,7 +369,7 @@
 						page.side.relations.subtasks.length > 0
 					),
 					planNowIfAskLane && askFirstOffered(planProject),
-					planningPending(page.side.planning),
+					planningHeldStart(page.task.status, page.side.planning, page.side.runs, page.task.archived),
 					sentCommands
 				)
 			: []
@@ -738,9 +748,9 @@
 	<div class="page">
 		<section class="surface thread" bind:this={threadBox}>
 			{#if globalChatPage}
-				<GlobalChatHeader api={globalChat} pollMs={switchPollMs} />
+				<GlobalChatHeader api={globalChat} pollMs={switchPollMs} restart={restartChat} {newKey} />
 			{:else if chat}
-				<ProjectChatHeader project={page.task.project} api={projectChats} />
+				<ProjectChatHeader project={page.task.project} api={projectChats} restart={restartChat} {newKey} />
 				<!-- Tasks its asks filed as proposals before create_task filed backlog tasks wait for the owner's go here. -->
 				<TaskProposals
 					{id}

@@ -26,6 +26,7 @@ import (
 	"github.com/sperano/gordon/internal/restart"
 	"github.com/sperano/gordon/internal/route"
 	"github.com/sperano/gordon/internal/run"
+	"github.com/sperano/gordon/internal/sessionrestart"
 	"github.com/sperano/gordon/internal/store"
 	"github.com/sperano/gordon/internal/store/storetest"
 	"github.com/sperano/gordon/internal/submit"
@@ -136,6 +137,19 @@ func TestGlobalSessionWiring(t *testing.T) {
 	chat := executors(cfg, s, k, nil, nil, discardLog(), nil, nil)[action.ChatSession].(*asklane.Executor)
 	if chat.Global == nil || chat.Global.Store != s || chat.Global.Refresh == nil || !chat.Global.Config.Managed() {
 		t.Fatalf("chat lifecycle %+v", chat.Global)
+	}
+}
+
+// TestRestartSessionWiring: with Kelos, the restart-session executor
+// reads through the client, records in the store, and authors its notices
+// as Gordon's service user.
+func TestRestartSessionWiring(t *testing.T) {
+	cfg := config.Worker{Routing: profiletest.Defaults(), Kelos: &config.Kelos{}}
+	cfg.Routing.Policy.ServiceUser = "gordon-bot"
+	s, k := &store.Store{}, &kelos.Client{}
+	ex, ok := executors(cfg, s, k, nil, nil, discardLog(), nil, nil)[action.RestartSession].(*sessionrestart.Executor)
+	if !ok || ex.Kelos != k || ex.Store != s || ex.Author != "gordon-bot" || ex.Log == nil {
+		t.Fatalf("restart-session executor %+v", ex)
 	}
 }
 

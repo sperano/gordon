@@ -51,7 +51,7 @@ function planning(state: PlanningState, updatedAt = '2026-12-30T00:00:00Z'): Pla
 	return { state, reason: null, requestedAt: '2026-12-30T00:00:00Z', updatedAt };
 }
 
-const ACTIONS = ['Approve plan and start', 'Request changes', 'Keep for later'];
+const ACTIONS = ['Approve and dispatch', 'Request changes', 'Keep for later'];
 
 function actionsShown(): string[] {
 	return ACTIONS.filter((name) => screen.queryByRole('button', { name }) !== null);
@@ -111,7 +111,7 @@ describe('PlanPanel', () => {
 		const approvePlan = vi.fn(async () => receipt('approve-plan'));
 		const outcome = vi.fn(async () => ({ state: 'waiting' as const }));
 		render(PlanPanel, base({ approvePlan, outcome, pollMs: 1000, pollLimitMs: 3000 }));
-		await fireEvent.click(screen.getByRole('button', { name: 'Approve plan and start' }));
+		await fireEvent.click(screen.getByRole('button', { name: 'Approve and dispatch' }));
 		expect(approvePlan).toHaveBeenCalledWith('1', 'key-1', 1);
 		await vi.advanceTimersByTimeAsync(0);
 		expect(screen.getByText('Starting…')).toBeTruthy();
@@ -124,7 +124,7 @@ describe('PlanPanel', () => {
 		const outcome = vi.fn(async () => ({ state: 'recorded' as const }));
 		const ondecided = vi.fn();
 		render(PlanPanel, base({ approvePlan, outcome, ondecided, status: 'RUNNING', pollMs: 1000, pollLimitMs: 3000 }));
-		await fireEvent.click(screen.getByRole('button', { name: 'Approve plan and start' }));
+		await fireEvent.click(screen.getByRole('button', { name: 'Approve and dispatch' }));
 		await vi.advanceTimersByTimeAsync(1000);
 		expect(screen.getByText('Running.')).toBeTruthy();
 		expect(ondecided).toHaveBeenCalled();
@@ -136,7 +136,7 @@ describe('PlanPanel', () => {
 		const approvePlan = vi.fn(async () => receipt('approve-plan'));
 		const outcome = vi.fn(async () => ({ state: 'refused' as const, unchanged: false, reason: 'plan-changed' }));
 		render(PlanPanel, base({ approvePlan, outcome, pollMs: 1000, pollLimitMs: 3000 }));
-		await fireEvent.click(screen.getByRole('button', { name: 'Approve plan and start' }));
+		await fireEvent.click(screen.getByRole('button', { name: 'Approve and dispatch' }));
 		await vi.advanceTimersByTimeAsync(1000);
 		expect(screen.getByText('Plan changed; review the latest version.')).toBeTruthy();
 		vi.useRealTimers();
@@ -163,7 +163,7 @@ describe('PlanPanel', () => {
 			'Kept for later: the task is back in the backlog. Approve it, or ask for changes, whenever you are ready.'
 		);
 		expect(screen.queryByRole('button', { name: 'Keep for later' })).toBeNull();
-		await fireEvent.click(screen.getByRole('button', { name: 'Approve plan and start' }));
+		await fireEvent.click(screen.getByRole('button', { name: 'Approve and dispatch' }));
 		expect(approvePlan).toHaveBeenCalledWith('1', 'key-1', 1);
 	});
 
@@ -182,16 +182,16 @@ describe('PlanPanel', () => {
 		expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Send' }).disabled).toBe(true);
 	});
 
-	it('shows a children plan’s "Approve plan and start" and its rows', () => {
+	it('shows a children plan’s "Approve and dispatch" and its rows', () => {
 		render(PlanPanel, base({ plan: childrenPlan() }));
-		expect(screen.getByRole('button', { name: 'Approve plan and start' })).toBeTruthy();
+		expect(screen.getByRole('button', { name: 'Approve and dispatch' })).toBeTruthy();
 		expect(screen.getByText('2 tasks · sequential · A starts first.')).toBeTruthy();
 	});
 
 	it('approves exactly the children plan’s revision', async () => {
 		const approvePlan = vi.fn(async () => receipt('approve-plan'));
 		render(PlanPanel, base({ plan: childrenPlan({ revision: 2 }), approvePlan }));
-		await fireEvent.click(screen.getByRole('button', { name: 'Approve plan and start' }));
+		await fireEvent.click(screen.getByRole('button', { name: 'Approve and dispatch' }));
 		expect(approvePlan).toHaveBeenCalledWith('1', 'key-1', 2);
 	});
 
@@ -206,14 +206,14 @@ describe('PlanPanel', () => {
 			originalDescriptionFormat: null
 		};
 		render(PlanPanel, base({ approval, status: 'RUNNING' }));
-		expect(screen.queryByRole('button', { name: 'Approve plan and start' })).toBeNull();
+		expect(screen.queryByRole('button', { name: 'Approve and dispatch' })).toBeNull();
 		expect(screen.queryByRole('button', { name: 'Keep for later' })).toBeNull();
 		expect(screen.getByText('Running.')).toBeTruthy();
 	});
 
 	it('offers no action while the task is archived', () => {
 		render(PlanPanel, base({ archived: true, approvePlan: vi.fn(), keepPlan: vi.fn(), planNow: vi.fn() }));
-		expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Approve plan and start' }).disabled).toBe(true);
+		expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Approve and dispatch' }).disabled).toBe(true);
 		expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Keep for later' }).disabled).toBe(true);
 	});
 

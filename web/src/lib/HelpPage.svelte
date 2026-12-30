@@ -83,8 +83,9 @@
 			<strong>Plan Now</strong>: a saved idea (a do task in the backlog, not archived, deleted or awaiting approval,
 			never planned or with its last planning request cancelled, no plan approved and no run recorded) offers it
 			beside Start, on its board card and in its task page's command row, when its project has an ask session; it
-			asks that session for a plan without starting anything. Neither is offered while its planning request is under
-			way.
+			asks that session for a plan without starting anything. Plan Now goes once a plan is requested or a start is;
+			while the request is under way the board card offers neither, but the task page keeps Start until a start is
+			requested, its plan answered or not (a start then supersedes the request).
 		</li>
 		<li>
 			<strong>Keep for later</strong>: a plan ready for review waits on you until you approve it, ask for changes,
@@ -180,7 +181,7 @@
 	</p>
 
 	<p>
-		Then, on the task's plan, approve and start it (<strong>Approve plan and start</strong>), ask for changes
+		Then, on the task's plan, approve and dispatch it (<strong>Approve and dispatch</strong>), ask for changes
 		(<strong>Request changes</strong>), or keep it for later.
 		Once you request changes, these actions hide until the revised plan is ready, and come back if the request is refused, fails or is cancelled.
 	</p>
@@ -223,7 +224,7 @@
 			An agent may split its task into subtasks. Every subtask is a proposal the owner approves: it waits on the
 			parent's Subtasks page for <strong>Approve subtask</strong> or Reject. <strong>Approve all and start</strong>
 			approves the ones waiting and starts the parent's chain in one go, so they run in their blocked-by order. It is
-			not offered while the task's own plan waits for its decision: <strong>Approve plan and start</strong> approves
+			not offered while the task's own plan waits for its decision: <strong>Approve and dispatch</strong> approves
 			the plan, and no subtask button does.
 		</li>
 		<li>
