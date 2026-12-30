@@ -106,6 +106,7 @@
 	import { firstNewRun, itemKey, runKeys } from './followrun';
 	import { isChat, isGlobalChat, type Entry, type RunEventPage, type TaskSummary, type Thread, type ThreadSide } from './thread';
 	import { withoutRedundantCreationAsk } from './creationask';
+	import { withoutRedundantPlanNow } from './planningentries';
 	import { withoutHiddenNotices } from './hiddennotices';
 	import { ThreadState, type Defer } from './threadstate.svelte';
 	import { loadHidePRNotices, saveHidePRNotices, shownItems } from './threadprefs';
@@ -290,7 +291,9 @@
 	const items = $derived(
 		page
 			? placeRuns(
-					withoutHiddenNotices(withoutRedundantCreationAsk(page.task, page.entries)),
+					withoutHiddenNotices(
+						withoutRedundantPlanNow(page.task, withoutRedundantCreationAsk(page.task, page.entries))
+					),
 					[...page.runs.values()].map((v) => v.header),
 					liveRuns(page.side.runs)
 				)
