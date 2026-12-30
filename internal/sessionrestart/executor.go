@@ -172,7 +172,7 @@ func (e *Executor) deletePod(ctx context.Context, r restart, pod string) (podSta
 	}
 	err = e.Kelos.DeletePod(ctx, pod, p.Metadata.UID)
 	switch {
-	case kelos.IsConflict(err):
+	case kelos.IsConflict(err), kelos.IsNotFound(err):
 		return podReplaced, nil
 	case err != nil:
 		return 0, fmt.Errorf("deleting pod %s: %w", pod, err)

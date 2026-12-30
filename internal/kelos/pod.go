@@ -32,9 +32,10 @@ func (c *Client) GetPod(ctx context.Context, name string) (Pod, error) {
 }
 
 // DeletePod deletes the pod of that name if its UID is still uid: one
-// made again under the name since is refused with a Conflict, which is
-// returned. A pod already gone is not an error. Its controller (a
-// Session's StatefulSet) makes it again.
+// made again under the name since is refused with a Conflict, and one
+// already gone with a NotFound, both returned for the caller to tell
+// apart from a delete. Its controller (a Session's StatefulSet) makes it
+// again.
 func (c *Client) DeletePod(ctx context.Context, name, uid string) error {
 	opts := deleteOptions{APIVersion: "v1", Kind: "DeleteOptions", PropagationPolicy: "Background",
 		Preconditions: &preconditions{UID: uid}}
@@ -42,9 +43,5 @@ func (c *Client) DeletePod(ctx context.Context, name, uid string) error {
 	if err != nil {
 		return &Error{Op: opDeletePod, Err: err}
 	}
-	err = c.do(ctx, opDeletePod, http.MethodDelete, c.podURL(name), nil, body, maxObjectBytes, &json.RawMessage{})
-	if IsNotFound(err) {
-		return nil
-	}
-	return err
+	return c.do(ctx, opDeletePod, http.MethodDelete, c.podURL(name), nil, body, maxObjectBytes, &json.RawMessage{})
 }

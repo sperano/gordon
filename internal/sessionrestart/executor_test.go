@@ -30,7 +30,7 @@ var requested = time.Date(2026, 12, 30, 4, 30, 0, 500_000_000, time.UTC)
 
 // fakeKelos is the Session and its pod as the API server holds them; a
 // delete removes the pod, as the API server does (a UID that is no
-// longer the pod's is a Conflict).
+// longer the pod's is a Conflict, a pod gone a NotFound).
 type fakeKelos struct {
 	session    kelos.Session
 	sessionErr error
@@ -59,7 +59,7 @@ func (f *fakeKelos) DeletePod(_ context.Context, name, uid string) error {
 		return f.deleteErr
 	}
 	if f.pod == nil {
-		return nil
+		return &kelos.Error{Op: "delete-pod", Status: http.StatusNotFound}
 	}
 	if f.pod.Metadata.UID != uid {
 		return &kelos.Error{Op: "delete-pod", Status: http.StatusConflict}
@@ -199,6 +199,17 @@ func TestRestartDeleteConflictIsARestart(t *testing.T) {
 	// The pod was made again between the read and the delete.
 	k := &fakeKelos{session: readySession(), pod: podCreated("p1", "2026-12-29T10:00:00Z"),
 		deleteErr: &kelos.Error{Op: "delete-pod", Status: http.StatusConflict}}
+	s := &fakeStore{}
+	if err := run(t, k, s); err != nil {
+		t.Fatal(err)
+	}
+	wantNotice(t, s, key, sessionrestart.DetailRestarted, replacedBody)
+}
+
+func TestRestartPodGoneBeforeItsDeleteIsARestart(t *testing.T) {
+	// The pod was read, then gone before the delete reached it.
+	k := &fakeKelos{session: readySession(), pod: podCreated("p1", "2026-12-29T10:00:00Z"),
+		deleteErr: &kelos.Error{Op: "delete-pod", Status: http.StatusNotFound}}
 	s := &fakeStore{}
 	if err := run(t, k, s); err != nil {
 		t.Fatal(err)

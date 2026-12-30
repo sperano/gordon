@@ -56,10 +56,10 @@ func TestDeletePod(t *testing.T) {
 	}
 }
 
-func TestDeletePodGoneIsNoError(t *testing.T) {
+func TestDeletePodGoneIsNotFound(t *testing.T) {
 	c, _, _ := sessionServer(t, http.StatusNotFound, `{"reason":"NotFound"}`)
-	if err := c.DeletePod(context.Background(), "ask-gordon-0", "p1"); err != nil {
-		t.Fatalf("err %v, want none", err)
+	if err := c.DeletePod(context.Background(), "ask-gordon-0", "p1"); !kelos.IsNotFound(err) {
+		t.Fatalf("err %v, want a NotFound", err)
 	}
 }
 
