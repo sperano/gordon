@@ -2,7 +2,7 @@ import { act, fireEvent, render, screen } from '@testing-library/svelte';
 import type { ComponentProps } from 'svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import BoardDrawer from './BoardDrawer.svelte';
-import { summary } from './board.fixture';
+import { pullRequest, summary } from './board.fixture';
 import { projectDefaults } from './boardaction';
 import type { CommandsApi, Receipt } from './commands';
 import { STORED_OUTCOME_POLL_MS } from './outbox.svelte';
@@ -146,5 +146,17 @@ describe('BoardDrawer', () => {
 		await settle();
 		await fireEvent.click(screen.getByRole('button', { name: 'Close' }));
 		expect(onclose).toHaveBeenCalledTimes(1);
+	});
+
+	it('shows the pull request chip, linking it, and no View PR action', () => {
+		const pr = pullRequest('sperano/gordon', 7);
+		renderDrawer({ task: summary({ status: 'REVIEW' }), pullRequests: [pr] });
+		expect(screen.getByRole('link', { name: 'sperano/gordon#7' }).getAttribute('href')).toBe(pr.url);
+		expect(screen.queryByRole('link', { name: 'View PR' })).toBeNull();
+	});
+
+	it('shows no pull request chip for a task without one', () => {
+		renderDrawer({ task: summary({ status: 'REVIEW' }), pullRequests: [] });
+		expect(document.querySelector('.pull-requests')).toBeNull();
 	});
 });

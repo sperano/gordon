@@ -123,6 +123,14 @@ type Mutation {
   cancelTask(id: ID!, key: String!): CommandReceipt!
   "Queues a restart of the task's latest run, which failed: its failed Kelos Task deleted and the same run submitted again."
   restartTask(id: ID!, key: String!): CommandReceipt!
+  """
+  Queues a restart of the Session of a chat task (the global chat's, or a
+  project chat's): its pod deleted, which Kelos starts again, its
+  workspace and the conversation kept, a turn under way cut off. A
+  notice in the chat's thread says what became of it. The worker refuses
+  it on any other task (not-chat-task), and without the chat's Session.
+  """
+  restartChatSession(id: ID!, key: String!): CommandReceipt!
   "Queues a close of the task as won't do (the board's drag to done)."
   closeTask(id: ID!, key: String!): CommandReceipt!
   "Queues a close of the task as done (as a merged pull request or a finished chain closes it): its live runs cancelled, the task marked done."

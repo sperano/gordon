@@ -134,6 +134,12 @@ const (
 	// revision, the template and the Session it replaces, so each
 	// replacement is its own intent.
 	ReplaceGlobalSession Kind = "replace-global-session"
+	// RestartSession restarts the target Kelos Session, a chat task's,
+	// once per Value (the restart-session command's "<task>/<command
+	// key>"): its pod deleted, unless one started after the command was
+	// received is running already; Detail is the restart
+	// (route.RestartSpec, JSON).
+	RestartSession Kind = "restart-session"
 	// SetFixSuggestions sets the fix-suggestions flag of the target
 	// task's row in Gordon's store to Value (FlagOn or FlagOff), the
 	// owner's set-fix-suggestions command, once per command (its key

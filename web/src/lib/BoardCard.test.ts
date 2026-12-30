@@ -279,3 +279,33 @@ describe("BoardCard project", () => {
     expect(withProject(false).container.querySelector('[title="Project"]')).toBeNull();
   });
 });
+
+describe("BoardCard pull request", () => {
+  const props = {
+    parent: undefined,
+    projectColor: "",
+    showProject: false,
+    now: Date.parse("2026-12-06T12:00:00Z"),
+    sending: false,
+    ondragstart: () => {},
+    ondragend: () => {},
+  };
+
+  it("links the pull request only through its chip, with no View PR action or empty actions row", () => {
+    const pr = pullRequest("sperano/gordon", 7);
+    const { container } = render(BoardCard, {
+      ...props,
+      task: summary({ status: "REVIEW" }),
+      pullRequests: [pr],
+    });
+    const chip = screen.getByRole("link", { name: "sperano/gordon#7" });
+    expect(chip.getAttribute("href")).toBe(pr.url);
+    expect(screen.queryByRole("link", { name: "View PR" })).toBeNull();
+    expect(container.querySelector(".actions")).toBeNull();
+  });
+
+  it("offers Open task for a Review task with no pull request yet", () => {
+    render(BoardCard, { ...props, task: summary({ status: "REVIEW" }), pullRequests: [] });
+    expect(screen.getByRole("link", { name: "Open task" })).toBeTruthy();
+  });
+});

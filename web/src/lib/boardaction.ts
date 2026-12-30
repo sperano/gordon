@@ -177,7 +177,8 @@ export function snoozedUntilText(until: string): string {
 	return `Snoozed until ${new Date(until).toLocaleDateString(undefined, { dateStyle: 'medium' })}`;
 }
 
-/** task's card's one contextual primary action (two for a saved idea:
+/** task's card's one contextual primary action (none for a Review task
+ * whose pull request chip is the link; two for a saved idea:
  * Plan and Dispatch, Plan only where planNowOffered, as on the
  * task page), given its planning activity, its Queued blocker, its
  * agent pull requests, its parent and whether its project has an ask
@@ -226,8 +227,8 @@ export function cardActions(
 			return open('Open task');
 		case 'REVIEW':
 		case 'READY_TO_MERGE': {
-			const pr = pullRequests[0];
-			return pr ? [{ kind: 'link', label: 'View PR', href: pr.url }] : open('Open task');
+			// The card's and drawer's pull request chip already links it.
+			return pullRequests.length > 0 ? [] : open('Open task');
 		}
 		default:
 			return open('Open task');

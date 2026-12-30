@@ -179,10 +179,8 @@ describe('cardActions', () => {
 		expect(cardActions(waiting, undefined, undefined, [])).toEqual([{ kind: 'link', label: 'Open task', href: '/tasks/1' }]);
 	});
 
-	it.each(['REVIEW', 'READY_TO_MERGE'] as const)('offers View PR for %s, to its pull request', (status) => {
-		expect(cardActions({ ...task, status }, undefined, undefined, [{ url: 'https://github.com/sperano/gordon/pull/1' }])).toEqual([
-			{ kind: 'link', label: 'View PR', href: 'https://github.com/sperano/gordon/pull/1' }
-		]);
+	it.each(['REVIEW', 'READY_TO_MERGE'] as const)('offers no action for %s with a pull request: its chip links it', (status) => {
+		expect(cardActions({ ...task, status }, undefined, undefined, [{ url: 'https://github.com/sperano/gordon/pull/1' }])).toEqual([]);
 	});
 
 	it('offers Open task when a Review task has no pull request linked yet', () => {

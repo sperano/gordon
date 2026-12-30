@@ -47,6 +47,11 @@ func (r *mutationResolver) RestartTask(ctx context.Context, id ID, key string) (
 	return r.command(ctx, id, key, event.Command{Name: event.CommandRestart})
 }
 
+// RestartChatSession is the resolver for the restartChatSession field.
+func (r *mutationResolver) RestartChatSession(ctx context.Context, id ID, key string) (*CommandReceipt, error) {
+	return r.command(ctx, id, key, event.Command{Name: event.CommandRestartSession})
+}
+
 // CloseTask is the resolver for the closeTask field.
 func (r *mutationResolver) CloseTask(ctx context.Context, id ID, key string) (*CommandReceipt, error) {
 	return r.command(ctx, id, key, event.Command{Name: event.CommandClose})

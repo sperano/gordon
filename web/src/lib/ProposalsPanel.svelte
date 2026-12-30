@@ -6,7 +6,7 @@
 	// parent's chain), and the wake the agent waits for. Approve all and
 	// start is offered only when it starts something, a subtask waiting
 	// (an approved task an ask filed stays in its backlog), and not while
-	// the task's own plan waits for its decision: Approve plan and start
+	// the task's own plan waits for its decision: Approve and dispatch
 	// is then the page's one start.
 	// A waiting proposal the owner just decided (decided) offers no button,
 	// and "all" decides only the proposals still offering one. Past the
@@ -201,7 +201,7 @@
 	{/if}
 	<p class="hint">
 		{#if planPending}
-			This task's plan waits for your decision above: only Approve plan and start approves it. The buttons here
+			This task's plan waits for your decision above: only Approve and dispatch approves it. The buttons here
 			decide these proposals, never the plan.
 		{/if}
 		A do subtask the agent creates waits for your go; approved, the scheduler starts it in its turn. Approve all and

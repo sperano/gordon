@@ -63,7 +63,7 @@ export const CANCEL_PLANNING_MUTATION = `mutation CancelPlanning($id: ID!, $key:
   cancelPlanning(id: $id, key: $key) { task command duplicate }
 }`;
 
-/** The one-click commands, by the mutation that sends each. */
+/** The one-click commands, by the mutation that sends each (restartChatSession: a chat header's). */
 export type RowCommand =
 	| 'rereview'
 	| 'mergeWhenGreen'
@@ -75,6 +75,7 @@ export type RowCommand =
 	| 'startTask'
 	| 'planNow'
 	| 'restartTask'
+	| 'restartChatSession'
 	| 'deleteTask';
 
 export function commandMutation(command: RowCommand): string {
