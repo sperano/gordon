@@ -33,7 +33,9 @@ const planNowWant = "The owner asked you for this task's plan (Plan Now). Read t
 	"with a short rationale. Choose a Sonnet agent only when the work is very safe and Opus would add no value " +
 	"(mechanical edits, docs, a pattern copied exactly with no state, concurrency or cross-file invariants); " +
 	"otherwise choose Opus. When a question must be answered before any sensible plan, ask it in your answer " +
-	"instead of proposing one. This request cannot start, approve, close or create anything: the owner reviews " +
+	"instead of proposing one. When the task was filed in the wrong project, move it with move_task and " +
+	"propose no plan: your reply says where it moved and that the owner asks Plan Now again there. " +
+	"This request cannot start, approve, close or create anything: the owner reviews " +
 	"the plan and approves it. Your answer is the request's reply, shown beside the plan: at most two short " +
 	"lines, no progress notes, and never a restatement of the plan, its rationale or its choices, which the plan " +
 	"panel already shows; say why it is split only when it is split, and when a question blocks the plan, the " +

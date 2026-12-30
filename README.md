@@ -759,8 +759,9 @@ labels, ntfy and auto-merge.
   revision of the task's plan at once (`store.ProposePlan`) through the
   worker's `Reads.Plans`, its choices checked against the trusted
   configuration; it approves and starts nothing.
-  A planning token (`MintPlan`, `ask_planning.go`) gets the ask's reads
-  and `propose_plan` alone, on its own task while its request is
+  A planning token (`MintPlan`, `ask_planning.go`) gets the ask's reads,
+  `move_task` (a misfiled task: move it and propose no plan) and
+  `propose_plan`, on its own task while its request is
   pending; every other ask tool is refused at the call.
   `edit_description` writes the task's description at once, as the web
   app's `editDescription` (`store.EditTaskDescription`, its editor and
