@@ -1,5 +1,5 @@
 # A task's planning activity: the owner's request for a plan from the
-# project's Session (Plan Now). It is no task status and no mode.
+# project's Session (Plan). It is no task status and no mode.
 
 extend type Task {
   "The task's latest planning request; null when the task was never planned."
@@ -34,7 +34,7 @@ enum PlanningState {
   PLAN_READY
   "Ended by the owner (cancelled, a start, a close, an approval, or its plan kept for later): a late reply is archived as superseded."
   SUPERSEDED
-  "The request never reached its Session, its turn ended without completing, or the plan run a busy Session handed it to was refused, failed or stopped. The task stays in the backlog, and Plan Now may be asked again."
+  "The request never reached its Session, its turn ended without completing, or the plan run a busy Session handed it to was refused, failed or stopped. The task stays in the backlog, and Plan may be asked again."
   FAILED
 }
 

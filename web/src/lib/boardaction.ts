@@ -10,7 +10,7 @@
 // waits for an execution slot, read as such rather than invented detail.
 // A card snoozed until a time, out of the inbox, says until when.
 import type { BoardParentTask } from './board';
-import { taskHref } from './inbox';
+import { DISPATCH, taskHref } from './inbox';
 import { askFirstOffered, type NewTaskProject } from './newtask';
 import { planKept, planNowOffered, planningPending, savedIdea, type PlanningActivity, type PlanningState } from './planning';
 import type { CoreChoice, MemoryChoice, PullRequest, TaskSummary } from './thread';
@@ -115,7 +115,7 @@ export interface ProjectDefaults {
 	effort: string | null;
 	cores: CoreChoice[];
 	memory: MemoryChoice[];
-	/** Whether the project has an ask lane, which Plan Now needs (askFirstOffered). */
+	/** Whether the project has an ask lane, which Plan needs (askFirstOffered). */
 	askLane: boolean;
 }
 
@@ -179,7 +179,7 @@ export function snoozedUntilText(until: string): string {
 
 /** task's card's one contextual primary action (none for a Review task
  * whose pull request chip is the link; two for a saved idea:
- * Plan Now and Start Now, Plan Now only where planNowOffered, as on the
+ * Plan and Dispatch, Plan only where planNowOffered, as on the
  * task page), given its planning activity, its Queued blocker, its
  * agent pull requests, its parent and whether its project has an ask
  * lane (ProjectDefaults.askLane; false while unknown). */
@@ -193,7 +193,7 @@ export function cardActions(
 ): CardAction[] {
 	const open = (label: string): CardAction[] => [{ kind: 'link', label, href: taskHref(task) }];
 	if (task.awaitingApproval) {
-		// Never Start Now or Plan Now: the scheduler never starts an agent's
+		// Never Dispatch or Plan: the scheduler never starts an agent's
 		// subtask before the owner's go, whatever its own status reads.
 		return [{ kind: 'link', label: parent ? 'Review parent plan' : 'Review proposal', href: taskHref(parent ?? task) }];
 	}
@@ -209,8 +209,8 @@ export function cardActions(
 				return open('Review plan');
 			}
 			if (savedIdea(planning)) {
-				const start: CardAction = { kind: 'startNow', label: 'Start Now' };
-				return planNowOffered(task, planning, { askLane }) ? [{ kind: 'planNow', label: 'Plan Now' }, start] : [start];
+				const start: CardAction = { kind: 'startNow', label: DISPATCH };
+				return planNowOffered(task, planning, { askLane }) ? [{ kind: 'planNow', label: 'Plan' }, start] : [start];
 			}
 			return open('Open task');
 		case 'QUEUED':

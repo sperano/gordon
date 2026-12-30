@@ -69,7 +69,8 @@ func TestCreateSubtasksQueuesTheBatch(t *testing.T) {
 }
 
 // TestCreateSubtasksOmittedModeIsDo: a subtask without a mode is the
-// same request as one naming do, queued once.
+// same request as one naming do (tolerated, no longer offered), queued
+// once.
 func TestCreateSubtasksOmittedModeIsDo(t *testing.T) {
 	f, cmds, _ := withSubtasks(t)
 	omitted := accepted(t, f.call(ToolCreateSubtasks, batchArgs))
@@ -82,14 +83,14 @@ func TestCreateSubtasksOmittedModeIsDo(t *testing.T) {
 	}
 }
 
-// TestCreateSubtasksRefusesRemovedModes: plan and its former name
-// discuss are no subtask mode (the schema's enum is do alone): the call
-// is refused as invalid params with the command's reason, nothing
-// queued.
+// TestCreateSubtasksRefusesRemovedModes: the schema offers no mode, and
+// plan and its former name discuss, sent all the same, are no subtask
+// mode: the call is refused as invalid params with the command's reason,
+// nothing queued.
 func TestCreateSubtasksRefusesRemovedModes(t *testing.T) {
 	item := toolNamed(toolList, ToolCreateSubtasks).InputSchema["properties"].(map[string]any)["subtasks"].(map[string]any)["items"].(map[string]any)
-	if got := item["properties"].(map[string]any)["mode"].(map[string]any)["enum"]; !reflect.DeepEqual(got, []string{"do"}) {
-		t.Errorf("mode enum %#v, want [do]", got)
+	if _, ok := item["properties"].(map[string]any)["mode"]; ok {
+		t.Error("create_subtasks items still offer mode")
 	}
 	if got := item["required"]; !reflect.DeepEqual(got, []string{"title"}) {
 		t.Errorf("required %#v, want [title]", got)

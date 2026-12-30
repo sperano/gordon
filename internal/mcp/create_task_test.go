@@ -128,22 +128,31 @@ func TestCreateTaskRefusals(t *testing.T) {
 	}
 }
 
-// TestCreateTaskOmittedModeIsDo: mode is optional (the schema requires
-// the title alone, its enum do alone): a call without one queues a do
-// task.
+// TestCreateTaskOmittedModeIsDo: the schema offers no mode and requires
+// the title alone: a call without one queues a do task.
 func TestCreateTaskOmittedModeIsDo(t *testing.T) {
 	tl := toolNamed(toolList, ToolCreateTask)
 	if got := tl.InputSchema["required"]; !reflect.DeepEqual(got, []string{"title"}) {
 		t.Errorf("required %#v, want [title]", got)
 	}
-	if got := tl.InputSchema["properties"].(map[string]any)["mode"].(map[string]any)["enum"]; !reflect.DeepEqual(got, []string{"do"}) {
-		t.Errorf("mode enum %#v, want [do]", got)
+	if _, ok := tl.InputSchema["properties"].(map[string]any)["mode"]; ok {
+		t.Error("create_task still offers mode")
 	}
 	f, cmds := withCreateTask(t, false)
 	got := createdTask(t, f.call(ToolCreateTask, `{"title":"Flaky test"}`))
 	if got != (CreatedTask{Project: "gordon", RequestID: "r1", Note: createTaskNote}) {
 		t.Errorf("answer %+v", got)
 	}
+	if len(cmds.accepted) != 1 || cmds.accepted[0].NewTask == nil || cmds.accepted[0].NewTask.Mode != event.NewTaskDo {
+		t.Fatalf("accepted %+v, want one do task", cmds.accepted)
+	}
+}
+
+// TestCreateTaskToleratesDoMode: a call written when the tool offered
+// mode, sending "do", queues the same do task as one without it.
+func TestCreateTaskToleratesDoMode(t *testing.T) {
+	f, cmds := withCreateTask(t, false)
+	createdTask(t, f.call(ToolCreateTask, `{"title":"Flaky test","mode":"do"}`))
 	if len(cmds.accepted) != 1 || cmds.accepted[0].NewTask == nil || cmds.accepted[0].NewTask.Mode != event.NewTaskDo {
 		t.Fatalf("accepted %+v, want one do task", cmds.accepted)
 	}

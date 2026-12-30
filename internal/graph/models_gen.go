@@ -567,7 +567,7 @@ type NewTaskAgent struct {
 type NewTaskFields struct {
 	// The agent variant the task is assigned to.
 	Agent *string `json:"agent,omitempty"`
-	// ASK, DO, or OPS with an opsTarget (only in a project a target covers: NewTaskProject.opsTargets). AWS_APPLY and ANSIBLE_APPLY are refused: an ops task names its target instead.
+	// ASK, DO, or OPS with an opsTarget (only in a project a target covers: NewTaskProject.opsTargets). AWS_APPLY and ANSIBLE_APPLY are refused: an ops task names its target instead. The new task form has no mode selector: it sends DO, or OPS once its Ops target names a target; ASK comes from the quick-add line's *chat.
 	Mode   *TaskMode `json:"mode,omitempty"`
 	Effort *string   `json:"effort,omitempty"`
 	// The name of a configured cores choice; null leaves the default choice to select.
@@ -582,8 +582,8 @@ type NewTaskFields struct {
 	AutoMerge *bool `json:"autoMerge,omitempty"`
 	// Up to 16 relations of the new task to existing ones, each task once.
 	Relations []NewTaskRelation `json:"relations,omitempty"`
-	// The new task form's send button (Chat now or Do now, after the mode):
-	// once the task is created, send it its first message. In ASK mode the
+	// The new task form's Dispatch button (and the quick-add line's
+	// Shift+Enter): once the task is created, send it its first message. In ASK mode the
 	// description (the title without one) goes to the project's ask lane; in
 	// DO mode the task is started, and its run reads the description. False
 	// saves the task for later, in the backlog.
@@ -598,7 +598,8 @@ type NewTaskFields struct {
 	// the title. Refused with send, with a mode other than DO, and in a
 	// project without an ask lane.
 	AskFirst *bool `json:"askFirst,omitempty"`
-	// Plan Now: the owner's free text becomes a DO task saved in the backlog,
+	// Plan (the new task form's Plan button, the quick-add line's
+	// Ctrl+Enter): the owner's free text becomes a DO task saved in the backlog,
 	// whose project Session is asked for its plan (see Task.planning): it
 	// proposes a plan revision for the owner to review, and starts nothing.
 	// Title and description as askFirst takes them. Refused with send, with
@@ -1873,7 +1874,7 @@ const (
 	PlanningStatePlanReady PlanningState = "PLAN_READY"
 	// Ended by the owner (cancelled, a start, a close, an approval, or its plan kept for later): a late reply is archived as superseded.
 	PlanningStateSuperseded PlanningState = "SUPERSEDED"
-	// The request never reached its Session, its turn ended without completing, or the plan run a busy Session handed it to was refused, failed or stopped. The task stays in the backlog, and Plan Now may be asked again.
+	// The request never reached its Session, its turn ended without completing, or the plan run a busy Session handed it to was refused, failed or stopped. The task stays in the backlog, and Plan may be asked again.
 	PlanningStateFailed PlanningState = "FAILED"
 )
 

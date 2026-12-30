@@ -138,7 +138,7 @@ describe('TaskPage planning', () => {
 	it('starts the task now from a failed request', async () => {
 		const { commands } = setup(withPlanning({ state: 'FAILED', reason: 'session-unavailable' }));
 		await settle();
-		await fireEvent.click(screen.getByRole('button', { name: 'Start Now' }));
+		await fireEvent.click(screen.getByRole('button', { name: 'Dispatch' }));
 		expect(commands.command).toHaveBeenCalledWith('startTask', '1', 'k1');
 	});
 });

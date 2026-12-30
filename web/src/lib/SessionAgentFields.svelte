@@ -69,7 +69,7 @@
 		</div>
 	</div>
 	<p class="muted" id={`${uid}-hint`}>
-		Asks and the project chat go to {chat?.session} ({chat?.agent}), Plan Now and ask-first to {plan?.session}
+		Asks and the project chat go to {chat?.session} ({chat?.agent}), Plan and ask-first to {plan?.session}
 		({plan?.agent}). Only the project's Sessions can answer: another agent needs a Session in the routing configuration.
 	</p>
 {/if}

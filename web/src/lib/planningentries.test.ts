@@ -13,20 +13,20 @@ const creation = entry(1, {
 const later = { ...creation, id: '2', body: 'Also weigh the cost.', key: 'command/task/5000/web-later' };
 
 describe('withoutRedundantPlanNow', () => {
-	it("hides the creation's Plan Now", () => {
+	it("hides the creation's Plan", () => {
 		expect(withoutRedundantPlanNow(task, [creation])).toEqual([]);
 	});
 
-	it('hides a later Plan Now with no text', () => {
+	it('hides a later Plan with no text', () => {
 		const empty = { ...later, body: '  ' };
 		expect(withoutRedundantPlanNow(task, [empty])).toEqual([]);
 	});
 
-	it("shows a later Plan Now with the owner's text", () => {
+	it("shows a later Plan with the owner's text", () => {
 		expect(withoutRedundantPlanNow(task, [later])).toEqual([later]);
 	});
 
-	it("shows another task's creation Plan Now", () => {
+	it("shows another task's creation Plan", () => {
 		const other = { ...creation, key: 'command/task/6000/gordon-plan-now' };
 		expect(withoutRedundantPlanNow(task, [other])).toEqual([other]);
 	});

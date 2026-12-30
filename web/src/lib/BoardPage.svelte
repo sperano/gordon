@@ -44,7 +44,7 @@
 		project: string | null;
 		/** Reads the board (loadBoard bound to fetch). */
 		load: (project: string | null) => Promise<BoardPage>;
-		/** Sends a card's own direct action (Start Now, Plan Now). */
+		/** Sends a card's own direct action (Dispatch, Plan). */
 		send: (command: BoardCommand, id: string, key: string) => Promise<CommandReceipt>;
 		/** Sets a mark of a project (markProject bound to fetch). */
 		mark: (mark: ProjectMark, project: string, on: boolean) => Promise<ProjectEntry>;
@@ -121,8 +121,8 @@
 		reader.created(project, taskProject);
 	}
 
-	/** Sends command on task directly (a card's own Plan Now or Start
-	 * Now), then, once it is stored, reads the board until the task's
+	/** Sends command on task directly (a card's own Plan or
+	 * Dispatch), then, once it is stored, reads the board until the task's
 	 * column changes: the worker decides the command from the fresh
 	 * task, so the card moves once the board shows its new status. A
 	 * refused command leaves the board as it was. */

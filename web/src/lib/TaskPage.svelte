@@ -261,11 +261,11 @@
 	let clock = $state(now());
 	let missing = $state(false);
 	let error = $state<string | undefined>();
-	/** The new-task options, for a plan's resolved agent and effort and the project's ask lane (Plan Now); undefined while not loaded. */
+	/** The new-task options, for a plan's resolved agent and effort and the project's ask lane (Plan); undefined while not loaded. */
 	let planOptions = $state<NewTaskProject[] | undefined>();
 	/** The project planOptions was last loaded or attempted for, so a later move retries; a failure keeps it set so it is not retried in a loop. */
 	let planOptionsProject = $state<string | undefined>();
-	/** Whether Plan Now applies if the project has an ask lane, which only planOptions tells. */
+	/** Whether Plan applies if the project has an ask lane, which only planOptions tells. */
 	const planNowIfAskLane = $derived(
 		page
 			? planNowOffered(page.task, page.side.planning, {

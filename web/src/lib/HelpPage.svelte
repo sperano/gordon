@@ -71,19 +71,21 @@
 	</p>
 	<ul>
 		<li>
-			<strong>Start</strong>: the task page's Start button, the drawer's own Start, or a saved idea's <strong>Start
-			Now</strong> button on its card (sends at once: there is no plan to miss). Dragging a card into the
+			<strong>Start</strong>: the task page's Start button, the drawer's own Start, or a saved idea's <strong>Dispatch</strong>
+			button on its card (sends at once: there is no plan to miss). Dragging a card into the
 			<em>running</em> lane opens its drawer on its resolved settings instead of starting it at once, so a plan
 			ready for review is never approved sight unseen by a drag. In the new-task form, <kbd>Ctrl</kbd>+<kbd>Enter</kbd>
-			is Plan Now, which has the project's session weigh the idea without starting anything; <kbd>Enter</kbd> only
-			adds a line to the idea field, and starting at once (a chat task is sent) takes an explicit click on the
-			form's own mode-named send button (<strong>Chat now</strong> or <strong>Do now</strong>), with no shortcut.
+			is Plan, which has the project's session weigh the idea without starting anything; <kbd>Enter</kbd> only
+			adds a line to the idea field, and starting at once takes an explicit click on the form's
+			<strong>Dispatch</strong>, with no shortcut. The form has no mode to pick: Plan and Dispatch make a code
+			task, or an ops task once its <strong>Ops target</strong> names a target (Plan then waits for the target to be
+			cleared); a chat task comes from the quick-add line's <code>*chat</code>.
 		</li>
 		<li>
-			<strong>Plan Now</strong>: a saved idea (a do task in the backlog, not archived, deleted or awaiting approval,
+			<strong>Plan</strong>: a saved idea (a do task in the backlog, not archived, deleted or awaiting approval,
 			never planned or with its last planning request cancelled, no plan approved and no run recorded) offers it
-			beside Start, on its board card and in its task page's command row, when its project has an ask session; it
-			asks that session for a plan without starting anything. Plan Now goes once a plan is requested or a start is;
+			beside Dispatch on its board card and beside Start in its task page's command row, when its project has an
+			ask session; it asks that session for a plan without starting anything. Plan goes once a plan is requested or a start is;
 			while the request is under way the board card offers neither, but the task page keeps Start until a start is
 			requested, its plan answered or not (a start then supersedes the request).
 		</li>
@@ -174,10 +176,10 @@
 	<h2 id="plan-now">{SECTIONS[4].title}</h2>
 	<p>
 		Not sure what a task takes yet? Write it as free text ("let's translate gordon to italian") and press
-		<kbd>Ctrl</kbd>+<kbd>Enter</kbd> on the quick-add line or in the new-task form (<strong>Plan Now</strong>, only in a
+		<kbd>Ctrl</kbd>+<kbd>Enter</kbd> on the quick-add line or in the new-task form (<strong>Plan</strong>, only in a
 		project with a chat lane). Gordon saves a do task in the backlog, the text as its description (its first line the
 		title when you gave none), and asks the project's session for a plan: nothing starts. On the quick-add line,
-		<kbd>Enter</kbd> saves the task for later instead and <kbd>Shift</kbd>+<kbd>Enter</kbd> starts it now.
+		<kbd>Enter</kbd> saves the task for later instead and <kbd>Shift</kbd>+<kbd>Enter</kbd> dispatches it.
 	</p>
 
 	<p>

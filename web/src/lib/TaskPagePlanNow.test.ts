@@ -1,4 +1,4 @@
-// The task page's Plan Now, beside Start in the command row as on the
+// The task page's Plan, beside Start in the command row as on the
 // board card of a saved idea: offered where planNowOffered says, sent
 // with planNow (no text), then no longer offered while Start stays until
 // a start is requested (the worker's start supersedes the request); the
@@ -67,7 +67,7 @@ function setup(t: Thread, outcomes: Record<string, Outcome> = {}, tasks = fakeAp
 }
 
 const tick = (ms = 0) => act(() => vi.advanceTimersByTimeAsync(ms));
-const planNowButton = () => screen.queryByRole('button', { name: 'Plan Now' });
+const planNowButton = () => screen.queryByRole('button', { name: 'Plan' });
 const startButton = () => screen.queryByRole('button', { name: 'Start' });
 const sentList = () => screen.queryByRole('list', { name: 'Commands sent' });
 
@@ -86,13 +86,13 @@ function runOf(state: string): RunSummary {
 	};
 }
 
-describe('TaskPage Plan Now', () => {
+describe('TaskPage Plan', () => {
 	afterEach(() => {
 		cleanup();
 		vi.useRealTimers();
 	});
 
-	it('offers Plan Now before Start on a saved idea, as the board card does', async () => {
+	it('offers Plan before Start on a saved idea, as the board card does', async () => {
 		vi.useFakeTimers();
 		setup(idea());
 		await tick();
@@ -102,7 +102,7 @@ describe('TaskPage Plan Now', () => {
 		expect(plan.nextElementSibling).toBe(start);
 	});
 
-	it('offers Plan Now again once the last request was superseded', async () => {
+	it('offers Plan again once the last request was superseded', async () => {
 		vi.useFakeTimers();
 		setup(idea({ planning: activity({ state: 'SUPERSEDED', reason: 'cancelled' }) }));
 		await tick();
@@ -129,14 +129,14 @@ describe('TaskPage Plan Now', () => {
 		],
 		['a task whose request failed', idea({ planning: activity({ state: 'FAILED', reason: 'turn-ended' }) })],
 		['a running task', thread()]
-	])('offers no Plan Now on %s', async (_name, t) => {
+	])('offers no Plan on %s', async (_name, t) => {
 		vi.useFakeTimers();
 		setup(t);
 		await tick();
 		expect(planNowButton()).toBeNull();
 	});
 
-	it('offers no Plan Now while the project options cannot be read, Start still', async () => {
+	it('offers no Plan while the project options cannot be read, Start still', async () => {
 		vi.useFakeTimers();
 		const tasks = fakeApi().api;
 		tasks.options.mockRejectedValue(new Error('boom'));
@@ -147,7 +147,7 @@ describe('TaskPage Plan Now', () => {
 		expect(startButton()).not.toBeNull();
 	});
 
-	it('reads no project options for a task Plan Now cannot apply to anyway', async () => {
+	it('reads no project options for a task Plan cannot apply to anyway', async () => {
 		vi.useFakeTimers();
 		const tasks = fakeApi().api;
 		setup(thread(), {}, tasks);
@@ -156,7 +156,7 @@ describe('TaskPage Plan Now', () => {
 	});
 
 	it.each<PlanningActivity['state']>(['WAITING_FOR_SESSION', 'PLANNING'])(
-		'offers Start but no Plan Now while a request is %s',
+		'offers Start but no Plan while a request is %s',
 		async (state) => {
 			vi.useFakeTimers();
 			setup(idea({ planning: activity({ state }) }));
@@ -168,7 +168,7 @@ describe('TaskPage Plan Now', () => {
 	);
 
 	it.each<PlanningActivity['state']>(['NEEDS_YOUR_ANSWER', 'PLAN_READY'])(
-		'offers Start but no Plan Now on a task its %s request holds waiting on you',
+		'offers Start but no Plan on a task its %s request holds waiting on you',
 		async (state) => {
 			vi.useFakeTimers();
 			setup(idea({ planning: activity({ state }) }, { status: 'WAITING_ON_YOU' }));
@@ -199,7 +199,7 @@ describe('TaskPage Plan Now', () => {
 		expect(startButton()).toBeNull();
 	});
 
-	it('sends startTask from the Start kept after Plan Now, then offers neither', async () => {
+	it('sends startTask from the Start kept after Plan, then offers neither', async () => {
 		vi.useFakeTimers();
 		const { commands } = setup(idea(), { k1: { state: 'recorded' }, k2: { state: 'recorded' } });
 		await tick();
@@ -227,7 +227,7 @@ describe('TaskPage Plan Now', () => {
 		expect(planNowButton()).toBeNull();
 		expect(startButton()).not.toBeNull();
 		expect(screen.getByRole('heading', { name: 'Planning' })).not.toBeNull();
-		// Its line gone, the request still pending: Plan Now does not come back.
+		// Its line gone, the request still pending: Plan does not come back.
 		await tick(CREATED_NOTICE_MS);
 		expect(sentList()).toBeNull();
 		expect(planNowButton()).toBeNull();

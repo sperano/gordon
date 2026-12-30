@@ -274,7 +274,7 @@ func TestTaskTokenInitializeGivesItsInstructions(t *testing.T) {
 		"queued: Gordon writes them shortly, and get_request_status reads what became of one. " +
 		"None of them writes to GitHub. When your task was filed in the wrong project, move it yourself with " +
 		"move_task instead of asking the owner to: the move applies once your run ends. edit_task changes a task's " +
-		"title, description, mode, agent, effort or priority (only the fields you give); get_task and " +
+		"title, description, agent, effort or priority (only the fields you give); get_task and " +
 		"list_subtasks read the priority, and create_task, create_subtask and create_subtasks take one. " +
 		"create_task files a standalone task, in any configured project, related to " +
 		"yours and left in its backlog for the owner. A do subtask you create waits for the owner's go; to continue " +

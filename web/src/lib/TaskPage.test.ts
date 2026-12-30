@@ -235,7 +235,7 @@ describe('TaskPage', () => {
 		expect(t.entries).toEqual([creationAsk, later]);
 	});
 
-	it("hides the creation's Plan Now from the rendered thread", async () => {
+	it("hides the creation's Plan from the rendered thread", async () => {
 		const creation = entry(1, {
 			source: 'gordon',
 			kind: 'owner_message',

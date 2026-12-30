@@ -224,7 +224,7 @@ func TestCancelPlanningOfAFailedRequest(t *testing.T) {
 	}
 }
 
-// TestStartSupersedesPlanning: Start Now while a request is open
+// TestStartSupersedesPlanning: Dispatch while a request is open
 // starts the task from its current idea and supersedes the request; a
 // start with no open request writes no planning.
 func TestStartSupersedesPlanning(t *testing.T) {

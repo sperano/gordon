@@ -413,7 +413,7 @@ labels, ntfy and auto-merge.
   approve-plan's decision, the keep recorded in the keep-plan's
   decision (`plan_keep.go`) and the original idea its `apply-plan` keeps;
   `plans.go`, `plans_read.go`),
-  a task's planning activity (`task_planning`: its latest Plan Now
+  a task's planning activity (`task_planning`: its latest Plan
   request and where it stands, written in the deciding command's
   transaction, by the ask lane and by the request's dead-letter;
   `planning.go`),
@@ -1190,21 +1190,23 @@ labels, ntfy and auto-merge.
   shows), parsed by the API as it is typed, never in the browser, each
   token a chip whose × makes it text again and a token that names nothing
   flagged on its chip and never
-  saved, Enter saving for later, Ctrl+Enter planning now (a non-do *mode
-  token refused), Shift+Enter starting now and Tab opening the
-  full form prefilled; the form (`src/lib/NewTaskForm.svelte`, also the page
+  saved, Enter saving for later, Ctrl+Enter planning (a non-do *mode
+  token refused), Shift+Enter dispatching and Tab opening the
+  full form prefilled (a *chat token listed as not carried: the form
+  makes code and ops tasks only); the form (`src/lib/NewTaskForm.svelte`, also the page
   `/new`): project and one idea field, no separate title (its provisional
   title the first non-blank line, `newtask.ts`'s `noticeTitle`, folded from a
   quick-add line's own title, `foldTitle`), relations picked by title or id
   (`src/lib/RelationPicker.svelte`), attachments, and a collapsible
-  *Execution settings* (agent, mode, effort, cores, memory, account and the
+  *Execution settings* (agent, ops target, effort, cores, memory, account and the
   flags, `src/lib/NewTaskExecutionSettings.svelte`) summarized by its
   resolved defaults. Three actions, each disabled with its reason beside it
-  when it cannot run (a blank idea disables them without one): *Save for later* (no agent required), *Plan Now*
+  when it cannot run (a blank idea disables them without one): *Save for later* (no agent required), *Plan*
   (primary, Ctrl+Enter, the `planNow` field, a project with an ask lane
-  required) and the send button, named after the mode (*Chat now*, *Do now*
-  for the others; a project's ask lane or ops targets stay reachable through
-  the mode selector, under Execution settings). One idempotency key per task
+  required, and no ops target picked) and *Dispatch* (sent at once). The
+  form has no mode selector: it always sends its mode, do, or ops once
+  the *Ops target* select (shown in a project an ops target covers) names
+  a target, whatever the project's default mode. One idempotency key per task
   kept across a retry in the project and action it was sent for (another
   project or action after a failure that may have stored it asks first),
   then `createTaskOutcome`

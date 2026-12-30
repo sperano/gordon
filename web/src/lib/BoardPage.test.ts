@@ -97,10 +97,10 @@ async function dragTo(title: string, to: string) {
 	await settle();
 }
 
-/** Clicks the Start Now button of the saved-idea card titled title: its
+/** Clicks the Dispatch button of the saved-idea card titled title: its
  * one direct action that sends at once, no drawer in the way. */
 async function clickStartNow(title: string) {
-	await fireEvent.click(within(card(title)).getByRole('button', { name: 'Start Now' }));
+	await fireEvent.click(within(card(title)).getByRole('button', { name: 'Dispatch' }));
 	await settle();
 }
 
@@ -430,28 +430,28 @@ describe('BoardPage', () => {
 		expect(load).toHaveBeenCalledTimes(2);
 	});
 
-	it('starts a task from its own Start Now button, then reads the board again', async () => {
+	it('starts a task from its own Dispatch button, then reads the board again', async () => {
 		const { load, send } = renderPage();
 		await settle();
 		await clickStartNow('Plan it');
 		expect(send.mock.calls).toEqual([['start', '1', 'key-1']]);
-		expect(screen.getByRole('status').textContent).toBe('Start of “Plan it” sent.');
+		expect(screen.getByRole('status').textContent).toBe('Dispatch of “Plan it” sent.');
 		expect(load).toHaveBeenCalledTimes(2);
 	});
 
-	it('sends Plan Now from its own Plan Now button', async () => {
+	it('sends Plan from its own Plan button', async () => {
 		const { send } = renderPage({
 			send: sender({ task: '1', command: 'plan-now', duplicate: false }),
 			loadOptions: vi.fn(async () => OPTIONS)
 		});
 		await settle();
-		await fireEvent.click(within(card('Plan it')).getByRole('button', { name: 'Plan Now' }));
+		await fireEvent.click(within(card('Plan it')).getByRole('button', { name: 'Plan' }));
 		await settle();
 		expect(send.mock.calls).toEqual([['planNow', '1', 'key-1']]);
-		expect(screen.getByRole('status').textContent).toBe('Plan Now of “Plan it” sent.');
+		expect(screen.getByRole('status').textContent).toBe('Plan of “Plan it” sent.');
 	});
 
-	it('reads the board until a Start Now leaves its column, then stops', async () => {
+	it('reads the board until a Dispatch leaves its column, then stops', async () => {
 		const { load } = renderPage({ load: loader(FULL, FULL, FULL, STARTED) });
 		await settle();
 		await clickStartNow('Plan it');
@@ -502,7 +502,7 @@ describe('BoardPage', () => {
 		});
 		await settle();
 		await clickStartNow('Plan it');
-		await fireEvent.click(within(card('Plan it')).getByRole('button', { name: 'Plan Now' }));
+		await fireEvent.click(within(card('Plan it')).getByRole('button', { name: 'Plan' }));
 		await settle();
 		expect(send.mock.calls.map((c) => c[2])).toEqual(['key-1', 'key-2']);
 	});

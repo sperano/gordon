@@ -178,7 +178,7 @@ describe("BoardCard planning and actions", () => {
     expect(shown.container.querySelector(".resolved")?.textContent).toBe("claude-opus · high · 2 cores · 8Gi");
   });
 
-  it("offers Plan Now and Start Now for a saved idea, each sending at once", async () => {
+  it("offers Plan and Dispatch for a saved idea, each sending at once", async () => {
     const onplan = vi.fn();
     const onstart = vi.fn();
     render(BoardCard, {
@@ -195,13 +195,13 @@ describe("BoardCard planning and actions", () => {
       ondragstart: () => {},
       ondragend: () => {},
     });
-    await fireEvent.click(screen.getByRole("button", { name: "Plan Now" }));
-    await fireEvent.click(screen.getByRole("button", { name: "Start Now" }));
+    await fireEvent.click(screen.getByRole("button", { name: "Plan" }));
+    await fireEvent.click(screen.getByRole("button", { name: "Dispatch" }));
     expect(onplan).toHaveBeenCalledTimes(1);
     expect(onstart).toHaveBeenCalledTimes(1);
   });
 
-  it("offers only Start Now for a saved idea whose project has no ask lane", () => {
+  it("offers only Dispatch for a saved idea whose project has no ask lane", () => {
     render(BoardCard, {
       task: summary({ status: "BACKLOG", project: "wiki", title: "Improve search" }),
       parent: undefined,
@@ -216,8 +216,8 @@ describe("BoardCard planning and actions", () => {
       ondragstart: () => {},
       ondragend: () => {},
     });
-    expect(screen.queryByRole("button", { name: "Plan Now" })).toBeNull();
-    expect(screen.getByRole("button", { name: "Start Now" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Plan" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Dispatch" })).toBeTruthy();
   });
 
   it("links its one contextual action for a status with no planning request", () => {

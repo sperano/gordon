@@ -101,39 +101,39 @@ describe('cardBadge', () => {
 describe('cardActions', () => {
 	const task = { id: '1', title: 'Fix it', status: 'BACKLOG' as const, mode: 'DO' as const, archived: false };
 
-	it('offers Plan Now and Start Now for a saved idea with no planning request', () => {
+	it('offers Plan and Dispatch for a saved idea with no planning request', () => {
 		expect(cardActions(task, undefined, undefined, [], undefined, true)).toEqual([
-			{ kind: 'planNow', label: 'Plan Now' },
-			{ kind: 'startNow', label: 'Start Now' }
+			{ kind: 'planNow', label: 'Plan' },
+			{ kind: 'startNow', label: 'Dispatch' }
 		]);
 	});
 
 	it('offers the same pair once a planning request is superseded: a fresh idea again', () => {
 		expect(cardActions(task, planning('SUPERSEDED'), undefined, [], undefined, true)).toEqual([
-			{ kind: 'planNow', label: 'Plan Now' },
-			{ kind: 'startNow', label: 'Start Now' }
+			{ kind: 'planNow', label: 'Plan' },
+			{ kind: 'startNow', label: 'Dispatch' }
 		]);
 	});
 
-	it('offers Review plan, not Plan Now or Start Now, for a Backlog task whose plan was kept for later', () => {
+	it('offers Review plan, not Plan or Dispatch, for a Backlog task whose plan was kept for later', () => {
 		const kept: PlanningActivity = { ...planning('SUPERSEDED'), reason: 'kept' };
 		expect(cardActions(task, kept, undefined, [], undefined, true)).toEqual([
 			{ kind: 'link', label: 'Review plan', href: '/tasks/1' }
 		]);
 	});
 
-	it('offers only Start Now for a saved idea whose project has no ask lane, or while that is unknown', () => {
-		expect(cardActions(task, undefined, undefined, [], undefined, false)).toEqual([{ kind: 'startNow', label: 'Start Now' }]);
-		expect(cardActions(task, undefined, undefined, [])).toEqual([{ kind: 'startNow', label: 'Start Now' }]);
+	it('offers only Dispatch for a saved idea whose project has no ask lane, or while that is unknown', () => {
+		expect(cardActions(task, undefined, undefined, [], undefined, false)).toEqual([{ kind: 'startNow', label: 'Dispatch' }]);
+		expect(cardActions(task, undefined, undefined, [])).toEqual([{ kind: 'startNow', label: 'Dispatch' }]);
 	});
 
 	it.each([
 		['an ops task', { mode: 'OPS' as const }],
 		['an archived task', { archived: true }],
 		['a deleted task', { deleted: true }]
-	])('offers only Start Now for %s, which Gordon refuses to plan', (_name, change) => {
+	])('offers only Dispatch for %s, which Gordon refuses to plan', (_name, change) => {
 		expect(cardActions({ ...task, ...change }, undefined, undefined, [], undefined, true)).toEqual([
-			{ kind: 'startNow', label: 'Start Now' }
+			{ kind: 'startNow', label: 'Dispatch' }
 		]);
 	});
 
@@ -146,7 +146,7 @@ describe('cardActions', () => {
 		]);
 	});
 
-	it('offers Open task once a planning request failed: Plan Now is asked again from the task page', () => {
+	it('offers Open task once a planning request failed: Plan is asked again from the task page', () => {
 		expect(cardActions(task, planning('FAILED'), undefined, [])).toEqual([{ kind: 'link', label: 'Open task', href: '/tasks/1' }]);
 	});
 
@@ -189,7 +189,7 @@ describe('cardActions', () => {
 		]);
 	});
 
-	it("offers Review parent plan for an agent's proposed subtask, never Start Now or Plan Now", () => {
+	it("offers Review parent plan for an agent's proposed subtask, never Dispatch or Plan", () => {
 		const proposed = { ...task, status: 'BACKLOG' as const, awaitingApproval: true };
 		expect(cardActions(proposed, undefined, undefined, [], { id: '9', title: 'Italian support' })).toEqual([
 			{ kind: 'link', label: 'Review parent plan', href: '/tasks/9' }

@@ -21,7 +21,7 @@ const workstationInstructions = "Gordon's task tools for the owner's workstation
 	"in the project it names, related to no task. A call reads the named task and the tasks directly related " +
 	"to it (name a related task as task_id to read it); the write tools write on the named task and are queued: Gordon writes " +
 	"them shortly, your replies and edits under your agent's name, and get_request_status reads what became of any write except create_task. None of them writes to GitHub itself. " +
-	"edit_task changes the named task's title, description, mode, agent, effort or priority (only the fields you " +
+	"edit_task changes the named task's title, description, agent, effort or priority (only the fields you " +
 	"give), whatever its project or creator; get_task and list_subtasks read the priority, and the create tools " +
 	"take one. The lifecycle " +
 	"tools (start_task, cancel_task, restart_task, close_task, complete_task, delete_task) send the owner's command, under " +

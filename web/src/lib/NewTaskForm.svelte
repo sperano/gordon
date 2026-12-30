@@ -3,7 +3,7 @@
 	import type { Outcome } from './commands';
 	import { boardHref } from './board';
 	import { isBranch } from './branch';
-	import { modeLabel, sendLabel } from './inbox';
+	import { DISPATCH, opsTargetLabel } from './inbox';
 	import { coresLabel, memoryLabel } from './resources';
 	import { noticeOutro } from './motion';
 	import NewTaskExecutionSettings from './NewTaskExecutionSettings.svelte';
@@ -14,6 +14,7 @@
 		emptyDraft,
 		failure,
 		foldTitle,
+		formDraft,
 		MAX_RELATIONS,
 		noticeTitle,
 		PLAN_NOW,
@@ -71,7 +72,11 @@
 	// option: a later initial is another form's.
 	let draft = $state<Draft>(
 		untrack(() =>
-			foldTitle(settle({ ...initial, relations: [...initial.relations], attachments: [...initial.attachments] }, options))
+			foldTitle(
+				formDraft(
+					settle({ ...initial, relations: [...initial.relations], attachments: [...initial.attachments] }, options)
+				)
+			)
 		)
 	);
 	/** The files being uploaded, and why the last ones added could not be. */
@@ -97,16 +102,15 @@
 	const project = $derived(projectOptions(options, draft.project));
 	const agentName = $derived(draft.agent === '' ? (project?.defaultAgent ?? 'the default agent') : draft.agent);
 	const ideaTitle = $derived(noticeTitle(draft));
-	const send = $derived(sendLabel(draft.mode));
 	const sendHint = $derived(
-		draft.mode === 'ASK'
-			? `${send} sends the description (the title without one) to ${draft.project}'s chat session.`
-			: `${send} starts ${agentName} on the task.`
+		draft.mode === 'OPS' && draft.opsTarget !== ''
+			? `${DISPATCH} starts ${agentName} on the ${opsTargetLabel(draft.opsTarget)} ops task.`
+			: `${DISPATCH} starts ${agentName} on the task.`
 	);
 	/** The execution settings' summary, with the resolved defaults, shown
 	 * on the collapsible's summary line. */
 	const settingsSummary = $derived(
-		`${agentName} · ${modeLabel(draft.mode)} · ${coresLabel(project?.cores ?? [], draft.cores || null)} · ` +
+		`${agentName} · ${draft.mode === 'OPS' && draft.opsTarget !== '' ? `ops ${opsTargetLabel(draft.opsTarget)} · ` : ''}${coresLabel(project?.cores ?? [], draft.cores || null)} · ` +
 			memoryLabel(project?.memory ?? [], draft.memory || null)
 	);
 	const saveProblem = $derived(draftProblem(draft, options, false));
@@ -115,7 +119,7 @@
 	const taken = $derived(draft.relations.map((r) => r.task));
 
 	function projectChanged() {
-		draft = reproject(draft, options);
+		draft = formDraft(reproject(draft, options));
 	}
 
 	// svelte-ignore state_referenced_locally
@@ -315,8 +319,8 @@
 		clearTimeout(fade);
 	});
 
-	/** Ctrl/Cmd+Enter is Plan Now; the form's own Enter (in the idea field)
-	 * stays a newline. Start Now takes an explicit click: no shortcut. */
+	/** Ctrl/Cmd+Enter is Plan; the form's own Enter (in the idea field)
+	 * stays a newline. Dispatch takes an explicit click: no shortcut. */
 	function keydown(e: KeyboardEvent) {
 		if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
 			e.preventDefault();
@@ -341,7 +345,7 @@
 >
 	{#if notCarried.length > 0}
 		<div class="not-carried" role="alert">
-			<p>The line had tokens that name nothing; they are not in this form:</p>
+			<p>Some of the line's tokens are not in this form:</p>
 			<ul>
 				{#each notCarried as item (item)}
 					<li>{item}</li>
@@ -476,7 +480,7 @@
 				aria-keyshortcuts="Control+Enter Meta+Enter"
 				onclick={() => submit(PLAN_NOW)}
 			>
-				Plan Now
+				Plan
 			</button>
 			{#if planNowProblem !== '' && planNowProblem !== BLANK_IDEA}
 				<p class="problem">{planNowProblem}</p>
@@ -484,7 +488,7 @@
 		</div>
 		<div class="action">
 			<button type="button" disabled={busy || uploading.length > 0 || startProblem !== ''} onclick={() => submit(true)}
-				>{send}</button
+				>{DISPATCH}</button
 			>
 			{#if startProblem !== '' && startProblem !== BLANK_IDEA}
 				<p class="problem">{startProblem}</p>

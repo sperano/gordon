@@ -31,20 +31,24 @@ func TestEditTaskQueuesThePatch(t *testing.T) {
 		name, args string
 		task       int64
 		edit       event.CommandEditFields
+		note       string
 	}{
-		{"priority", `{"priority":"high"}`, ownTask, event.CommandEditFields{Priority: ep("high")}},
+		{"priority", `{"priority":"high"}`, ownTask, event.CommandEditFields{Priority: ep("high")}, editNote},
 		{"priority normal, own task by id", `{"task_id":7,"priority":"normal"}`, ownTask,
-			event.CommandEditFields{Priority: ep("normal")}},
-		{"every field", `{"title":"T","description":"","mode":"do","agent":"codex","effort":"","priority":"low"}`, ownTask,
-			event.CommandEditFields{Title: ep("T"), Description: ep(""), Mode: ep("do"), Agent: ep("codex"), Effort: ep(""),
-				Priority: ep("low")}},
-		{"created subtask", `{"task_id":9,"title":"Sub"}`, 9, event.CommandEditFields{Title: ep("Sub")}},
+			event.CommandEditFields{Priority: ep("normal")}, editNote},
+		{"every field", `{"title":"T","description":"","agent":"codex","effort":"","priority":"low"}`, ownTask,
+			event.CommandEditFields{Title: ep("T"), Description: ep(""), Agent: ep("codex"), Effort: ep(""),
+				Priority: ep("low")}, editNote},
+		{"a tolerated do mode, ignored and said so", `{"mode":"do","priority":"low"}`, ownTask,
+			event.CommandEditFields{Priority: ep("low")}, editNote +
+				" The mode sent was ignored: edit_task no longer changes a task's mode, and the task keeps the one it has."},
+		{"created subtask", `{"task_id":9,"title":"Sub"}`, 9, event.CommandEditFields{Title: ep("Sub")}, editNote},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			f, cmds := withMoves(t)
 			got := accepted(t, f.call(ToolEditTask, c.args))
-			if got != (Accepted{TaskID: c.task, RequestID: "r1", Note: editNote}) {
-				t.Errorf("answer %+v, want task %d under r1 with the edit note", got, c.task)
+			if got != (Accepted{TaskID: c.task, RequestID: "r1", Note: c.note}) {
+				t.Errorf("answer %+v, want task %d under r1 with note %q", got, c.task, c.note)
 			}
 			want := []event.Command{{Key: "mcp-edit_task-r1", Task: c.task, Name: event.CommandEdit, Edit: &c.edit,
 				Author: "claude-opus"}}
@@ -73,8 +77,9 @@ func TestEditTaskRequestIDReplay(t *testing.T) {
 // queued.
 func TestEditTaskInvalid(t *testing.T) {
 	for _, c := range []struct{ args, want string }{
-		{`{}`, "edit_task changes at least one of title, description, mode, agent, effort, priority"},
-		{`{"request_id":"e1"}`, "edit_task changes at least one of title, description, mode, agent, effort, priority"},
+		{`{}`, "edit_task changes at least one of title, description, agent, effort, priority"},
+		{`{"request_id":"e1"}`, "edit_task changes at least one of title, description, agent, effort, priority"},
+		{`{"mode":"do"}`, "edit_task changes at least one of title, description, agent, effort, priority"},
 		{`{"priority":"medium"}`, `priority "medium": must be one of [low normal high urgent]`},
 		{`{"priority":"none"}`, `priority "none": must be one of [low normal high urgent]`},
 		{`{"priority":""}`, `priority "": must be one of [low normal high urgent]`},
@@ -138,27 +143,27 @@ func TestWorkstationEditsTheNamedTask(t *testing.T) {
 	}
 }
 
-// TestEditTaskSchema: edit_task names every field and the allowed
-// priorities and modes, requires none, and says which fields a live run
+// TestEditTaskSchema: edit_task names every field but mode, which it
+// no longer offers, and the allowed priorities, requires none, and says which fields a live run
 // or an open pull request refuses.
 func TestEditTaskSchema(t *testing.T) {
 	props := editTaskTool.InputSchema["properties"].(map[string]any)
-	for _, k := range []string{"task_id", "request_id", "title", "description", "mode", "agent", "effort", "priority"} {
+	for _, k := range []string{"task_id", "request_id", "title", "description", "agent", "effort", "priority"} {
 		if _, ok := props[k]; !ok {
 			t.Errorf("edit_task lacks %s", k)
 		}
 	}
-	if len(props) != 8 || editTaskTool.InputSchema["required"] != nil {
+	if len(props) != 7 || editTaskTool.InputSchema["required"] != nil {
 		t.Errorf("properties %v, required %v", props, editTaskTool.InputSchema["required"])
 	}
 	if got := props["priority"].(map[string]any)["enum"]; !reflect.DeepEqual(got, []string{"low", "normal", "high", "urgent"}) {
 		t.Errorf("priority enum %v", got)
 	}
-	if got := props["mode"].(map[string]any)["enum"]; !reflect.DeepEqual(got, []string{"do"}) {
-		t.Errorf("mode enum %v", got)
+	if _, ok := props["mode"]; ok {
+		t.Error("edit_task still offers mode")
 	}
 	for _, s := range []string{"title, description (Markdown", "and priority are written whatever the task's state",
-		"mode, agent and effort", "refused while an agent run of the task is live", "pull request is open"} {
+		"agent and effort, which a run takes", "refused while an agent run of the task is live", "pull request is open"} {
 		if !strings.Contains(editTaskTool.Description, s) {
 			t.Errorf("description %q lacks %q", editTaskTool.Description, s)
 		}

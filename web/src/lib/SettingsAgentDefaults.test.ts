@@ -50,14 +50,14 @@ describe('default agent settings', () => {
 			'gpt-sol (ask-gordon-gpt)'
 		]);
 		expect(options('Planning agent')[0]).toBe('[Global setting (none: claude-fable, the ask Session)]');
-		expect(answering()).toContain('go to ask-gordon (claude-fable), Plan Now and ask-first to ask-gordon (claude-fable).');
+		expect(answering()).toContain('go to ask-gordon (claude-fable), Plan and ask-first to ask-gordon (claude-fable).');
 	});
 
 	it('names a global agent the project follows, or why its ask Session answers instead', async () => {
 		await mount(page({ global: globalSettings({ agentDefaults: { implementation: null, chat: 'gpt-sol', plan: 'deepseek' } }) }));
 		expect(options('Chat agent')[0]).toBe('[Global setting (gpt-sol)]');
 		expect(options('Planning agent')[0]).toBe('[Global setting (deepseek has no Session here: claude-fable, the ask Session)]');
-		expect(answering()).toContain('go to ask-gordon-gpt (gpt-sol), Plan Now and ask-first to ask-gordon (claude-fable).');
+		expect(answering()).toContain('go to ask-gordon-gpt (gpt-sol), Plan and ask-first to ask-gordon (claude-fable).');
 	});
 
 	it("saves the project's chat and planning agents, and null to follow the global one again", async () => {
@@ -70,7 +70,7 @@ describe('default agent settings', () => {
 			['gpt-sol', 'claude-fable'],
 			[null, 'claude-fable']
 		]);
-		expect(answering()).toContain('go to ask-gordon (claude-fable), Plan Now and ask-first to ask-gordon (claude-fable).');
+		expect(answering()).toContain('go to ask-gordon (claude-fable), Plan and ask-first to ask-gordon (claude-fable).');
 	});
 
 	it('keeps a stored agent no Session runs any more, and refuses to save it', async () => {

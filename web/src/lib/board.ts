@@ -7,6 +7,7 @@
 // direct action or a drag sends.
 import { graphql, type Fetch } from './api';
 import { PLAN_NOW_MUTATION, type Receipt } from './commands';
+import { DISPATCH } from './inbox';
 import type { PlanningActivity } from './planning';
 import type { PullRequest, TaskStatus, TaskSummary } from './thread';
 
@@ -133,8 +134,8 @@ export function markLabel(mark: ProjectMark, entry: ProjectEntry): string {
 	return entry.archived ? 'Unarchive project' : 'Archive project';
 }
 
-/** A command a card's own direct action sends: Start Now (startTask) and
- * Plan Now (planNow) send at once, with no confirmation of their own (a
+/** A command a card's own direct action sends: Dispatch (startTask) and
+ * Plan (planNow) send at once, with no confirmation of their own (a
  * saved idea with no plan under way has none to lose). Every other
  * command (closing, cancelling, or starting a task that might have an
  * unapproved plan) goes through the task drawer instead, which shows what
@@ -216,7 +217,7 @@ export function boardHref(project: string | null): string {
 
 /** What the page says once a card's direct action is stored. */
 export function commandMessage(command: BoardCommand, task: Pick<TaskSummary, 'title'>, duplicate: boolean): string {
-	const verb = command === 'start' ? 'Start' : 'Plan Now';
+	const verb = command === 'start' ? DISPATCH : 'Plan';
 	return duplicate ? `${verb} of “${task.title}” was already sent.` : `${verb} of “${task.title}” sent.`;
 }
 

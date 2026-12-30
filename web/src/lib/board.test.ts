@@ -262,9 +262,9 @@ describe('boardHref', () => {
 describe('commandMessage', () => {
 	it('says the command was sent, or already sent', () => {
 		const t = { title: 'Fix it' };
-		expect(commandMessage('start', t, false)).toBe('Start of “Fix it” sent.');
-		expect(commandMessage('planNow', t, false)).toBe('Plan Now of “Fix it” sent.');
-		expect(commandMessage('start', t, true)).toBe('Start of “Fix it” was already sent.');
+		expect(commandMessage('start', t, false)).toBe('Dispatch of “Fix it” sent.');
+		expect(commandMessage('planNow', t, false)).toBe('Plan of “Fix it” sent.');
+		expect(commandMessage('start', t, true)).toBe('Dispatch of “Fix it” was already sent.');
 	});
 });
 
