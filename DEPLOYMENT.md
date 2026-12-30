@@ -4885,7 +4885,8 @@ file's top-level `global_session` uses the ask Session contract:
 ```
 
 The router reads the task's `origin` before its project: on the global
-chat task it takes `ask` alone, posted to `global_session`, and refuses
+chat task it takes `ask`, posted to `global_session`, and
+`restart-session` (see "Restarting a chat's Session"), and refuses
 every other command (start, set-agent, modes, relations, move, close,
 delete...) as `global-task`. The ask is a `chat-session` action valued
 `<task id>/<command key>` whose detail names the task; its owner message
@@ -4943,8 +4944,8 @@ no task in particular. Its first open (`openProjectChat`) creates it,
 through the function `project_chat_task(text)` (v2 migration
 `202612212247_project_chat_task.sql`, which also allows the origin and
 a partial unique index of one per project). As on the global chat task,
-the router takes `ask` alone and refuses every other command as
-`project-chat-task`; Gordon never writes its status, and the board, the
+the router takes `ask` and `restart-session` (see "Restarting a chat's
+Session") and refuses every other command as `project-chat-task`; Gordon never writes its status, and the board, the
 inbox, the search and the project lists leave it out. The ask is an
 ordinary ask of the project (`ask-session` action, per-ask MCP token,
 refused `ask-lane-off` without an `ask_session`), its detail marked
@@ -5080,11 +5081,15 @@ way: a stuck turn is what it is for), each attempt:
 4. Records the notice `Session <name> restarted: ...` (detail
    `session-restarted`; nothing to restart: `session-restart-skipped`),
    key `session-restart/<session>/<value>`, author `policy.service_user`,
-   in the chat's thread.
+   in the chat's thread. Only a pod this attempt deleted is said deleted,
+   with a turn cut off; a pod gone, being deleted or made again meanwhile
+   is said already replaced, and a pod created after the command is said
+   left running.
 
 A read or delete the API server refuses (a missing right) records a
-notice quoting the refusal (detail `session-restart-refused`, the key
-ending `/refused`) and gives up; any other failure is retried with the
+notice quoting the refusal and naming the right it lacks (to read
+Sessions, read pods or delete pods; detail `session-restart-refused`,
+the key ending `/refused`) and gives up; any other failure is retried with the
 outbox's backoff. The Kelos request metrics count the pod's read and
 delete as `get-pod` and `delete-pod`.
 

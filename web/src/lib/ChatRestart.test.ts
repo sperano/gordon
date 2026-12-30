@@ -83,6 +83,24 @@ describe('ChatRestart', () => {
 		expect(screen.getByRole('status').textContent).toBe('Restart sent: the thread says when it is done.');
 	});
 
+	it('keeps the key of a failed send across a Cancel', async () => {
+		const restart = vi
+			.fn<(key: string) => Promise<Receipt>>()
+			.mockRejectedValueOnce(new Error('timed out'))
+			.mockResolvedValueOnce(RECEIPT);
+		const { newKey } = setup('ask-sillage', restart);
+		await fireEvent.click(screen.getByRole('button', { name: 'Restart session' }));
+		await fireEvent.click(screen.getByRole('button', { name: 'Restart' }));
+		await settle();
+		await fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+		expect(screen.queryByRole('alert')).toBeNull();
+		await fireEvent.click(screen.getByRole('button', { name: 'Restart session' }));
+		await fireEvent.click(screen.getByRole('button', { name: 'Restart' }));
+		await settle();
+		expect(restart.mock.calls).toEqual([['k1'], ['k1']]);
+		expect(newKey).toHaveBeenCalledTimes(1);
+	});
+
 	it('sends a later restart under a new key', async () => {
 		const restart = vi.fn(async () => RECEIPT);
 		setup('ask-sillage', restart);

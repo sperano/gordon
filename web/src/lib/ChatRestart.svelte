@@ -19,7 +19,10 @@
 	type Phase = 'idle' | 'confirming' | 'sending' | 'sent';
 	let phase = $state<Phase>('idle');
 	let error = $state<string | undefined>();
-	/** The key of the restart being sent: a retry after a failed answer reuses it, so the restart is stored once. */
+	/**
+	 * The key of the restart being sent: kept until a send succeeds, so a retry after a failed answer (one that may
+	 * have been stored), even after a Cancel, is stored once.
+	 */
 	let key: string | undefined;
 
 	const name = $derived(session === null ? "the chat's Session" : `Session ${session}`);
@@ -49,7 +52,6 @@
 	function keep() {
 		phase = 'idle';
 		error = undefined;
-		key = undefined;
 	}
 </script>
 

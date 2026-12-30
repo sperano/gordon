@@ -120,6 +120,12 @@ func wantNotice(t *testing.T, s *fakeStore, key, detail, body string) {
 const restartedBody = "Session ask-gordon restarted: its pod ask-gordon-0 was deleted, and Kelos starts a new one. " +
 	"Its workspace and this conversation are kept; a turn under way was cut off."
 
+const replacedBody = "Session ask-gordon restarted: its pod ask-gordon-0 was already gone or being replaced, " +
+	"and Kelos starts a new one. Its workspace and this conversation are kept."
+
+const freshBody = "Session ask-gordon restarted: its pod ask-gordon-0 started after the restart was requested, " +
+	"so it was left running. Its workspace and this conversation are kept."
+
 func TestRestartDeletesThePodByUID(t *testing.T) {
 	k := &fakeKelos{session: readySession(), pod: podCreated("p1", "2026-12-29T10:00:00Z")}
 	s := &fakeStore{}
@@ -143,7 +149,7 @@ func TestRestartRetriedAfterALostAnswerDeletesNoNewPod(t *testing.T) {
 	if len(k.deleted) != 0 {
 		t.Errorf("deleted %v, want none", k.deleted)
 	}
-	wantNotice(t, s, key, sessionrestart.DetailRestarted, restartedBody)
+	wantNotice(t, s, key, sessionrestart.DetailRestarted, freshBody)
 }
 
 func TestRestartDeletesAPodOfTheRequestsSecond(t *testing.T) {
@@ -184,7 +190,7 @@ func TestRestartOfAPodGoneOrGoingDeletesNothing(t *testing.T) {
 			if len(k.deleted) != 0 {
 				t.Errorf("deleted %v, want none", k.deleted)
 			}
-			wantNotice(t, s, key, sessionrestart.DetailRestarted, restartedBody)
+			wantNotice(t, s, key, sessionrestart.DetailRestarted, replacedBody)
 		})
 	}
 }
@@ -197,7 +203,7 @@ func TestRestartDeleteConflictIsARestart(t *testing.T) {
 	if err := run(t, k, s); err != nil {
 		t.Fatal(err)
 	}
-	wantNotice(t, s, key, sessionrestart.DetailRestarted, restartedBody)
+	wantNotice(t, s, key, sessionrestart.DetailRestarted, replacedBody)
 }
 
 func TestRestartWithNoPodWakesNothing(t *testing.T) {
@@ -244,11 +250,15 @@ func TestRestartRefusedGivesUpWithANotice(t *testing.T) {
 	}{
 		{"delete", &fakeKelos{session: readySession(), pod: podCreated("p1", "2026-12-29T10:00:00Z"), deleteErr: forbidden},
 			"Gordon could not restart Session ask-gordon (deleting pod ask-gordon-0: kelos delete-pod: HTTP 403: " +
-				"pods is forbidden): check the worker's rights on the Session's pod."},
+				"pods is forbidden): check the worker's right to delete pods."},
 		{"read", &fakeKelos{session: readySession(),
 			podErr: &kelos.Error{Op: "get-pod", Status: http.StatusForbidden, Message: "pods is forbidden"}},
 			"Gordon could not restart Session ask-gordon (reading pod ask-gordon-0: kelos get-pod: HTTP 403: " +
-				"pods is forbidden): check the worker's rights on the Session's pod."},
+				"pods is forbidden): check the worker's right to read pods."},
+		{"session", &fakeKelos{sessionErr: &kelos.Error{Op: "get-session", Status: http.StatusForbidden,
+			Message: "sessions is forbidden"}, pod: podCreated("p1", "2026-12-29T10:00:00Z")},
+			"Gordon could not restart Session ask-gordon (reading session ask-gordon: kelos get-session: HTTP 403: " +
+				"sessions is forbidden): check the worker's right to read Sessions."},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			s := &fakeStore{}
@@ -265,7 +275,8 @@ func TestRestartRefusedGivesUpWithANotice(t *testing.T) {
 }
 
 func TestRestartRefusalQuotesTheReasonCut(t *testing.T) {
-	long := strings.Repeat("x", sessionrestart.MaxReason+50)
+	// A multi-byte rune: a cut by bytes would split one.
+	long := strings.Repeat("é", sessionrestart.MaxReason+50)
 	k := &fakeKelos{session: readySession(), podErr: &kelos.Error{Op: "get-pod", Status: http.StatusForbidden, Message: long}}
 	s := &fakeStore{}
 	if err := run(t, k, s); !outcome.IsPermanent(err) {
@@ -273,13 +284,26 @@ func TestRestartRefusalQuotesTheReasonCut(t *testing.T) {
 	}
 	reason := []rune("reading pod ask-gordon-0: kelos get-pod: HTTP 403: " + long)
 	want := "Gordon could not restart Session ask-gordon (" + string(reason[:sessionrestart.MaxReason]) +
-		"…): check the worker's rights on the Session's pod."
+		"…): check the worker's right to read pods."
 	wantNotice(t, s, key+sessionrestart.RefusedKeySuffix, sessionrestart.DetailRefused, want)
 }
 
 func TestRestartServerErrorIsRetriedWithoutANotice(t *testing.T) {
 	unavailable := &kelos.Error{Op: "get-session", Status: http.StatusServiceUnavailable}
 	k := &fakeKelos{sessionErr: unavailable}
+	s := &fakeStore{}
+	err := run(t, k, s)
+	if err == nil || outcome.IsPermanent(err) || !errors.Is(err, unavailable) {
+		t.Fatalf("err %v, want a retried failure", err)
+	}
+	if len(s.entries) != 0 {
+		t.Errorf("entries %+v, want none", s.entries)
+	}
+}
+
+func TestRestartDeleteServerErrorIsRetriedWithoutANotice(t *testing.T) {
+	unavailable := &kelos.Error{Op: "delete-pod", Status: http.StatusServiceUnavailable}
+	k := &fakeKelos{session: readySession(), pod: podCreated("p1", "2026-12-29T10:00:00Z"), deleteErr: unavailable}
 	s := &fakeStore{}
 	err := run(t, k, s)
 	if err == nil || outcome.IsPermanent(err) || !errors.Is(err, unavailable) {

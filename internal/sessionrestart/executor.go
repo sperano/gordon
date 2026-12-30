@@ -32,13 +32,14 @@ const RefusedKeySuffix = "/refused"
 
 // The details of a restart's notices.
 const (
-	// DetailRestarted: the Session's pod was deleted (or one started
-	// after the request runs already).
+	// DetailRestarted: the Session's pod was deleted, was already gone
+	// or replaced, or started after the request (a restart's already).
 	DetailRestarted = "session-restarted"
 	// DetailSkipped: the Session had no pod to restart (missing, being
 	// deleted, suspended or not started).
 	DetailSkipped = "session-restart-skipped"
-	// DetailRefused: the API server refused the pod's read or delete.
+	// DetailRefused: the API server refused the Session's read, or the
+	// pod's read or delete.
 	DetailRefused = "session-restart-refused"
 )
 
@@ -119,31 +120,65 @@ func (e *Executor) restart(ctx context.Context, r restart) error {
 			"Session %s has no pod to restart (phase %s): its next message starts it.", r.session, phase(s)))
 	}
 	pod := s.Status.PodName
-	if err := e.deletePod(ctx, r, pod); err != nil {
+	state, err := e.deletePod(ctx, r, pod)
+	if err != nil {
 		return e.failed(ctx, r, err)
 	}
-	return e.record(ctx, r, r.key, DetailRestarted, fmt.Sprintf("Session %s restarted: its pod %s was deleted, and "+
-		"Kelos starts a new one. Its workspace and this conversation are kept; a turn under way was cut off.",
-		r.session, pod))
+	return e.record(ctx, r, r.key, DetailRestarted, restartedBody(state, r.session, pod))
+}
+
+// podState is what a restart found of the Session's pod.
+type podState int
+
+const (
+	// podDeleted: this attempt deleted it.
+	podDeleted podState = iota
+	// podReplaced: it was gone, being deleted, or made again between the
+	// read and the delete.
+	podReplaced
+	// podFresh: it started after the request, and was left running.
+	podFresh
+)
+
+// restartedBody is the restarted notice for what the attempt found: only
+// a pod it deleted cut a turn off.
+func restartedBody(state podState, session, pod string) string {
+	switch state {
+	case podReplaced:
+		return fmt.Sprintf("Session %s restarted: its pod %s was already gone or being replaced, and Kelos "+
+			"starts a new one. Its workspace and this conversation are kept.", session, pod)
+	case podFresh:
+		return fmt.Sprintf("Session %s restarted: its pod %s started after the restart was requested, so it "+
+			"was left running. Its workspace and this conversation are kept.", session, pod)
+	default:
+		return fmt.Sprintf("Session %s restarted: its pod %s was deleted, and Kelos starts a new one. "+
+			"Its workspace and this conversation are kept; a turn under way was cut off.", session, pod)
+	}
 }
 
 // deletePod deletes pod unless it is gone, going, or started after the
-// request (fresh).
-func (e *Executor) deletePod(ctx context.Context, r restart, pod string) error {
+// request (fresh), and says which.
+func (e *Executor) deletePod(ctx context.Context, r restart, pod string) (podState, error) {
 	p, err := e.Kelos.GetPod(ctx, pod)
 	switch {
 	case kelos.IsNotFound(err):
-		return nil
+		return podReplaced, nil
 	case err != nil:
-		return fmt.Errorf("reading pod %s: %w", pod, err)
-	case p.Metadata.DeletionTimestamp != "" || fresh(p, r.spec.RequestedAt):
-		return nil
+		return 0, fmt.Errorf("reading pod %s: %w", pod, err)
+	case p.Metadata.DeletionTimestamp != "":
+		return podReplaced, nil
+	case fresh(p, r.spec.RequestedAt):
+		return podFresh, nil
 	}
-	if err := e.Kelos.DeletePod(ctx, pod, p.Metadata.UID); err != nil && !kelos.IsConflict(err) {
-		return fmt.Errorf("deleting pod %s: %w", pod, err)
+	err = e.Kelos.DeletePod(ctx, pod, p.Metadata.UID)
+	switch {
+	case kelos.IsConflict(err):
+		return podReplaced, nil
+	case err != nil:
+		return 0, fmt.Errorf("deleting pod %s: %w", pod, err)
 	}
 	e.log().Info("session pod deleted for a restart", "session", r.session, "pod", pod, "uid", p.Metadata.UID)
-	return nil
+	return podDeleted, nil
 }
 
 // fresh reports a pod created after the restart was requested: a
@@ -165,12 +200,35 @@ func (e *Executor) failed(ctx context.Context, r restart, err error) error {
 	if !kelos.IsRefused(err) {
 		return err
 	}
-	body := fmt.Sprintf("Gordon could not restart Session %s (%s): check the worker's rights on the Session's pod.",
-		r.session, cut(err.Error()))
+	body := fmt.Sprintf("Gordon could not restart Session %s (%s): check the worker's right to %s.",
+		r.session, cut(err.Error()), refusedRight(err))
 	if werr := e.record(ctx, r, r.key+RefusedKeySuffix, DetailRefused, body); werr != nil {
 		return errors.Join(err, werr)
 	}
 	return outcome.Permanent(err)
+}
+
+// The Kelos client's operations a restart makes, as its errors name them.
+const (
+	opGetSession = "get-session"
+	opGetPod     = "get-pod"
+	opDeletePod  = "delete-pod"
+)
+
+// refusedRight names the worker's right the refused operation needs.
+func refusedRight(err error) string {
+	var ke *kelos.Error
+	if errors.As(err, &ke) {
+		switch ke.Op {
+		case opGetSession:
+			return "read Sessions"
+		case opGetPod:
+			return "read pods"
+		case opDeletePod:
+			return "delete pods"
+		}
+	}
+	return "read the Session and delete its pod"
 }
 
 // record records a notice of the restart in the chat task's thread.
