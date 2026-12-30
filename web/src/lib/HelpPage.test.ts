@@ -99,7 +99,7 @@ describe('HelpPage', () => {
 				'On the quick-add line, Enter saves the task for later instead and Shift+Enter starts it now.'
 		);
 		expect(then).toBe(
-			"Then, on the task's plan, approve and dispatch it (Approve and dispatch), ask for changes (Request changes), or keep it for later."
+			"Then, on the task's plan, approve and dispatch it (Approve and dispatch), ask for changes (Request changes), or keep it for later. Once you request changes, these actions hide until the revised plan is ready, and come back if the request is refused, fails or is cancelled."
 		);
 	});
 

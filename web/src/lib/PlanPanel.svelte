@@ -15,7 +15,9 @@
 	// (plan-changed), read from the command's own outcome, never retried
 	// blindly. Once approved, the panel keeps the revision's content for
 	// context and hides only its actions, below which the outcome line
-	// takes their place. It sits under the task description, so it does not
+	// takes their place. Once changes are requested (sent this visit, or
+	// the latest planning request still open: planRevisionAwaited), the
+	// actions hide until the revised plan is ready. It sits under the task description, so it does not
 	// repeat the idea it plans.
 	import { onDestroy, untrack } from 'svelte';
 	import Markdown from '../run/conversation/Markdown.svelte';
@@ -35,6 +37,7 @@
 		type PlanApproval,
 		type PlanRevision
 	} from './plan';
+	import { planningStamp, planRevisionAwaited, type PlanningActivity } from './planning';
 	import type { CoreChoice, MemoryChoice, TaskStatus } from './thread';
 
 	interface Props {
@@ -44,6 +47,8 @@
 		archived: boolean;
 		plan: PlanRevision | null;
 		approval: PlanApproval | null;
+		/** The task's latest planning request: while it is open, a revised plan is coming and the actions hide. */
+		planning?: PlanningActivity | null;
 		coreChoices: CoreChoice[];
 		memoryChoices: MemoryChoice[];
 		/** The task's project's new-task options, for the resolved agent and effort; undefined while not loaded. */
@@ -80,6 +85,7 @@
 		archived,
 		plan,
 		approval,
+		planning = null,
 		coreChoices,
 		memoryChoices,
 		project,
@@ -119,9 +125,23 @@
 	const decided = $derived(plan !== null && !planAwaitsDecision(plan, approval));
 	/** The revision shown is the one kept for later (keepPlan): Keep for later has nothing left to do, approval still applies. */
 	const kept = $derived(plan !== null && plan.keptAt !== null && !decided);
+	/** The latest planning request as it stood when changes were last sent this visit: until it moves on, the request just sent is not reflected yet. */
+	let planningAtSend = $state<string | null>(null);
+	/** Changes sent this visit on the revision shown, neither refused nor failed, and the planning request not yet seen to move on (a superseded or failed request since gives the actions back). */
+	const sentAwaitsRevision = $derived(
+		plan !== null &&
+			tracker.sent?.kind === 'request-changes' &&
+			tracker.sent.revision === plan.revision &&
+			(tracker.outcome.state === 'waiting' || tracker.outcome.state === 'recorded') &&
+			planningStamp(planning) === planningAtSend
+	);
+	/** Changes were requested on the revision shown (sentAwaitsRevision, or the open planning request): nothing is offered until the revised plan is ready. */
+	const awaitingRevision = $derived(plan !== null && !decided && (sentAwaitsRevision || planRevisionAwaited(planning)));
 	const brief = $derived(plan ? parseMarkdown(plan.brief) : []);
 	const resolved = $derived(plan && plan.shape === 'TASK' ? resolveChoices(plan.task, project, coreChoices, memoryChoices) : undefined);
 	const busy = $derived(sending || archived);
+
+	const PLAN_REVISION_AWAITED_TEXT = 'Changes requested: the project Session will answer with a revised plan.';
 
 	function send(kind: PlanCommandKind, revision: number, call: (key: string) => Promise<Receipt>, onsent?: () => void) {
 		if (busy) {
@@ -174,6 +194,7 @@
 			return;
 		}
 		const revision = plan.revision;
+		planningAtSend = planningStamp(planning);
 		send('request-changes', revision, (key) => call(id, key, text));
 		composing = false;
 	}
@@ -181,7 +202,8 @@
 	/**
 	 * The outcome line under the actions: the command's own refusal or
 	 * failure (plan-changed read as its own text), else, once recorded,
-	 * what the plan did; an approval already stored (a reload after
+	 * what the plan did (a request for changes only while its revision is
+	 * awaited); an approval already stored (a reload after
 	 * approving, with nothing sent this visit) reads the same way the
 	 * approve command's own recorded line would.
 	 */
@@ -189,6 +211,9 @@
 		if (!tracker.sent) {
 			if (decided && plan) {
 				return { text: planApprovedLine(plan.shape, status, openBlockers), tone: 'success' } as const;
+			}
+			if (awaitingRevision) {
+				return { text: PLAN_REVISION_AWAITED_TEXT, tone: 'neutral' } as const;
 			}
 			return kept ? ({ text: PLAN_KEPT_TEXT, tone: 'neutral' } as const) : undefined;
 		}
@@ -203,7 +228,8 @@
 			if (tracker.sent.kind === 'approve') {
 				return { text: planApprovedLine(plan?.shape ?? 'TASK', status, openBlockers), tone: 'success' } as const;
 			}
-			return { text: 'Sent: the project Session will answer with a revised plan.', tone: 'success' } as const;
+			// Once the request moved on (superseded, failed, or the revised plan shown), the line would be stale.
+			return awaitingRevision ? ({ text: 'Sent: the project Session will answer with a revised plan.', tone: 'success' } as const) : undefined;
 		}
 		if (tracker.outcome.state === 'unknown') {
 			return { text: 'Sent, but Gordon has not said what became of it: look at the task.', tone: 'neutral' } as const;
@@ -280,7 +306,7 @@
 				{#each plan.exclusions as e (e)}<li>{e}</li>{/each}
 			</ul>
 		{/if}
-		{#if !decided}
+		{#if !decided && !awaitingRevision}
 			{#if composing}
 				<form
 					class="composer"
