@@ -192,6 +192,13 @@ describe('TaskPage Plan Now', () => {
 		expect(startButton()).toBeNull();
 	});
 
+	it('offers no Start on an archived task its answered request holds waiting on you', async () => {
+		vi.useFakeTimers();
+		setup(idea({ planning: activity({ state: 'PLAN_READY' }) }, { status: 'WAITING_ON_YOU', archived: true }));
+		await tick();
+		expect(startButton()).toBeNull();
+	});
+
 	it('sends startTask from the Start kept after Plan Now, then offers neither', async () => {
 		vi.useFakeTimers();
 		const { commands } = setup(idea(), { k1: { state: 'recorded' }, k2: { state: 'recorded' } });
