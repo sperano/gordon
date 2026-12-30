@@ -49,6 +49,9 @@ func (a *API) subscribe(w http.ResponseWriter, r *http.Request) {
 	// shut w to it before net/http releases w.
 	cancel()
 	g.close()
+	if a.streamShut != nil {
+		a.streamShut()
+	}
 }
 
 // guardTicks are the token checks a GraphQL stream makes over its

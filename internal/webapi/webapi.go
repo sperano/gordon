@@ -115,8 +115,14 @@ type API struct {
 	// graphqlStream serves the GraphQL operations streamed as server-sent
 	// events (subscribe).
 	graphqlStream http.Handler
-	querySlots    chan struct{}
-	streamSlots   chan struct{}
+	// streamKeepalive is the interval of graphqlStream's keep-alive
+	// comments, as its transport was built with.
+	streamKeepalive time.Duration
+	// streamShut, when set (in tests), is called in subscribe once the
+	// stream's writer is shut, before subscribe returns.
+	streamShut  func()
+	querySlots  chan struct{}
+	streamSlots chan struct{}
 	// uploadSlots bounds the uploads stored at once.
 	uploadSlots chan struct{}
 	// newTicker paces the event streams (time.NewTicker but in tests).
@@ -138,8 +144,8 @@ func New(c Config) *API {
 	if c.Now == nil {
 		c.Now = time.Now
 	}
-	query, stream := newGraphQL(c, KeepaliveInterval)
-	return &API{cfg: c, graphql: query, graphqlStream: stream,
+	query, stream, sse := newGraphQL(c, KeepaliveInterval)
+	return &API{cfg: c, graphql: query, graphqlStream: stream, streamKeepalive: sse.KeepAlivePingInterval,
 		querySlots: make(chan struct{}, maxQueries), streamSlots: make(chan struct{}, maxStreams),
 		uploadSlots: make(chan struct{}, maxUploadsInFlight),
 		newTicker:   realTicker, done: make(chan struct{}), failures: newFailureLimiter(c.Now),

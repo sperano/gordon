@@ -47,8 +47,9 @@ const (
 // with introspection for the client's tooling and the complexity bound:
 // query answers one JSON body (transport.POST), stream answers server-sent
 // events (transport.SSE: a subscription, or any operation sent with
-// Accept: text/event-stream), with a comment every keepalive.
-func newGraphQL(c Config, keepalive time.Duration) (query, stream http.Handler) {
+// Accept: text/event-stream), with a comment every keepalive; sse is
+// the transport stream serves.
+func newGraphQL(c Config, keepalive time.Duration) (query, stream http.Handler, sse transport.SSE) {
 	r := &graph.Resolver{Store: c.Store, Routing: c.Routing, Owner: c.Owner, OnboardProject: c.OnboardProject,
 		TokensEnabled: c.TokensEnabled, Usage: c.Usage, Choices: c.Choices, Pods: c.Pods,
 		BuildsTicker: c.BuildsTicker, WebPushKey: c.WebPushKey}
@@ -62,7 +63,8 @@ func newGraphQL(c Config, keepalive time.Duration) (query, stream http.Handler) 
 		srv.AroundOperations(recordOperation)
 		return srv
 	}
-	return serve(transport.POST{}), serve(transport.SSE{KeepAlivePingInterval: keepalive})
+	sse = transport.SSE{KeepAlivePingInterval: keepalive}
+	return serve(transport.POST{}), serve(sse), sse
 }
 
 // recordOperation records the operation's name for the request's

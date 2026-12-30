@@ -304,7 +304,7 @@ const (
 )
 
 // lateWriter is a recorder that counts in late the writes and flushes
-// made once returned is set, after its handler returned.
+// made once returned is set, when subscribe shut its stream's writer.
 type lateWriter struct {
 	*httptest.ResponseRecorder
 	returned atomic.Bool
@@ -327,7 +327,9 @@ func (w *lateWriter) Flush() {
 
 func TestGraphQLStreamWritesNothingAfterItsHandlerReturns(t *testing.T) {
 	a := buildsAPI(&graphtest.Store{}, nil, nil)
-	_, a.graphqlStream = newGraphQL(a.cfg, raceKeepalive)
+	_, a.graphqlStream, _ = newGraphQL(a.cfg, raceKeepalive)
+	var current *lateWriter
+	a.streamShut = func() { current.returned.Store(true) }
 	h := a.Handler()
 	var late atomic.Int64
 	for round := range raceRounds {
@@ -336,14 +338,23 @@ func TestGraphQLStreamWritesNothingAfterItsHandlerReturns(t *testing.T) {
 		req.Header.Set("Content-Type", "application/json")
 		req.Header.Set("Accept", contentEventStream)
 		w := &lateWriter{ResponseRecorder: httptest.NewRecorder(), late: &late}
+		current = w
 		h.ServeHTTP(w, req)
-		w.returned.Store(true)
+		if !w.returned.Load() {
+			t.Fatalf("round %d: subscribe returned without shutting its writer", round)
+		}
 		if body := strings.ReplaceAll(w.Body.String(), ping, ""); body != typenameStream {
 			t.Fatalf("round %d: stream %q without its pings, want %q", round, body, typenameStream)
 		}
 	}
 	if n := late.Load(); n != 0 {
 		t.Fatalf("%d writes or flushes after the handler returned, want none", n)
+	}
+}
+
+func TestNewStreamsKeepAliveEveryKeepaliveInterval(t *testing.T) {
+	if got := buildsAPI(&graphtest.Store{}, nil, nil).streamKeepalive; got != KeepaliveInterval {
+		t.Errorf("stream keep-alive every %v, want %v", got, KeepaliveInterval)
 	}
 }
 
