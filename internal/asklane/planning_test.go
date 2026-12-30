@@ -30,9 +30,9 @@ const planNowWant = "Plan Now: read the task, its transcript (owner's notes: the
 	"across fields or restate the description, one short line per list item. Prefer one task when one pull " +
 	"request can deliver and verify the outcome; split only for independently reviewable outcomes, a necessary " +
 	"order or independent work. Pick agent, effort, cores and memory from list_agents with a one-sentence " +
-	"rationale: Sonnet only for very safe work (mechanical edits, docs, a pattern copied exactly), else Opus. " +
+	"rationale: Sonnet only for very safe work (mechanical edits, docs, a pattern copied exactly with no state, concurrency or cross-file invariants), else Opus. " +
 	"When a question blocks any sensible plan, ask it instead of proposing. Your reply, shown beside the plan, is at most " +
-	"two short lines and never restates it; when a question blocks the plan, the reply is that question alone. The owner's text, when " +
+	"two short lines and never restates it; say why only when the work is split; when a question blocks the plan, the reply is that question alone. The owner's text, when " +
 	"there is one, follows."
 
 // planSpec is spec as a planning request's.
