@@ -282,7 +282,7 @@ func TestProposePlanDefinition(t *testing.T) {
 	if tl.InputSchema["additionalProperties"] != false {
 		t.Error("additionalProperties is not false")
 	}
-	if !strings.Contains(tl.Description, "never approves, starts or creates anything") {
+	if !strings.Contains(tl.Description, "It starts and creates nothing") {
 		t.Errorf("description %q", tl.Description)
 	}
 }
