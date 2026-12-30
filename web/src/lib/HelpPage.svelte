@@ -83,8 +83,9 @@
 			<strong>Plan Now</strong>: a saved idea (a do task in the backlog, not archived, deleted or awaiting approval,
 			never planned or with its last planning request cancelled, no plan approved and no run recorded) offers it
 			beside Start, on its board card and in its task page's command row, when its project has an ask session; it
-			asks that session for a plan without starting anything. Neither is offered while its planning request is under
-			way.
+			asks that session for a plan without starting anything. Plan Now goes once a plan is requested or a start is;
+			while the request is under way the board card offers neither, but the task page keeps Start until a start is
+			requested, its plan answered or not (a start then supersedes the request).
 		</li>
 		<li>
 			<strong>Keep for later</strong>: a plan ready for review waits on you until you approve it, ask for changes,
