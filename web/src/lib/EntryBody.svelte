@@ -15,7 +15,7 @@
 
 	interface Props {
 		entry: Pick<Entry, 'source' | 'body'> & Partial<Pick<Entry, 'kind'>>;
-		/** Where the image references of a body are served; without it a Markdown body's stay text and an HTML body shows only copied attachments. */
+		/** Where the image references of a body are served; with it a body shows only those (any other image stays text); without it a Markdown body's stay text and an HTML body shows only copied attachments. */
 		images?: ImageSource;
 	}
 

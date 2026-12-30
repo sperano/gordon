@@ -16,7 +16,7 @@
 	interface Props {
 		description: string | null;
 		format: DescriptionFormat;
-		/** The task's attachments: the images a Markdown description names among them are shown. */
+		/** The task's attachments: the images a description (Markdown or HTML) names among them are shown. */
 		attachments?: Attachment[];
 		/** Writes the edited Markdown; without it the description is only read (an archived, planned or started task, no API). */
 		onsave?: (text: string) => Promise<void>;

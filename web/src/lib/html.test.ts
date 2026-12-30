@@ -67,14 +67,21 @@ describe('sanitize', () => {
 	});
 
 	it('shows an image the task\'s attachments serve from where they serve it', () => {
-		const images = (src: string) => (src === '/api/uploads/78' ? '/api/attachments/178' : null);
+		const served: Record<string, string> = { '/api/uploads/78': '/api/attachments/178', '/api/attachments/12': '/files/12' };
+		const images = (src: string) => served[src] ?? null;
 		expect(sanitize('<p><img src=" /api/uploads/78 " alt="image.png"></p>', images)).toEqual([
 			{ type: 'element', tag: 'p', children: [{ type: 'element', tag: 'img', src: '/api/attachments/178', alt: 'image.png', children: [] }] }
 		]);
 		expect(sanitize('<img src="/api/uploads/79" alt="gone">', images)).toEqual([text('[gone]')]);
 		expect(sanitize('<img src="/api/attachments/12" alt="shot">', images)).toEqual([
-			{ type: 'element', tag: 'img', src: '/api/attachments/12', alt: 'shot', children: [] }
+			{ type: 'element', tag: 'img', src: '/files/12', alt: 'shot', children: [] }
 		]);
+	});
+
+	it('shows an attachment the task\'s attachments do not serve as its alt text, like a Markdown body', () => {
+		const images = () => null;
+		expect(sanitize('<img src="/api/attachments/13" alt="gone">', images)).toEqual([text('[gone]')]);
+		expect(sanitize('<img src="/api/attachments/13">', images)).toEqual([]);
 	});
 
 	it('shows an upload\'s image as its alt text without the task\'s attachments', () => {

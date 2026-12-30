@@ -2,10 +2,11 @@
 // (DOMParser runs no script and loads nothing) and rebuilt from an
 // allowlist of elements, keeping only http(s) and mailto links, and the
 // images of and links to the copied attachments (/api/attachments/<id>,
-// same origin), and, given the task's attachments (an ImageSource), the
-// images of the uploads they were copied from (/api/uploads/<id>, which a
-// description written in the web app and rendered to HTML names). The
-// page renders the result as elements, never as markup.
+// same origin). Given the task's attachments (an ImageSource), it keeps
+// instead only the images they serve: those of the attachments the task
+// holds and of the uploads they were copied from (/api/uploads/<id>,
+// which a description written in the web app and rendered to HTML
+// names). The page renders the result as elements, never as markup.
 
 import type { ImageSource } from './descriptionimages';
 
@@ -81,9 +82,9 @@ export function withoutComments(markdown: string): string {
 	return markdown.replace(/<!--[\s\S]*?-->/g, '');
 }
 
-/** The safe nodes of an HTML fragment; with images, an image it answers
- * for (an upload or attachment of the task) is shown from where it
- * answers. */
+/** The safe nodes of an HTML fragment; with images, only an image they
+ * answer for (an upload or attachment the task holds) is shown, from
+ * where they answer, and any other stays its alt text. */
 export function sanitize(html: string, images?: ImageSource): HtmlNode[] {
 	const doc = new DOMParser().parseFromString(html, 'text/html');
 	return convert(doc.body.childNodes, 0, images);
@@ -127,12 +128,13 @@ function element(el: Element, depth: number, images: ImageSource | undefined): H
 	return [{ type: 'element', tag, children }];
 }
 
-/** img el as an image of a copied attachment or of one images serves,
- * else its alt text in brackets (nothing without one). */
+/** img el as an image: with images, of one they serve (from where they
+ * serve it), like a Markdown body's; without, of a copied attachment.
+ * Else its alt text in brackets (nothing without one). */
 function image(el: Element, images: ImageSource | undefined): HtmlNode[] {
 	const alt = el.getAttribute('alt') ?? '';
 	const src = el.getAttribute('src')?.trim() ?? '';
-	const served = images?.(src) ?? (ATTACHMENT_URL.test(src) ? src : null);
+	const served = images ? images(src) : ATTACHMENT_URL.test(src) ? src : null;
 	if (served !== null) {
 		return [{ type: 'element', tag: 'img', src: served, alt, children: [] }];
 	}
