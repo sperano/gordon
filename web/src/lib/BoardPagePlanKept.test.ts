@@ -63,7 +63,7 @@ describe('BoardPage, a kept plan', () => {
 		const card = cardIn('backlog');
 		expect(card.querySelector('.chip')?.textContent).toBe('Plan kept');
 		expect(within(card).getByRole('link', { name: 'Review plan' }).getAttribute('href')).toBe('/tasks/1');
-		expect(within(card).queryByRole('button', { name: 'Start Now' })).toBeNull();
-		expect(within(card).queryByRole('button', { name: 'Plan Now' })).toBeNull();
+		expect(within(card).queryByRole('button', { name: 'Dispatch' })).toBeNull();
+		expect(within(card).queryByRole('button', { name: 'Plan' })).toBeNull();
 	});
 });

@@ -1,14 +1,16 @@
 <script lang="ts">
-	import { modeLabel, opsTargetLabel } from './inbox';
+	import { opsTargetLabel, type OpsTarget } from './inbox';
 	import { choiceOptions, coresValue, noAccountLabel, noCoresLabel, noMemoryLabel } from './resources';
 	import {
 		accountsOf,
 		defaultEffortOf,
 		effortsOf,
+		formDraft,
 		NO_DEFAULT,
 		NO_DEFAULT_AGENT,
 		projectOptions,
 		settle,
+		withOpsTarget,
 		type Draft,
 		type NewTaskProject
 	} from './newtask';
@@ -36,8 +38,15 @@
 	);
 	const accountOptions = $derived(choiceOptions(accounts, noAccountLabel(accounts, NO_DEFAULT), (a) => a.name));
 
+	/** The Ops target select's none: the task is a code (DO) task. */
+	const NO_OPS_TARGET = 'none (code task)';
+
 	function changed() {
-		draft = settle(draft, options);
+		draft = formDraft(settle(draft, options));
+	}
+
+	function targetChanged(e: Event) {
+		draft = formDraft(settle(withOpsTarget(draft, (e.currentTarget as HTMLSelectElement).value as OpsTarget | ''), options));
 	}
 </script>
 
@@ -51,18 +60,11 @@
 			{/each}
 		</select>
 	</div>
-	<div class="field">
-		<label for={`${uid}-mode`}>Mode</label>
-		<select id={`${uid}-mode`} bind:value={draft.mode} onchange={changed}>
-			{#each project?.modes ?? [] as m (m)}
-				<option value={m}>{modeLabel(m)}</option>
-			{/each}
-		</select>
-	</div>
-	{#if draft.mode === 'OPS'}
+	{#if (project?.opsTargets ?? []).length > 0}
 		<div class="field">
 			<label for={`${uid}-target`}>Ops target</label>
-			<select id={`${uid}-target`} bind:value={draft.opsTarget}>
+			<select id={`${uid}-target`} value={draft.opsTarget} onchange={targetChanged}>
+				<option value="">{NO_OPS_TARGET}</option>
 				{#each project?.opsTargets ?? [] as target (target)}
 					<option value={target}>{opsTargetLabel(target)}</option>
 				{/each}

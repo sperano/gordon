@@ -23,11 +23,11 @@ function mount(project = 'gordon') {
 	return { created, stored };
 }
 
-describe('NewTaskForm Plan Now', () => {
+describe('NewTaskForm Plan', () => {
 	it('plans the idea now, named by its first line, starting nothing', async () => {
 		const { created, stored } = mount();
 		await fireEvent.input(screen.getByLabelText('Idea'), { target: { value: "let's translate gordon\nto italian" } });
-		await fireEvent.click(screen.getByRole('button', { name: /^Plan Now/ }));
+		await fireEvent.click(screen.getByRole('button', { name: /^Plan$/ }));
 		await settle();
 		expect(created.map((c) => [c.draft.title, c.draft.description, c.send])).toEqual([
 			['', "let's translate gordon\nto italian", 'plan-now']
@@ -46,9 +46,9 @@ describe('NewTaskForm Plan Now', () => {
 		expect(created.map((c) => c.send)).toEqual(['plan-now']);
 	});
 
-	it('names the button Plan Now without a visible shortcut, keeping it keyboard-discoverable', () => {
+	it('names the button Plan without a visible shortcut, keeping it keyboard-discoverable', () => {
 		mount();
-		const button = screen.getByRole('button', { name: 'Plan Now' });
+		const button = screen.getByRole('button', { name: 'Plan' });
 		expect(within(button).queryByText('Ctrl')).toBeNull();
 		expect(button.querySelector('kbd')).toBeNull();
 		expect(button.getAttribute('aria-keyshortcuts')).toBe('Control+Enter Meta+Enter');
@@ -65,10 +65,10 @@ describe('NewTaskForm Plan Now', () => {
 
 	it('is unavailable, with its reason beside it, in a project without an ask lane', () => {
 		mount('wiki');
-		const button = screen.getByRole<HTMLButtonElement>('button', { name: /^Plan Now/ });
+		const button = screen.getByRole<HTMLButtonElement>('button', { name: /^Plan$/ });
 		expect(button.disabled).toBe(true);
 		// The idea is blank too: the chat lane, checked first, is the reason shown.
-		expect(screen.getByText('wiki has no chat lane: Plan Now needs one.')).toBeTruthy();
+		expect(screen.getByText('wiki has no chat lane: Plan needs one.')).toBeTruthy();
 		expect(screen.queryByText('Write the idea.')).toBeNull();
 	});
 });

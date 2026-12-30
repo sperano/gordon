@@ -141,7 +141,7 @@ describe('NewTaskForm attachments', () => {
 		expect(screen.getByRole('alert').textContent).toBe('Wait for the attachments to finish uploading.');
 		finish({ id: '9', fileName: 'slow.png', size: 3 });
 		await settle();
-		await fireEvent.click(screen.getByRole('button', { name: 'Chat now' }));
+		await fireEvent.click(screen.getByRole('button', { name: 'Dispatch' }));
 		await settle();
 		expect(created[0]).toMatchObject({ send: true, draft: { attachments: [{ id: '9', fileName: 'slow.png', size: 3 }] } });
 	});

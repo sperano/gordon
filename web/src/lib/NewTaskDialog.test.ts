@@ -62,7 +62,7 @@ describe('NewTaskDialog', () => {
 		await settle();
 		const buttons = screen.getAllByRole('button');
 		const last = buttons[buttons.length - 1];
-		expect(last.textContent).toBe('Chat now');
+		expect(last.textContent).toBe('Dispatch');
 		last.focus();
 		const tab = new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true });
 		last.dispatchEvent(tab);

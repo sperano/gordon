@@ -4,7 +4,7 @@
 // which takes typed fields only.
 import { graphql, type Fetch } from "./api";
 import { outcomeFrom, type ApiOutcome, type Outcome } from "./commands";
-import type { OpsTarget, TaskMode } from "./inbox";
+import { modeLabel, type OpsTarget, type TaskMode } from "./inbox";
 import type { AccountChoice, CoreChoice, MemoryChoice } from "./thread";
 import { uploadFile, type UploadReceipt } from "./uploads";
 
@@ -231,9 +231,9 @@ export async function loadRelationTask(
   ).task;
 }
 
-/** The new-task views' Plan Now (the form's primary action, the quick-add
+/** The new-task views' Plan (the form's primary action, the quick-add
  * line's Ctrl+Enter), beside saving for later (false)
- * and starting now (true): the task is created as a DO task and its
+ * and Dispatch (true): the task is created as a DO task and its
  * project Session is asked for a plan revision to review (Task.planning);
  * nothing is started. */
 export const PLAN_NOW = "plan-now";
@@ -305,8 +305,8 @@ export interface CreateVariables extends Record<string, unknown> {
 
 /** The mutation's variables for draft under key: a field left at its
  * default is left out, so the worker takes the project's own when it
- * decides. send is the form's send button (Chat now or Do now, after
- * the mode), or PLAN_NOW (no mode is sent, Gordon makes the task a DO
+ * decides. send is true for Dispatch (or the quick-add line's
+ * Shift+Enter, in the line's mode), or PLAN_NOW (no mode is sent, Gordon makes the task a DO
  * task and its text goes to the project Session as a planning request). */
 export function createVariables(
   draft: Draft,
@@ -521,6 +521,35 @@ export function settle(draft: Draft, options: NewTaskProject[]): Draft {
   return { ...draft, agent, mode, opsTarget, effort, cores, memory, account };
 }
 
+/** The modes the new-task form makes: a code (DO) task, or an OPS task
+ * with the target its Ops target select picked. */
+const FORM_MODES: readonly TaskMode[] = ["DO", "OPS"];
+
+/** draft as the new-task form holds it: a mode the form does not make
+ * (chat, which only the quick-add line's *chat token makes) becomes DO,
+ * with no ops target. The form always sends its mode, so a project whose
+ * default mode is chat still gets a code task from it. */
+export function formDraft(draft: Draft): Draft {
+  return formTakes(draft.mode) ? draft : { ...draft, mode: "DO", opsTarget: "" };
+}
+
+/** Whether the new-task form makes a task of mode (DO or OPS: not chat). */
+export function formTakes(mode: TaskMode): boolean {
+  return FORM_MODES.includes(mode);
+}
+
+/** What the new-task form says of a quick-add line whose mode token
+ * names a mode the form does not make: the form opens on a code task. */
+export function formDropsMode(mode: TaskMode): string {
+  return `*${modeLabel(mode)}: the form makes code and ops tasks; press Enter on the line to save a ${modeLabel(mode)} task.`;
+}
+
+/** The new-task form's draft after its Ops target select changed: a
+ * target makes it an OPS task, none ('') a code (DO) task. */
+export function withOpsTarget(draft: Draft, target: OpsTarget | ""): Draft {
+  return { ...draft, mode: target === "" ? "DO" : "OPS", opsTarget: target };
+}
+
 /** The draft after its project changed: settled, and with the new
  * project's auto-merge default (its setting, else the global one). */
 export function reproject(draft: Draft, options: NewTaskProject[]): Draft {
@@ -548,7 +577,7 @@ export const BLANK_IDEA = "Write the idea.";
 
 /** Why draft cannot be stored as send says yet; '' when it can. The idea
  * (the title, else the description) must say something; an agent is
- * required only once send starts something (Start Now, else Plan Now,
+ * required only once send starts something (Dispatch, else Plan,
  * which checks its own project condition): Save for
  * later takes a project with no default agent all the same. */
 export function draftProblem(draft: Draft, options: NewTaskProject[], send: Send = false): string {
@@ -571,10 +600,16 @@ export function draftProblem(draft: Draft, options: NewTaskProject[], send: Send
   return "";
 }
 
+/** Why an ops draft cannot be planned: a plan takes a do task only. */
+export const PLAN_OPS_PROBLEM = "Plan makes a code task: clear the ops target.";
+
 /** Why draft cannot be planned now in project o; '' when it can. */
 function planNowProblem(draft: Draft, o: NewTaskProject): string {
   if (!planNowOffered(o)) {
-    return `${o.project} has no chat lane: Plan Now needs one.`;
+    return `${o.project} has no chat lane: Plan needs one.`;
+  }
+  if (draft.mode === "OPS") {
+    return PLAN_OPS_PROBLEM;
   }
   if (noticeTitle(draft) === "") {
     return BLANK_IDEA;

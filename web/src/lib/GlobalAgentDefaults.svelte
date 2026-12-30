@@ -50,7 +50,7 @@
 <p class="muted" id={`${uid}-hint`}>
 	The implementation agent is what a new task takes in a project without settings, and what a new project's settings
 	start with: an existing project keeps its own. The chat agent answers a task's asks and the project chat, the planning
-	agent Plan Now and ask-first, in every project whose own follows this one and one of whose Sessions runs it; elsewhere
+	agent Plan and ask-first, in every project whose own follows this one and one of whose Sessions runs it; elsewhere
 	the project's ask Session answers.
 </p>
 

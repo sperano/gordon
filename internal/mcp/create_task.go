@@ -38,8 +38,6 @@ var createTaskTool = writeTool(ToolCreateTask, "Create task", "File a standalone
 	"title": map[string]any{"type": "string", "maxLength": event.MaxSubtaskTitle},
 	"description": map[string]any{"type": "string", "maxLength": event.MaxSubtaskDescText,
 		"description": "Markdown (GitHub flavour); raw HTML is dropped."},
-	"mode": map[string]any{"type": "string", "enum": subtaskModes,
-		"description": "do, the only mode (the default): implements on its own branch once the owner starts it."},
 	"agent":            map[string]any{"type": "string", "description": "Agent variant; omitted: the project's default."},
 	"effort":           map[string]any{"type": "string", "description": "Effort; omitted: the project's and agent's."},
 	"priority":         priorityProperty,
@@ -65,10 +63,12 @@ type createTaskArgs struct {
 	Project     string `json:"project"`
 	Title       string `json:"title"`
 	Description string `json:"description"`
-	Mode        string `json:"mode"`
-	Agent       string `json:"agent"`
-	Effort      string `json:"effort"`
-	Priority    string `json:"priority"`
+	// Mode is tolerated, no longer offered: a call written when the tool
+	// listed it may still send "do", the one mode an agent's task takes.
+	Mode     string `json:"mode"`
+	Agent    string `json:"agent"`
+	Effort   string `json:"effort"`
+	Priority string `json:"priority"`
 	// CopyAttachments are the attachments (Gordon ids) the new task
 	// takes copies of.
 	CopyAttachments []int64 `json:"copy_attachments"`
@@ -135,15 +135,11 @@ func (s *Server) createUnrelatedTask(ctx context.Context, raw json.RawMessage) (
 	return s.sendCreateTask(ctx, a.writeArgs, a.command(a.Project), tasklessFiler)
 }
 
-// command is the create-task of a in project, related to relations, do
-// when a names no mode.
+// command is the create-task of a in project, related to relations: a
+// do task, the one mode an agent's task takes.
 func (a createTaskArgs) command(project string, relations ...event.CommandRelation) event.Command {
-	mode := a.Mode
-	if mode == "" {
-		mode = event.NewTaskDo
-	}
 	return event.Command{Name: event.CommandCreateTask, Project: project, NewTask: &event.CommandNewTask{
-		Title: a.Title, Description: a.Description, Mode: mode, Agent: a.Agent, Effort: a.Effort,
+		Title: a.Title, Description: a.Description, Mode: event.NewTaskDo, Agent: a.Agent, Effort: a.Effort,
 		Priority: a.Priority, CopyAttachments: a.CopyAttachments, Relations: relations}}
 }
 

@@ -7,6 +7,7 @@
 // direct action or a drag sends.
 import { graphql, type Fetch } from './api';
 import { PLAN_NOW_MUTATION, type Receipt } from './commands';
+import { DISPATCH } from './inbox';
 import type { PlanningActivity } from './planning';
 import type { PullRequest, TaskStatus, TaskSummary } from './thread';
 
@@ -216,7 +217,7 @@ export function boardHref(project: string | null): string {
 
 /** What the page says once a card's direct action is stored. */
 export function commandMessage(command: BoardCommand, task: Pick<TaskSummary, 'title'>, duplicate: boolean): string {
-	const verb = command === 'start' ? 'Start' : 'Plan Now';
+	const verb = command === 'start' ? DISPATCH : 'Plan';
 	return duplicate ? `${verb} of “${task.title}” was already sent.` : `${verb} of “${task.title}” sent.`;
 }
 

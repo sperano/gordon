@@ -47,9 +47,9 @@
 		ondragend: () => void;
 		/** Opens the task drawer. */
 		onopen?: (task: TaskSummary) => void;
-		/** Sends Plan Now at once (a saved idea's card action). */
+		/** Sends Plan at once (a saved idea's card action). */
 		onplan?: (task: TaskSummary) => void;
-		/** Sends Start Now at once (a saved idea's card action). */
+		/** Sends Dispatch at once (a saved idea's card action). */
 		onstart?: (task: TaskSummary) => void;
 	}
 

@@ -111,13 +111,13 @@ describe('PlanningPanel', () => {
 		}
 	);
 
-	it('shows why a request failed, with Retry, Keep for later and Start Now, each explained', () => {
+	it('shows why a request failed, with Retry, Keep for later and Dispatch, each explained', () => {
 		render(PlanningPanel, base({ planning: activity({ state: 'FAILED', reason: 'session-unavailable' }) }));
 		expect(screen.getByRole('alert').textContent).toBe('The project Session is unavailable.');
 		expect(screen.getByText(/Retry asks the same project Session again/)).toBeTruthy();
 		expect(screen.getByRole('button', { name: 'Retry' })).toBeTruthy();
 		expect(screen.getByRole('button', { name: 'Keep for later' })).toBeTruthy();
-		expect(screen.getByRole('button', { name: 'Start Now' })).toBeTruthy();
+		expect(screen.getByRole('button', { name: 'Dispatch' })).toBeTruthy();
 		expect(screen.queryByRole('listitem')).toBeNull();
 	});
 
@@ -131,7 +131,7 @@ describe('PlanningPanel', () => {
 	it('starts the task now instead of waiting on a plan', async () => {
 		const startTask = vi.fn(async () => receipt('start-task'));
 		render(PlanningPanel, base({ planning: activity({ state: 'FAILED', reason: 'turn-ended' }), startTask }));
-		await fireEvent.click(screen.getByRole('button', { name: 'Start Now' }));
+		await fireEvent.click(screen.getByRole('button', { name: 'Dispatch' }));
 		expect(startTask).toHaveBeenCalledWith('1', 'key-1');
 	});
 
@@ -177,7 +177,7 @@ describe('PlanningPanel', () => {
 		expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Keep for later' }).disabled).toBe(true);
 	});
 
-	it('offers Retry, Keep for later and Start Now again once the retried request fails too', async () => {
+	it('offers Retry, Keep for later and Dispatch again once the retried request fails too', async () => {
 		vi.useFakeTimers();
 		const retry = vi.fn(async () => receipt('plan-now'));
 		const startTask = vi.fn();
@@ -198,7 +198,7 @@ describe('PlanningPanel', () => {
 		);
 		expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Retry' }).disabled).toBe(false);
 		expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Keep for later' }).disabled).toBe(false);
-		expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Start Now' }).disabled).toBe(false);
+		expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Dispatch' }).disabled).toBe(false);
 	});
 
 	it('keeps showing the retry confirmation when its own reload immediately moves planning to the fresh request', async () => {
@@ -236,7 +236,7 @@ describe('PlanningPanel', () => {
 		expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Cancel planning' }).disabled).toBe(false);
 	});
 
-	it('shows a new request of its own, not the stale cancelled line, after Plan Now follows a cancel', async () => {
+	it('shows a new request of its own, not the stale cancelled line, after Plan follows a cancel', async () => {
 		vi.useFakeTimers();
 		const cancelPlanning = vi.fn(async () => receipt('cancel-planning'));
 		const outcome = vi.fn(async () => ({ state: 'recorded' as const }));
@@ -285,7 +285,7 @@ describe('PlanningPanel', () => {
 		expect(screen.getByRole('status').textContent).toBe('Sending…');
 	});
 
-	it('shows Starting… once a Start Now is recorded', async () => {
+	it('shows Starting… once a Dispatch is recorded', async () => {
 		vi.useFakeTimers();
 		const startTask = vi.fn(async () => receipt('start-task'));
 		const outcome = vi.fn(async () => ({ state: 'recorded' as const }));
@@ -293,7 +293,7 @@ describe('PlanningPanel', () => {
 			PlanningPanel,
 			base({ planning: activity({ state: 'FAILED', reason: 'turn-ended' }), startTask, outcome, pollMs: 1000, pollLimitMs: 3000 })
 		);
-		await fireEvent.click(screen.getByRole('button', { name: 'Start Now' }));
+		await fireEvent.click(screen.getByRole('button', { name: 'Dispatch' }));
 		await vi.advanceTimersByTimeAsync(1000);
 		expect(screen.getByText('Starting…')).toBeTruthy();
 	});

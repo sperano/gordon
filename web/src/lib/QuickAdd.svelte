@@ -5,6 +5,8 @@
 	import { noticeOutro } from './motion';
 	import {
 		draftOf,
+		formDropsMode,
+		formTakes,
 		draftProblem,
 		emptyDraft,
 		failure,
@@ -142,7 +144,7 @@
 		return value === STORED_ASK ? modeLabel('ASK') : value;
 	}
 
-	/** Enter saves the line's task for later; with send, its first message follows (Start Now),
+	/** Enter saves the line's task for later; with send, its first message follows (Dispatch),
 	 * and with PLAN_NOW its project Session drafts a plan first. A retry after a failure sends
 	 * the same key; in another project only once the owner confirmed. */
 	async function submit(send: Send, confirmed = false) {
@@ -244,7 +246,7 @@
 	function planNowProblem(p: QuickAdd, draft: Draft): string {
 		const token = modeToken(p);
 		if (token !== null && token !== 'do') {
-			return `Plan Now makes a do task: remove the line's ${token} mode token, or press Enter.`;
+			return `Plan makes a do task: remove the line's ${token} mode token, or press Enter.`;
 		}
 		return draftProblem(draft, options, PLAN_NOW);
 	}
@@ -258,7 +260,9 @@
 		}
 		const p = await fresh();
 		if (p) {
-			onform(draftOf(p, options), flagged(p));
+			// A line's own chat token, not the project's default mode, is what the form does not carry.
+			const dropped = modeToken(p) !== null && p.mode !== null && !formTakes(p.mode) ? [formDropsMode(p.mode)] : [];
+			onform(draftOf(p, options), [...flagged(p), ...dropped]);
 			return;
 		}
 		const draft = emptyDraft(options, project);
@@ -362,8 +366,8 @@
 		<p class="notice" role="status" out:noticeOutro>{shown.text}</p>
 	{/if}
 	<p class="hint" id={`${uid}-hint`}>
-		<kbd>Enter</kbd> saves for later, <kbd>Ctrl</kbd>+<kbd>Enter</kbd> plans now (the project's session drafts a plan
-		for you to review, nothing starts), <kbd>Shift</kbd>+<kbd>Enter</kbd> starts now, <kbd>Tab</kbd> opens the full form.
+		<kbd>Enter</kbd> saves for later, <kbd>Ctrl</kbd>+<kbd>Enter</kbd> plans (the project's session drafts a plan
+		for you to review, nothing starts), <kbd>Shift</kbd>+<kbd>Enter</kbd> dispatches, <kbd>Tab</kbd> opens the full form.
 		Tokens: <code>+project</code> <code>@agent</code> <code>*mode</code>, <code>*local</code> or <code>*no-auto-merge</code>
 		<code>!effort</code> <code>cores:choice</code> <code>mem:choice</code> <code>#task</code> (<code>#parent:12</code>, <code>#blocked:12</code>); write
 		<code>\@word</code> or <code>"@word"</code> for plain text.

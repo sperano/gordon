@@ -429,8 +429,8 @@ export const PLAN_NOW_SLOT: RowCommand = 'planNow';
 /** The task page's Plan Now: the board card's, placed before Start (pageCommands). */
 export const PLAN_NOW_COMMAND: RowCommandSpec = {
 	command: PLAN_NOW_SLOT,
-	label: 'Plan Now',
-	hint: "Ask the project's Session for the task's plan, starting nothing (the board card's Plan Now)"
+	label: 'Plan',
+	hint: "Ask the project's Session for the task's plan, starting nothing (the board card's Plan)"
 };
 
 /** Whether a Plan Now sent from the page is recorded: the request is under way even while the page has yet to read the task's new planning. */

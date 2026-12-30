@@ -98,6 +98,8 @@ function parser(line: string, project: string | null): Parse {
 		agent,
 		cores,
 		memory,
+		// The mode a valid *mode token names (ask for *chat), else the parse's default.
+		...(mode !== null ? { mode: mode.toUpperCase().replace('-', '_') as Parse['mode'] } : {}),
 		chips,
 		problems,
 		ok: problems.length === 0 && chips.every((c) => c.error === null)
@@ -276,7 +278,7 @@ describe('QuickAdd', () => {
 		await settle();
 		expect(created).toEqual([]);
 		expect(screen.getByRole('alert').textContent).toBe(
-			"Not saved. Plan Now makes a do task: remove the line's chat mode token, or press Enter."
+			"Not saved. Plan makes a do task: remove the line's chat mode token, or press Enter."
 		);
 		expect(line.value).toBe(`Clean the bucket *${token}`);
 	});
@@ -315,7 +317,7 @@ describe('QuickAdd', () => {
 		await fireEvent.keyDown(line, { key: 'Enter', ctrlKey: true });
 		await settle();
 		expect(created).toEqual([]);
-		expect(screen.getByRole('alert').textContent).toBe('Not saved. wiki has no chat lane: Plan Now needs one.');
+		expect(screen.getByRole('alert').textContent).toBe('Not saved. wiki has no chat lane: Plan needs one.');
 	});
 
 	it('leaves Shift+Enter to the input method while a word is composed', async () => {
@@ -387,6 +389,25 @@ describe('QuickAdd', () => {
 		expect(forms[0].draft).toMatchObject({ project: 'gordon', title: 'Fix it', agent: 'claude-opus' });
 		expect(forms[0].notCarried).toEqual(['*dooo: no mode or flag "dooo"']);
 		expect(created).toEqual([]);
+	});
+
+	it('says on Tab that the form makes no chat task of a *chat line', async () => {
+		const { forms, line } = mount();
+		await type(line, 'Why it fails *chat');
+		line.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true }));
+		await settle();
+		expect(forms[0].notCarried).toEqual([
+			'*chat: the form makes code and ops tasks; press Enter on the line to save a chat task.'
+		]);
+	});
+
+	it('carries a *do line to the form with nothing to say of its mode', async () => {
+		const { forms, line } = mount();
+		await type(line, 'Fix it *do');
+		line.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true }));
+		await settle();
+		expect(forms[0].draft.mode).toBe('DO');
+		expect(forms[0].notCarried).toEqual([]);
 	});
 
 	it('leaves Shift+Tab to the browser, so the chips stay reachable', async () => {

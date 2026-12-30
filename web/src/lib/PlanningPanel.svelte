@@ -7,13 +7,14 @@
 	// owner's three ways on: Retry (the same request again, a fresh
 	// planNow), Keep for later (cancelPlanning, which ends the failed
 	// request: the task stays in the backlog as a saved idea, to plan or
-	// start whenever), or an explicit Start Now
+	// start whenever), or an explicit Dispatch
 	// (startTask). Once the plan is ready for review (PLAN_READY), this
 	// panel hides itself: PlanPanel takes over. Nothing here moves the task
 	// optimistically: each action's own line shows what Gordon said once it
 	// answers (commandOutcome), sending or waiting until then.
 	import { onDestroy } from 'svelte';
 	import type { Receipt } from './commands';
+	import { DISPATCH } from './inbox';
 	import { planningCancellable, planningFailedText, planningOutcomeText, PLANNING_STEPS, type PlanningActivity } from './planning';
 	import { PlanningCommandTracker, type PlanningCommandKind, type ReadPlanningOutcome } from './planningdecision.svelte';
 
@@ -147,14 +148,14 @@
 			<p class="line danger" role="alert">{planningFailedText(planning.reason)}</p>
 			<p class="explain">
 				Retry asks the same project Session again. Keep for later ends the failed request and leaves the saved
-				idea in the backlog, to plan or start later. Start Now begins implementation right away, from the task as
+				idea in the backlog, to plan or start later. Dispatch begins implementation right away, from the task as
 				it stands.
 			</p>
 			{#if !tracker.sent}
 				<p class="actions">
 					<button type="button" disabled={busy || !retry} onclick={retryNow}>Retry</button>
 					<button type="button" disabled={busy || !cancelPlanning} onclick={keepForLater}>Keep for later</button>
-					<button type="button" class="primary" disabled={busy || !startTask} onclick={startNow}>Start Now</button>
+					<button type="button" class="primary" disabled={busy || !startTask} onclick={startNow}>{DISPATCH}</button>
 				</p>
 			{/if}
 		{:else}

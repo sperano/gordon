@@ -94,20 +94,28 @@ describe('HelpPage', () => {
 			.slice(0, 2)
 			.map((p) => p.textContent?.replace(/\s+/g, ' ').trim());
 		expect(what).toBe(
-			'Not sure what a task takes yet? Write it as free text ("let\'s translate gordon to italian") and press Ctrl+Enter on the quick-add line or in the new-task form (Plan Now, only in a project with a chat lane). ' +
+			'Not sure what a task takes yet? Write it as free text ("let\'s translate gordon to italian") and press Ctrl+Enter on the quick-add line or in the new-task form (Plan, only in a project with a chat lane). ' +
 				'Gordon saves a do task in the backlog, the text as its description (its first line the title when you gave none), and asks the project\'s session for a plan: nothing starts. ' +
-				'On the quick-add line, Enter saves the task for later instead and Shift+Enter starts it now.'
+				'On the quick-add line, Enter saves the task for later instead and Shift+Enter dispatches it.'
 		);
 		expect(then).toBe(
 			"Then, on the task's plan, approve and start it (Approve plan and start), ask for changes (Request changes), or keep it for later. Once you request changes, these actions hide until the revised plan is ready, and come back if the request is refused, fails or is cancelled."
 		);
 	});
 
-	it('says where a saved idea offers Plan Now', () => {
+	it('says the new-task form has no mode to pick: Plan, Dispatch and the ops target decide it', () => {
+		render(HelpPage);
+		const items = [...document.querySelectorAll('#start ~ ul > li')].map((li) => li.textContent?.replace(/\s+/g, ' ').trim());
+		expect(items.find((i) => i?.startsWith('Start:'))).toContain(
+			"starting at once takes an explicit click on the form's Dispatch, with no shortcut. The form has no mode to pick: Plan and Dispatch make a code task, or an ops task once its Ops target names a target (Plan then waits for the target to be cleared); a chat task comes from the quick-add line's *chat."
+		);
+	});
+
+	it('says where a saved idea offers Plan', () => {
 		render(HelpPage);
 		const items = [...document.querySelectorAll('#start ~ ul > li')].map((li) => li.textContent?.replace(/\s+/g, ' ').trim());
 		expect(items).toContain(
-			"Plan Now: a saved idea (a do task in the backlog, not archived, deleted or awaiting approval, never planned or with its last planning request cancelled, no plan approved and no run recorded) offers it beside Start, on its board card and in its task page's command row, when its project has an ask session; it asks that session for a plan without starting anything. Plan Now goes once a plan is requested or a start is; while the request is under way the board card offers neither, but the task page keeps Start until a start is requested, its plan answered or not (a start then supersedes the request)."
+			"Plan: a saved idea (a do task in the backlog, not archived, deleted or awaiting approval, never planned or with its last planning request cancelled, no plan approved and no run recorded) offers it beside Dispatch on its board card and beside Start in its task page's command row, when its project has an ask session; it asks that session for a plan without starting anything. Plan goes once a plan is requested or a start is; while the request is under way the board card offers neither, but the task page keeps Start until a start is requested, its plan answered or not (a start then supersedes the request)."
 		);
 	});
 

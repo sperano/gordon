@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Fetch } from './api';
-import { age, inboxTitle, INBOX_QUERY, loadInbox, modeLabel, originLabel, sendLabel, taskHref, type Inbox, type InboxTask } from './inbox';
+import { age, inboxTitle, INBOX_QUERY, loadInbox, modeLabel, originLabel, taskHref, type Inbox, type InboxTask } from './inbox';
 import type { UnreadChat } from './chatreads';
 import { unreadChat } from './chatreads.fixture';
 import { task } from './inbox.fixture';
@@ -122,18 +122,6 @@ describe('modeLabel', () => {
 		['ANSIBLE_APPLY', 'ansible-apply']
 	] as const)('writes %s as %s', (mode, want) => {
 		expect(modeLabel(mode)).toBe(want);
-	});
-});
-
-describe('sendLabel', () => {
-	it.each([
-		['ASK', 'Chat now'],
-		['DO', 'Do now'],
-		['OPS', 'Do now'],
-		['AWS_APPLY', 'Do now'],
-		['ANSIBLE_APPLY', 'Do now']
-	] as const)('labels %s %s', (mode, want) => {
-		expect(sendLabel(mode)).toBe(want);
 	});
 });
 

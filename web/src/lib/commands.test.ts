@@ -428,7 +428,7 @@ describe('pageCommands', () => {
 	const names = (specs: { command: string }[]) => specs.map((c) => c.command);
 	const recorded: Outcome = { state: 'recorded' };
 
-	it('places Plan Now before Start when it applies', () => {
+	it('places Plan before Start when it applies', () => {
 		expect(names(pageCommands(backlog, true, false, []))).toEqual([
 			'planNow',
 			'startTask',
@@ -439,8 +439,8 @@ describe('pageCommands', () => {
 		]);
 		expect(pageCommands(backlog, true, false, [])[0]).toEqual({
 			command: 'planNow',
-			label: 'Plan Now',
-			hint: "Ask the project's Session for the task's plan, starting nothing (the board card's Plan Now)"
+			label: 'Plan',
+			hint: "Ask the project's Session for the task's plan, starting nothing (the board card's Plan)"
 		});
 	});
 
