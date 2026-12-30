@@ -63,7 +63,7 @@ func podReader(cfg config.Web, runs pods.Runs, log *slog.Logger) (graph.PodReade
 		return nil, nil
 	}
 	rc := kube.RESTConfig(cfg.Pods.APIURL, cfg.Pods.TokenFile, cfg.Pods.CAFile)
-	r, err := pods.New(rc, cfg.Pods.Namespace, runs, pods.SessionsOf(cfg.Routing.Projects), log)
+	r, err := pods.New(rc, cfg.Pods.Namespace, runs, pods.SessionsOf(cfg.Routing.Projects, cfg.Routing.GlobalSession), log)
 	if err != nil {
 		return nil, err
 	}
