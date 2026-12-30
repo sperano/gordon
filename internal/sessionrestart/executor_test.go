@@ -344,3 +344,25 @@ func TestRestartBadActionIsPermanent(t *testing.T) {
 		})
 	}
 }
+
+func TestRestartRefusalWhoseNoticeFailsIsRetried(t *testing.T) {
+	boom := errors.New("db down")
+	forbidden := &kelos.Error{Op: "delete-pod", Status: http.StatusForbidden}
+	k := &fakeKelos{session: readySession(), pod: podCreated("p1", "2026-12-29T10:00:00Z"), deleteErr: forbidden}
+	err := run(t, k, &fakeStore{err: boom})
+	if !errors.Is(err, boom) || !errors.Is(err, forbidden) || outcome.IsPermanent(err) {
+		t.Fatalf("err %v, want the refusal and the write's, retried", err)
+	}
+}
+
+func TestRestartDeletesAPodOfAnUnreadableCreationTime(t *testing.T) {
+	k := &fakeKelos{session: readySession(), pod: podCreated("p1", "not-a-time")}
+	s := &fakeStore{}
+	if err := run(t, k, s); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(k.deleted, []string{"ask-gordon-0/p1"}) {
+		t.Errorf("deleted %v", k.deleted)
+	}
+	wantNotice(t, s, key, sessionrestart.DetailRestarted, restartedBody)
+}
