@@ -235,6 +235,20 @@ describe('TaskPage', () => {
 		expect(t.entries).toEqual([creationAsk, later]);
 	});
 
+	it("hides the creation's Plan Now from the rendered thread", async () => {
+		const creation = entry(1, {
+			source: 'gordon',
+			kind: 'owner_message',
+			detail: 'plan-now',
+			body: 'Describe the idea.',
+			key: 'command/task/1/gordon-plan-now'
+		});
+		const later = entry(2, { body: 'Weigh the cost.', key: 'command/task/1/web-later' });
+		setup({ thread: thread({ entries: [creation, later] }) });
+		await settle();
+		expect(threadItems().map((item) => item.querySelector('.body')?.textContent)).toEqual(['Weigh the cost.']);
+	});
+
 	it('leaves the subtasks-proposed notice out of the rendered thread', async () => {
 		const proposed = entry(1, {
 			source: 'gordon',
