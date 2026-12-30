@@ -34,9 +34,6 @@ func TestMintPlanNamesItsAgentAndRequest(t *testing.T) {
 	if p, err := k.Authenticate(token); err != nil || p != want {
 		t.Errorf("Authenticate = %+v, %v; want %+v", p, err, want)
 	}
-	if task, err := k.VerifyAsk(token); err != nil || task != 2080 {
-		t.Errorf("VerifyAsk = %d, %v; want the ask conversation's task", task, err)
-	}
 	if task, err := k.Verify(token); !errors.Is(err, errBadToken) || task != 0 {
 		t.Errorf("Verify = %d, %v; want errBadToken", task, err)
 	}

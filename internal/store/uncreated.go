@@ -29,8 +29,8 @@ type unmade struct {
 // why the agent subtask a create-task was to create could not be ("" to
 // leave it), and askFailed, that the action was dead-lettered, which
 // settles an ask-session action's ask task (settleFailedAsk), and
-// failedID, when not zero, the id of that action, whose ask's draft goes
-// (deleteFailedAskDraft).
+// failedID, when not zero, the id of that action, whose ask's draft and
+// delivery go (deleteFailedAskDraft, deleteFailedAskDelivery).
 type actionEnd struct {
 	note      string
 	failure   string
@@ -71,6 +71,9 @@ func (s *Store) finishAction(ctx context.Context, end actionEnd, finish string, 
 		}
 		if end.failedID != 0 {
 			if err := deleteFailedAskDraft(ctx, tx, end.failedID); err != nil {
+				return err
+			}
+			if err := deleteFailedAskDelivery(ctx, tx, end.failedID); err != nil {
 				return err
 			}
 		}

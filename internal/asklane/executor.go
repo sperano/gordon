@@ -14,9 +14,9 @@ import (
 
 	"github.com/sperano/gordon/internal/action"
 	"github.com/sperano/gordon/internal/kelos"
+	"github.com/sperano/gordon/internal/mcp"
 	"github.com/sperano/gordon/internal/outcome"
 	"github.com/sperano/gordon/internal/route"
-	"github.com/sperano/gordon/internal/session"
 	"github.com/sperano/gordon/internal/store"
 )
 
@@ -68,6 +68,10 @@ type Store interface {
 	// SaveAskDraft replaces an ask's draft: its reply so far, which the
 	// web thread shows while the turn runs (RecordAskReply deletes it).
 	SaveAskDraft(ctx context.Context, d store.AskDraft) error
+	// MarkAskDelivered records that an ask is delivered to its Session,
+	// so its token is accepted until its reply (a row recorded already
+	// is left as it is).
+	MarkAskDelivered(ctx context.Context, d store.AskDelivery) error
 	// TaskByID is the row of the task of Gordon id id, which the message
 	// names; store.ErrNoTask when it has no row yet.
 	TaskByID(ctx context.Context, id int64) (store.TaskRow, error)
@@ -132,17 +136,15 @@ type Executor struct {
 	PlanRuns func(project string) bool
 }
 
-// AskTokens mints a task's ask token: it reads the task and the tasks
-// related to it, and creates and updates tasks from it (mcp.Keyring).
-// MintAskAs's token names the ask Session's agent too, which sends the
-// owner's commands for the asked task; it fails on an agent that is no
-// agent name, which MintAsk's token, without them, then stands in for.
+// AskTokens mints the token of an ask's turn (mcp.Keyring.MintTurn): a
+// planning request's planning token, which reads, moves a misfiled task
+// and proposes the task's plan, nothing else (planning.go); any other
+// ask's own token, tied to the ask (its request key) and accepted only
+// while it is delivered and unanswered, which reads every task and
+// creates and updates tasks, and sends the owner's commands when it names
+// the Session's agent.
 type AskTokens interface {
-	MintAsk(task int64) string
-	MintAskAs(task int64, agent string) (string, error)
-	// MintPlan is a planning request's token (planning.go): it reads and
-	// proposes the task's plan, nothing else.
-	MintPlan(task int64, agent, request string) (string, error)
+	MintTurn(t mcp.Turn) (string, error)
 }
 
 // Errors an ask is deferred or retried with.
@@ -168,8 +170,9 @@ type ask struct {
 	global, untasked bool
 	session          string
 	// id is the message's request id; key is the reply's transcript key;
-	// value is the action's value.
-	id, key, value string
+	// value is the action's value; request is the ask's request key, the
+	// value's part after the task (route.AskValue).
+	id, key, value, request string
 	// askTask reports the task in ask mode (status.go), read before the
 	// message is posted.
 	askTask bool
@@ -198,8 +201,9 @@ func parseAsk(a action.Action) (ask, error) {
 	if !ok || name == "" || spec.Task <= 0 || a.Value == "" {
 		return ask{}, fmt.Errorf("ask %q: no session, task or value", a.Key)
 	}
+	_, request, _ := strings.Cut(a.Value, "/")
 	return ask{spec: spec, session: name, id: "gordon/" + a.Value, key: ReplyKey(name, a.Value), value: a.Value,
-		plan: spec.PlanRequest}, nil
+		request: request, plan: spec.PlanRequest}, nil
 }
 
 func parseChat(a action.Action) (ask, error) {
@@ -364,90 +368,6 @@ func (e *Executor) patchErr(err error, format, name string) error {
 // ReplyDetail is an ask reply entry's detail; a turn that did not
 // complete adds its status ("ask interrupted", "ask failed").
 const ReplyDetail = "ask"
-
-// askToken is the ask token of Gordon task task for the Session of
-// agent, "" without Tokens: one without the agent when agent is no agent
-// name (it reads and writes as before, but sends no owner's command).
-func (e *Executor) askToken(task int64, agent string) string {
-	if e.Tokens == nil {
-		return ""
-	}
-	if token, err := e.Tokens.MintAskAs(task, agent); err == nil {
-		return token
-	}
-	return e.Tokens.MintAsk(task)
-}
-
-// askHeader opens every ask's message, a project chat's included: the
-// Session's UserPromptSubmit hook (Hollingsworth's ask_token.py) reads the
-// ask token only after a first line opening `Ask from the owner on Gordon
-// task <id> "` (DEPLOYMENT.md "Ask token").
-const askHeader = "Ask from the owner on Gordon task %d %q (project %s)"
-
-// chatHeader follows askHeader in a project chat's message.
-const chatHeader = ", sent in the project's chat, about no task in particular: this task is the chat's " +
-	"thread, whose earlier turns read_transcript reads"
-
-// conversationLine is the third line of a task's ask (not a project
-// chat's) carrying a token: the task's Claude Code session id
-// (session.ID), under which the Session runs the turn in the task's own
-// conversation, resumed from and uploaded to Gordon's session store with
-// the ask token (DEPLOYMENT.md "Ask conversations").
-const conversationLine = "This task's conversation is Claude Code session %s, which its runs resume too."
-
-// askFirstPrompt follows the header of an ask-first task's first ask
-// (route.AskSpec.AskFirst): the owner wrote the text that follows to
-// create the task, and the Session answers it or proposes a plan as
-// subtasks the owner approves, never deciding anything itself.
-const askFirstPrompt = "The owner created this task from the text below and asked you first. If it is a question, " +
-	"answer it. If it asks for work, propose an implementation plan: file it as proposed subtasks of this task " +
-	"with create_subtasks, each with its agent (pick from list_agents), effort, cores and memory, ordered with " +
-	"blocked_by, and give your reasoning in your answer. Do not approve, reject or start anything and do not " +
-	"close the task: the owner approves and starts the plan, rejects it, or replies to revise it."
-
-// Message is what the Session receives for an ask: the task it is about,
-// by its Gordon id gordonID (the task_id of Gordon's MCP tools), the ask
-// token that reads it (when there is one), the task's conversation (with
-// a token), an ask-first task's first ask its instructions
-// (askFirstPrompt), a planning request its own (route.PlanText), then the
-// owner's text.
-//
-// A project chat's ask (spec.Chat) is about no task: its header goes on to
-// say so, naming the chat task as the thread that holds the earlier turns,
-// and it names no conversation (the chat keeps the Session's shared one).
-// It still opens like every ask's (askHeader): the Session's hook hands the
-// token to its gordon MCP server only from a first line opening so.
-func Message(spec route.AskSpec, gordonID int64, token string) string {
-	header := fmt.Sprintf(askHeader, gordonID, spec.Title, spec.Project)
-	if spec.Chat {
-		header += chatHeader
-	}
-	text := spec.Text
-	switch {
-	case spec.PlanRequest != "":
-		text = route.PlanText(text)
-	case spec.AskFirst:
-		text = askFirstPrompt + "\n\n" + text
-	}
-	if token == "" {
-		return header + ":\n\n" + text
-	}
-	msg := fmt.Sprintf("%s.\nRead it with the gordon MCP tools (task_id %d), with this ask's token as "+
-		"`Authorization: Bearer %s`", header, gordonID, token)
-	if !spec.Chat {
-		msg += "\n" + fmt.Sprintf(conversationLine, session.ID(gordonID))
-	}
-	return msg + "\n\n" + text
-}
-
-// GlobalMessage is what the global Session receives for a chat: the
-// global chat task whose thread it is, by its Gordon id gordonID (the
-// task_id its MCP tools read the earlier turns with), then the owner's
-// text.
-func GlobalMessage(gordonID int64, text string) string {
-	return fmt.Sprintf("Message from the owner in Gordon's global chat, the thread of Gordon task %d: read its "+
-		"earlier turns with the gordon MCP tool read_transcript (task_id %d).\n\n%s", gordonID, gordonID, text)
-}
 
 // waitUntil is when this attempt stops waiting for the turn. It is on
 // the real clock, which ctx's deadline is on.

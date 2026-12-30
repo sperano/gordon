@@ -152,6 +152,18 @@ type fakeStore struct {
 	draftCtxs  []context.Context
 	// plan is the planning requests' state (PlanStore).
 	plan fakePlanning
+	// delivered are the deliveries marked, in order; deliverErr fails
+	// every mark.
+	delivered  []store.AskDelivery
+	deliverErr error
+}
+
+func (f *fakeStore) MarkAskDelivered(_ context.Context, d store.AskDelivery) error {
+	if f.deliverErr != nil {
+		return f.deliverErr
+	}
+	f.delivered = append(f.delivered, d)
+	return nil
 }
 
 func (f *fakeStore) SaveAskDraft(ctx context.Context, d store.AskDraft) error {

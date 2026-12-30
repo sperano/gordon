@@ -12,6 +12,7 @@ import (
 
 	"github.com/sperano/gordon/internal/action"
 	"github.com/sperano/gordon/internal/kelos"
+	"github.com/sperano/gordon/internal/mcp"
 	"github.com/sperano/gordon/internal/outcome"
 	"github.com/sperano/gordon/internal/route"
 	"github.com/sperano/gordon/internal/store"
@@ -117,7 +118,7 @@ func TestAskPostedAndAnswered(t *testing.T) {
 	if err := h.ex.Execute(context.Background(), askAction(t)); err != nil {
 		t.Fatal(err)
 	}
-	wantText := "Ask from the owner on Gordon task 2077 \"Fix it\" (project gordon):" +
+	wantText := "Ask from the owner on Gordon task 2077 \"Fix it\" (project gordon, ask k1):" +
 		"\n\n/clear why?"
 	wantReqs := []request{{Type: reqSubscribe, HistoryBounds: true}, {Type: reqMessage, RequestID: requestID, Text: wantText}}
 	if !reflect.DeepEqual(rt.requests, wantReqs) {
@@ -523,67 +524,70 @@ func TestAskWaitsForTheTaskRow(t *testing.T) {
 	}
 }
 
-// fakeTokens mints "tok-<task>-<agent>" (MintAskAs, refusing an agent
-// with a space) or "tok-<task>" (MintAsk) and records what it minted for.
-type fakeTokens struct{ minted []string }
-
-func (f *fakeTokens) MintAsk(task int64) string {
-	f.minted = append(f.minted, strconv.FormatInt(task, 10))
-	return "tok-" + strconv.FormatInt(task, 10)
+// fakeTokens mints "plan-<task>-<variant>-<request>" for a planning
+// request, recorded as "plan:<task>/<variant>/<request>", refusing a
+// variant with a space as MintPlan refuses one that is no agent name;
+// "tok-<task>-<variant>-<request>" for any other ask, recorded as
+// "<task>/<variant>/<request>", refusing it when fail is set (a request
+// key that is no command key).
+type fakeTokens struct {
+	minted []string
+	fail   bool
 }
 
-func (f *fakeTokens) MintAskAs(task int64, agent string) (string, error) {
-	if agent == "" || strings.Contains(agent, " ") {
-		return "", errors.New("no agent name")
+func (f *fakeTokens) MintTurn(t mcp.Turn) (string, error) {
+	id := strconv.FormatInt(t.Task, 10)
+	if t.Planning {
+		if strings.Contains(t.Variant, " ") {
+			return "", errors.New("no agent name")
+		}
+		f.minted = append(f.minted, "plan:"+id+"/"+t.Variant+"/"+t.Request)
+		return "plan-" + id + "-" + t.Variant + "-" + t.Request, nil
 	}
-	f.minted = append(f.minted, strconv.FormatInt(task, 10)+"/"+agent)
-	return "tok-" + strconv.FormatInt(task, 10) + "-" + agent, nil
-}
-
-// MintPlan mints "plan-<task>-<agent>-<request>", refusing an agent
-// with a space, and records it as "plan:<task>/<agent>/<request>".
-func (f *fakeTokens) MintPlan(task int64, agent, request string) (string, error) {
-	if agent == "" || strings.Contains(agent, " ") {
-		return "", errors.New("no agent name")
+	if f.fail {
+		return "", errors.New("no command key")
 	}
-	id := strconv.FormatInt(task, 10)
-	f.minted = append(f.minted, "plan:"+id+"/"+agent+"/"+request)
-	return "plan-" + id + "-" + agent + "-" + request, nil
+	f.minted = append(f.minted, id+"/"+t.Variant+"/"+t.Request)
+	return "tok-" + id + "-" + t.Variant + "-" + t.Request, nil
 }
 
 // task2077Session is session.ID(2077), computed outside Go (Python's
 // uuid.uuid5 of the id's namespace and name).
 const task2077Session = "a0655e7f-1889-55c6-8c78-40740c002fd6"
 
-// TestAskCarriesItsToken: with Tokens, the message carries the asked
-// task's ask token, minted for its Gordon id and the Session's agent
-// (its variant), and the Gordon id to pass as task_id; an agent that is
-// no agent name gets the token without one.
+// TestAskCarriesItsToken: with Tokens, the message carries the token of
+// the ask's turn, minted for its Gordon id, the Session's variant and the
+// ask's request key (the value's part after the task), and the Gordon id
+// to pass as task_id; a token that cannot be minted leaves the message
+// without one.
 func TestAskCarriesItsToken(t *testing.T) {
 	for _, c := range []struct {
-		name, variant, token, minted string
+		name   string
+		fail   bool
+		want   string
+		minted []string
 	}{
-		{"agent", "claude-opus", "tok-2077-claude-opus", "2077/claude-opus"},
-		{"no agent name", "claude opus", "tok-2077", "2077"},
+		{"minted", false, "Ask from the owner on Gordon task 2077 \"Fix it\" (project gordon, ask k1).\n" +
+			"Read it with the gordon MCP tools (task_id 2077), with this ask's token as `Authorization: Bearer " +
+			"tok-2077-claude-opus-k1`\n" +
+			"This task's conversation is Claude Code session " + task2077Session + ", which its runs resume too." +
+			"\n\n/clear why?", []string{"2077/claude-opus/k1"}},
+		{"refused", true, "Ask from the owner on Gordon task 2077 \"Fix it\" (project gordon, ask k1):\n\n/clear why?",
+			nil},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			rt := &fakeRuntime{onMessage: answer("turn-1", StatusCompleted)}
 			h := newHarness(readySession(), rt)
-			tokens := &fakeTokens{}
+			tokens := &fakeTokens{fail: c.fail}
 			h.ex.Tokens = tokens
-			if err := h.ex.Execute(context.Background(), askActionWith(t, func(s *route.AskSpec) { s.Variant = c.variant })); err != nil {
+			if err := h.ex.Execute(context.Background(), askAction(t)); err != nil {
 				t.Fatal(err)
 			}
-			want := "Ask from the owner on Gordon task 2077 \"Fix it\" (project gordon).\n" +
-				"Read it with the gordon MCP tools (task_id 2077), with this ask's token as `Authorization: Bearer " +
-				c.token + "`\n" +
-				"This task's conversation is Claude Code session " + task2077Session + ", which its runs resume too." +
-				"\n\n/clear why?"
-			if len(rt.requests) != 2 || rt.requests[1].Text != want {
-				t.Fatalf("requests %+v\nwant text %q", rt.requests, want)
+			if len(rt.requests) != 2 || rt.requests[1].Text != c.want {
+				t.Fatalf("requests %+v\nwant text %q", rt.requests, c.want)
 			}
-			if !reflect.DeepEqual(tokens.minted, []string{c.minted}) {
-				t.Errorf("minted for %v, want [%s]", tokens.minted, c.minted)
+			if !reflect.DeepEqual(tokens.minted, c.minted) {
+				t.Errorf("minted for %v, want %v", tokens.minted, c.minted)
 			}
 		})
 	}

@@ -36,15 +36,33 @@ func startMCP(g *group, log *slog.Logger, cfg config.Worker, reads mcp.Reads, se
 	if cfg.MCP.ListenAddr == "" || keys == nil {
 		return nil
 	}
-	h := agentHandler(log, reads, sessions, messages, keys, m)
+	h := agentHandler(log, reads, sessions, askSessions(cfg), messages, keys, m)
 	return start(g, log, ServerMCP, cfg.MCP.ListenAddr, mcpServer(h), cfg.ShutdownGrace, onListen)
 }
 
+// askSessions are each configured project's ask Session names (its ask
+// session and fan-out sessions), which the session store's ask-token
+// route answers a project's Session credential for.
+func askSessions(cfg config.Worker) session.ProjectSessions {
+	return func(project string) []string {
+		p, ok := cfg.Routing.ProjectNamed(project)
+		if !ok {
+			return nil
+		}
+		var names []string
+		for _, s := range p.FanOut() {
+			names = append(names, s.Name)
+		}
+		return names
+	}
+}
+
 // agentHandler routes the agent listener: mcp.Path to the MCP server,
-// session.Prefix to the session store, inject.Path to messages unless
+// session.Prefix to the session store (its ask-token route reading each
+// project's ask Sessions from projects), inject.Path to messages unless
 // it is nil, every other path 404.
-func agentHandler(log *slog.Logger, reads mcp.Reads, sessions session.Store, messages inject.Source,
-	keys *mcp.Keyring, m *metrics.Metrics) http.Handler {
+func agentHandler(log *slog.Logger, reads mcp.Reads, sessions session.Store, projects session.ProjectSessions,
+	messages inject.Source, keys *mcp.Keyring, m *metrics.Metrics) http.Handler {
 	observe := func(tool, result string) {
 		m.MCPCalls.WithLabelValues(metrics.Bound(tool, mcp.Tools), metrics.Bound(result, mcp.Results)).Inc()
 	}
@@ -53,7 +71,7 @@ func agentHandler(log *slog.Logger, reads mcp.Reads, sessions session.Store, mes
 	observeSession := func(op, result string) {
 		m.SessionRequests.WithLabelValues(metrics.Bound(op, session.Ops), metrics.Bound(result, session.Results)).Inc()
 	}
-	session.New(keys, sessions, observeSession, log).Register(mux)
+	session.New(keys, sessions, projects, observeSession, log).Register(mux)
 	if messages != nil {
 		observeMessages := func(result string) {
 			m.MessageRequests.WithLabelValues(metrics.Bound(result, inject.Results)).Inc()

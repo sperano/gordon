@@ -2,7 +2,7 @@
 // mode: receiver (the public webhook intake), worker (decisions, actions
 // and reconciliation), web (the embedded web app), migrate (schema and
 // role grants, as the schema owner), or mcp-token (an MCP identity's
-// token, printed).
+// token, or a project's ask Session credential, printed).
 // Configuration is environment variables; see DEPLOYMENT.md.
 package main
 
@@ -13,6 +13,7 @@ import (
 	"log/slog"
 	"os"
 	"os/signal"
+	"strings"
 	"syscall"
 
 	"github.com/sperano/gordon/internal/app"
@@ -85,7 +86,8 @@ func run(ctx context.Context, args []string, env config.Getenv, stdout, stderr i
 }
 
 // mintMCPToken prints identity's MCP token, signed with the configured
-// key, on one line.
+// key, on one line: session-<project> is the credential of project's ask
+// Session (mcp.Keyring.MintSession), any other name an identity's.
 func mintMCPToken(env config.Getenv, identity string, stdout io.Writer) error {
 	key, err := config.LoadMCPKey(env)
 	if err != nil {
@@ -95,7 +97,12 @@ func mintMCPToken(env config.Getenv, identity string, stdout io.Writer) error {
 	if err != nil {
 		return err
 	}
-	token, err := keys.MintIdentity(identity)
+	var token string
+	if project, ok := strings.CutPrefix(identity, mcp.SessionTokenPrefix); ok {
+		token, err = keys.MintSession(project)
+	} else {
+		token, err = keys.MintIdentity(identity)
+	}
 	if err != nil {
 		return err
 	}

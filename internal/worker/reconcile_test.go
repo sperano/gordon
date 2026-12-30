@@ -12,6 +12,7 @@ import (
 	"github.com/sperano/gordon/internal/event"
 	"github.com/sperano/gordon/internal/logging"
 	"github.com/sperano/gordon/internal/pageview"
+	"github.com/sperano/gordon/internal/store"
 	"github.com/sperano/gordon/internal/store/storetest"
 )
 
@@ -249,6 +250,70 @@ func TestReconcilePrunesSessionsWhenBodyPruneFails(t *testing.T) {
 	}
 	if n := e.count(t, `SELECT count(*) FROM agent_sessions`); n != 0 {
 		t.Fatalf("%d sessions left past their retention after a failed body prune, want 0", n)
+	}
+}
+
+// TestReconcilePrunesAskDeliveriesPastTheGrace: an ask delivery
+// answered past store.AskUploadGrace is deleted; one answered within it
+// and an unanswered one stay.
+func TestReconcilePrunesAskDeliveriesPastTheGrace(t *testing.T) {
+	e := newEnv(t)
+	storetest.Exec(t, e.dbURL, `INSERT INTO ask_deliveries (key, task_key, request, session, variant, answered_at)
+		VALUES ('ask/a/5/k1', 5, 'k1', 'a', 'x', now() - make_interval(secs => $1)),
+			('ask/b/5/k1', 5, 'k1', 'b', 'x', now()), ('ask/c/5/k1', 5, 'k1', 'c', 'x', NULL)`,
+		(store.AskUploadGrace + time.Minute).Seconds())
+	r := &Reconciler{Store: e.store, Metrics: e.metric, Log: logging.New(e.logs, slog.LevelInfo)}
+	if err := r.Once(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if n := e.count(t, `SELECT count(*) FROM ask_deliveries WHERE key IN ('ask/b/5/k1', 'ask/c/5/k1')`); n != 2 {
+		t.Fatalf("%d of the deliveries within the grace or unanswered kept, want 2", n)
+	}
+	if n := e.count(t, `SELECT count(*) FROM ask_deliveries`); n != 2 {
+		t.Fatalf("%d deliveries left, want the one past the grace deleted", n)
+	}
+}
+
+// TestReconcileSettlesAnOlderWorkersReply: an unanswered ask delivery
+// whose reply an older worker recorded past store.AskUploadGrace ago is
+// answered as of that reply, then pruned in the same reconciliation.
+func TestReconcileSettlesAnOlderWorkersReply(t *testing.T) {
+	e := newEnv(t)
+	storetest.Exec(t, e.dbURL, `INSERT INTO ask_deliveries (key, task_key, request, session, variant)
+		VALUES ('ask/a/5/k1', 5, 'k1', 'a', 'x')`)
+	if err := e.store.RecordKeyedEntry(ctx, store.TranscriptEntry{TaskID: 5, Key: "ask/a/5/k1",
+		Source: store.SourceGordon, Kind: store.KindAgentReply, Body: "Because."}); err != nil {
+		t.Fatal(err)
+	}
+	storetest.Exec(t, e.dbURL, `UPDATE transcript_entries SET at = now() - make_interval(secs => $1)
+		WHERE key = 'ask/a/5/k1'`, (store.AskUploadGrace + time.Minute).Seconds())
+	r := &Reconciler{Store: e.store, Metrics: e.metric, Log: logging.New(e.logs, slog.LevelInfo)}
+	if err := r.Once(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if n := e.count(t, `SELECT count(*) FROM ask_deliveries`); n != 0 {
+		t.Fatalf("%d deliveries left, want the settled one pruned", n)
+	}
+}
+
+// TestReconcileSkipsTheAskPruneWhenTheSettleFails: a settle that fails
+// fails the reconciliation with its error, and the deliveries past the
+// grace are not pruned on an unsettled table.
+func TestReconcileSkipsTheAskPruneWhenTheSettleFails(t *testing.T) {
+	e := newEnv(t)
+	storetest.Exec(t, e.dbURL, `INSERT INTO ask_deliveries (key, task_key, request, session, variant, answered_at)
+		VALUES ('ask/a/5/k1', 5, 'k1', 'a', 'x', now() - make_interval(secs => $1))`,
+		(store.AskUploadGrace + time.Minute).Seconds())
+	storetest.Exec(t, e.dbURL, `CREATE FUNCTION refuse_ask_settle() RETURNS trigger LANGUAGE plpgsql AS
+		$$ BEGIN RAISE EXCEPTION 'ask settle refused'; END $$`)
+	storetest.Exec(t, e.dbURL, `CREATE TRIGGER refuse_ask_settle BEFORE UPDATE ON ask_deliveries
+		FOR EACH STATEMENT EXECUTE FUNCTION refuse_ask_settle()`)
+	r := &Reconciler{Store: e.store, Metrics: e.metric, Log: logging.New(e.logs, slog.LevelInfo)}
+	if err := r.Once(ctx); err == nil || !strings.Contains(err.Error(), "ask settle refused") {
+		t.Fatalf("Once = %v, want the settle's error", err)
+	}
+	if n := e.count(t, `SELECT count(*) FROM ask_deliveries`); n != 1 {
+		t.Fatalf("%d deliveries left, want the one past the grace kept unpruned", n)
 	}
 }
 

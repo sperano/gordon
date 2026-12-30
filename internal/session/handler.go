@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/sperano/gordon/internal/auth"
+	"github.com/sperano/gordon/internal/mcp"
 	"github.com/sperano/gordon/internal/run"
 	"github.com/sperano/gordon/internal/store"
 )
@@ -31,6 +32,7 @@ const (
 	pathLatest    = Prefix + "latest"
 	pathAsk       = Prefix + "ask"
 	pathAskLatest = Prefix + "ask/latest"
+	pathAskToken  = Prefix + "ask-token"
 )
 
 const (
@@ -90,6 +92,7 @@ const (
 	OpLatest    = "latest"
 	OpAskPut    = "ask_put"
 	OpAskLatest = "ask_latest"
+	OpAskToken  = "ask_token"
 
 	ResultOK          = "ok"
 	ResultInvalid     = "invalid"
@@ -100,7 +103,7 @@ const (
 
 // Ops and Results are the label values Observer reports.
 var (
-	Ops     = []string{OpPut, OpGet, OpLatest, OpAskPut, OpAskLatest}
+	Ops     = []string{OpPut, OpGet, OpLatest, OpAskPut, OpAskLatest, OpAskToken}
 	Results = []string{ResultOK, ResultInvalid, ResultRefused, ResultNotFound, ResultUnavailable}
 )
 
@@ -117,14 +120,31 @@ type Store interface {
 	SessionOf(ctx context.Context, taskID int64, uid string) (store.Session, error)
 	LatestSession(ctx context.Context, taskID int64) (store.Session, error)
 	PutAskSession(ctx context.Context, taskID int64, sessionID string, body []byte) (store.Session, error)
+	// AskTokenLive reports whether an ask token tied to its ask is
+	// accepted: its ask delivered, and unanswered or answered less than
+	// a grace ago.
+	AskTokenLive(ctx context.Context, c store.AskTokenClaim, grace time.Duration) (bool, error)
+	// OpenAskDeliveries are a task's delivered, unanswered asks under a
+	// request key on some Sessions (the ask-token route).
+	OpenAskDeliveries(ctx context.Context, task int64, request string, sessions []string) ([]store.AskDelivery, error)
 }
 
-// Verifier returns the task a task token (Verify) or an ask token
-// (VerifyAsk) was minted for (mcp.Keyring); neither passes for the other.
-type Verifier interface {
+// Keys verifies and mints the tokens the routes take and answer
+// (mcp.Keyring): the task a task token was minted for (Verify), the
+// principal of any token (Authenticate: the ask routes take an ask
+// token, never a task token), the project of a Session credential
+// (VerifySession) and the token of an ask's turn (MintTurn).
+type Keys interface {
 	Verify(token string) (int64, error)
-	VerifyAsk(token string) (int64, error)
+	Authenticate(token string) (mcp.Principal, error)
+	VerifySession(token string) (string, error)
+	MintTurn(t mcp.Turn) (string, error)
 }
+
+// ProjectSessions are the names of a project's ask Sessions (its ask
+// session and fan-out sessions, profile.Project.FanOut); none for a
+// project that is not configured or has none.
+type ProjectSessions func(project string) []string
 
 // Observer records one request: its operation (Ops) and result
 // (Results).
@@ -132,11 +152,14 @@ type Observer func(op, result string)
 
 // Handler serves the session routes.
 type Handler struct {
-	tokens  Verifier
-	store   Store
-	observe Observer
-	log     *slog.Logger
-	slots   chan struct{}
+	tokens   Keys
+	store    Store
+	sessions ProjectSessions
+	observe  Observer
+	log      *slog.Logger
+	slots    chan struct{}
+	// tokenSlots are the ask-token route's (maxAskTokenRequests).
+	tokenSlots chan struct{}
 	// mu guards inFlight, the session requests in flight by task.
 	mu       sync.Mutex
 	inFlight map[int64]int
@@ -144,14 +167,18 @@ type Handler struct {
 	maxBytes int64
 }
 
-// New returns the handler verifying tokens with tokens and storing
-// through st. observe may be nil.
-func New(tokens Verifier, st Store, observe Observer, log *slog.Logger) *Handler {
+// New returns the handler verifying and minting tokens with tokens,
+// storing through st and reading each project's ask Sessions from
+// sessions (nil: the ask-token route answers no ask). observe may be nil.
+func New(tokens Keys, st Store, sessions ProjectSessions, observe Observer, log *slog.Logger) *Handler {
 	if observe == nil {
 		observe = func(string, string) {}
 	}
-	return &Handler{tokens: tokens, store: st, observe: observe, log: log, slots: make(chan struct{}, maxRequests),
-		inFlight: map[int64]int{}, maxBytes: MaxBytes}
+	if sessions == nil {
+		sessions = func(string) []string { return nil }
+	}
+	return &Handler{tokens: tokens, store: st, sessions: sessions, observe: observe, log: log,
+		slots: make(chan struct{}, maxRequests), tokenSlots: make(chan struct{}, maxAskTokenRequests), inFlight: map[int64]int{}, maxBytes: MaxBytes}
 }
 
 // Register routes the session paths on mux.
@@ -162,24 +189,40 @@ func (h *Handler) Register(mux *http.ServeMux) {
 	mux.HandleFunc("GET "+pathLatest, h.guard(OpLatest, h.latest))
 	mux.HandleFunc("PUT "+pathAsk, h.guardAsk(OpAskPut, h.putAsk))
 	mux.HandleFunc("GET "+pathAskLatest, h.guardAsk(OpAskLatest, h.latest))
+	mux.HandleFunc("POST "+pathAskToken, h.askToken)
 }
 
 // call is one authenticated request's handler: it answers and returns
 // its result.
 type call func(w http.ResponseWriter, r *http.Request, task int64) string
 
-// credential is how a route authenticates: the verify of its token kind
-// and the refusal naming it.
+// credential is how a route authenticates: the verify of its token kind,
+// which answers the token's task and, for a token whose acceptance
+// depends on stored state, the check reading it (nil for none), and the
+// refusal naming it.
 type credential struct {
-	verify  func(token string) (int64, error)
+	verify  func(token string) (int64, stateCheck, error)
 	refusal string
 }
+
+// stateCheck reads whether a verified token is still accepted, once the
+// request holds its slot: nil when it is, errStateUnavailable when its
+// state cannot be read, any other error when it is not.
+type stateCheck func(ctx context.Context) error
+
+// errStateUnavailable is a stateCheck's failure to read what a token's
+// acceptance depends on: the request answers 503, not 401.
+var errStateUnavailable = errors.New("token state unavailable")
 
 // guard checks what every run route needs (no browser origin, a task
 // token, a free slot), extends the connection's deadlines for a file
 // transfer, then runs c and records its result.
 func (h *Handler) guard(op string, c call) http.HandlerFunc {
-	return h.guardWith(op, credential{h.tokens.Verify, errAuth}, c)
+	verify := func(token string) (int64, stateCheck, error) {
+		task, err := h.tokens.Verify(token)
+		return task, nil, err
+	}
+	return h.guardWith(op, credential{verify, errAuth}, c)
 }
 
 func (h *Handler) guardWith(op string, cred credential, c call) http.HandlerFunc {
@@ -195,17 +238,18 @@ func (h *Handler) serve(w http.ResponseWriter, r *http.Request, cred credential,
 		http.Error(w, errOrigin, http.StatusForbidden)
 		return ResultRefused
 	}
-	task, ok := authenticate(r, cred.verify)
-	if !ok {
-		w.Header().Set("WWW-Authenticate", `Bearer realm="gordon-sessions"`)
-		http.Error(w, cred.refusal, http.StatusUnauthorized)
-		return ResultRefused
+	task, check, err := authenticate(r, cred.verify)
+	if err != nil {
+		return refuse(w, cred.refusal)
 	}
 	if !h.acquire(task) {
 		http.Error(w, errBusy, http.StatusServiceUnavailable)
 		return ResultUnavailable
 	}
 	defer h.release(task)
+	if result, ok := h.checkState(r.Context(), w, check, cred.refusal); !ok {
+		return result
+	}
 	deadline := time.Now().Add(TransferTimeout)
 	rc := http.NewResponseController(w)
 	// A server without deadlines (a test's) has none to extend.
@@ -245,14 +289,44 @@ func (h *Handler) release(task int64) {
 
 // authenticate returns the task of the request's bearer token, as
 // verify reads it.
-func authenticate(r *http.Request, verify func(string) (int64, error)) (int64, bool) {
+func authenticate(r *http.Request, verify func(string) (int64, stateCheck, error)) (int64, stateCheck, error) {
 	token := auth.BearerToken(r.Header)
 	if token == "" {
-		return 0, false
+		return 0, nil, errNoToken
 	}
-	task, err := verify(token)
-	return task, err == nil
+	return verify(token)
 }
+
+// refuse answers 401 with refusal, the route's credential's.
+func refuse(w http.ResponseWriter, refusal string) string {
+	w.Header().Set("WWW-Authenticate", `Bearer realm="gordon-sessions"`)
+	http.Error(w, refusal, http.StatusUnauthorized)
+	return ResultRefused
+}
+
+// checkState runs check (none: nothing to read) within stateTimeout;
+// false once it answered the request: 503 when the state cannot be read,
+// 401 (refusal) when the token is no longer accepted.
+func (h *Handler) checkState(ctx context.Context, w http.ResponseWriter, check stateCheck,
+	refusal string) (string, bool) {
+	if check == nil {
+		return "", true
+	}
+	ctx, cancel := context.WithTimeout(ctx, stateTimeout)
+	defer cancel()
+	err := check(ctx)
+	switch {
+	case errors.Is(err, errStateUnavailable):
+		http.Error(w, errInternal, http.StatusServiceUnavailable)
+		return ResultUnavailable, false
+	case err != nil:
+		return refuse(w, refusal), false
+	}
+	return "", true
+}
+
+// errNoToken is a request without a bearer token.
+var errNoToken = errors.New("no bearer token")
 
 // validUID reports whether uid has a Task UID's shape.
 func validUID(uid string) bool {

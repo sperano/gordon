@@ -41,6 +41,8 @@ type fakeStore struct {
 	sessions map[int64]map[string]store.Session
 	latest   map[int64]string
 	err      error
+	// asks are the ask deliveries (fakeAsks, ask_token_test.go).
+	asks fakeAsks
 }
 
 func newFakeStore() *fakeStore {
@@ -100,6 +102,8 @@ type fixture struct {
 	st       *fakeStore
 	keys     *mcp.Keyring
 	observed []string
+	// projects are the ask Sessions of each project (ProjectSessions).
+	projects map[string][]string
 }
 
 func newFixture(t *testing.T) *fixture {
@@ -108,9 +112,9 @@ func newFixture(t *testing.T) *fixture {
 	if err != nil {
 		t.Fatal(err)
 	}
-	f := &fixture{st: newFakeStore(), keys: keys, mux: http.NewServeMux()}
-	f.h = New(keys, f.st, func(op, result string) { f.observed = append(f.observed, op+"/"+result) },
-		slog.New(slog.DiscardHandler))
+	f := &fixture{st: newFakeStore(), keys: keys, mux: http.NewServeMux(), projects: projectSessions}
+	f.h = New(keys, f.st, func(project string) []string { return f.projects[project] },
+		func(op, result string) { f.observed = append(f.observed, op+"/"+result) }, slog.New(slog.DiscardHandler))
 	f.h.Register(f.mux)
 	return f
 }
@@ -434,7 +438,7 @@ func TestRequestsRunWithinTheTransferTimeout(t *testing.T) {
 	}
 	st := &deadlineStore{fakeStore: newFakeStore()}
 	mux := http.NewServeMux()
-	New(keys, st, nil, slog.New(slog.DiscardHandler)).Register(mux)
+	New(keys, st, nil, nil, slog.New(slog.DiscardHandler)).Register(mux)
 	req := httptest.NewRequest(http.MethodGet, Prefix+"latest", nil)
 	req.Header.Set("Authorization", "Bearer "+keys.Mint(task))
 	rec := &deadlineRecorder{ResponseRecorder: httptest.NewRecorder()}

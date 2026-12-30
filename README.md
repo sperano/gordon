@@ -621,8 +621,11 @@ labels, ntfy and auto-merge.
   Session controller's idle-resume handshake when its idle policy scaled it
   to zero), as its own turn once no other turn runs, through the Session
   runtime's client over a pod exec, its header naming the task's Gordon id
-  (read from its row) and carrying the task's MCP ask token; the
-  turn's reply recorded in the task's transcript. Idempotent per ask by the
+  (read from its row) and the ask's request key and carrying the ask's
+  MCP token (`message.go`); the
+  turn's reply recorded in the task's transcript.
+  The ask is recorded delivered (`ask_deliveries`) just before it is
+  posted, so its token is accepted from then until its reply. Idempotent per ask by the
   runtime's request id and the reply's transcript key.
   Its reconcile pass records a notice on the task of an ask left without
   a reply past a threshold, with the reason it waits, and sets the gauge
@@ -676,7 +679,13 @@ labels, ntfy and auto-merge.
   retention deleted.
   An ask Session's turn reads the task's latest and stores the task's ask
   conversation with the ask token (`ask.go`), so a task's asks and runs
-  continue one conversation.
+  continue one conversation; a token tied to its ask only while the ask
+  is delivered and unanswered, or answered less than
+  `store.AskUploadGrace` ago.
+  A project's ask Session pulls its turn's token with the project's
+  Session credential (`ask_token.go`, `POST /v2/sessions/ask-token`):
+  the token of a delivered, unanswered ask on one of the project's ask
+  Sessions, named by its task and request key.
 - `internal/inject`: Messages into a live run, on the worker's agent
   listener: a run's pod asks by its Task name and generation, with its task
   token; the follow-ups queued behind it that run like it (an owner's
@@ -726,8 +735,13 @@ labels, ntfy and auto-merge.
   projects
   and `usage_report`, counts and run costs of how the owner used Gordon
   over a window.
-  An ask token (`gmcp1_ask-<task>_<MAC>`),
-  which the
+  A project's ask Session credential (`gordon mcp-token
+  session-<project>`, `MintSession`) reaches no tool: only the session
+  store's ask-token route takes it.
+  An ask token (`gmcp1_ask-<task>_<agent|request in base64url>_<MAC>`,
+  `MintAskFor`, `token_turn.go`), tied to one ask and accepted only
+  while that ask is delivered and unanswered (`ask_live.go`, through the
+  worker's `Reads.Asks`), which the
   ask lane hands the project's Session with each ask, reads any task's row,
   transcript, relations, subtasks and attachments (not its post-merge
   steps), finds tasks with `search_tasks`,
@@ -739,8 +753,8 @@ labels, ntfy and auto-merge.
   Its `create_task` is a task token's: a backlog task in any
   configured project, related to the asked task, with no go to wait
   for.
-  An ask token naming the Session's agent
-  (`gmcp1_ask-<task>_<agent in base64url>_<MAC>`, `MintAskAs`) also
+  An ask token naming the Session's agent (`MintAskFor`'s, or the
+  earlier `MintAskAs`, which is no longer minted) also
   reaches the ask-only tools that send the owner's commands
   (`sendForOwner`) on the asked task or any other,
   recorded as that agent's for the owner; no other token reaches them,

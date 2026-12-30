@@ -60,9 +60,12 @@ const (
 
 // HTTP refusals, the text of their body.
 const (
-	errMethod   = "method not allowed: POST JSON-RPC messages"
-	errOrigin   = "requests from a browser origin are refused"
-	errAuth     = "a task, identity or ask token is required: Authorization: Bearer <token>"
+	errMethod  = "method not allowed: POST JSON-RPC messages"
+	errOrigin  = "requests from a browser origin are refused"
+	errAuth    = "a task, identity or ask token is required: Authorization: Bearer <token>"
+	errAskOver = "this ask token's ask is not under way (not delivered yet, answered or failed): its token is " +
+		"no longer accepted"
+	errAskState = "the ask's state could not be read"
 	errBusy     = "busy"
 	errTooLarge = "request body too large"
 	errBatch    = "batches are not supported"
@@ -163,8 +166,8 @@ type rpcError struct {
 	Message string `json:"message"`
 }
 
-// serve checks the HTTP layer (method, origin, token, slot, body), then
-// answers the one JSON-RPC message.
+// serve checks the HTTP layer (method, origin, token, slot, ask state,
+// body), then answers the one JSON-RPC message.
 func (s *Server) serve(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		w.Header().Set("Allow", http.MethodPost)
@@ -188,6 +191,10 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer s.release(who)
+	// In the slot: the ask's state is a database read.
+	if !s.askLive(w, r, who) {
+		return
+	}
 	body, release, ok := s.readBody(w, r, who)
 	if !ok {
 		return

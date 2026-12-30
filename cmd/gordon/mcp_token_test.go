@@ -43,6 +43,26 @@ func TestMCPTokenPrintsTheIdentityToken(t *testing.T) {
 	}
 }
 
+// TestMCPTokenPrintsASessionCredential: session-<project> prints that
+// project's ask Session credential, a project name holding a dash or an
+// underscore included.
+func TestMCPTokenPrintsASessionCredential(t *testing.T) {
+	key := strings.Repeat("k", mcp.MinKeyBytes)
+	keys, err := mcp.NewKeyring([]byte(key))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, project := range []string{"gordon", "session-x", "my_project"} {
+		var out, errOut bytes.Buffer
+		code := run(context.Background(), []string{"mcp-token", "session-" + project}, keyEnv(t, key), &out, &errOut)
+		want, err := keys.MintSession(project)
+		if err != nil || code != exitOK || out.String() != want+"\n" || errOut.Len() != 0 {
+			t.Errorf("%s: exit %d, stdout %q, stderr %q, %v; want the credential alone", project, code, out.String(),
+				errOut.String(), err)
+		}
+	}
+}
+
 func TestMCPTokenFailures(t *testing.T) {
 	long := strings.Repeat("k", mcp.MinKeyBytes)
 	for _, c := range []struct {
@@ -55,6 +75,8 @@ func TestMCPTokenFailures(t *testing.T) {
 		{"unknown identity", "root", keyEnv(t, long), `unknown MCP identity \"root\"`},
 		{"unknown workstation agent", "workstation-root", keyEnv(t, long), `unknown MCP identity \"workstation-root\"`},
 		{"bare workstation agent", "claude", keyEnv(t, long), `unknown MCP identity \"claude\"`},
+		{"session of no project", "session-", keyEnv(t, long), `session credential: no project name: \"\"`},
+		{"session of a bad name", "session-a b", keyEnv(t, long), `session credential: no project name: \"a b\"`},
 	} {
 		var out, errOut bytes.Buffer
 		code := run(context.Background(), []string{"mcp-token", c.identity}, c.env, &out, &errOut)

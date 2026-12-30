@@ -5,6 +5,7 @@ receiver alert_batches none
 receiver alert_causes none
 receiver alert_firings none
 receiver api_tokens none
+receiver ask_deliveries none
 receiver ask_drafts none
 receiver builder_probes none
 receiver chat_reads none
@@ -71,6 +72,7 @@ web alert_firings none
 web api_tokens SELECT all
 web api_tokens INSERT expires_at, name, owner, token_hash; not created_at, id, last_used_at, revoked_at
 web api_tokens UPDATE last_used_at, revoked_at; not created_at, expires_at, id, name, owner, token_hash
+web ask_deliveries none
 web ask_drafts SELECT all
 web builder_probes SELECT all
 web chat_reads SELECT all
@@ -170,6 +172,10 @@ worker alert_firings INSERT all
 worker alert_firings UPDATE resolved_at; not cause_key, fingerprint, received_at, starts_at
 worker alert_firings DELETE
 worker api_tokens none
+worker ask_deliveries SELECT all
+worker ask_deliveries INSERT all
+worker ask_deliveries UPDATE answered_at; not delivered_at, key, planning, request, session, task_key, variant
+worker ask_deliveries DELETE
 worker ask_drafts SELECT all
 worker ask_drafts INSERT all
 worker ask_drafts UPDATE body, updated_at; not author, key, task_key
