@@ -11,7 +11,6 @@
 	import { forget, navigate, remember, ROW_LINK } from './keynav';
 	import { poll } from './poll';
 	import {
-		listHref,
 		loadPrefs,
 		LIST_STORAGE_KEY,
 		nextSort,
