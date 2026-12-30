@@ -40,6 +40,16 @@ export function planningCancellable(state: PlanningState): boolean {
 	return planningInProgress(state) && state !== 'PLAN_READY';
 }
 
+/** One planning request at one point of its life (its state, requestedAt and updatedAt), to tell whether it moved on since; null when never planned. */
+export function planningStamp(planning: PlanningActivity | null | undefined): string | null {
+	return planning ? `${planning.state}|${planning.requestedAt}|${planning.updatedAt}` : null;
+}
+
+/** Whether the owner waits on a revised plan: the latest request is open and its revision not ready yet (planningCancellable). PlanPanel hides its actions until then; a failed or cancelled request gives them back. */
+export function planRevisionAwaited(planning: PlanningActivity | null | undefined): boolean {
+	return !!planning && planningCancellable(planning.state);
+}
+
 /** Why a planning request fails: on its Session, session-unavailable (route.PlanningReasonUnavailable) and turn-ended (route.PlanningReasonTurnEnded); on the plan run a busy Session handed it to, run-refused, run-failed and run-gone (route.PlanningReasonRun*). */
 const FAILED_REASON_TEXT: Record<string, string> = {
 	'session-unavailable': 'The project Session is unavailable.',

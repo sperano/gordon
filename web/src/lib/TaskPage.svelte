@@ -813,6 +813,7 @@
 				archived={page.task.archived}
 				plan={page.side.plan}
 				approval={page.side.planApproval}
+				planning={page.side.planning}
 				coreChoices={page.side.coreChoices}
 				memoryChoices={page.side.memoryChoices}
 				project={planProject}
