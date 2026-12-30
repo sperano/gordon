@@ -274,6 +274,28 @@ func TestReconcilePrunesAskDeliveriesPastTheGrace(t *testing.T) {
 	}
 }
 
+// TestReconcileSettlesAnOlderWorkersReply: an unanswered ask delivery
+// whose reply an older worker recorded past store.AskUploadGrace ago is
+// answered as of that reply, then pruned in the same reconciliation.
+func TestReconcileSettlesAnOlderWorkersReply(t *testing.T) {
+	e := newEnv(t)
+	storetest.Exec(t, e.dbURL, `INSERT INTO ask_deliveries (key, task_key, request, session, variant)
+		VALUES ('ask/a/5/k1', 5, 'k1', 'a', 'x')`)
+	if err := e.store.RecordKeyedEntry(ctx, store.TranscriptEntry{TaskID: 5, Key: "ask/a/5/k1",
+		Source: store.SourceGordon, Kind: store.KindAgentReply, Body: "Because."}); err != nil {
+		t.Fatal(err)
+	}
+	storetest.Exec(t, e.dbURL, `UPDATE transcript_entries SET at = now() - make_interval(secs => $1)
+		WHERE key = 'ask/a/5/k1'`, (store.AskUploadGrace + time.Minute).Seconds())
+	r := &Reconciler{Store: e.store, Metrics: e.metric, Log: logging.New(e.logs, slog.LevelInfo)}
+	if err := r.Once(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if n := e.count(t, `SELECT count(*) FROM ask_deliveries`); n != 0 {
+		t.Fatalf("%d deliveries left, want the settled one pruned", n)
+	}
+}
+
 // TestReconcilePrunesPageViewsPastTheirRetention: the days past
 // pageview.RetentionDays before the clock's day are deleted, the last
 // one kept stays.

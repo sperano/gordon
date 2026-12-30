@@ -124,9 +124,14 @@ func (r *Reconciler) prune(ctx context.Context) error {
 		r.pruneAskDeliveries(ctx))
 }
 
-// pruneAskDeliveries deletes the ask deliveries answered past
-// store.AskUploadGrace: nothing accepts their tokens any more.
+// pruneAskDeliveries settles the ask deliveries an older worker ended
+// without marking them (store.Store.SettleAskDeliveries), then deletes
+// those answered past store.AskUploadGrace: nothing accepts their tokens
+// any more.
 func (r *Reconciler) pruneAskDeliveries(ctx context.Context) error {
+	if _, _, err := r.Store.SettleAskDeliveries(ctx); err != nil {
+		return err
+	}
 	_, err := r.Store.PruneAskDeliveries(ctx, store.AskUploadGrace)
 	return err
 }

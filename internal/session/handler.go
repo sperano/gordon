@@ -158,6 +158,8 @@ type Handler struct {
 	observe  Observer
 	log      *slog.Logger
 	slots    chan struct{}
+	// tokenSlots are the ask-token route's (maxAskTokenRequests).
+	tokenSlots chan struct{}
 	// mu guards inFlight, the session requests in flight by task.
 	mu       sync.Mutex
 	inFlight map[int64]int
@@ -176,7 +178,7 @@ func New(tokens Keys, st Store, sessions ProjectSessions, observe Observer, log 
 		sessions = func(string) []string { return nil }
 	}
 	return &Handler{tokens: tokens, store: st, sessions: sessions, observe: observe, log: log,
-		slots: make(chan struct{}, maxRequests), inFlight: map[int64]int{}, maxBytes: MaxBytes}
+		slots: make(chan struct{}, maxRequests), tokenSlots: make(chan struct{}, maxAskTokenRequests), inFlight: map[int64]int{}, maxBytes: MaxBytes}
 }
 
 // Register routes the session paths on mux.
@@ -194,15 +196,21 @@ func (h *Handler) Register(mux *http.ServeMux) {
 // its result.
 type call func(w http.ResponseWriter, r *http.Request, task int64) string
 
-// credential is how a route authenticates: the verify of its token kind
-// (errStateUnavailable when the token's state could not be read) and the
+// credential is how a route authenticates: the verify of its token kind,
+// which answers the token's task and, for a token whose acceptance
+// depends on stored state, the check reading it (nil for none), and the
 // refusal naming it.
 type credential struct {
-	verify  func(ctx context.Context, token string) (int64, error)
+	verify  func(token string) (int64, stateCheck, error)
 	refusal string
 }
 
-// errStateUnavailable is a verify's failure to read what a token's
+// stateCheck reads whether a verified token is still accepted, once the
+// request holds its slot: nil when it is, errStateUnavailable when its
+// state cannot be read, any other error when it is not.
+type stateCheck func(ctx context.Context) error
+
+// errStateUnavailable is a stateCheck's failure to read what a token's
 // acceptance depends on: the request answers 503, not 401.
 var errStateUnavailable = errors.New("token state unavailable")
 
@@ -210,7 +218,10 @@ var errStateUnavailable = errors.New("token state unavailable")
 // token, a free slot), extends the connection's deadlines for a file
 // transfer, then runs c and records its result.
 func (h *Handler) guard(op string, c call) http.HandlerFunc {
-	verify := func(_ context.Context, token string) (int64, error) { return h.tokens.Verify(token) }
+	verify := func(token string) (int64, stateCheck, error) {
+		task, err := h.tokens.Verify(token)
+		return task, nil, err
+	}
 	return h.guardWith(op, credential{verify, errAuth}, c)
 }
 
@@ -227,21 +238,18 @@ func (h *Handler) serve(w http.ResponseWriter, r *http.Request, cred credential,
 		http.Error(w, errOrigin, http.StatusForbidden)
 		return ResultRefused
 	}
-	task, err := authenticate(r, cred.verify)
-	if errors.Is(err, errStateUnavailable) {
-		http.Error(w, errInternal, http.StatusServiceUnavailable)
-		return ResultUnavailable
-	}
+	task, check, err := authenticate(r, cred.verify)
 	if err != nil {
-		w.Header().Set("WWW-Authenticate", `Bearer realm="gordon-sessions"`)
-		http.Error(w, cred.refusal, http.StatusUnauthorized)
-		return ResultRefused
+		return refuse(w, cred.refusal)
 	}
 	if !h.acquire(task) {
 		http.Error(w, errBusy, http.StatusServiceUnavailable)
 		return ResultUnavailable
 	}
 	defer h.release(task)
+	if result, ok := h.checkState(r.Context(), w, check, cred.refusal); !ok {
+		return result
+	}
 	deadline := time.Now().Add(TransferTimeout)
 	rc := http.NewResponseController(w)
 	// A server without deadlines (a test's) has none to extend.
@@ -281,12 +289,40 @@ func (h *Handler) release(task int64) {
 
 // authenticate returns the task of the request's bearer token, as
 // verify reads it.
-func authenticate(r *http.Request, verify func(context.Context, string) (int64, error)) (int64, error) {
+func authenticate(r *http.Request, verify func(string) (int64, stateCheck, error)) (int64, stateCheck, error) {
 	token := auth.BearerToken(r.Header)
 	if token == "" {
-		return 0, errNoToken
+		return 0, nil, errNoToken
 	}
-	return verify(r.Context(), token)
+	return verify(token)
+}
+
+// refuse answers 401 with refusal, the route's credential's.
+func refuse(w http.ResponseWriter, refusal string) string {
+	w.Header().Set("WWW-Authenticate", `Bearer realm="gordon-sessions"`)
+	http.Error(w, refusal, http.StatusUnauthorized)
+	return ResultRefused
+}
+
+// checkState runs check (none: nothing to read) within stateTimeout;
+// false once it answered the request: 503 when the state cannot be read,
+// 401 (refusal) when the token is no longer accepted.
+func (h *Handler) checkState(ctx context.Context, w http.ResponseWriter, check stateCheck,
+	refusal string) (string, bool) {
+	if check == nil {
+		return "", true
+	}
+	ctx, cancel := context.WithTimeout(ctx, stateTimeout)
+	defer cancel()
+	err := check(ctx)
+	switch {
+	case errors.Is(err, errStateUnavailable):
+		http.Error(w, errInternal, http.StatusServiceUnavailable)
+		return ResultUnavailable, false
+	case err != nil:
+		return refuse(w, refusal), false
+	}
+	return "", true
 }
 
 // errNoToken is a request without a bearer token.

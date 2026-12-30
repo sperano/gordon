@@ -35,9 +35,11 @@ type fakeAsks struct {
 	deliveries []store.AskDelivery
 	answered   map[string]time.Duration
 	err        error
-	// claims and graces are what AskTokenLive was asked, in order.
-	claims []store.AskTokenClaim
-	graces []time.Duration
+	// claims and graces are what AskTokenLive was asked, in order, and
+	// bounded whether each was asked within a deadline.
+	claims  []store.AskTokenClaim
+	graces  []time.Duration
+	bounded []bool
 }
 
 // open reports whether delivery d is unanswered, or answered less than
@@ -47,14 +49,15 @@ func (f *fakeAsks) open(d store.AskDelivery, grace time.Duration) bool {
 	return !answered || ago < grace
 }
 
-func (f *fakeStore) AskTokenLive(_ context.Context, c store.AskTokenClaim, grace time.Duration) (bool, error) {
+func (f *fakeStore) AskTokenLive(ctx context.Context, c store.AskTokenClaim, grace time.Duration) (bool, error) {
 	a := &f.asks
-	a.claims, a.graces = append(a.claims, c), append(a.graces, grace)
+	_, bounded := ctx.Deadline()
+	a.claims, a.graces, a.bounded = append(a.claims, c), append(a.graces, grace), append(a.bounded, bounded)
 	if a.err != nil {
 		return false, a.err
 	}
 	return slices.ContainsFunc(a.deliveries, func(d store.AskDelivery) bool {
-		return d.TaskID == c.Task && d.Request == c.Request && (c.Agent == "" || d.Variant == c.Agent) &&
+		return d.TaskID == c.Task && d.Request == c.Request && store.AskTokenAgent(d.Variant) == c.Agent &&
 			a.open(d, grace)
 	}), nil
 }
@@ -91,7 +94,8 @@ func must(t *testing.T) func(token string, err error) string {
 // TestAskRoutesTakeALiveAsksToken: an ask token tied to its ask reaches
 // the ask routes while its ask is delivered and unanswered, or answered
 // less than the upload grace ago (the upload comes after the turn's
-// result), asked with the token's task, request and agent.
+// result), asked with the token's task, request and agent, within the
+// state read's deadline.
 func TestAskRoutesTakeALiveAsksToken(t *testing.T) {
 	for name, answered := range map[string]map[string]time.Duration{
 		"unanswered":            nil,
@@ -107,9 +111,10 @@ func TestAskRoutesTakeALiveAsksToken(t *testing.T) {
 			}
 			want := []store.AskTokenClaim{{Task: task, Request: "k1", Agent: "claude-opus"}}
 			if !reflect.DeepEqual(f.st.asks.claims, want) ||
-				!reflect.DeepEqual(f.st.asks.graces, []time.Duration{store.AskUploadGrace}) {
-				t.Errorf("asked %+v, graces %v; want %+v with the upload grace", f.st.asks.claims,
-					f.st.asks.graces, want)
+				!reflect.DeepEqual(f.st.asks.graces, []time.Duration{store.AskUploadGrace}) ||
+				!reflect.DeepEqual(f.st.asks.bounded, []bool{true}) {
+				t.Errorf("asked %+v, graces %v, within a deadline %v; want %+v with the upload grace, "+
+					"within one", f.st.asks.claims, f.st.asks.graces, f.st.asks.bounded, want)
 			}
 		})
 	}
@@ -136,6 +141,12 @@ func TestAskRoutesRefuseAnAskNotUnderWay(t *testing.T) {
 			http.StatusUnauthorized, errAskAuth, "ask_latest/refused"},
 		{"another request's", fakeAsks{deliveries: []store.AskDelivery{delivered}}, askFor("claude-opus", "k2"),
 			http.StatusUnauthorized, errAskAuth, "ask_latest/refused"},
+		{"naming no agent, of an agent's ask", fakeAsks{deliveries: []store.AskDelivery{delivered}}, askFor("", "k1"),
+			http.StatusUnauthorized, errAskAuth, "ask_latest/refused"},
+		{"naming no agent, answered while a fan-out sibling is open", fakeAsks{
+			deliveries: []store.AskDelivery{noAgentDelivery, gptDelivery},
+			answered:   map[string]time.Duration{noAgentDelivery.Key: store.AskUploadGrace}}, askFor("", "k1"),
+			http.StatusUnauthorized, errAskAuth, "ask_latest/refused"},
 		{"store down", fakeAsks{err: errors.New("down")}, askFor("claude-opus", "k1"),
 			http.StatusServiceUnavailable, errInternal, "ask_latest/unavailable"},
 	} {
@@ -145,6 +156,42 @@ func TestAskRoutesRefuseAnAskNotUnderWay(t *testing.T) {
 			rec := f.doAsk(t, http.MethodGet, pathAskLatest, nil, must(t)(c.token(f.keys)))
 			f.want(t, rec, c.status, c.body+"\n", c.result)
 		})
+	}
+}
+
+// noAgentDelivery is delivered's ask to a Session whose variant is no
+// agent name, and gptDelivery the same ask to gordon's fan-out Session.
+var (
+	noAgentDelivery = store.AskDelivery{Key: delivered.Key, TaskID: task, Request: "k1", Session: delivered.Session,
+		Variant: "claude opus"}
+	gptDelivery = store.AskDelivery{Key: "ask/session-gordon-gpt/5/k1", TaskID: task, Request: "k1",
+		Session: "session-gordon-gpt", Variant: "gpt-sol"}
+)
+
+// TestAskRoutesTakeANoAgentTokenOfItsAsk: a token naming no agent is
+// taken for an ask to a Session whose variant is no agent name.
+func TestAskRoutesTakeANoAgentTokenOfItsAsk(t *testing.T) {
+	f := newFixture(t)
+	f.st.asks = fakeAsks{deliveries: []store.AskDelivery{noAgentDelivery}}
+	rec := f.doAsk(t, http.MethodPut, pathAsk, strings.NewReader(file), must(t)(f.keys.MintAskFor(task, "", "k1")))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("answer %d %q", rec.Code, rec.Body.String())
+	}
+}
+
+// TestAskStateReadInTheTasksSlot: an ask token tied to its ask, on a task
+// whose slot is taken, is answered busy before its ask's state is read.
+func TestAskStateReadInTheTasksSlot(t *testing.T) {
+	f := newFixture(t)
+	f.st.asks = fakeAsks{deliveries: []store.AskDelivery{delivered}}
+	if !f.h.acquire(task) {
+		t.Fatal("the first slot was refused")
+	}
+	defer f.h.release(task)
+	f.want(t, f.doAsk(t, http.MethodGet, pathAskLatest, nil, must(t)(f.keys.MintAskFor(task, "claude-opus", "k1"))),
+		http.StatusServiceUnavailable, errBusy+"\n", "ask_latest/unavailable")
+	if len(f.st.asks.claims) != 0 {
+		t.Errorf("asked %+v, want nothing", f.st.asks.claims)
 	}
 }
 

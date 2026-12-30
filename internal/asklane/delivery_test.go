@@ -104,6 +104,27 @@ func TestAskNotPostedWhenItsDeliveryIsNotRecorded(t *testing.T) {
 	}
 }
 
+// TestAskFoundInTheJournalNotAwaitedWhenItsDeliveryIsNotRecorded: an ask
+// found in the journal whose delivery cannot be recorded fails with the
+// mark's error before its reply is read: nothing is sent past the
+// subscription.
+func TestAskFoundInTheJournalNotAwaitedWhenItsDeliveryIsNotRecorded(t *testing.T) {
+	rt := &fakeRuntime{journal: answer("turn-3", StatusCompleted)(request{RequestID: requestID}),
+		onMessage: func(request) []event { panic("posted twice") }}
+	h := newHarness(readySession(), rt)
+	h.store.deliverErr = errDown
+	err := h.ex.Execute(context.Background(), askAction(t))
+	if !errors.Is(err, errDown) || !strings.HasPrefix(err.Error(), "recording ask delivery: ") {
+		t.Fatalf("err %v, want the failed delivery mark", err)
+	}
+	if want := []request{{Type: reqSubscribe, HistoryBounds: true}}; !reflect.DeepEqual(rt.requests, want) {
+		t.Errorf("requests %+v, want the subscription alone", rt.requests)
+	}
+	if len(h.store.entries) != 0 {
+		t.Errorf("recorded %+v, want no reply", h.store.entries)
+	}
+}
+
 // headerAsk reads the project and the request key off a header's first
 // line, past its Go-quoted title, as the Session's hook can.
 var headerAsk = regexp.MustCompile(`^Ask from the owner on Gordon task (\d+) ("(?:[^"\\]|\\.)*") ` +

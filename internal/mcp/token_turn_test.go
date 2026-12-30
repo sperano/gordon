@@ -147,7 +147,7 @@ func TestMintTurn(t *testing.T) {
 // back, a name holding the token separator included.
 func TestMintSessionIsTheHMACOfTheProject(t *testing.T) {
 	k := keyring(t)
-	for _, project := range []string{"gordon", "my_project.v2"} {
+	for _, project := range []string{"gordon", "my_project.v2", strings.Repeat("p", maxSessionProject)} {
 		token, err := k.MintSession(project)
 		if err != nil {
 			t.Fatal(err)

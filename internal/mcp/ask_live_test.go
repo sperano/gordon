@@ -109,3 +109,33 @@ func TestOtherTokensAskNoAskState(t *testing.T) {
 		}
 	}
 }
+
+// TestAskStateReadInTheSlot: with every slot taken, an ask token tied to
+// its ask is answered busy before its ask's state is read; one refused as
+// over frees the slot it took.
+func TestAskStateReadInTheSlot(t *testing.T) {
+	token, err := keyring(t).MintAskFor(ownTask, "claude-opus", "k1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	f := newFixture(t)
+	asks := &fakeAsks{}
+	f.server.reads.Asks = asks
+	for range maxRequests {
+		f.server.slots <- struct{}{}
+	}
+	code, body := f.postAs(token, strings.NewReader(listTools))
+	if code != http.StatusServiceUnavailable || strings.TrimSpace(body) != errBusy || len(asks.claims) != 0 {
+		t.Fatalf("%d %q, asked %+v; want busy, the store not asked", code, body, asks.claims)
+	}
+	for range maxRequests {
+		<-f.server.slots
+	}
+	code, body = f.postAs(token, strings.NewReader(listTools))
+	if code != http.StatusUnauthorized || strings.TrimSpace(body) != errAskOver {
+		t.Fatalf("%d %q; want the ask over", code, body)
+	}
+	if len(f.server.slots) != 0 || len(f.server.inFlight) != 0 {
+		t.Errorf("slot not freed: %d shared, %v per token", len(f.server.slots), f.server.inFlight)
+	}
+}

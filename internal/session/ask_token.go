@@ -24,8 +24,13 @@ const (
 	// maxAskTokenBody bounds the route's body: a task id, a request key
 	// and a Session name.
 	maxAskTokenBody = 4 << 10
-	// askTokenTimeout bounds the route's database read.
-	askTokenTimeout = 10 * time.Second
+	// stateTimeout bounds a database read the ask routes' token or the
+	// ask-token route's answer depends on.
+	stateTimeout = 10 * time.Second
+	// maxAskTokenRequests bounds the ask-token route's requests in
+	// flight, apart from the file transfers' slots (maxRequests), which a
+	// transfer holds for up to TransferTimeout; more answer 503.
+	maxAskTokenRequests = 4
 )
 
 // The ask-token route's refusals, the text of their body.
@@ -61,7 +66,8 @@ func (h *Handler) askToken(w http.ResponseWriter, r *http.Request) {
 }
 
 // serveAskToken answers the token of the delivered, unanswered ask the
-// body names on one of the credential's project's Sessions.
+// body names on one of the credential's project's Sessions, holding one
+// of the route's slots (maxAskTokenRequests) while it reads.
 func (h *Handler) serveAskToken(w http.ResponseWriter, r *http.Request) string {
 	if r.Header.Get("Origin") != "" {
 		http.Error(w, errOrigin, http.StatusForbidden)
@@ -77,6 +83,13 @@ func (h *Handler) serveAskToken(w http.ResponseWriter, r *http.Request) string {
 	if !ok {
 		http.Error(w, errAskBody, http.StatusBadRequest)
 		return ResultInvalid
+	}
+	select {
+	case h.tokenSlots <- struct{}{}:
+		defer func() { <-h.tokenSlots }()
+	default:
+		http.Error(w, errBusy, http.StatusServiceUnavailable)
+		return ResultUnavailable
 	}
 	sessions := h.sessions(project)
 	if req.Session != "" {
@@ -97,7 +110,7 @@ func (h *Handler) answerAskToken(ctx context.Context, w http.ResponseWriter, req
 		http.Error(w, errNoAsk, http.StatusNotFound)
 		return ResultNotFound
 	}
-	ctx, cancel := context.WithTimeout(ctx, askTokenTimeout)
+	ctx, cancel := context.WithTimeout(ctx, stateTimeout)
 	defer cancel()
 	open, err := h.store.OpenAskDeliveries(ctx, req.TaskID, req.Request, sessions)
 	switch {

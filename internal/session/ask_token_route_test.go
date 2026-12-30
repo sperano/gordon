@@ -101,18 +101,19 @@ func TestAskTokenRefusesAnotherCredential(t *testing.T) {
 // name when it names one, is refused before anything is read.
 func TestAskTokenRefusesABadBody(t *testing.T) {
 	for name, body := range map[string]string{
-		"not JSON":         `task_id=5`,
-		"empty":            ``,
-		"unknown field":    `{"task_id":5,"request_key":"k1","token":"x"}`,
-		"no task":          `{"request_key":"k1"}`,
-		"zero task":        `{"task_id":0,"request_key":"k1"}`,
-		"negative task":    `{"task_id":-5,"request_key":"k1"}`,
-		"no request key":   `{"task_id":5}`,
-		"bad request key":  `{"task_id":5,"request_key":"a b"}`,
-		"long request key": `{"task_id":5,"request_key":"` + strings.Repeat("k", 129) + `"}`,
-		"bad session":      `{"task_id":5,"request_key":"k1","session":"Session Gordon"}`,
-		"two objects":      pullBody + pullBody,
-		"too large":        `{"task_id":5,"request_key":"k1","session":"` + strings.Repeat("a", maxAskTokenBody) + `"}`,
+		"not JSON":              `task_id=5`,
+		"empty":                 ``,
+		"unknown field":         `{"task_id":5,"request_key":"k1","token":"x"}`,
+		"no task":               `{"request_key":"k1"}`,
+		"zero task":             `{"task_id":0,"request_key":"k1"}`,
+		"negative task":         `{"task_id":-5,"request_key":"k1"}`,
+		"no request key":        `{"task_id":5}`,
+		"bad request key":       `{"task_id":5,"request_key":"a b"}`,
+		"long request key":      `{"task_id":5,"request_key":"` + strings.Repeat("k", 129) + `"}`,
+		"bad session":           `{"task_id":5,"request_key":"k1","session":"Session Gordon"}`,
+		"two objects":           pullBody + pullBody,
+		"too large":             `{"task_id":5,"request_key":"k1","session":"` + strings.Repeat("a", maxAskTokenBody) + `"}`,
+		"padded past the bound": pullBody + strings.Repeat(" ", maxAskTokenBody),
 	} {
 		t.Run(name, func(t *testing.T) {
 			f := newFixture(t)
@@ -163,9 +164,7 @@ func TestAskTokenAnswersOnlyADeliveredUnansweredAsk(t *testing.T) {
 // gets its own variant's token.
 func TestAskTokenOfAFanOut(t *testing.T) {
 	f := newFixture(t)
-	gpt := store.AskDelivery{Key: "ask/session-gordon-gpt/5/k1", TaskID: task, Request: "k1",
-		Session: "session-gordon-gpt", Variant: "gpt-sol"}
-	f.st.asks = fakeAsks{deliveries: []store.AskDelivery{delivered, gpt}}
+	f.st.asks = fakeAsks{deliveries: []store.AskDelivery{delivered, gptDelivery}}
 	credential := f.credential(t, "gordon")
 	f.want(t, f.pull(t, credential, pullBody, ""), http.StatusConflict, errSeveralAsks+"\n", "ask_token/refused")
 	f.observed = nil
@@ -198,4 +197,27 @@ func TestAskTokenIsPostOnly(t *testing.T) {
 	f.st.asks = fakeAsks{deliveries: []store.AskDelivery{delivered}}
 	f.want(t, f.doAsk(t, http.MethodGet, pathAskToken, nil, f.credential(t, "gordon")), http.StatusUnauthorized,
 		errAuth+"\n", "get/refused")
+}
+
+// TestAskTokenBusyWhenEverySlotIsTaken: with every one of the route's
+// slots taken, a pull answers busy before anything is read; one answered
+// frees its slot.
+func TestAskTokenBusyWhenEverySlotIsTaken(t *testing.T) {
+	f := newFixture(t)
+	f.st.asks = fakeAsks{err: errors.New("read")}
+	for range maxAskTokenRequests {
+		f.h.tokenSlots <- struct{}{}
+	}
+	f.want(t, f.pull(t, f.credential(t, "gordon"), pullBody, ""), http.StatusServiceUnavailable, errBusy+"\n",
+		"ask_token/unavailable")
+	for range maxAskTokenRequests {
+		<-f.h.tokenSlots
+	}
+	f.st.asks = fakeAsks{deliveries: []store.AskDelivery{delivered}}
+	f.observed = nil
+	f.want(t, f.pull(t, f.credential(t, "gordon"), pullBody, ""), http.StatusOK,
+		`{"token":"`+must(t)(f.keys.MintAskFor(task, "claude-opus", "k1"))+`"}`+"\n", "ask_token/ok")
+	if len(f.h.tokenSlots) != 0 {
+		t.Errorf("%d slots still taken, want none", len(f.h.tokenSlots))
+	}
 }

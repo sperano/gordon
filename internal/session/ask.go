@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 
+	"github.com/sperano/gordon/internal/mcp"
 	"github.com/sperano/gordon/internal/store"
 )
 
@@ -21,28 +22,35 @@ func (h *Handler) guardAsk(op string, c call) http.HandlerFunc {
 }
 
 // verifyAsk returns the task of an ask or planning token. One tied to
-// its ask (mcp.Principal.Request) is taken only while that ask is
-// delivered and unanswered, or answered less than store.AskUploadGrace
-// ago: the Session uploads the task's conversation once the turn's
-// result reached its runtime, when Gordon may have recorded the reply.
-func (h *Handler) verifyAsk(ctx context.Context, token string) (int64, error) {
+// its ask (mcp.Principal.Request) comes with the check that it is taken
+// only while that ask is delivered and unanswered, or answered less than
+// store.AskUploadGrace ago: the Session uploads the task's conversation
+// once the turn's result reached its runtime, when Gordon may have
+// recorded the reply.
+func (h *Handler) verifyAsk(token string) (int64, stateCheck, error) {
 	p, err := h.tokens.Authenticate(token)
 	if err != nil || p.Task == 0 || !p.Ask {
-		return 0, errNotAsk
+		return 0, nil, errNotAsk
 	}
 	if p.Request == "" {
-		return p.Task, nil
+		return p.Task, nil, nil
 	}
+	return p.Task, func(ctx context.Context) error { return h.askLive(ctx, p) }, nil
+}
+
+// askLive is the state check of p, an ask token tied to its ask
+// (verifyAsk).
+func (h *Handler) askLive(ctx context.Context, p mcp.Principal) error {
 	live, err := h.store.AskTokenLive(ctx, store.AskTokenClaim{Task: p.Task, Request: p.Request, Agent: p.Agent},
 		store.AskUploadGrace)
 	switch {
 	case err != nil:
 		h.log.Error("read ask state", "task", p.Task, "error", err)
-		return 0, errStateUnavailable
+		return errStateUnavailable
 	case !live:
-		return 0, errNotAsk
+		return errNotAsk
 	}
-	return p.Task, nil
+	return nil
 }
 
 // errNotAsk refuses a token that is no ask token, or one whose ask is

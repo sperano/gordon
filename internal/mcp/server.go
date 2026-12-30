@@ -166,8 +166,8 @@ type rpcError struct {
 	Message string `json:"message"`
 }
 
-// serve checks the HTTP layer (method, origin, token, slot, body), then
-// answers the one JSON-RPC message.
+// serve checks the HTTP layer (method, origin, token, slot, ask state,
+// body), then answers the one JSON-RPC message.
 func (s *Server) serve(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		w.Header().Set("Allow", http.MethodPost)
@@ -186,14 +186,15 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, errAuth, http.StatusUnauthorized)
 		return
 	}
-	if !s.askLive(w, r, who) {
-		return
-	}
 	if !s.acquire(who) {
 		http.Error(w, errBusy, http.StatusServiceUnavailable)
 		return
 	}
 	defer s.release(who)
+	// In the slot: the ask's state is a database read.
+	if !s.askLive(w, r, who) {
+		return
+	}
 	body, release, ok := s.readBody(w, r, who)
 	if !ok {
 		return

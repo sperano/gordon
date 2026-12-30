@@ -117,6 +117,9 @@ so that two changes granting different tables edit different lines.
     are accepted: "Ask token"; `UPDATE` of `answered_at` only, with the
     reply's record, and `DELETE` with the ask's dead-letter and of the
     rows answered past `store.AskUploadGrace` by the reconciliation)
+  - `ask_deliveries` settled by the reconciliation (`UPDATE` of
+    `answered_at` for a row whose reply's transcript entry an older pod
+    recorded, `DELETE` of a row whose ask an older pod dead-lettered)
   - `worker_leases` (the image build scheduler's lease: `UPDATE` of
     `owner`, `token` and `lease_until`, never its `name`; nothing deleted)
   - `alert_firings` (each Alertmanager firing once: "Alert triage";
@@ -4194,14 +4197,20 @@ worker records the ask delivered (`ask_deliveries`, keyed by the reply's
 key) just before it posts the message, and again (a no-op) when it
 finds the message in the Session's journal; the transaction recording
 the reply marks the row answered, and the one dead-lettering the ask
-deletes it. The MCP server then refuses the token (401, `this ask
+deletes it. A token naming no agent matches only the deliveries to a
+Session whose variant is no agent name, not any of the ask's Sessions.
+The MCP server then refuses the token (401, `this ask
 token's ask is not under way (not delivered yet, answered or failed):
 its token is no longer accepted`; 503 when the state cannot be read).
 The session store's ask routes take it until `store.AskUploadGrace`
 (10 minutes) after the reply ("Ask conversations"); the live-run
 message route and the store's run routes refuse it. Revoked by rotating
-the key like the others. The reconciliation deletes the rows answered
-past the grace.
+the key like the others. The reconciliation settles the rows an older
+pod ended without marking them, during a rolling deployment (a row whose
+reply's transcript entry is recorded is answered as of that entry, one
+whose ask is dead-lettered deleted), then deletes the rows answered past
+the grace. Both readers read the ask's state within a request slot, the
+session store within a 10-second bound.
 Without `GORDON_MCP_KEY_FILE` the messages carry none.
 The earlier shapes, deterministic per task and tied to no ask,
 `gmcp1_ask-<task id>_<MAC>` (the MAC of `gordon-mcp/v2/ask/<task id>`)
@@ -4929,6 +4938,7 @@ too) and not answered yet.
 | 404 | `no ask on this task under this request key is delivered to the project's ask Session and unanswered`: none, answered, dead-lettered, another project's Session's, a project with no ask Session, or a `session` that is not the project's; `this ask's turn carries no token`: a planning request of a variant that is no agent name |
 | 409 | `the ask is delivered to several of the project's ask Sessions and unanswered: name the Session (session)` |
 | 500 | a database failure |
+| 503 | `busy`: the route's 4 requests in flight (its own slots, apart from the file transfers') are taken |
 
 Each request is counted as `gordon_agent_session_requests_total{op="ask_token"}`.
 Nothing logs a token or the credential.

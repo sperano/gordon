@@ -6,9 +6,10 @@
 // without a task of its own (the cluster triage) authenticates with an
 // identity token instead, which reaches its identity's tools only; the
 // owner's workstation agents' identity tokens name a task in every call.
-// A project's ask Session reads a task with the ask token minted for
-// that ask (MintAsk): the task token's reads, of any task, and its writes that
-// create and update tasks.
+// A project's ask Session reads a task with the token of the ask it
+// answers (MintAskFor, MintTurn), accepted only while that ask is under
+// way: the task token's reads, of any task, and its writes that create
+// and update tasks.
 package mcp
 
 import (
@@ -140,7 +141,7 @@ var ErrUnknownIdentity = errors.New("unknown MCP identity")
 // to its ask (MintAskFor) was minted for, Ask set too and Agent the
 // ask's agent ("" when its Session's variant is no agent name): the token
 // is accepted only while that ask is delivered and unanswered
-// (AskTokens); "" for any other token.
+// (AskStates.AskTokenLive, ask_live.go); "" for any other token.
 type Principal struct {
 	Task     int64
 	Identity string
@@ -189,8 +190,9 @@ func (k *Keyring) MintIdentity(name string) (string, error) {
 
 // MintAsk returns the ask token of task task (> 0):
 // gmcp1_ask-<task>_<MAC>, deterministic like a task token. The ask lane
-// hands it to the Session with each ask on the task; it reads what the
-// task's token reads and creates and updates tasks (askToolNames).
+// no longer mints it (MintTurn), and Gordon still accepts it until a
+// later step refuses it; it reads what the task's token reads and
+// creates and updates tasks (askToolNames).
 func (k *Keyring) MintAsk(task int64) string {
 	id := strconv.FormatInt(task, 10)
 	return tokenPrefix + tokenSep + AskTokenPrefix + id + tokenSep + base64.RawURLEncoding.EncodeToString(k.askMAC(id))

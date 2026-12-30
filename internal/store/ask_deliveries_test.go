@@ -46,9 +46,9 @@ func answeredAgo(t *testing.T, dbURL, key string, ago time.Duration) {
 
 // TestAskTokenLiveWhileDeliveredAndUnanswered: an ask's token is live
 // from its delivery until its reply, for its task, request and agent
-// (any agent for a claim naming none); after the reply only within a
-// grace, and not once the grace is past. Marking it delivered again
-// keeps its answer.
+// (not for a claim naming none); after the reply only within a grace,
+// and not once the grace is past. Marking it delivered again, or
+// recording its reply again, keeps its first answer.
 func TestAskTokenLiveWhileDeliveredAndUnanswered(t *testing.T) {
 	owner, dbURL := storetest.Open(t)
 	ws := workerStore(t, owner, dbURL)
@@ -63,7 +63,7 @@ func TestAskTokenLiveWhileDeliveredAndUnanswered(t *testing.T) {
 		"other request": {Task: transcriptTask, Request: "k2", Agent: "claude-opus"},
 		"other task":    {Task: transcriptTask + 1, Request: "k1", Agent: "claude-opus"},
 	} {
-		t.Run(name, func(t *testing.T) { expectLive(t, ws, c, 0, name == "no agent") })
+		t.Run(name, func(t *testing.T) { expectLive(t, ws, c, 0, false) })
 	}
 	if err := ws.RecordAskReply(ctx, askReply(d.Key), nil); err != nil {
 		t.Fatal(err)
@@ -74,6 +74,74 @@ func TestAskTokenLiveWhileDeliveredAndUnanswered(t *testing.T) {
 	expectLive(t, ws, claim, 0, false)
 	answeredAgo(t, dbURL, d.Key, store.AskUploadGrace+time.Minute)
 	expectLive(t, ws, claim, store.AskUploadGrace, false)
+	if err := ws.RecordAskReply(ctx, askReply(d.Key), nil); err != nil {
+		t.Fatal(err)
+	}
+	expectLive(t, ws, claim, store.AskUploadGrace, false)
+}
+
+// TestNoAgentAskTokenIsNoWildcard: a token naming no agent is live for
+// an ask to a Session whose variant is no agent name, and only for it:
+// once that ask is answered, a fan-out sibling's open delivery of the
+// same request to an agent's Session keeps it live no more.
+func TestNoAgentAskTokenIsNoWildcard(t *testing.T) {
+	owner, dbURL := storetest.Open(t)
+	ws := workerStore(t, owner, dbURL)
+	noAgent, codex := askDelivery("ask-a", "k1", "claude opus"), askDelivery("ask-b", "k1", "codex")
+	markDelivered(t, ws, noAgent, codex)
+	none := store.AskTokenClaim{Task: transcriptTask, Request: "k1"}
+	expectLive(t, ws, none, 0, true)
+	if err := ws.RecordAskReply(ctx, askReply(noAgent.Key), nil); err != nil {
+		t.Fatal(err)
+	}
+	expectLive(t, ws, none, 0, false)
+	expectLive(t, ws, store.AskTokenClaim{Task: transcriptTask, Request: "k1", Agent: "codex"}, 0, true)
+}
+
+// TestAskTokenAgent: an agent-name variant is its token's agent; any
+// other names none.
+func TestAskTokenAgent(t *testing.T) {
+	for variant, want := range map[string]string{"claude-opus": "claude-opus", "claude opus": "", "": ""} {
+		if got := store.AskTokenAgent(variant); got != want {
+			t.Errorf("AskTokenAgent(%q) = %q, want %q", variant, got, want)
+		}
+	}
+}
+
+// TestSettleAskDeliveries: an unanswered delivery whose reply's entry an
+// older worker recorded is answered as of the entry, one whose ask an
+// older worker dead-lettered is deleted; an open one, one answered
+// already and one of a pending ask stay as they are.
+func TestSettleAskDeliveries(t *testing.T) {
+	owner, dbURL := storetest.Open(t)
+	ws := workerStore(t, owner, dbURL)
+	replied, failed, pending := askDelivery("ask-a", "k1", "x"), askDelivery("ask-b", "k1", "x"),
+		askDelivery("ask-c", "k1", "x")
+	answered, open := askDelivery("ask-d", "k1", "x"), askDelivery("ask-e", "k1", "x")
+	markDelivered(t, ws, replied, failed, pending, answered, open)
+	if err := ws.RecordAskReply(ctx, askReply(answered.Key), nil); err != nil {
+		t.Fatal(err)
+	}
+	answeredAgo(t, dbURL, answered.Key, time.Hour)
+	if err := ws.RecordKeyedEntry(ctx, askReply(replied.Key)); err != nil {
+		t.Fatal(err)
+	}
+	storetest.Exec(t, dbURL, `UPDATE transcript_entries SET at = now() - interval '2 hours' WHERE key = $1`,
+		replied.Key)
+	seedTaskAsk(t, dbURL, action.AskSession, "ask-b", "5/k1", store.ActionFailed, `{"task":5}`)
+	seedTaskAsk(t, dbURL, action.AskSession, "ask-c", "5/k1", store.ActionPending, `{"task":5}`)
+	n, deleted, err := ws.SettleAskDeliveries(ctx)
+	if err != nil || n != 1 || deleted != 1 {
+		t.Fatalf("SettleAskDeliveries = %d, %d, %v; want 1 answered, 1 deleted", n, deleted, err)
+	}
+	var rows []string
+	storetest.QueryRow(t, dbURL, `SELECT array_agg(key || ' ' || coalesce(
+			(extract(epoch FROM now() - answered_at) / 3600)::int::text, 'open') ORDER BY key)
+		FROM ask_deliveries`, nil, &rows)
+	want := []string{replied.Key + " 2", pending.Key + " open", answered.Key + " 1", open.Key + " open"}
+	if !reflect.DeepEqual(rows, want) {
+		t.Errorf("deliveries %v, want %v", rows, want)
+	}
 }
 
 // TestPlanReplyAnswersItsDelivery: a planning request's reply marks its

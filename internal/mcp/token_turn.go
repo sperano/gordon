@@ -10,13 +10,14 @@ import (
 	"strings"
 
 	"github.com/sperano/gordon/internal/event"
+	"github.com/sperano/gordon/internal/store"
 )
 
 // An ask's turn carries a token tied to that ask (MintAskFor): the ask
 // lane puts it in the message, and the project's ask Session pulls it
 // from the session store's ask-token route with its own credential
 // (MintSession). Gordon accepts it only while its ask is delivered and
-// unanswered (AskTokens).
+// unanswered (AskStates, ask_live.go).
 
 // sessionMACContext is what a Session credential's MAC signs before the
 // project's name: distinct from every other context, so no other token
@@ -75,16 +76,13 @@ type Turn struct {
 // MintTurn returns the token of turn t's message, the one the ask lane
 // puts in it and the ask-token route answers: a planning request's
 // planning token (MintPlan), else the ask's own (MintAskFor), naming the
-// Session's variant when it is an agent name.
+// Session's variant when it is an agent name (store.AskTokenAgent, which
+// the ask's state is read by).
 func (k *Keyring) MintTurn(t Turn) (string, error) {
 	if t.Planning {
 		return k.MintPlan(t.Task, t.Variant, t.Request)
 	}
-	agent := t.Variant
-	if !event.ValidAgent(agent) {
-		agent = ""
-	}
-	return k.MintAskFor(t.Task, agent, t.Request)
+	return k.MintAskFor(t.Task, store.AskTokenAgent(t.Variant), t.Request)
 }
 
 // authenticateAskFor returns the principal of an ask token tied to its

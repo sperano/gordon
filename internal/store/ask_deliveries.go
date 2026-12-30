@@ -2,11 +2,13 @@ package store
 
 import (
 	"context"
+	"slices"
 	"time"
 
 	"github.com/jackc/pgx/v5"
 
 	"github.com/sperano/gordon/internal/action"
+	"github.com/sperano/gordon/internal/event"
 )
 
 // AskUploadGrace is how long after its reply an ask's token still
@@ -30,12 +32,22 @@ type AskDelivery struct {
 }
 
 // AskTokenClaim is what an ask token tied to its ask names: its task,
-// the ask's request key and its agent ("" when the token names none,
-// which any of the ask's Sessions matches).
+// the ask's request key and its agent (AskTokenAgent of its Session's
+// variant).
 type AskTokenClaim struct {
 	Task    int64
 	Request string
 	Agent   string
+}
+
+// AskTokenAgent is the agent the token of an ask to a Session of variant
+// variant names: the variant when it is an agent name (event.ValidAgent),
+// else "" (mcp.Keyring.MintTurn).
+func AskTokenAgent(variant string) string {
+	if !event.ValidAgent(variant) {
+		return ""
+	}
+	return variant
 }
 
 // MarkAskDelivered records that ask d is delivered to its Session: from
@@ -56,6 +68,11 @@ func answerAskDelivery(ctx context.Context, tx pgx.Tx, key string) error {
 	return err
 }
 
+// askDeliveryKeySQL is the delivery key of ask-session action a (its
+// reply's key, asklane.ReplyKey: ask/<session>/<value>, the Session the
+// last segment of the target kelos-session/<ns>/<name>).
+const askDeliveryKeySQL = `'ask/' || split_part(a.target, '/', 3) || '/' || a.value`
+
 // deleteFailedAskDelivery deletes the delivery of the dead-lettered
 // action id when it is an ask, in the transaction that fails it: no
 // reply will come, and its token dies with it. The delivery's key is the
@@ -63,22 +80,28 @@ func answerAskDelivery(ctx context.Context, tx pgx.Tx, key string) error {
 func deleteFailedAskDelivery(ctx context.Context, tx pgx.Tx, id int64) error {
 	_, err := tx.Exec(ctx, `DELETE FROM ask_deliveries d USING actions a
 		WHERE a.id = $1 AND a.kind = $2
-			AND d.key = 'ask/' || split_part(a.target, '/', 3) || '/' || a.value`,
-		id, string(action.AskSession))
+			AND d.key = `+askDeliveryKeySQL, id, string(action.AskSession))
 	return err
 }
 
 // AskTokenLive reports whether an ask token claiming c is accepted: an
-// ask on c.Task under request key c.Request, of a Session whose variant
-// is c.Agent (any, for ""), is delivered and its reply not recorded, or
-// recorded less than grace ago (0: not at all).
+// ask on c.Task under request key c.Request, of a Session whose token
+// names c.Agent (AskTokenAgent of its variant: a token naming no agent is
+// no wildcard), is delivered and its reply not recorded, or recorded less
+// than grace ago (0: not at all).
 func (s *Store) AskTokenLive(ctx context.Context, c AskTokenClaim, grace time.Duration) (bool, error) {
-	var live bool
-	err := s.pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM ask_deliveries
-		WHERE task_key = $1 AND request = $2 AND ($3 = '' OR variant = $3)
-			AND (answered_at IS NULL OR answered_at > now() - make_interval(secs => $4)))`,
-		c.Task, c.Request, c.Agent, grace.Seconds()).Scan(&live)
-	return live, err
+	rows, err := s.pool.Query(ctx, `SELECT variant FROM ask_deliveries
+		WHERE task_key = $1 AND request = $2
+			AND (answered_at IS NULL OR answered_at > now() - make_interval(secs => $3))`,
+		c.Task, c.Request, grace.Seconds())
+	if err != nil {
+		return false, err
+	}
+	variants, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		return false, err
+	}
+	return slices.ContainsFunc(variants, func(v string) bool { return AskTokenAgent(v) == c.Agent }), nil
 }
 
 // OpenAskDeliveries are the deliveries of the asks on Gordon task task
@@ -97,6 +120,28 @@ func (s *Store) OpenAskDeliveries(ctx context.Context, task int64, request strin
 		err := r.Scan(&d.Key, &d.TaskID, &d.Request, &d.Session, &d.Variant, &d.Planning)
 		return d, err
 	})
+}
+
+// SettleAskDeliveries ends the unanswered deliveries a worker without
+// ask_deliveries (an older pod, during a rolling deployment) settled:
+// one whose reply's entry is recorded is answered as of that entry, one
+// whose ask is dead-lettered is deleted. Their tokens die then, and the
+// answered ones are pruned like the others. It returns how many it
+// answered and deleted.
+func (s *Store) SettleAskDeliveries(ctx context.Context) (answered, deleted int64, err error) {
+	tag, err := s.pool.Exec(ctx, `UPDATE ask_deliveries d SET answered_at = t.at
+		FROM transcript_entries t WHERE d.answered_at IS NULL AND t.key = d.key`)
+	if err != nil {
+		return 0, 0, err
+	}
+	answered = tag.RowsAffected()
+	tag, err = s.pool.Exec(ctx, `DELETE FROM ask_deliveries d USING actions a
+		WHERE d.answered_at IS NULL AND a.kind = $1 AND a.state = $2 AND d.key = `+askDeliveryKeySQL,
+		string(action.AskSession), ActionFailed)
+	if err != nil {
+		return answered, 0, err
+	}
+	return answered, tag.RowsAffected(), nil
 }
 
 // PruneAskDeliveries deletes the deliveries answered more than grace

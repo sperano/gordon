@@ -11,8 +11,8 @@ import (
 
 // A planning request (route.AskSpec.PlanRequest, a plan-now's key) is an
 // ask that asks the project's Session for its task's plan, under a
-// planning token (AskTokens.MintPlan) that only reads, moves a misfiled
-// task and proposes it.
+// planning token (AskTokens.MintTurn, mcp.Keyring.MintPlan) that only
+// reads, moves a misfiled task and proposes it.
 // It is posted only while the request is pending and not handed to a plan
 // run (PlanningPostable, planrun.go), is marked planning as it is posted
 // (MarkPlanning), and its reply settles the
