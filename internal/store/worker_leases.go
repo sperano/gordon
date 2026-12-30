@@ -45,6 +45,22 @@ func (s *Store) AcquireWorkerLease(ctx context.Context, name, owner string, ttl 
 	return WorkerLease{Name: name, Token: token}, true, nil
 }
 
+// ReleaseWorkerLease ends owner's hold of the lease name at once (a
+// worker shutting down), so another replica takes it on its next tick
+// rather than once it expires; a lease another owner holds stays. A
+// write still fenced by it (WithImageBuildsFenced) holds the row share
+// locked, so the release waits for it to commit, and a fenced write that
+// starts after the release is refused.
+func (s *Store) ReleaseWorkerLease(ctx context.Context, name, owner string) error {
+	_, err := s.pool.Exec(ctx, `UPDATE worker_leases SET lease_until = now() - make_interval(secs => $3)
+		WHERE name = $1 AND owner = $2 AND lease_until > now()`, name, owner, releasedLeaseAge.Seconds())
+	return err
+}
+
+// releasedLeaseAge is how far in the past a released lease expired: any
+// later transaction's now() finds it expired (AcquireWorkerLease).
+const releasedLeaseAge = time.Second
+
 // WithImageBuilds runs fn in a transaction holding the image build lock;
 // fn's error rolls it back.
 func (s *Store) WithImageBuilds(ctx context.Context, fn func(ImageBuilds) error) error {

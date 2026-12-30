@@ -208,12 +208,12 @@ func TestGonePlanRunFailsItsRequest(t *testing.T) {
 	requestPlan(t, owner, "r1")
 	handedDirectly(t, dbURL)
 	markRun(t, owner, "run-1", "r1")
-	if err := ws.ObserveRun(ctx, "grdn-5-gordon-impl-opus", 1, false, ""); err != nil {
+	if _, err := ws.ObserveRun(ctx, "grdn-5-gordon-impl-opus", 1, false, ""); err != nil {
 		t.Fatal(err)
 	}
 	expectPlanning(t, ws, "r1", route.PlanningActive, "")
 	for range 2 {
-		if err := ws.ObserveRun(ctx, planRunName, 1, false, ""); err != nil {
+		if _, err := ws.ObserveRun(ctx, planRunName, 1, false, ""); err != nil {
 			t.Fatal(err)
 		}
 	}

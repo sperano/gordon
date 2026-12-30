@@ -290,7 +290,7 @@ func TestWakeFiresOnceUnderConcurrentCompletions(t *testing.T) {
 		var wg sync.WaitGroup
 		errs := make([]error, 2)
 		wg.Go(func() {
-			errs[0] = s.ChangeRunStatus(ctx, inbox, route.StatusChange{TaskID: a, Status: route.StatusWaitingOnYou,
+			errs[0] = s.ChangeRunStatus(ctx, "", inbox, route.StatusChange{TaskID: a, Status: route.StatusWaitingOnYou,
 				From: []string{route.StatusRunning}})
 		})
 		wg.Go(func() { _, errs[1] = s.CloseSeeded(ctx, []int64{b}, store.StatusDone) })
@@ -350,7 +350,7 @@ func TestRejectedProposalsWakeTheAgent(t *testing.T) {
 	seedActiveRun(t, dbURL, "run-a", schedProject, a)
 	accept(t, s, "obs")
 	inbox := claimOne(t, s, "w").ID
-	if err := s.ChangeRunStatus(ctx, inbox, route.StatusChange{TaskID: a, Status: route.StatusBacklog}); err != nil {
+	if err := s.ChangeRunStatus(ctx, "", inbox, route.StatusChange{TaskID: a, Status: route.StatusBacklog}); err != nil {
 		t.Fatal(err)
 	}
 	if got := wakeCommands(t, dbURL); len(got) != 0 {
@@ -387,14 +387,14 @@ func TestRunEndWhileWaitingForSubtasks(t *testing.T) {
 	inbox := claimOne(t, s, "w").ID
 	end := route.StatusChange{TaskID: subtaskParent, Status: route.StatusWaitingOnYou,
 		From: []string{route.StatusQueued, route.StatusRunning}, UnlessWaking: true}
-	if err := s.ChangeRunStatus(ctx, inbox, end); err != nil {
+	if err := s.ChangeRunStatus(ctx, "", inbox, end); err != nil {
 		t.Fatal(err)
 	}
 	if st := taskStatus(t, dbURL, subtaskParent); st != route.StatusRunning {
 		t.Fatalf("status %s after the run end, want running", st)
 	}
 	complete(t, s, "k2", proposals("k2", subtaskParent, true, proposed))
-	if err := s.ChangeRunStatus(ctx, inbox, end); err != nil {
+	if err := s.ChangeRunStatus(ctx, "", inbox, end); err != nil {
 		t.Fatal(err)
 	}
 	if st := taskStatus(t, dbURL, subtaskParent); st != route.StatusWaitingOnYou {

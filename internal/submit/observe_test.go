@@ -130,9 +130,9 @@ type failingObserve struct {
 	fail bool
 }
 
-func (f *failingObserve) ObserveRun(ctx context.Context, name string, inboxID int64, exists bool, phase string) error {
+func (f *failingObserve) ObserveRun(ctx context.Context, name string, inboxID int64, exists bool, phase string) (bool, error) {
 	if f.fail {
-		return errors.New("db down")
+		return false, errors.New("db down")
 	}
 	return f.ObserverStore.ObserveRun(ctx, name, inboxID, exists, phase)
 }
@@ -205,5 +205,53 @@ func TestEndedHooksNotRetoldOnAFinishedRun(t *testing.T) {
 	}
 	if s, f := e.ended(kelos.PhaseSucceeded), e.ended(kelos.PhaseFailed); s != 1 || f != 0 {
 		t.Fatalf("runs ended succeeded %v failed %v, want 1 and 0: one end, under its first phase", s, f)
+	}
+}
+
+// staleRuns is a replica's read of the runs taken before another
+// replica recorded their end: every worker replica observes every run.
+type staleRuns struct {
+	ObserverStore
+	runs []store.ObservedRun
+}
+
+func (s staleRuns) ObservedRuns(context.Context, int) ([]store.ObservedRun, error) {
+	return s.runs, nil
+}
+
+// freedCount counts the runs it is told freed.
+type freedCount struct{ names []string }
+
+func (f *freedCount) Freed(_ context.Context, r store.ObservedRun) error {
+	f.names = append(f.names, r.Name)
+	return nil
+}
+
+// TestSecondReplicaDoesNotRetellAnEnd: two replicas that both read a run
+// unfinished and see its Task end tell its Ended and Freed hooks, and
+// count its end, once between them: the one that records the end first.
+func TestSecondReplicaDoesNotRetellAnEnd(t *testing.T) {
+	e := newEnv(t, dispatch.Limits{})
+	name := e.implement(t, implementID, "claude-opus")
+	e.perform(t)
+	e.kelos.SetPhase(name, kelos.PhaseSucceeded)
+	snapshot, err := e.store.ObservedRuns(ctx, DefaultObserveBatch)
+	if err != nil || len(snapshot) != 1 || snapshot[0].State == store.RunFinished {
+		t.Fatalf("snapshot %+v, %v; want the unfinished run", snapshot, err)
+	}
+	ended, freed := &endedCount{}, &freedCount{}
+	first, second := e.observer(), e.observer()
+	second.Store = staleRuns{ObserverStore: e.store, runs: snapshot}
+	for _, o := range []*Observer{first, second} {
+		o.Ended, o.Freed = []FinishHook{ended}, freed
+		if err := o.Once(ctx); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if len(ended.names) != 1 || len(freed.names) != 1 || ended.names[0] != name || freed.names[0] != name {
+		t.Fatalf("ended told %v, freed told %v; want %s once each", ended.names, freed.names, name)
+	}
+	if n := e.ended(kelos.PhaseSucceeded); n != 1 {
+		t.Fatalf("runs ended %v, want 1", n)
 	}
 }

@@ -220,16 +220,16 @@ func TestRunEvents(t *testing.T) {
 		t.Fatal(err)
 	}
 	// Observations that change nothing add nothing.
-	if err := s.ObserveRun(ctx, runName, id, true, "Running"); err != nil {
+	if _, err := s.ObserveRun(ctx, runName, id, true, "Running"); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := s.ObservedRuns(ctx, 10); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.ObserveRun(ctx, runName, id, true, kelos.PhaseSucceeded); err != nil {
+	if _, err := s.ObserveRun(ctx, runName, id, true, kelos.PhaseSucceeded); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.ObserveRun(ctx, runName, id, false, ""); err != nil {
+	if _, err := s.ObserveRun(ctx, runName, id, false, ""); err != nil {
 		t.Fatal(err)
 	}
 	completeWith(t, s, "k2", submitOnly(), store.Transcript{})
@@ -248,7 +248,7 @@ func TestRunEvents(t *testing.T) {
 func TestRunEventFailedCarriesTheVariant(t *testing.T) {
 	s, dbURL := storetest.Open(t)
 	id := completeWith(t, s, "k1", withTask("p"), store.Transcript{})
-	if err := s.ObserveRun(ctx, runName, id, true, kelos.PhaseFailed); err != nil {
+	if _, err := s.ObserveRun(ctx, runName, id, true, kelos.PhaseFailed); err != nil {
 		t.Fatal(err)
 	}
 	failed := runEvent("failed")

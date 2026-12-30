@@ -110,12 +110,23 @@ func targetStatus(ctx context.Context, tx pgx.Tx, c *route.StatusChange) (string
 	return route.StatusReview, nil
 }
 
-// ChangeRunStatus writes a status change a run's end makes (no decision
-// carries it). inboxID, the run generation's inbox row, is no longer
-// written to: the change queues no action.
-func (s *Store) ChangeRunStatus(ctx context.Context, inboxID int64, c route.StatusChange) error {
+// ChangeRunStatus writes a status change the end of run name's
+// generation (inboxID, its inbox row, no longer written to: the change
+// queues no action) makes, unless the run is recorded finished already.
+// Every worker replica observes every run, and the observer runs its
+// hooks before it records the end: a replica whose read of the run is
+// older than another's record of its end would otherwise move the task
+// back from the status its next run set. A run without a row (none of
+// that name and generation) changes the status.
+func (s *Store) ChangeRunStatus(ctx context.Context, name string, inboxID int64, c route.StatusChange) error {
 	return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
-		_, err := changeStatus(ctx, tx, route.Decision{StatusChange: &c})
+		var ended bool
+		err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM runs
+			WHERE name = $1 AND inbox_id = $2 AND state = 'finished')`, name, inboxID).Scan(&ended)
+		if err != nil || ended {
+			return err
+		}
+		_, err = changeStatus(ctx, tx, route.Decision{StatusChange: &c})
 		return err
 	})
 }

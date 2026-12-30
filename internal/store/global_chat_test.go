@@ -160,7 +160,7 @@ func TestGlobalChatTaskStatusNeverWritten(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := s.ChangeRunStatus(ctx, 0, route.StatusChange{TaskID: id, Status: route.StatusRunning}); err != nil {
+	if err := s.ChangeRunStatus(ctx, "", 0, route.StatusChange{TaskID: id, Status: route.StatusRunning}); err != nil {
 		t.Fatal(err)
 	}
 	if err := s.CloseGordonTask(ctx, id); err != nil {

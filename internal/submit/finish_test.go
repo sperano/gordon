@@ -21,15 +21,30 @@ import (
 type observed struct {
 	runs     []store.ObservedRun
 	recorded []string
+	// ended are the runs recorded finished, those read finished included.
+	ended map[string]bool
 }
 
 func (o *observed) ObservedRuns(context.Context, int) ([]store.ObservedRun, error) {
 	return o.runs, nil
 }
 
-func (o *observed) ObserveRun(_ context.Context, name string, _ int64, _ bool, phase string) error {
+// ObserveRun records the observation and, as the store does, reports
+// whether it ended a run not recorded finished before.
+func (o *observed) ObserveRun(_ context.Context, name string, _ int64, exists bool, phase string) (bool, error) {
 	o.recorded = append(o.recorded, name+"="+phase)
-	return nil
+	if o.ended == nil {
+		o.ended = map[string]bool{}
+		for _, r := range o.runs {
+			o.ended[r.Name] = r.State == store.RunFinished
+		}
+	}
+	finished := !exists || phase == kelos.PhaseSucceeded || phase == kelos.PhaseFailed
+	if !finished || o.ended[name] {
+		return false, nil
+	}
+	o.ended[name] = true
+	return true, nil
 }
 
 type hook struct {

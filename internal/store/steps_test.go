@@ -123,7 +123,7 @@ func TestStepRunsAndTheirLogs(t *testing.T) {
 	completeWith(t, s, "merge", bindDecision(), store.Transcript{})
 	dec, first := stepRunDecision(1, 1)
 	id := completeWith(t, s, "go", dec, store.Transcript{})
-	if err := s.ObserveRun(ctx, first, id, true, kelos.PhaseFailed); err != nil {
+	if _, err := s.ObserveRun(ctx, first, id, true, kelos.PhaseFailed); err != nil {
 		t.Fatal(err)
 	}
 	dec, retry := stepRunDecision(1, 2)
@@ -132,7 +132,7 @@ func TestStepRunsAndTheirLogs(t *testing.T) {
 	if err != nil || got.Merge.Steps[0].Run != (route.StepRun{Name: retry, Attempt: 2}) || got.Merge.Steps[1].Run.Attempt != 0 {
 		t.Fatalf("steps = %+v, %v; want the second attempt running", got.Merge, err)
 	}
-	if err := s.ObserveRun(ctx, retry, id, true, kelos.PhaseSucceeded); err != nil {
+	if _, err := s.ObserveRun(ctx, retry, id, true, kelos.PhaseSucceeded); err != nil {
 		t.Fatal(err)
 	}
 	got, _ = s.TaskSteps(ctx, stepsTask)
@@ -191,7 +191,7 @@ func TestManualStepsFlagFollowsPendingSteps(t *testing.T) {
 	}
 	dec, name := stepRunDecision(1, 1)
 	id := completeWith(t, s, "go", dec, store.Transcript{})
-	if err := s.ObserveRun(ctx, name, id, true, kelos.PhaseSucceeded); err != nil {
+	if _, err := s.ObserveRun(ctx, name, id, true, kelos.PhaseSucceeded); err != nil {
 		t.Fatal(err)
 	}
 	if sync(store.StatusRunning) {
@@ -269,7 +269,7 @@ func TestPendingStepTasksListsOnlySyncWaits(t *testing.T) {
 	}
 	dec, plan := stepRunDecision(1, 1)
 	id := completeWith(t, s, "go", dec, store.Transcript{})
-	if err := s.ObserveRun(ctx, plan, id, true, kelos.PhaseSucceeded); err != nil {
+	if _, err := s.ObserveRun(ctx, plan, id, true, kelos.PhaseSucceeded); err != nil {
 		t.Fatal(err)
 	}
 	if got, want := pending(), []store.StepTask{{Task: stepsTask, Project: "gordon"}}; !reflect.DeepEqual(got, want) {
@@ -285,7 +285,7 @@ func TestPendingStepTasksListsOnlySyncWaits(t *testing.T) {
 	if got := pending(); len(got) != 0 {
 		t.Fatalf("a running step is pending: %+v", got)
 	}
-	if err := s.ObserveRun(ctx, apply, id, true, kelos.PhaseFailed); err != nil {
+	if _, err := s.ObserveRun(ctx, apply, id, true, kelos.PhaseFailed); err != nil {
 		t.Fatal(err)
 	}
 	if got := pending(); len(got) != 0 {

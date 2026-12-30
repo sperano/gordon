@@ -165,6 +165,21 @@ func imageBuildTick(sched *buildqueue.Scheduler, obs *buildrun.Observer, log *sl
 	}
 }
 
+// leaseReleaseTimeout bounds the release of the image build lease once
+// the worker's context ended.
+const leaseReleaseTimeout = 3 * time.Second
+
+// releaseImageBuildLease hands the image build lease back once ctx (the
+// worker's) ended and its last tick returned, logging a failed release
+// (the lease then expires after GORDON_LEASE_TTL).
+func releaseImageBuildLease(ctx context.Context, sched *buildqueue.Scheduler, log *slog.Logger) {
+	release, cancel := context.WithTimeout(context.WithoutCancel(ctx), leaseReleaseTimeout)
+	defer cancel()
+	if err := sched.Release(release); err != nil {
+		log.Warn("image build lease not released; it expires with its TTL", "error", err)
+	}
+}
+
 // imageBuildReconcile runs one reconcile of r, logging its error unless
 // ctx ended.
 func imageBuildReconcile(r *buildintake.Reconciler, log *slog.Logger) func(context.Context) {
@@ -189,6 +204,7 @@ func startImageBuilds(g *group, cfg config.Worker, s *store.Store, k *kelos.Clie
 	tick := imageBuildTick(sched, buildObserver(cfg, s, k, sched, tlog), tlog)
 	g.Go(func(ctx context.Context) error {
 		worker.Every(ctx, cfg.ImageBuilds.TickInterval, tick)
+		releaseImageBuildLease(ctx, sched, tlog)
 		return nil
 	})
 	rlog := log.With("pass", "image-build-reconcile")

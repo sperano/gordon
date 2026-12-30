@@ -104,20 +104,20 @@ func TestObservedRunsAndObserveRun(t *testing.T) {
 	if r := runs[0]; r.Name != runName || r.InboxID != id || r.State != "submitting" || r.Exists || r.SubmitState != store.ActionPending {
 		t.Fatalf("observed %+v, want the submitting run with its pending submission", r)
 	}
-	if err := s.ObserveRun(ctx, runName, id, true, kelos.PhaseSucceeded); err != nil {
+	if _, err := s.ObserveRun(ctx, runName, id, true, kelos.PhaseSucceeded); err != nil {
 		t.Fatal(err)
 	}
 	if runs, err = s.ObservedRuns(ctx, 10); err != nil || len(runs) != 1 || runs[0].State != "finished" || !runs[0].Exists ||
 		runs[0].Phase != kelos.PhaseSucceeded {
 		t.Fatalf("a finished run whose Task exists is still followed: %+v", runs)
 	}
-	if err := s.ObserveRun(ctx, runName, id+1, false, ""); err != nil {
+	if _, err := s.ObserveRun(ctx, runName, id+1, false, ""); err != nil {
 		t.Fatal(err)
 	}
 	if runs, err = s.ObservedRuns(ctx, 10); err != nil || len(runs) != 1 {
 		t.Fatal("another generation's observation changed this run")
 	}
-	if err := s.ObserveRun(ctx, runName, id, false, ""); err != nil {
+	if _, err := s.ObserveRun(ctx, runName, id, false, ""); err != nil {
 		t.Fatal(err)
 	}
 	if runs, err = s.ObservedRuns(ctx, 10); err != nil || len(runs) != 0 {
@@ -142,7 +142,7 @@ func TestRerunReplacesTaskAndClearsObservation(t *testing.T) {
 	if got := observedNames(t, s, 1); !slices.Equal(got, []string{runName}) {
 		t.Fatalf("observed %v, want the run", got)
 	}
-	if err := s.ObserveRun(ctx, runName, id, false, ""); err != nil {
+	if _, err := s.ObserveRun(ctx, runName, id, false, ""); err != nil {
 		t.Fatal(err)
 	}
 	id2 := recorded(t, s, "k2", "vikunja/comment/2", withTask("second"))
@@ -170,7 +170,7 @@ func TestRunSubmittedAfterTheObserver(t *testing.T) {
 			[]any{runName}, &state, &uid, &phase, &exists)
 		return
 	}
-	if err := s.ObserveRun(ctx, runName, id, true, kelos.PhaseRunning); err != nil {
+	if _, err := s.ObserveRun(ctx, runName, id, true, kelos.PhaseRunning); err != nil {
 		t.Fatal(err)
 	}
 	if err := s.RunSubmitted(ctx, runName, id, "uid-1", ""); err != nil {
@@ -179,7 +179,7 @@ func TestRunSubmittedAfterTheObserver(t *testing.T) {
 	if st, uid, phase, exists := row(); st != "active" || uid != "uid-1" || phase != kelos.PhaseRunning || !exists {
 		t.Fatalf("active run: %s %q %q %v, want active uid-1 Running present", st, uid, phase, exists)
 	}
-	if err := s.ObserveRun(ctx, runName, id, false, ""); err != nil {
+	if _, err := s.ObserveRun(ctx, runName, id, false, ""); err != nil {
 		t.Fatal(err)
 	}
 	if err := s.RunSubmitted(ctx, runName, id, "uid-2", kelos.PhaseSucceeded); err != nil {
@@ -203,7 +203,7 @@ func TestPruneTasks(t *testing.T) {
 	if n, err := s.PruneTasks(ctx, 0); err != nil || n != 0 {
 		t.Fatalf("PruneTasks of an unfinished run = %d, %v; want 0", n, err)
 	}
-	if err := s.ObserveRun(ctx, runName, id, false, ""); err != nil {
+	if _, err := s.ObserveRun(ctx, runName, id, false, ""); err != nil {
 		t.Fatal(err)
 	}
 	if n, err := s.PruneTasks(ctx, longDelay); err != nil || n != 0 {
@@ -286,7 +286,7 @@ func TestObservedRunsSkipsRunsAnotherObserverHolds(t *testing.T) {
 func TestObserveRunNeverReopensAFinishedRun(t *testing.T) {
 	s, dbURL := storetest.Open(t)
 	id := recorded(t, s, "k1", "vikunja/comment/1", withTask("p"))
-	if err := s.ObserveRun(ctx, runName, id, true, kelos.PhaseFailed); err != nil {
+	if _, err := s.ObserveRun(ctx, runName, id, true, kelos.PhaseFailed); err != nil {
 		t.Fatal(err)
 	}
 	state := func() (st, phase string, exists bool) {
@@ -298,17 +298,17 @@ func TestObserveRunNeverReopensAFinishedRun(t *testing.T) {
 		t.Fatalf("failed Task: %s %s %v, want finished Failed present", st, phase, exists)
 	}
 	// A replica that read the list before the Task finished.
-	if err := s.ObserveRun(ctx, runName, id, true, kelos.PhaseRunning); err != nil {
+	if _, err := s.ObserveRun(ctx, runName, id, true, kelos.PhaseRunning); err != nil {
 		t.Fatal(err)
 	}
 	if st, phase, _ := state(); st != "finished" || phase != kelos.PhaseFailed {
 		t.Fatalf("stale Running observation reopened the run: %s %s", st, phase)
 	}
-	if err := s.ObserveRun(ctx, runName, id, false, ""); err != nil {
+	if _, err := s.ObserveRun(ctx, runName, id, false, ""); err != nil {
 		t.Fatal(err)
 	}
 	// A replica that read the list before Kelos cleaned the Task up.
-	if err := s.ObserveRun(ctx, runName, id, true, kelos.PhaseFailed); err != nil {
+	if _, err := s.ObserveRun(ctx, runName, id, true, kelos.PhaseFailed); err != nil {
 		t.Fatal(err)
 	}
 	if st, _, exists := state(); st != "finished" || exists {

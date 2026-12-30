@@ -24,7 +24,7 @@ func failedRun(t *testing.T, s *store.Store) int64 {
 	if err := s.RunSubmitted(ctx, runName, id, "uid-1", kelos.PhaseRunning); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.ObserveRun(ctx, runName, id, true, kelos.PhaseFailed); err != nil {
+	if _, err := s.ObserveRun(ctx, runName, id, true, kelos.PhaseFailed); err != nil {
 		t.Fatal(err)
 	}
 	return id

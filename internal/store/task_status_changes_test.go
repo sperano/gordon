@@ -50,13 +50,13 @@ func TestTaskStatusChangesRecordEveryStatusWrite(t *testing.T) {
 	created := time.Date(2026, 6, 1, 0, 0, 0, 0, time.UTC)
 	id := usageTask(t, dbURL, "gordon", "do", "backlog", created, false)
 	ws := workerStore(t, owner, dbURL)
-	if err := ws.ChangeRunStatus(ctx, 0, route.StatusChange{TaskID: id, Status: route.StatusRunning}); err != nil {
+	if err := ws.ChangeRunStatus(ctx, "", 0, route.StatusChange{TaskID: id, Status: route.StatusRunning}); err != nil {
 		t.Fatal(err)
 	}
 	var running, runningBy time.Time
 	storetest.QueryRow(t, dbURL, `SELECT updated_at, clock_timestamp() FROM tasks WHERE id = $1`, []any{id},
 		&running, &runningBy)
-	if err := ws.ChangeRunStatus(ctx, 0, route.StatusChange{TaskID: id, Status: route.StatusRunning}); err != nil {
+	if err := ws.ChangeRunStatus(ctx, "", 0, route.StatusChange{TaskID: id, Status: route.StatusRunning}); err != nil {
 		t.Fatal(err)
 	}
 	storetest.Exec(t, dbURL, `UPDATE tasks SET title = 'Renamed', status = status WHERE id = $1`, id)

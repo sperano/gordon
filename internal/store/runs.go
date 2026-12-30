@@ -154,21 +154,31 @@ func submitKeyPrefix() string {
 // observed phase kept; phase is then ignored; a plan run's pending
 // request fails first, failGonePlanRun). A finished
 // run never goes back: an observation read before another replica's
-// (a Running phase, a Task since cleaned up) changes nothing.
-func (s *Store) ObserveRun(ctx context.Context, name string, inboxID int64, exists bool, phase string) error {
+// (a Running phase, a Task since cleaned up) changes nothing. ended
+// reports whether this call recorded the run finished: of two replicas
+// observing the same end, only one is told so, the other waiting on the
+// run's row and finding it finished.
+func (s *Store) ObserveRun(ctx context.Context, name string, inboxID int64, exists bool, phase string) (ended bool, err error) {
 	state := runFinished
 	if exists {
 		state = stateOf(phase)
 	} else if err := s.failGonePlanRun(ctx, name); err != nil {
 		// Before the record: a failure leaves the run observed again.
-		return fmt.Errorf("settling plan run %s: %w", name, err)
+		return false, fmt.Errorf("settling plan run %s: %w", name, err)
 	}
-	_, err := s.pool.Exec(ctx, `UPDATE runs SET state = $3, task_exists = $4,
-		phase = CASE WHEN $4 THEN $5 ELSE phase END, updated_at = now()
-		WHERE name = $1 AND inbox_id = $2
-			AND (state <> 'finished' OR ($3 = 'finished' AND (task_exists OR NOT $4)))`,
-		name, inboxID, state, exists, phase)
-	return err
+	err = s.pool.QueryRow(ctx, `WITH prev AS (
+			SELECT state FROM runs WHERE name = $1 AND inbox_id = $2 FOR UPDATE)
+		UPDATE runs r SET state = $3, task_exists = $4,
+			phase = CASE WHEN $4 THEN $5 ELSE r.phase END, updated_at = now()
+		FROM prev
+		WHERE r.name = $1 AND r.inbox_id = $2
+			AND (r.state <> 'finished' OR ($3 = 'finished' AND (r.task_exists OR NOT $4)))
+		RETURNING prev.state <> 'finished' AND r.state = 'finished'`,
+		name, inboxID, state, exists, phase).Scan(&ended)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return false, nil
+	}
+	return ended, err
 }
 
 // PruneTasks drops the built Tasks (their prompts quote the task and its
