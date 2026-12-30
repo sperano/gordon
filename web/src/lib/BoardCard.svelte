@@ -4,8 +4,8 @@
 	// (taskNumber: the task key), its title (a link to its thread), its
 	// planning badge or status badge, its resolved agent/effort/resources,
 	// its project on the every-project board, its typed fields and its
-	// agent pull requests (links to GitHub), and its one contextual
-	// primary action. Task controls opens the task drawer (BoardDrawer),
+	// agent pull requests (links to GitHub), and its contextual
+	// primary action, when the task has one. Task controls opens the task drawer (BoardDrawer),
 	// a quicker view of the same controls the task page offers.
 	import { formatTime } from '../run/lib/format';
 	import { draggable, parentTone, type BoardParentTask } from './board';
