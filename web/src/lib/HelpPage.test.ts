@@ -111,6 +111,15 @@ describe('HelpPage', () => {
 		);
 	});
 
+	it('names Dispatch as the task page\'s and the drawer\'s start button, and what a drag does', () => {
+		render(HelpPage);
+		const items = [...document.querySelectorAll('#start ~ ul > li')].map((li) => li.textContent?.replace(/\s+/g, ' ').trim());
+		const dispatch = items.find((i) => i?.startsWith('Dispatch:'));
+		expect(dispatch).toContain(
+			"Dispatch: the task page's or the drawer's Dispatch button, or a saved idea's Dispatch button on its card (sends at once: there is no plan to miss). Dragging a card into the running lane opens its drawer on its resolved settings instead of starting it at once"
+		);
+	});
+
 	it('says where a saved idea offers Plan', () => {
 		render(HelpPage);
 		const items = [...document.querySelectorAll('#start ~ ul > li')].map((li) => li.textContent?.replace(/\s+/g, ' ').trim());
