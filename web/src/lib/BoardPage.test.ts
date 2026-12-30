@@ -386,14 +386,15 @@ describe('BoardPage', () => {
 		const { load } = renderPage({ load: loader(FULL, STARTED), commands: fakeApi({ command, outcome }), refreshMs: 60_000 });
 		await settle();
 		await dragTo('Plan it', 'running');
-		expect(screen.getByRole('button', { name: 'Start' })).toBeTruthy();
-		await fireEvent.click(screen.getByRole('button', { name: 'Start' }));
+		const opened = screen.getByRole('dialog', { name: 'Task controls for Plan it' });
+		expect(within(opened).getByRole('button', { name: 'Dispatch' })).toBeTruthy();
+		await fireEvent.click(within(opened).getByRole('button', { name: 'Dispatch' }));
 		await settle();
 		await act(() => vi.advanceTimersByTimeAsync(5_000));
 		expect(load).toHaveBeenCalledTimes(2);
 		const dialog = screen.getByRole('dialog', { name: 'Task controls for Plan it' });
 		expect(within(dialog).getByText('running')).toBeTruthy();
-		expect(within(dialog).queryByRole('button', { name: 'Start' })).toBeNull();
+		expect(within(dialog).queryByRole('button', { name: 'Dispatch' })).toBeNull();
 	});
 
 	it('keeps the drawer on its snapshot once a refresh drops the task from the board', async () => {
@@ -407,7 +408,7 @@ describe('BoardPage', () => {
 		expect(column('backlog').querySelector('li')).toBeNull();
 		const dialog = screen.getByRole('dialog', { name: 'Task controls for Plan it' });
 		expect(within(dialog).getByText('backlog')).toBeTruthy();
-		expect(within(dialog).getByRole('button', { name: 'Start' })).toBeTruthy();
+		expect(within(dialog).getByRole('button', { name: 'Dispatch' })).toBeTruthy();
 	});
 
 	it('reads the board again once the drawer records a command', async () => {
@@ -418,7 +419,7 @@ describe('BoardPage', () => {
 		const { load } = renderPage({ commands: fakeApi({ command, outcome }), refreshMs: 60_000 });
 		await settle();
 		await dragTo('Plan it', 'running');
-		await fireEvent.click(screen.getByRole('button', { name: 'Start' }));
+		await fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Dispatch' }));
 		await settle();
 		expect(load).toHaveBeenCalledTimes(1);
 		await act(() => vi.advanceTimersByTimeAsync(5_000));

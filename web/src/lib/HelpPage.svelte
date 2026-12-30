@@ -71,7 +71,7 @@
 	</p>
 	<ul>
 		<li>
-			<strong>Start</strong>: the task page's Start button, the drawer's own Start, or a saved idea's <strong>Dispatch</strong>
+			<strong>Dispatch</strong>: the task page's or the drawer's Dispatch button, or a saved idea's Dispatch
 			button on its card (sends at once: there is no plan to miss). Dragging a card into the
 			<em>running</em> lane opens its drawer on its resolved settings instead of starting it at once, so a plan
 			ready for review is never approved sight unseen by a drag. In the new-task form, <kbd>Ctrl</kbd>+<kbd>Enter</kbd>
@@ -84,9 +84,9 @@
 		<li>
 			<strong>Plan</strong>: a saved idea (a do task in the backlog, not archived, deleted or awaiting approval,
 			never planned or with its last planning request cancelled, no plan approved and no run recorded) offers it
-			beside Dispatch on its board card and beside Start in its task page's command row, when its project has an
+			beside Dispatch on its board card and beside Dispatch in its task page's command row, when its project has an
 			ask session; it asks that session for a plan without starting anything. Plan goes once a plan is requested or a start is;
-			while the request is under way the board card offers neither, but the task page keeps Start until a start is
+			while the request is under way the board card offers neither, but the task page keeps Dispatch until a start is
 			requested, its plan answered or not (a start then supersedes the request).
 		</li>
 		<li>
@@ -127,7 +127,7 @@
 		<dt>Do</dt>
 		<dd>
 			Work on the task. On a started task its agent runs on the message after the run answering the task, continuing
-			the work (amending the open pull request). A task not started takes no do: Start it first (chat and note work
+			the work (amending the open pull request). A task not started takes no do: Dispatch it first (chat and note work
 			meanwhile). A closed task takes no do: chat, or file a new task.
 		</dd>
 		<dt>Note</dt>

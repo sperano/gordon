@@ -65,7 +65,7 @@ describe('HelpPage', () => {
 		expect([...modes.querySelectorAll('dt')].map((t) => t.textContent)).toEqual(['Chat', 'Do', 'Note']);
 		const doText = modes.querySelectorAll('dd')[1].textContent?.replace(/\s+/g, ' ').trim();
 		expect(doText).toBe(
-			'Work on the task. On a started task its agent runs on the message after the run answering the task, continuing the work (amending the open pull request). A task not started takes no do: Start it first (chat and note work meanwhile). A closed task takes no do: chat, or file a new task.'
+			'Work on the task. On a started task its agent runs on the message after the run answering the task, continuing the work (amending the open pull request). A task not started takes no do: Dispatch it first (chat and note work meanwhile). A closed task takes no do: chat, or file a new task.'
 		);
 		expect(document.body.textContent).not.toMatch(/\*plan|plan mode|read-only in the thread/);
 	});
@@ -106,8 +106,17 @@ describe('HelpPage', () => {
 	it('says the new-task form has no mode to pick: Plan, Dispatch and the ops target decide it', () => {
 		render(HelpPage);
 		const items = [...document.querySelectorAll('#start ~ ul > li')].map((li) => li.textContent?.replace(/\s+/g, ' ').trim());
-		expect(items.find((i) => i?.startsWith('Start:'))).toContain(
+		expect(items.find((i) => i?.startsWith('Dispatch:'))).toContain(
 			"starting at once takes an explicit click on the form's Dispatch, with no shortcut. The form has no mode to pick: Plan and Dispatch make a code task, or an ops task once its Ops target names a target (Plan then waits for the target to be cleared); a chat task comes from the quick-add line's *chat."
+		);
+	});
+
+	it('names Dispatch as the task page\'s and the drawer\'s start button, and what a drag does', () => {
+		render(HelpPage);
+		const items = [...document.querySelectorAll('#start ~ ul > li')].map((li) => li.textContent?.replace(/\s+/g, ' ').trim());
+		const dispatch = items.find((i) => i?.startsWith('Dispatch:'));
+		expect(dispatch).toContain(
+			"Dispatch: the task page's or the drawer's Dispatch button, or a saved idea's Dispatch button on its card (sends at once: there is no plan to miss). Dragging a card into the running lane opens its drawer on its resolved settings instead of starting it at once"
 		);
 	});
 
@@ -115,7 +124,7 @@ describe('HelpPage', () => {
 		render(HelpPage);
 		const items = [...document.querySelectorAll('#start ~ ul > li')].map((li) => li.textContent?.replace(/\s+/g, ' ').trim());
 		expect(items).toContain(
-			"Plan: a saved idea (a do task in the backlog, not archived, deleted or awaiting approval, never planned or with its last planning request cancelled, no plan approved and no run recorded) offers it beside Dispatch on its board card and beside Start in its task page's command row, when its project has an ask session; it asks that session for a plan without starting anything. Plan goes once a plan is requested or a start is; while the request is under way the board card offers neither, but the task page keeps Start until a start is requested, its plan answered or not (a start then supersedes the request)."
+			"Plan: a saved idea (a do task in the backlog, not archived, deleted or awaiting approval, never planned or with its last planning request cancelled, no plan approved and no run recorded) offers it beside Dispatch on its board card and beside Dispatch in its task page's command row, when its project has an ask session; it asks that session for a plan without starting anything. Plan goes once a plan is requested or a start is; while the request is under way the board card offers neither, but the task page keeps Dispatch until a start is requested, its plan answered or not (a start then supersedes the request)."
 		);
 	});
 

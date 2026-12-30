@@ -133,7 +133,7 @@ describe("TaskPage of a project's chat", () => {
 		expect(screen.queryByRole('navigation', { name: 'Task views' })).toBeNull();
 		expect(screen.queryByRole('region', { name: 'Relations' })).toBeNull();
 		expect(screen.queryByText('never shown')).toBeNull();
-		expect(screen.queryByRole('button', { name: 'Start' })).toBeNull();
+		expect(screen.queryByRole('button', { name: 'Dispatch' })).toBeNull();
 		expect(screen.getByRole('region', { name: 'Attachments' })).toBeTruthy();
 	});
 

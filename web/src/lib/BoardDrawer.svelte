@@ -4,7 +4,7 @@
 	// page offers (CommandRow, rowCommands), quicker than navigating away.
 	// Dragging to Running never starts at once here: the owner sees the
 	// resolved agent, effort and resources (and, with a plan ready for
-	// review, that Start would skip it) before clicking Start themselves.
+	// review, that Dispatch would skip it) before clicking Dispatch themselves.
 	import { onDestroy } from 'svelte';
 	import type { BoardParentTask } from './board';
 	import { cardActions, cardBadge, resolvedChoices, resolvedSummary, type ProjectDefaults } from './boardaction';
@@ -47,7 +47,7 @@
 	const badge = $derived(cardBadge(task, planning, blocker, blocked));
 	const resolved = $derived(resolvedSummary(resolvedChoices(task, defaults)));
 	const actions = $derived(cardActions(task, planning, blocker, pullRequests, parent, defaults.get(task.project)?.askLane ?? false));
-	/** Start is withheld while a plan is ready for review: the owner reviews it on the task page first, never an unseen approval by drag. */
+	/** Dispatch is withheld while a plan is ready for review: the owner reviews it on the task page first, never an unseen approval by drag. */
 	const planBlocksStart = $derived(planning?.state === 'PLAN_READY');
 
 	/** The task's live run, approximated from its status alone (the board

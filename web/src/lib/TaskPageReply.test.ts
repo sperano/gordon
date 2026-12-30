@@ -459,14 +459,14 @@ describe('TaskPage command row', () => {
 		expect(commands.command).toHaveBeenCalledWith('completeTask', '1', 'k1');
 	});
 
-	it('starts the task from its Start button at once, and offers none once it runs', async () => {
+	it('starts the task from its Dispatch button at once, and offers none once it runs', async () => {
 		const { commands, status } = setup(thread({ task: { ...thread().task, status: 'BACKLOG' } }));
 		await settle();
-		await fireEvent.click(screen.getByRole('button', { name: 'Start' }));
+		await fireEvent.click(screen.getByRole('button', { name: 'Dispatch' }));
 		await settle();
 		expect(commands.command).toHaveBeenCalledWith('startTask', '1', 'k1');
 		await status('RUNNING');
-		expect(screen.queryByRole('button', { name: 'Start' })).toBeNull();
+		expect(screen.queryByRole('button', { name: 'Dispatch' })).toBeNull();
 	});
 
 	it('changes the agent from the select, and offers none while it runs', async () => {
@@ -519,23 +519,23 @@ describe('TaskPage command row', () => {
 		expect(screen.queryByRole('combobox', { name: 'Move to project' })).toBeNull();
 	});
 
-	it.each<TaskStatus>(['RUNNING', 'REVIEW', 'READY_TO_MERGE', 'WAITING_ON_YOU'])('renders no Start on a task already started (%s)', async (s) => {
+	it.each<TaskStatus>(['RUNNING', 'REVIEW', 'READY_TO_MERGE', 'WAITING_ON_YOU'])('renders no Dispatch on a task already started (%s)', async (s) => {
 		setup(thread({ task: { ...thread().task, status: s } }));
 		await settle();
 		expect(screen.getByRole('group', { name: 'No-model commands' })).toBeTruthy();
-		expect(screen.queryByRole('button', { name: 'Start' })).toBeNull();
+		expect(screen.queryByRole('button', { name: 'Dispatch' })).toBeNull();
 	});
 
-	it.each<TaskStatus>(['BACKLOG', 'QUEUED'])('renders Start on a task not yet started (%s)', async (s) => {
+	it.each<TaskStatus>(['BACKLOG', 'QUEUED'])('renders Dispatch on a task not yet started (%s)', async (s) => {
 		setup(thread({ task: { ...thread().task, status: s } }));
 		await settle();
-		expect(screen.getByRole('button', { name: 'Start' })).toBeTruthy();
+		expect(screen.getByRole('button', { name: 'Dispatch' })).toBeTruthy();
 	});
 
 	it('offers no start on an archived task', async () => {
 		setup(thread({ task: { ...thread().task, status: 'BACKLOG', archived: true } }));
 		await settle();
-		expect(screen.queryByRole('button', { name: 'Start' })).toBeNull();
+		expect(screen.queryByRole('button', { name: 'Dispatch' })).toBeNull();
 	});
 
 	it('gives a started task the archived do hint when archived and the work hint when not', async () => {

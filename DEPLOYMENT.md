@@ -2842,7 +2842,7 @@ server do not change.
   `X-Gordon-Web-Command`, idempotency key `web-<key>`; `key` is 1 to 124
   characters of `A-Z a-z 0-9 . _ : ~ -`), which the worker decides from
   the fresh task like any command: `startTask(id, key, agent)` `start`
-  (the task drawer's Start, opened by a drag to running), `cancelTask`
+  (the task drawer's Dispatch, opened by a drag to running), `cancelTask`
   `cancel`, `restartTask`
   `restart`, `closeTask`
   `close` (the task drawer's Close, opened by a drop on the closed
