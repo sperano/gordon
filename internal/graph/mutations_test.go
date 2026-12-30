@@ -26,6 +26,8 @@ func TestEachMutationStoresItsCommand(t *testing.T) {
 			event.Command{Name: event.CommandStart, Agent: "codex"}},
 		{"cancel", `cancelTask(id: 1, key: "k")`, "cancelTask", event.Command{Name: event.CommandCancel}},
 		{"restart", `restartTask(id: 1, key: "k")`, "restartTask", event.Command{Name: event.CommandRestart}},
+		{"restart chat session", `restartChatSession(id: 1, key: "k")`, "restartChatSession",
+			event.Command{Name: event.CommandRestartSession}},
 		{"re-review", `rereview(id: 1, key: "k")`, "rereview", event.Command{Name: event.CommandReReview}},
 		{"merge when green", `mergeWhenGreen(id: 1, key: "k")`, "mergeWhenGreen",
 			event.Command{Name: event.CommandMergeWhenGreen}},

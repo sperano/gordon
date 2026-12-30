@@ -123,6 +123,25 @@ describe('TaskPage of the global chat', () => {
 		expect(commands.sendMessage).toHaveBeenCalledWith('1000004', 'k1', 'ASK', 'and now?');
 	});
 
+	it("restarts the global Session from the header, on the chat's task", async () => {
+		const { commands } = setup();
+		vi.mocked(commands.command).mockResolvedValue({ task: '1000004', command: 'restart-session', duplicate: false });
+		await settle();
+		await fireEvent.click(screen.getByRole('button', { name: 'Restart session' }));
+		expect(screen.getByRole('group', { name: 'Confirm the restart' }).textContent).toContain(
+			"Restart the chat's Session?"
+		);
+		await fireEvent.click(screen.getByRole('button', { name: 'Restart' }));
+		await settle();
+		expect(commands.command).toHaveBeenCalledExactlyOnceWith('restartChatSession', '1000004', 'k1');
+	});
+
+	it('offers no restart without a global Session', async () => {
+		setup(chatThread({ messageModes: [] }));
+		await settle();
+		expect(screen.queryByRole('button', { name: 'Restart session' })).toBeNull();
+	});
+
 	it('says no message can be sent without a global Session', async () => {
 		setup(chatThread({ messageModes: [] }));
 		await settle();

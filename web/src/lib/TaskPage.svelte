@@ -249,6 +249,12 @@
 	/** The task's attached images, as the thread's messages name them. */
 	const images = $derived(attachmentSources(page?.side.attachments ?? []));
 	const globalChatPage = $derived(page ? isGlobalChat(page.task) : false);
+	/** A chat's Session restart, offered while its chat takes an ask (it has a Session) and commands can be sent. */
+	const restartChat = $derived(
+		commands && page && chat && page.side.messageModes.includes('ASK')
+			? (key: string) => commands.command('restartChatSession', id, key)
+			: undefined
+	);
 	// svelte-ignore state_referenced_locally
 	let clock = $state(now());
 	let missing = $state(false);
@@ -738,9 +744,9 @@
 	<div class="page">
 		<section class="surface thread" bind:this={threadBox}>
 			{#if globalChatPage}
-				<GlobalChatHeader api={globalChat} pollMs={switchPollMs} />
+				<GlobalChatHeader api={globalChat} pollMs={switchPollMs} restart={restartChat} {newKey} />
 			{:else if chat}
-				<ProjectChatHeader project={page.task.project} api={projectChats} />
+				<ProjectChatHeader project={page.task.project} api={projectChats} restart={restartChat} {newKey} />
 				<!-- Tasks its asks filed as proposals before create_task filed backlog tasks wait for the owner's go here. -->
 				<TaskProposals
 					{id}

@@ -39,6 +39,7 @@ var ActionKinds = []string{string(action.SubmitTask), string(action.React), stri
 	string(action.QueueImageBuild),
 	string(action.CreateBuildTask), string(action.DeleteBuildTask), string(action.DeleteRunTask), string(action.CancelImageBuild),
 	string(action.ReplaceGlobalSession),
+	string(action.RestartSession),
 	string(action.WebPush)}
 
 // QueueStates are the states each queue reports, zero when empty; any

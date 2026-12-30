@@ -663,6 +663,11 @@ labels, ntfy and auto-merge.
   queues a replace action, and its executor, which deletes another
   Session once a dry run of the new one's create is admitted, waits for
   it and its workspace claim to go, and creates the chosen template's.
+- `internal/sessionrestart`: The restart of a chat task's Session (the
+  global chat's or a project chat's, the owner's `restart-session`
+  command): its executor deletes the Session's pod by UID unless one
+  started after the command is running already, and records a notice in
+  the chat's thread; a Session with no pod is left asleep.
 - `internal/session`: The agent session store, on the worker's agent
   listener beside the MCP server: a run's Claude Code session file put and
   read by the run's Kelos Task UID (and its task's latest), in Postgres
