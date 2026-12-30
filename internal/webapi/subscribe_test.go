@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -285,5 +286,99 @@ func TestStillHoldsLogsEachFailure(t *testing.T) {
 				t.Errorf("log %q, want one line with %q", got, tt.wantLog)
 			}
 		})
+	}
+}
+
+const (
+	// raceKeepalive is a keep-alive interval short enough that a ping is
+	// due whenever a stream ends.
+	raceKeepalive = time.Microsecond
+	// raceRounds are the streams a race test opens and ends.
+	raceRounds = 200
+	// typenameQuery is a query served over SSE: it ends at once.
+	typenameQuery = `{ __typename }`
+	// typenameStream is what typenameQuery's stream writes, pings aside.
+	typenameStream = opened + "event: next\ndata: {\"data\":{\"__typename\":\"Query\"}}\n\n" + complete
+	// ping is gqlgen's keep-alive comment.
+	ping = ": ping\n\n"
+)
+
+// lateWriter is a recorder that counts in late the writes and flushes
+// made once returned is set, when subscribe shut its stream's writer.
+type lateWriter struct {
+	*httptest.ResponseRecorder
+	returned atomic.Bool
+	late     *atomic.Int64
+}
+
+func (w *lateWriter) Write(b []byte) (int, error) {
+	if w.returned.Load() {
+		w.late.Add(1)
+	}
+	return w.ResponseRecorder.Write(b)
+}
+
+func (w *lateWriter) Flush() {
+	if w.returned.Load() {
+		w.late.Add(1)
+	}
+	w.ResponseRecorder.Flush()
+}
+
+func TestGraphQLStreamWritesNothingAfterItsHandlerReturns(t *testing.T) {
+	a := buildsAPI(&graphtest.Store{}, nil, nil)
+	_, a.graphqlStream, _ = newGraphQL(a.cfg, raceKeepalive)
+	var current *lateWriter
+	a.streamShut = func() { current.returned.Store(true) }
+	h := a.Handler()
+	var late atomic.Int64
+	for round := range raceRounds {
+		req := httptest.NewRequest(http.MethodPost, PathGraphQL, strings.NewReader(query(typenameQuery)))
+		req.Header = ownerHeader()
+		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("Accept", contentEventStream)
+		w := &lateWriter{ResponseRecorder: httptest.NewRecorder(), late: &late}
+		current = w
+		h.ServeHTTP(w, req)
+		if !w.returned.Load() {
+			t.Fatalf("round %d: subscribe returned without shutting its writer", round)
+		}
+		if body := strings.ReplaceAll(w.Body.String(), ping, ""); body != typenameStream {
+			t.Fatalf("round %d: stream %q without its pings, want %q", round, body, typenameStream)
+		}
+	}
+	if n := late.Load(); n != 0 {
+		t.Fatalf("%d writes or flushes after the handler returned, want none", n)
+	}
+}
+
+func TestNewStreamsKeepAliveEveryKeepaliveInterval(t *testing.T) {
+	if got := buildsAPI(&graphtest.Store{}, nil, nil).streamKeepalive; got != KeepaliveInterval {
+		t.Errorf("stream keep-alive every %v, want %v", got, KeepaliveInterval)
+	}
+}
+
+func TestClosedStreamGuardStopsWritesAndFlushes(t *testing.T) {
+	rec := httptest.NewRecorder()
+	g := &streamGuard{}
+	d := deadlineWriter{ResponseWriter: rec, rc: http.NewResponseController(rec), g: g}
+	if n, err := d.Write([]byte("a")); n != 1 || err != nil {
+		t.Fatalf("open Write = %d, %v, want 1, nil", n, err)
+	}
+	d.Flush()
+	if !rec.Flushed {
+		t.Fatal("open Flush did not reach the writer")
+	}
+	g.close()
+	rec.Flushed = false
+	if n, err := d.Write([]byte("b")); n != 0 || !errors.Is(err, errStreamClosed) {
+		t.Fatalf("closed Write = %d, %v, want 0, %v", n, err, errStreamClosed)
+	}
+	d.Flush()
+	if rec.Flushed {
+		t.Error("closed Flush reached the writer")
+	}
+	if got := rec.Body.String(); got != "a" {
+		t.Errorf("body %q, want %q", got, "a")
 	}
 }

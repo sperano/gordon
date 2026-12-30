@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -42,7 +43,15 @@ func (a *API) subscribe(w http.ResponseWriter, r *http.Request) {
 	r = r.WithContext(ctx)
 	r.Body = http.MaxBytesReader(w, r.Body, MaxQueryBytes)
 	w.Header().Set("X-Accel-Buffering", "no")
-	a.graphqlStream.ServeHTTP(deadlineWriter{ResponseWriter: w, rc: http.NewResponseController(w)}, r)
+	g := &streamGuard{}
+	a.graphqlStream.ServeHTTP(deadlineWriter{ResponseWriter: w, rc: http.NewResponseController(w), g: g}, r)
+	// gqlgen's keep-alive goroutine outlives ServeHTTP: stop it, then
+	// shut w to it before net/http releases w.
+	cancel()
+	g.close()
+	if a.streamShut != nil {
+		a.streamShut()
+	}
 }
 
 // guardTicks are the token checks a GraphQL stream makes over its
@@ -86,20 +95,53 @@ func (a *API) stillHolds(parent context.Context, timeout time.Duration) error {
 	return err
 }
 
+// errStreamClosed is what a write to a GraphQL stream answers once its
+// handler returned.
+var errStreamClosed = errors.New("webapi: GraphQL stream closed")
+
+// streamGuard shuts a stream's writer once its handler returns: gqlgen's
+// transport.SSE leaves its keep-alive goroutine running after ServeHTTP,
+// and a ping it writes or flushes then reaches a writer net/http has
+// released (a nil bufio.Writer, a panic).
+type streamGuard struct {
+	mu     sync.Mutex
+	closed bool
+}
+
+// close shuts the writer, after any write or flush in progress.
+func (g *streamGuard) close() {
+	g.mu.Lock()
+	g.closed = true
+	g.mu.Unlock()
+}
+
 // deadlineWriter extends the write deadline before each write, within
 // streamWriteTimeout: the server's write timeout would otherwise end a
-// long stream, and a client that stopped reading ends it.
+// long stream, and a client that stopped reading ends it. Once its guard
+// is closed it writes and flushes nothing.
 type deadlineWriter struct {
 	http.ResponseWriter
 	rc *http.ResponseController
+	g  *streamGuard
 }
 
 func (d deadlineWriter) Write(b []byte) (int, error) {
+	d.g.mu.Lock()
+	defer d.g.mu.Unlock()
+	if d.g.closed {
+		return 0, errStreamClosed
+	}
 	d.rc.SetWriteDeadline(time.Now().Add(streamWriteTimeout)) //nolint:errcheck // not every writer supports it
 	return d.ResponseWriter.Write(b)
 }
 
 // Flush flushes the stream (gqlgen's transport needs an http.Flusher).
-func (d deadlineWriter) Flush() { d.rc.Flush() } //nolint:errcheck // a failed flush shows at the next write
+func (d deadlineWriter) Flush() {
+	d.g.mu.Lock()
+	defer d.g.mu.Unlock()
+	if !d.g.closed {
+		d.rc.Flush() //nolint:errcheck // a failed flush shows at the next write
+	}
+}
 
 func (d deadlineWriter) Unwrap() http.ResponseWriter { return d.ResponseWriter }
