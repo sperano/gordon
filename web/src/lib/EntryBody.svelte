@@ -4,8 +4,8 @@
 	// Markdown for GitHub's, imported bodies that are not HTML and Gordon's own (the
 	// owner's messages, the agents' replies, its notices; HTML comments
 	// hidden), and plain text otherwise (a step's command and log).
-	// With images, a Markdown body shows the image references it answers
-	// (the task's attachments, descriptionimages) as the images.
+	// With images, a Markdown or HTML body shows the image references it
+	// answers (the task's attachments, descriptionimages) as the images.
 	import Markdown from '../run/conversation/Markdown.svelte';
 	import { parseMarkdown } from '../run/lib/markdown';
 	import { withImages, type ImageSource } from './descriptionimages';
@@ -15,7 +15,7 @@
 
 	interface Props {
 		entry: Pick<Entry, 'source' | 'body'> & Partial<Pick<Entry, 'kind'>>;
-		/** Where the image references of a Markdown body are served; without it they stay text. */
+		/** Where the image references of a body are served; without it a Markdown body's stay text and an HTML body shows only copied attachments. */
 		images?: ImageSource;
 	}
 
@@ -31,7 +31,7 @@
 {#if entry.body !== ''}
 	<div class="body">
 		{#if isHtml(entry)}
-			<HtmlNodes nodes={sanitize(entry.body)} />
+			<HtmlNodes nodes={sanitize(entry.body, images)} />
 		{:else if isMarkdown(entry)}
 			<Markdown {blocks} />
 		{:else}

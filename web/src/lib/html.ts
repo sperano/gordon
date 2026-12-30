@@ -2,7 +2,12 @@
 // (DOMParser runs no script and loads nothing) and rebuilt from an
 // allowlist of elements, keeping only http(s) and mailto links, and the
 // images of and links to the copied attachments (/api/attachments/<id>,
-// same origin). The page renders the result as elements, never as markup.
+// same origin), and, given the task's attachments (an ImageSource), the
+// images of the uploads they were copied from (/api/uploads/<id>, which a
+// description written in the web app and rendered to HTML names). The
+// page renders the result as elements, never as markup.
+
+import type { ImageSource } from './descriptionimages';
 
 export type HtmlNode =
 	| { type: 'text'; text: string }
@@ -76,25 +81,27 @@ export function withoutComments(markdown: string): string {
 	return markdown.replace(/<!--[\s\S]*?-->/g, '');
 }
 
-/** The safe nodes of an HTML fragment. */
-export function sanitize(html: string): HtmlNode[] {
+/** The safe nodes of an HTML fragment; with images, an image it answers
+ * for (an upload or attachment of the task) is shown from where it
+ * answers. */
+export function sanitize(html: string, images?: ImageSource): HtmlNode[] {
 	const doc = new DOMParser().parseFromString(html, 'text/html');
-	return convert(doc.body.childNodes, 0);
+	return convert(doc.body.childNodes, 0, images);
 }
 
-function convert(nodes: NodeListOf<ChildNode>, depth: number): HtmlNode[] {
+function convert(nodes: NodeListOf<ChildNode>, depth: number, images: ImageSource | undefined): HtmlNode[] {
 	const out: HtmlNode[] = [];
 	for (const node of nodes) {
 		if (node.nodeType === Node.TEXT_NODE) {
 			out.push({ type: 'text', text: node.textContent ?? '' });
 		} else if (node.nodeType === Node.ELEMENT_NODE) {
-			out.push(...element(node as Element, depth));
+			out.push(...element(node as Element, depth, images));
 		}
 	}
 	return out;
 }
 
-function element(el: Element, depth: number): HtmlNode[] {
+function element(el: Element, depth: number, images: ImageSource | undefined): HtmlNode[] {
 	const tag = el.tagName.toLowerCase();
 	if (DROPPED.has(tag)) {
 		return [];
@@ -102,14 +109,9 @@ function element(el: Element, depth: number): HtmlNode[] {
 	if (depth >= MAX_DEPTH) {
 		return [{ type: 'text', text: keptText(el) }];
 	}
-	const children = convert(el.childNodes, depth + 1);
+	const children = convert(el.childNodes, depth + 1, images);
 	if (tag === 'img') {
-		const alt = el.getAttribute('alt');
-		const src = el.getAttribute('src')?.trim() ?? '';
-		if (ATTACHMENT_URL.test(src)) {
-			return [{ type: 'element', tag, src, alt: alt ?? '', children: [] }];
-		}
-		return alt ? [{ type: 'text', text: `[${alt}]` }] : [];
+		return image(el, images);
 	}
 	if (!KEPT.has(tag)) {
 		return children;
@@ -123,6 +125,18 @@ function element(el: Element, depth: number): HtmlNode[] {
 		return SAFE_URL.test(href) || ATTACHMENT_URL.test(href) ? [{ type: 'element', tag, href, children }] : children;
 	}
 	return [{ type: 'element', tag, children }];
+}
+
+/** img el as an image of a copied attachment or of one images serves,
+ * else its alt text in brackets (nothing without one). */
+function image(el: Element, images: ImageSource | undefined): HtmlNode[] {
+	const alt = el.getAttribute('alt') ?? '';
+	const src = el.getAttribute('src')?.trim() ?? '';
+	const served = images?.(src) ?? (ATTACHMENT_URL.test(src) ? src : null);
+	if (served !== null) {
+		return [{ type: 'element', tag: 'img', src: served, alt, children: [] }];
+	}
+	return alt ? [{ type: 'text', text: `[${alt}]` }] : [];
 }
 
 /** The text under el, less what the dropped elements inside it hold; a walk, so depth costs no stack. */

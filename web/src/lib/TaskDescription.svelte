@@ -3,7 +3,7 @@
 	// Plan's below it, under the task's header, in its format: an imported
 	// one's (HTML made safe, or Markdown when it holds no HTML: EntryBody) or the Markdown of an edit in Gordon. With an editor
 	// (onsave), Edit opens it as Markdown (an HTML one converted) and Save
-	// writes it at once, Gordon's from then on. A Markdown description shows the
+	// writes it at once, Gordon's from then on. A description shows the
 	// task's attached images it names (descriptionimages); a screenshot
 	// pasted into the editor is attached to the task at once and named
 	// where it was pasted.
