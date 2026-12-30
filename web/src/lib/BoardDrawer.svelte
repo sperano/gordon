@@ -13,6 +13,7 @@
 	import { taskHref } from './inbox';
 	import { commandFadeMs, Outbox, pollStored, STORED_OUTCOME_POLL_LIMIT_MS, STORED_OUTCOME_POLL_MS } from './outbox.svelte';
 	import type { PlanningActivity } from './planning';
+	import PullRequestLinks from './PullRequestLinks.svelte';
 	import { statusLabel } from './thread';
 	import type { PullRequest, TaskSummary } from './thread';
 
@@ -111,6 +112,9 @@
 		<p class="detail">{blocker ? `Blocked by ${blocker.title}: waiting for it to finish.` : 'Waiting for an execution slot. No pod is running yet.'}</p>
 	{/if}
 	<p class="detail">{resolved}</p>
+	{#if pullRequests.length > 0}
+		<span class="pull-requests"><PullRequestLinks {pullRequests} /></span>
+	{/if}
 	{#if planBlocksStart}
 		<p class="detail warning">A plan is ready for review: review it on the task page before starting.</p>
 	{/if}
