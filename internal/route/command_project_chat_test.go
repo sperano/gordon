@@ -74,13 +74,13 @@ func TestProjectChatNotChatSpec(t *testing.T) {
 }
 
 // TestProjectChatRefusesEveryOtherCommand: on a project's chat task
-// every command on a task but an ask (taskCommands, so a new command is
-// covered too) is refused as project-chat-task, with no action and no
+// every command on a task but an ask and a restart-session
+// (taskCommands, so a new command is covered too) is refused as project-chat-task, with no action and no
 // status change, even with the project's ask Session.
 func TestProjectChatRefusesEveryOtherCommand(t *testing.T) {
 	r := askRouter(&profile.AskSession{Name: "ask-sillage", Variant: "claude-sonnet"})
 	for _, c := range taskCommands(t) {
-		if c.Name == event.CommandAsk {
+		if c.Name == event.CommandAsk || c.Name == event.CommandRestartSession {
 			continue
 		}
 		t.Run(string(c.Name), func(t *testing.T) {

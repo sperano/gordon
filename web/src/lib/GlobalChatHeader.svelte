@@ -2,8 +2,11 @@
 	// The global chat's header, in place of a task's: its name and the
 	// model its Session runs, beside its variant, and the model it is
 	// switching to while Gordon replaces the Session (read again until the
-	// switch is over). Settings chooses the model.
+	// switch is over). Settings chooses the model. With restart, a button
+	// restarts the Session.
 	import { onMount } from 'svelte';
+	import ChatRestart from './ChatRestart.svelte';
+	import type { Receipt } from './commands';
 	import { failure } from './newtask';
 	import { modelLine, SWITCH_POLL_MS, type GlobalChatApi, type GlobalChatSession } from './globalchat';
 	import { pollSwitch, SessionReads, SWITCH_POLL_LIMIT_MS } from './switchpoll';
@@ -15,9 +18,18 @@
 		pollMs?: number;
 		/** How long it reads a switch again at most. */
 		pollLimitMs?: number;
+		/** Sends the Session's restart under key; without it there is no Restart button. */
+		restart?: (key: string) => Promise<Receipt>;
+		newKey?: () => string;
 	}
 
-	let { api, pollMs = SWITCH_POLL_MS, pollLimitMs = SWITCH_POLL_LIMIT_MS }: Props = $props();
+	let {
+		api,
+		pollMs = SWITCH_POLL_MS,
+		pollLimitMs = SWITCH_POLL_LIMIT_MS,
+		restart,
+		newKey = () => crypto.randomUUID()
+	}: Props = $props();
 
 	/** Undefined before the first read; null when the Session is deployed with Kelos. */
 	let session = $state<GlobalChatSession | null | undefined>();
@@ -54,7 +66,12 @@
 </script>
 
 <header class="chat-header">
-	<h2>Global chat</h2>
+	<div class="title">
+		<h2>Global chat</h2>
+		{#if restart}
+			<ChatRestart session={null} {restart} {newKey} />
+		{/if}
+	</div>
 	{#if line}
 		<p class="model">
 			{#if line.running}
@@ -76,6 +93,13 @@
 		display: flex;
 		flex-direction: column;
 		gap: var(--space-2);
+	}
+	.title {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		justify-content: space-between;
+		gap: var(--space-2) var(--space-4);
 	}
 	h2,
 	p {

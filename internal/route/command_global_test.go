@@ -75,8 +75,8 @@ func TestGlobalTaskAskOff(t *testing.T) {
 }
 
 // TestGlobalTaskRefusesEveryOtherCommand: on the global chat task every
-// command on a task but an ask (taskCommands, so a new command is
-// covered too) is refused as global-task, with no action and no status
+// command on a task but an ask and a restart-session (taskCommands, so a
+// new command is covered too) is refused as global-task, with no action and no status
 // change, even with a global Session.
 func TestGlobalTaskRefusesEveryOtherCommand(t *testing.T) {
 	r := router()
@@ -86,7 +86,7 @@ func TestGlobalTaskRefusesEveryOtherCommand(t *testing.T) {
 		t.Fatalf("%d task commands of %d, want every one but create-task and cancel-build", len(commands), len(event.CommandNames))
 	}
 	for _, c := range commands {
-		if c.Name == event.CommandAsk {
+		if c.Name == event.CommandAsk || c.Name == event.CommandRestartSession {
 			continue
 		}
 		t.Run(string(c.Name), func(t *testing.T) {

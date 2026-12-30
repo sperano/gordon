@@ -1,7 +1,10 @@
 <script lang="ts">
 	// A project's chat header, in place of a task's: the chat's name and
-	// the ask Session answering it, with the variant it runs.
+	// the ask Session answering it, with the variant it runs. With
+	// restart, a button restarts that Session.
 	import { onMount } from 'svelte';
+	import ChatRestart from './ChatRestart.svelte';
+	import type { Receipt } from './commands';
 	import { failure } from './newtask';
 	import type { ProjectChat, ProjectChatApi } from './projectchat';
 
@@ -9,9 +12,12 @@
 		project: string;
 		/** Reads the chat's Session; without it the header names the chat alone. */
 		api?: ProjectChatApi;
+		/** Sends the Session's restart under key; without it there is no Restart button. */
+		restart?: (key: string) => Promise<Receipt>;
+		newKey?: () => string;
 	}
 
-	let { project, api }: Props = $props();
+	let { project, api, restart, newKey = () => crypto.randomUUID() }: Props = $props();
 
 	let chat = $state<ProjectChat | undefined>();
 	let error = $state<string | undefined>();
@@ -41,7 +47,12 @@
 </script>
 
 <header class="chat-header">
-	<h2>{project} chat</h2>
+	<div class="title">
+		<h2>{project} chat</h2>
+		{#if restart}
+			<ChatRestart session={chat?.session ?? null} {restart} {newKey} />
+		{/if}
+	</div>
 	{#if chat}
 		<p class="session">
 			<span class="chip info" title="The variant the project's chat Session runs">{chat.variant}</span>
@@ -58,6 +69,13 @@
 		display: flex;
 		flex-direction: column;
 		gap: var(--space-2);
+	}
+	.title {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		justify-content: space-between;
+		gap: var(--space-2) var(--space-4);
 	}
 	h2,
 	p {

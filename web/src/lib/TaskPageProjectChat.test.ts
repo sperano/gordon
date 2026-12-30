@@ -166,6 +166,25 @@ describe("TaskPage of a project's chat", () => {
 		expect(created[0].draft.branchedFrom).toBeUndefined();
 	});
 
+	it("restarts the project's chat Session from the header, naming it, on the chat's task", async () => {
+		const { commands } = setup(chatThread(), { projects: vi.fn(), open: vi.fn(async () => CHAT) });
+		vi.mocked(commands.command).mockResolvedValue({ task: '1000009', command: 'restart-session', duplicate: false });
+		await settle();
+		await fireEvent.click(screen.getByRole('button', { name: 'Restart session' }));
+		expect(screen.getByRole('group', { name: 'Confirm the restart' }).textContent).toContain(
+			'Restart Session ask-sillage?'
+		);
+		await fireEvent.click(screen.getByRole('button', { name: 'Restart' }));
+		await settle();
+		expect(commands.command).toHaveBeenCalledExactlyOnceWith('restartChatSession', '1000009', 'k1');
+	});
+
+	it("offers no restart without the project's ask Session", async () => {
+		setup(chatThread({ messageModes: [] }));
+		await settle();
+		expect(screen.queryByRole('button', { name: 'Restart session' })).toBeNull();
+	});
+
 	it('says no message can be sent without the project\'s ask Session', async () => {
 		setup(chatThread({ messageModes: [] }));
 		await settle();

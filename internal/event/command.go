@@ -103,6 +103,12 @@ const (
 	// transcript stay. The owner sends it, and an ask for the owner
 	// (AskOwnerCommands).
 	CommandDelete CommandName = "delete"
+	// CommandRestartSession restarts the Kelos Session of a chat task
+	// (the global chat's, or a project chat's): its pod deleted, which
+	// Kelos makes again, the Session's workspace and the conversation
+	// kept. Only the owner sends it; the router refuses it on any other
+	// task.
+	CommandRestartSession CommandName = "restart-session"
 )
 
 // CommandNames are every command, in documentation order.
@@ -113,7 +119,7 @@ var CommandNames = []CommandName{CommandStart, CommandCancel, CommandRestart, Co
 	CommandCreateSubtask,
 	CommandSetFlag, CommandCreateTask, CommandCreateSubtasks, CommandWaitSubtasks, CommandApproveSubtasks, CommandRejectSubtasks, CommandWake,
 	CommandMove, CommandDelete, CommandCancelBuild, CommandSetMode, CommandApprovePlan, CommandKeepPlan, CommandPlanNow,
-	CommandCancelPlanning, CommandEdit, CommandPlanRun}
+	CommandCancelPlanning, CommandEdit, CommandPlanRun, CommandRestartSession}
 
 // SubtaskCommands are the agent-created subtask commands: each takes
 // only its own argument (validSubtaskCommand).
@@ -170,7 +176,7 @@ var WebCommands = []CommandName{CommandStart, CommandCancel, CommandRestart, Com
 	CommandNote, CommandSetFixSuggestions, CommandSetAgent, CommandSetResources, CommandSetAccount, CommandCreateTask,
 	CommandApproveSubtasks,
 	CommandRejectSubtasks, CommandMove, CommandDelete, CommandCancelBuild, CommandSetMode, CommandApprovePlan,
-	CommandKeepPlan, CommandPlanNow, CommandCancelPlanning}
+	CommandKeepPlan, CommandPlanNow, CommandCancelPlanning, CommandRestartSession}
 
 // WebCommandHeader marks an inbox row of a command the web app stored.
 const WebCommandHeader = "X-Gordon-Web-Command"

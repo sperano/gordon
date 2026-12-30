@@ -219,6 +219,7 @@ func TestGraphQLBoundsComplexity(t *testing.T) {
 		{"close commands", "mutation " + aliased(8, `closeTask(id: 1, key: "k") { task }`), 8008},
 		{"cancel commands", "mutation " + aliased(8, `cancelTask(id: 1, key: "k") { task }`), 8008},
 		{"re-reviews", "mutation " + aliased(8, `rereview(id: 1, key: "k") { task }`), 8008},
+		{"chat session restarts", "mutation " + aliased(8, `restartChatSession(id: 1, key: "k") { task }`), 8008},
 		{"merges when green", "mutation " + aliased(8, `mergeWhenGreen(id: 1, key: "k") { task }`), 8008},
 		{"cancelled merges when green", "mutation " + aliased(8, `cancelMergeWhenGreen(id: 1, key: "k") { task }`), 8008},
 		{"merges", "mutation " + aliased(8, `mergePullRequest(id: 1, key: "k") { task }`), 8008},
