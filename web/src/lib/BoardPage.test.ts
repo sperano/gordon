@@ -188,12 +188,7 @@ describe('BoardPage', () => {
 		);
 		expect(running.querySelector('time')?.getAttribute('title')).toBe('Dec 6, 2026, 11:00 UTC');
 		expect(within(running).getByRole('link', { name: 'Build it' }).getAttribute('href')).toBe('/tasks/2');
-		const projects = within(screen.getByRole('navigation', { name: 'Projects' })).getAllByRole('link');
-		expect(projects.map((a) => [a.textContent, a.getAttribute('href'), a.getAttribute('aria-current')])).toEqual([
-			['All projects', '/board', null],
-			['gordon', '/board/gordon', 'page'],
-			['vigie', '/board/vigie', null]
-		]);
+		expect(screen.queryByRole('navigation', { name: 'Projects' })).toBeNull();
 	});
 
 	it('does not show Needs approval, Done or Won\'t do as lanes: they are counted views', async () => {

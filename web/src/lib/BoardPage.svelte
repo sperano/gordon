@@ -5,7 +5,7 @@
 	import BoardColumn from './BoardColumn.svelte';
 	import BoardDrawer from './BoardDrawer.svelte';
 	import BoardNeedsApproval from './BoardNeedsApproval.svelte';
-	import ProjectNav from './ProjectNav.svelte';
+	import ProjectMarks from './ProjectMarks.svelte';
 	import ViewSwitch from './ViewSwitch.svelte';
 	import {
 		blockerByTask,
@@ -222,7 +222,7 @@
 </script>
 
 <div class="board-page">
-	<ProjectNav projects={reader.page?.projects ?? []} current={project} busy={marking} onmark={setMark} />
+	<ProjectMarks projects={reader.page?.projects ?? []} current={project} busy={marking} onmark={setMark} />
 	<ViewSwitch {project} current="board" />
 	<div class="toolbar">
 		<button type="button" aria-pressed={showApproval} onclick={() => (showApproval = !showApproval)}>

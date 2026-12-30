@@ -132,12 +132,6 @@
 <svelte:window onstorage={reload} onkeydown={keydown} />
 
 <div class="list-page" bind:this={container} onfocusin={focusin} onfocusout={focusout}>
-	<nav class="projects" aria-label="Projects">
-		<a href={listHref(null)} aria-current={project === null ? 'page' : undefined}>All projects</a>
-		{#each reader.page?.projects ?? [] as p (p.name)}
-			<a href={listHref(p.name)} aria-current={project === p.name ? 'page' : undefined}>{p.name}</a>
-		{/each}
-	</nav>
 	<ViewSwitch {project} current="list" />
 	<ListControls {prefs} bind:filter bind:tag tags={tagChoices} onchange={change} />
 	{#if reader.error}
@@ -161,15 +155,6 @@
 		display: flex;
 		flex-direction: column;
 		gap: var(--space-3);
-	}
-	.projects {
-		display: flex;
-		flex-wrap: wrap;
-		gap: var(--space-1) var(--space-3);
-	}
-	.projects a[aria-current='page'] {
-		font-weight: 700;
-		text-decoration: none;
 	}
 	.hint {
 		margin: 0;
