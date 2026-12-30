@@ -82,7 +82,7 @@ export function planKept(planning: PlanningActivity | null | undefined): boolean
 	return planning?.state === 'SUPERSEDED' && planning.reason === PLANNING_REASON_KEPT;
 }
 
-/** Whether a planning request is under way, before the Session answered: neither Plan Now nor Start is offered then (the board shows View planning, the planning panel Cancel planning). */
+/** Whether a planning request is under way, before the Session answered: no Plan Now is offered then, and the board card offers no Start either (it shows View planning, the planning panel Cancel planning); the task page keeps its Start, whose start supersedes the request. */
 export function planningPending(planning: PlanningActivity | null | undefined): boolean {
 	return planning?.state === 'WAITING_FOR_SESSION' || planning?.state === 'PLANNING';
 }

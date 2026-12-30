@@ -18,6 +18,7 @@ import {
 	SET_ACCOUNT_MUTATION,
 	moveTargets,
 	pageCommands,
+	planningHeldStart,
 	PLAN_NOW_COMMAND,
 	planNowRecorded,
 	resourcesChangeable,
@@ -47,6 +48,7 @@ import {
 	type RowCommand
 } from './commands';
 import type { TaskStatus } from './thread';
+import type { PlanningState } from './planning';
 import { entry } from './thread.fixture';
 
 function answering(data: unknown, bodies: unknown[]): Fetch {
@@ -451,10 +453,20 @@ describe('pageCommands', () => {
 		expect(pageCommands(noStart, true, false, [])).toEqual([PLAN_NOW_COMMAND, ...noStart]);
 	});
 
-	it('offers neither Plan Now nor Start once either sent from the page is recorded', () => {
+	it('keeps Start but drops Plan Now once a Plan Now sent from the page is recorded', () => {
+		expect(names(pageCommands(backlog, true, false, [{ slot: 'planNow', outcome: recorded }]))).toEqual([
+			'startTask',
+			'mergeWhenGreen',
+			'completeTask',
+			'closeTask',
+			'deleteTask'
+		]);
+	});
+
+	it('offers neither Plan Now nor Start once a start sent from the page is recorded', () => {
 		const rest = ['mergeWhenGreen', 'completeTask', 'closeTask', 'deleteTask'];
-		expect(names(pageCommands(backlog, true, false, [{ slot: 'planNow', outcome: recorded }]))).toEqual(rest);
 		expect(names(pageCommands(backlog, true, false, [{ slot: 'startTask', outcome: recorded }]))).toEqual(rest);
+		expect(names(pageCommands(backlog, true, true, [{ slot: 'startTask', outcome: recorded }]))).toEqual(rest);
 	});
 
 	it('keeps both while a sent Plan Now waits or once it is refused', () => {
@@ -464,8 +476,50 @@ describe('pageCommands', () => {
 		expect(names(pageCommands(backlog, true, false, [{ slot: 'planNow', outcome: refused }]))).toEqual(both);
 	});
 
-	it('withholds Start while a planning request is pending', () => {
-		expect(names(pageCommands(backlog, false, true, []))).toEqual(['mergeWhenGreen', 'completeTask', 'closeTask', 'deleteTask']);
+	it('adds Start first when the planning request holds the start (heldStart)', () => {
+		const waiting = rowCommands('WAITING_ON_YOU', [], []);
+		expect(names(waiting)).not.toContain('startTask');
+		const row = pageCommands(waiting, false, true, []);
+		expect(row[0]).toEqual({
+			command: 'startTask',
+			label: 'Start',
+			hint: "Start the task's agent to work on it (the board's drag to running)"
+		});
+		expect(names(row.slice(1))).toEqual(names(waiting));
+	});
+
+	it('adds no second Start when specs already hold one', () => {
+		expect(pageCommands(backlog, false, true, [])).toEqual(backlog);
+	});
+});
+
+describe('planningHeldStart', () => {
+	const run = (family: string) => ({ family });
+
+	it.each<PlanningState>(['NEEDS_YOUR_ANSWER', 'PLAN_READY'])('holds a start of a task its %s request waits on you for', (state) => {
+		expect(planningHeldStart('WAITING_ON_YOU', { state }, [])).toBe(true);
+		expect(planningHeldStart('WAITING_ON_YOU', { state }, [run('task-plan'), run('pr-review')])).toBe(true);
+	});
+
+	it.each<PlanningState>(['WAITING_FOR_SESSION', 'PLANNING', 'SUPERSEDED', 'FAILED'])('holds none for a %s request', (state) => {
+		expect(planningHeldStart('WAITING_ON_YOU', { state }, [])).toBe(false);
+	});
+
+	it('holds none without a request', () => {
+		expect(planningHeldStart('WAITING_ON_YOU', null, [])).toBe(false);
+		expect(planningHeldStart('WAITING_ON_YOU', undefined, [])).toBe(false);
+	});
+
+	it.each(['task-implement', 'task-followup', 'task-wake', 'alert-triage'])('holds none once a %s run is recorded', (family) => {
+		expect(planningHeldStart('WAITING_ON_YOU', { state: 'PLAN_READY' }, [run(family)])).toBe(false);
+	});
+
+	it.each<TaskStatus>(['BACKLOG', 'QUEUED', 'RUNNING', 'REVIEW', 'READY_TO_MERGE', 'DONE'])('holds none in %s', (status) => {
+		expect(planningHeldStart(status, { state: 'PLAN_READY' }, [])).toBe(false);
+	});
+
+	it('holds none on an archived task', () => {
+		expect(planningHeldStart('WAITING_ON_YOU', { state: 'PLAN_READY' }, [], true)).toBe(false);
 	});
 });
 

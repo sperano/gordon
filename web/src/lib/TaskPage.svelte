@@ -56,6 +56,7 @@
 		CANCEL_MERGE_WHEN_GREEN,
 		MERGE_WHEN_GREEN,
 		pageCommands,
+		planningHeldStart,
 		PLAN_NOW_SLOT,
 		rowCommands,
 		sentThroughGordon,
@@ -66,7 +67,7 @@
 		type RowCommandSpec
 	} from './commands';
 	import { APP_TITLE, CLOCK_MS } from './inbox';
-	import { planNowOffered, planningPending } from './planning';
+	import { planNowOffered } from './planning';
 	import { MODE_SLOT, modeTargets, type ModeChoice } from './taskmode';
 	import { askFirstOffered, projectOptions, type NewTaskApi, type NewTaskProject, type RelationTask } from './newtask';
 	import { CREATED_NOTICE_MS } from './newtaskoutcome';
@@ -362,7 +363,7 @@
 						page.side.relations.subtasks.length > 0
 					),
 					planNowIfAskLane && askFirstOffered(planProject),
-					planningPending(page.side.planning),
+					planningHeldStart(page.task.status, page.side.planning, page.side.runs, page.task.archived),
 					sentCommands
 				)
 			: []
