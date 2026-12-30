@@ -37,4 +37,17 @@ describe('withoutRedundantPlanNow', () => {
 		const reply = { ...later, id: '5', kind: 'agent_reply' };
 		expect(withoutRedundantPlanNow(task, [ask, creation, fromVikunja, reply])).toEqual([ask, fromVikunja, reply]);
 	});
+
+	it('shows a creation-keyed owner message of another source, kind or detail', () => {
+		const vikunja = { ...creation, id: '6', source: 'vikunja' };
+		const reply = { ...creation, id: '7', kind: 'agent_reply' };
+		const other = { ...creation, id: '8', detail: 'ask' };
+		expect(withoutRedundantPlanNow(task, [vikunja, reply, other])).toEqual([vikunja, reply, other]);
+	});
+
+	it('shows an empty owner message of another source or kind', () => {
+		const vikunja = { ...later, id: '6', source: 'vikunja', body: '' };
+		const reply = { ...later, id: '7', kind: 'agent_reply', body: '' };
+		expect(withoutRedundantPlanNow(task, [vikunja, reply])).toEqual([vikunja, reply]);
+	});
 });
