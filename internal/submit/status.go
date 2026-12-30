@@ -10,9 +10,10 @@ import (
 	"github.com/sperano/gordon/internal/store"
 )
 
-// RunStatusStore writes a run's status change (store.Store.ChangeRunStatus).
+// RunStatusStore writes a run's status change, unless the run is
+// recorded finished already (store.Store.ChangeRunStatus).
 type RunStatusStore interface {
-	ChangeRunStatus(ctx context.Context, inboxID int64, c route.StatusChange) error
+	ChangeRunStatus(ctx context.Context, name string, inboxID int64, c route.StatusChange) error
 }
 
 // RunStatus is the observer's hook that moves a task's status once its
@@ -38,5 +39,5 @@ func (s *RunStatus) Finished(ctx context.Context, r store.ObservedRun, t kelos.T
 	if t.LimitStop() {
 		c = route.StatusChange{TaskID: r.TaskID, Status: route.StatusQueued, From: []string{route.StatusRunning}}
 	}
-	return s.Store.ChangeRunStatus(ctx, r.InboxID, c)
+	return s.Store.ChangeRunStatus(ctx, r.Name, r.InboxID, c)
 }

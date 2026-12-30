@@ -179,6 +179,13 @@ func New(st Store, runner Runner, heads Heads, cat Catalog, clock Clock, opts ..
 	return s
 }
 
+// Release hands the scheduler's worker lease back when this worker stops
+// ticking (its shutdown), so another replica's next tick schedules the
+// builds instead of waiting for the lease to expire.
+func (s *Scheduler) Release(ctx context.Context) error {
+	return s.store.ReleaseLease(ctx, s.lease.Owner)
+}
+
 // Get returns the build a request id names: its own row, or the row that
 // merged it. store.ErrBuildNotFound without one.
 func (s *Scheduler) Get(ctx context.Context, id string) (store.ImageBuild, error) {

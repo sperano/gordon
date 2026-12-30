@@ -38,7 +38,7 @@ type TaskAPI interface {
 type Runs interface {
 	RunToSubmit(ctx context.Context, name string) (store.SubmitRun, error)
 	RunSubmitted(ctx context.Context, name string, inboxID int64, uid, phase string) error
-	ObserveRun(ctx context.Context, name string, inboxID int64, exists bool, phase string) error
+	ObserveRun(ctx context.Context, name string, inboxID int64, exists bool, phase string) (bool, error)
 	WithAdmission(ctx context.Context, fn func(context.Context) error) error
 	TaskResponders(ctx context.Context, task int64, except string) ([]store.Responder, error)
 }
@@ -300,7 +300,8 @@ func (e *Executor) existing(ctx context.Context, r store.SubmitRun) (bool, error
 	e.count(ResultCollision)
 	e.Log.Warn("task name taken by another submitter; not submitting", "task", r.Name,
 		"uid", t.Metadata.UID, "phase", t.Phase())
-	return true, e.Runs.ObserveRun(ctx, r.Name, r.InboxID, true, t.Phase())
+	_, err = e.Runs.ObserveRun(ctx, r.Name, r.InboxID, true, t.Phase())
+	return true, err
 }
 
 // held defers a submission admit held back, counted by its reason.

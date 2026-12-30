@@ -23,6 +23,9 @@ const (
 	RetryState     = "state-unavailable"
 	RetryStore     = "store-unavailable"
 	RetryLeaseLost = "lease-lost"
+	// RetryShutdown is an item handed back when the shutdown cut its
+	// decision: not a counted attempt.
+	RetryShutdown = "shutdown"
 )
 
 // LimitProject is the deferred_total limit label of a full project.
@@ -188,6 +191,10 @@ func needsRetry(dec route.Decision) bool {
 // retry queues the item again after its backoff, or dead-letters it after
 // MaxAttempts.
 func (p *Processor) retry(ctx context.Context, log *slog.Logger, it store.Item, source, reason string, cause error) {
+	if ctx.Err() != nil {
+		p.handBack(ctx, log, it, source, reason, cause)
+		return
+	}
 	msg := reason
 	if cause != nil {
 		msg += ": " + logging.Scrub(cause.Error())
@@ -208,6 +215,21 @@ func (p *Processor) retry(ctx context.Context, log *slog.Logger, it store.Item, 
 	}
 	p.Metrics.InboxRetries.WithLabelValues(source, reason).Inc()
 	log.Warn("retry", "reason", reason, "error", cause, "delay", delay.String())
+}
+
+// handBack releases an item whose decision the shutdown cut (its work
+// context ended with the grace), without counting the attempt and due at
+// once: another replica decides it now rather than once its lease
+// expires.
+func (p *Processor) handBack(ctx context.Context, log *slog.Logger, it store.Item, source, reason string, cause error) {
+	ctx, cancel := recordContext(ctx)
+	defer cancel()
+	if err := p.Store.Defer(ctx, it.Lease, 0); err != nil {
+		log.Warn("hand-back on shutdown failed; the lease will expire", "reason", reason, "error", err)
+		return
+	}
+	p.Metrics.InboxRetries.WithLabelValues(source, RetryShutdown).Inc()
+	log.Info("handed back on shutdown", "reason", reason, "error", cause)
 }
 
 // complete records the decision, with what the delivery adds to its

@@ -85,7 +85,8 @@ func conflictReconciler(cfg config.Worker, s *store.Store, github upstream.GitHu
 		return nil
 	}
 	return &ghlife.ConflictReconciler{GitHub: github, Store: s, Config: cfg.Routing,
-		MaxRuns: cfg.GitHub.ConflictMaxRuns, RateFloor: cfg.GitHub.ConflictRateFloor, Metrics: m, Log: log.With("pass", "conflict-reconcile")}
+		MaxRuns: cfg.GitHub.ConflictMaxRuns, RateFloor: cfg.GitHub.ConflictRateFloor, Serialize: s.WithConflictPass,
+		Metrics: m, Log: log.With("pass", "conflict-reconcile")}
 }
 
 // startConflictReconcile runs the conflict reconciliation in g, when it is

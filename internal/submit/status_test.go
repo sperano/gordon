@@ -13,6 +13,7 @@ import (
 )
 
 type statusCall struct {
+	run     string
 	inboxID int64
 	change  route.StatusChange
 }
@@ -22,8 +23,8 @@ type fakeRunStatus struct {
 	err   error
 }
 
-func (f *fakeRunStatus) ChangeRunStatus(_ context.Context, inboxID int64, c route.StatusChange) error {
-	f.calls = append(f.calls, statusCall{inboxID, c})
+func (f *fakeRunStatus) ChangeRunStatus(_ context.Context, name string, inboxID int64, c route.StatusChange) error {
+	f.calls = append(f.calls, statusCall{name, inboxID, c})
 	return f.err
 }
 
@@ -48,11 +49,11 @@ func TestRunStatus(t *testing.T) {
 		kt     kelos.Task
 		want   []statusCall
 	}{
-		{"implementation succeeded", run.TaskImplement, 5, succeeded, []statusCall{{3, waiting}}},
-		{"implementation failed", run.TaskImplement, 5, failed, []statusCall{{3, waiting}}},
-		{"follow-up succeeded", run.TaskFollowUp, 5, succeeded, []statusCall{{3, waiting}}},
-		{"wake succeeded", run.TaskWake, 5, succeeded, []statusCall{{3, waiting}}},
-		{"limit stop", run.TaskImplement, 5, limited, []statusCall{{3, queued}}},
+		{"implementation succeeded", run.TaskImplement, 5, succeeded, []statusCall{{"vik-5-gordon-impl-opus", 3, waiting}}},
+		{"implementation failed", run.TaskImplement, 5, failed, []statusCall{{"vik-5-gordon-impl-opus", 3, waiting}}},
+		{"follow-up succeeded", run.TaskFollowUp, 5, succeeded, []statusCall{{"vik-5-gordon-impl-opus", 3, waiting}}},
+		{"wake succeeded", run.TaskWake, 5, succeeded, []statusCall{{"vik-5-gordon-impl-opus", 3, waiting}}},
+		{"limit stop", run.TaskImplement, 5, limited, []statusCall{{"vik-5-gordon-impl-opus", 3, queued}}},
 		{"review", run.PRReview, 5, succeeded, nil},
 		{"post-merge step", run.PostMergeSteps, 5, succeeded, nil},
 		{"no task", run.TaskImplement, 0, succeeded, nil},

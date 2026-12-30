@@ -99,3 +99,18 @@ func targetLock(ctx context.Context, tx pgx.Tx, target string) error {
 
 // targetLockKey is the text whose hash keys target's advisory lock.
 func targetLockKey(target string) string { return "gordon-target:" + target }
+
+// conflictPassLock is the text whose hash keys the conflict
+// reconciliation's advisory lock.
+const conflictPassLock = "gordon/conflict-pass"
+
+// WithConflictPass runs fn holding the conflict reconciliation's lock,
+// on a session of its own (WithAdmission's reasons), so the passes of
+// every worker replica run one at a time: each counts the conflict runs
+// in flight before it queues more (GORDON_CONFLICT_MAX_RUNS), and two
+// passes counting at once would both fill the same free room. Waiting
+// for the lock honours ctx.
+func (s *Store) WithConflictPass(ctx context.Context, fn func(context.Context) error) error {
+	return s.withSessionLock(ctx, "conflict pass", "pg_advisory_lock(hashtextextended($1, 0))",
+		"pg_advisory_unlock(hashtextextended($1, 0))", conflictPassLock, fn)
+}

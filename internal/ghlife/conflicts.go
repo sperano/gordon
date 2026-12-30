@@ -83,9 +83,13 @@ type ConflictReconciler struct {
 	After func(time.Duration) <-chan time.Time
 	// Tick paces Run's periodic pass and returns its stop; a
 	// time.Ticker when nil.
-	Tick    func(time.Duration) (<-chan time.Time, func())
-	Metrics *metrics.Metrics
-	Log     *slog.Logger
+	Tick func(time.Duration) (<-chan time.Time, func())
+	// Serialize runs each pass holding a lock every worker replica's
+	// passes share (store.Store.WithConflictPass), so two never count the
+	// same free room under MaxRuns; nil runs it unlocked.
+	Serialize func(ctx context.Context, fn func(context.Context) error) error
+	Metrics   *metrics.Metrics
+	Log       *slog.Logger
 
 	kicksOnce sync.Once
 	kicks     chan conflictKick
@@ -114,7 +118,7 @@ func (c *ConflictReconciler) Once(ctx context.Context) error {
 // run again: a candidate PR had no computed mergeability, or the pass
 // held conflicts back.
 func (c *ConflictReconciler) once(ctx context.Context, repo string) (bool, error) {
-	r, err := c.pass(ctx, repo)
+	r, err := c.serialized(ctx, repo)
 	c.Metrics.ConflictReconcileQueued.Add(float64(r.queued))
 	if err != nil {
 		c.Metrics.ConflictReconciles.WithLabelValues(ReconcileError).Inc()
@@ -126,6 +130,20 @@ func (c *ConflictReconciler) once(ctx context.Context, repo string) (bool, error
 		c.Log.Info("conflict reconciliation queued", "repository", repo, "conflicts", r.queued)
 	}
 	return r.again(), nil
+}
+
+// serialized runs one pass under Serialize, when set.
+func (c *ConflictReconciler) serialized(ctx context.Context, repo string) (passResult, error) {
+	if c.Serialize == nil {
+		return c.pass(ctx, repo)
+	}
+	var r passResult
+	err := c.Serialize(ctx, func(ctx context.Context) error {
+		var err error
+		r, err = c.pass(ctx, repo)
+		return err
+	})
+	return r, err
 }
 
 // scopes are the Workspaces scanned, once each, in project order.

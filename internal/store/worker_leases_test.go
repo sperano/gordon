@@ -190,4 +190,34 @@ func TestGrantImageBuilds(t *testing.T) {
 			t.Errorf("worker %s = %v, want permission denied", q, err)
 		}
 	}
+	if err := ws.ReleaseWorkerLease(ctx, store.LeaseImageBuilds, "worker-a"); err != nil {
+		t.Fatalf("worker ReleaseWorkerLease: %v", err)
+	}
+	if _, held := acquire(t, ws, "worker-b"); !held {
+		t.Fatal("the worker's release left its lease held")
+	}
+}
+
+// TestReleaseWorkerLeaseHandsItOver: a release by another owner leaves
+// the lease held; its holder's release lets another owner take it at
+// once, and refuses the holder's fenced writes from then on.
+func TestReleaseWorkerLeaseHandsItOver(t *testing.T) {
+	s, _ := storetest.Open(t)
+	l, _ := acquire(t, s, "worker-a")
+	if err := s.ReleaseWorkerLease(ctx, store.LeaseImageBuilds, "worker-b"); err != nil {
+		t.Fatal(err)
+	}
+	if _, held := acquire(t, s, "worker-b"); held {
+		t.Fatal("another owner's release freed the lease")
+	}
+	if err := s.ReleaseWorkerLease(ctx, store.LeaseImageBuilds, "worker-a"); err != nil {
+		t.Fatal(err)
+	}
+	err := s.WithImageBuildsFenced(ctx, l, func(store.ImageBuilds) error { return nil })
+	if !errors.Is(err, store.ErrLeaseLost) {
+		t.Fatalf("fenced write after the release = %v, want ErrLeaseLost", err)
+	}
+	if taken, held := acquire(t, s, "worker-b"); !held || taken.Token == l.Token {
+		t.Fatalf("acquire after the release = %+v, %v; want held with a new token", taken, held)
+	}
 }

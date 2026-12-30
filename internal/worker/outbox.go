@@ -202,7 +202,12 @@ func isDeferred(err error) bool {
 	return ok
 }
 
+// finish records the attempt's result, even once the shutdown cut it
+// (recordContext): an action cut mid-write is handed back ambiguous, so
+// the next worker recovers it after its backoff, not after its lease.
 func (o *Outbox) finish(ctx context.Context, log *slog.Logger, c store.ClaimedAction, kind, result string, err error) {
+	ctx, cancel := recordContext(ctx)
+	defer cancel()
 	var werr error
 	switch {
 	case result == ResultDone || result == ResultRecovered:

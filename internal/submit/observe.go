@@ -26,7 +26,9 @@ const DefaultObserveBatch = 500
 // ObserverStore is the part of the store the observer uses.
 type ObserverStore interface {
 	ObservedRuns(ctx context.Context, limit int) ([]store.ObservedRun, error)
-	ObserveRun(ctx context.Context, name string, inboxID int64, exists bool, phase string) error
+	// ObserveRun reports whether it recorded the run finished (another
+	// replica may have recorded it first).
+	ObserveRun(ctx context.Context, name string, inboxID int64, exists bool, phase string) (bool, error)
 }
 
 // Observer keeps runs current from Kelos: a run is active while its Task
@@ -43,11 +45,13 @@ type Observer struct {
 	// lifecycle's failure notices.
 	Finished []FinishHook
 	// Ended are told of each run this observation recorded finished (its
-	// Task Succeeded or Failed), after the record, so once per run: hooks
-	// that only read and count, whose failure is logged.
+	// Task Succeeded or Failed), after the record, so once per run across
+	// every replica: hooks that only read and count, whose failure is
+	// logged.
 	Ended []FinishHook
 	// Freed, when set, is told of each run this observer records
-	// finished or gone, after the record: the run's slot is free.
+	// finished or gone, after the record (once per run across every
+	// replica): the run's slot is free.
 	Freed   FreedHook
 	Batch   int
 	Metrics *metrics.Metrics
@@ -139,20 +143,26 @@ func (o *Observer) record(ctx context.Context, r store.ObservedRun, t *kelos.Tas
 	if exists {
 		phase = t.Phase()
 	}
-	if err := o.Store.ObserveRun(ctx, r.Name, r.InboxID, exists, phase); err != nil {
+	ended, err := o.Store.ObserveRun(ctx, r.Name, r.InboxID, exists, phase)
+	if err != nil {
 		return err
 	}
 	o.Metrics.RunObservations.WithLabelValues(state).Inc()
-	o.ended(r, state, phase)
 	o.Log.Debug("run observed", "task", r.Name, "state", state, "phase", phase)
+	if !ended {
+		// Still running, or another replica recorded its end first and
+		// told the hooks below.
+		return nil
+	}
+	o.ended(r, state, phase)
 	o.told(ctx, r, t, state)
-	o.freed(ctx, r, state)
+	o.freed(ctx, r)
 	return nil
 }
 
 // told tells the Ended hooks of a run this observation finished.
 func (o *Observer) told(ctx context.Context, r store.ObservedRun, t *kelos.Task, state string) {
-	if t == nil || state != ObservedFinished || r.State == store.RunFinished {
+	if t == nil || state != ObservedFinished {
 		return
 	}
 	for _, h := range o.Ended {
@@ -163,8 +173,8 @@ func (o *Observer) told(ctx context.Context, r store.ObservedRun, t *kelos.Task,
 }
 
 // freed tells the Freed hook of a run this observation finished.
-func (o *Observer) freed(ctx context.Context, r store.ObservedRun, state string) {
-	if o.Freed == nil || r.State == store.RunFinished || state == ObservedActive {
+func (o *Observer) freed(ctx context.Context, r store.ObservedRun) {
+	if o.Freed == nil {
 		return
 	}
 	if err := o.Freed.Freed(ctx, r); err != nil {
@@ -175,10 +185,7 @@ func (o *Observer) freed(ctx context.Context, r store.ObservedRun, state string)
 // ended counts a run this observation ended: its Task finished in phase,
 // or gone (metrics.RunGone) before it was seen finished.
 func (o *Observer) ended(r store.ObservedRun, state, phase string) {
-	switch {
-	case r.State == store.RunFinished || state == ObservedActive:
-		return
-	case state == ObservedGone:
+	if state == ObservedGone {
 		phase = metrics.RunGone
 	}
 	o.Metrics.RunEnded(string(r.Family), phase)

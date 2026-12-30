@@ -496,7 +496,7 @@ at start (`ignoring removed settings`, `config.RemovedReceiverVars`).
 | `GORDON_RECONCILE_INTERVAL` | `30s` | lease expiry, queue gauges, body pruning, agent session pruning (`GORDON_SESSION_RETENTION`), page view pruning (`pageview.RetentionDays`) |
 | `GORDON_BODY_RETENTION` | `168h` | stored bodies of finished rows, and the built Tasks (prompts) of finished runs, are dropped after this; keys, decisions, requests and runs stay |
 | `GORDON_DEAD_LETTER_RETENTION` | `168h` | a dead-lettered action counts in `gordon_queue_depth{queue="actions",state="failed"}` (and its oldest age) for this long after it failed, so an old dead letter stops firing the alert and does not hide a new one; the row stays `failed`, its key still deduplicating. Must be positive: `0s` or a negative duration refuses the worker |
-| `GORDON_SHUTDOWN_GRACE` | `25s` | in-flight items on SIGTERM; past it their leases expire and another worker recovers them |
+| `GORDON_SHUTDOWN_GRACE` | `25s` | in-flight items on SIGTERM; past it their work is cut and handed back at once ("Worker replicas"), a write whose hand-back fails left to its lease's expiry; keep it plus 3 s under `terminationGracePeriodSeconds` |
 | `GORDON_DISPATCH_CONFIG_FILE` | required | JSON `dispatch.Config` (unknown fields refused; below) |
 | `GORDON_KELOS_API_URL` | `https://kubernetes.default.svc` | Kubernetes API base |
 | `GORDON_KELOS_TOKEN_FILE` | the pod's ServiceAccount token | re-read per request (projected tokens rotate) |
@@ -633,8 +633,9 @@ order. A run that cannot be built, or whose Task references a Secret its
 profile does not grant, is a `reject` (`task-spec-<code>`) with nothing
 queued.
 
-Limits and the branch check are exact across worker replicas: each
-check and the create it admits hold a Postgres advisory lock. A held branch (an unfinished Task on the same
+The variant limits and the branch check are exact across worker
+replicas: each check and the create it admits hold a Postgres advisory
+lock. The worker's own concurrency limits are not ("Worker replicas"). A held branch (an unfinished Task on the same
 Workspace and `spec.branch`) keeps the submission in the outbox instead of
 a `Waiting` Task in Kelos. The database must be UTF-8 (built Tasks are
 `jsonb` with non-ASCII text).
@@ -992,7 +993,8 @@ worker (`internal/buildqueue`, `internal/buildcatalog`,
   lease is lost and otherwise share-locks the lease row until it commits,
   so no other worker takes the lease meanwhile and a worker that lost it
   decides nothing. Submit, completion and cancel take the lock but not
-  the lease.
+  the lease. A worker shutting down releases the lease once its last
+  tick returned, so another replica's next tick takes it at once.
 - **Scheduling.** One FIFO queue per key, at most one running build per
   key and `GORDON_IMAGE_BUILD_MAX_RUNNING` across keys, the longest
   waiting key first.
@@ -2191,6 +2193,80 @@ repository, a repository without an entry is refused; `cubic_repos`,
 | `pr-conflict` | dispatch config and Task `create`; the App; Tasks without the `announce-github-start` init container; the conflict reconciliation |
 | `limit-restart` | dispatch config, Task `create` and `list`; the task rows |
 | `pr-readiness` | the App; Task `list`; the readiness backstop; `pr_readiness` and `readiness.ci_checks` in the policy; `check_run` deliveries mirrored; with `readiness.notify`, the ntfy publisher |
+
+## Worker replicas
+
+The worker runs as several replicas (each its own `GORDON_WORKER_ID`,
+the pod name) on one database, and a rollout adds one more for a while.
+Every loop below is safe with any number of them: none performs an
+external write twice.
+
+- **Inbox.** Claims take disjoint rows (`FOR UPDATE SKIP LOCKED`), each
+  under a lease token every completing write matches. Two deliveries
+  about one task are decided as one process decides them at
+  `GORDON_WORKER_CONCURRENCY` above one: in either order, with the
+  exclusion at the commit (an owner request's `requests` key, the run
+  row lock and the conditional run upsert, the task row lock), so a run
+  is recorded once and a second one's submission is dropped.
+- **Outbox.** Claims are disjoint and fenced the same way; an action is
+  unique per `(inbox_id, key)`, so a pass that queues a deterministic key
+  on two replicas queues it once. An ambiguous action, or one whose
+  worker died, is recovered before any retry. Kelos creates hold the
+  admission lock and look the Task's name up first; a merge is pinned to
+  the head and found merged on recovery; notices are posted under the
+  target lock after a second look; ntfy and web pushes reserve their send
+  (`ntfy_sends`, `web_push_sends`) before sending.
+- **Reconciler passes** (every `GORDON_RECONCILE_INTERVAL` on each
+  replica). Queue upkeep is conditional updates on the database clock.
+  The observer reads every run on every replica: its hooks before the
+  record are idempotent (keyed actions and entries), the run's status
+  change is skipped once another replica recorded the run finished, and
+  the hooks after the record (the review check, the freed slot) and the
+  ended count follow only the replica whose record finished the run.
+  The limit restarts claim a run with a conditional update; the slot,
+  steps and subtask wakes queue synthetic deliveries by deterministic key
+  (a wake fires from its row's `pending` state under a row lock); the
+  alert pass holds its advisory lock; the global Session's replacement is
+  keyed by revision and template.
+- **Other loops.** The GitHub reconciliation and the readiness backstop
+  queue synthetic deliveries by deterministic key. The conflict
+  reconciliation runs one pass at a time across replicas (an advisory
+  lock on a session of its own, `gordon/conflict-pass`), so two passes
+  never fill the same room under `GORDON_CONFLICT_MAX_RUNS`; a kick is
+  heard only by the replica that decided the push. The image build
+  scheduler holds the `image-builds` lease, run streams their own leases
+  ("Run events"), the builder probes their advisory lock. Rate limit
+  readings are written newest first, never summed. The MCP server keeps
+  no session in memory: either replica answers any request.
+- **Per process, so multiplied by the replicas**: `GORDON_WORKER_CONCURRENCY`,
+  `GORDON_PROJECT_LIMIT`, `GORDON_UPSTREAM_LIMITS` (reads and actions in
+  flight), the long-running budget, `GORDON_RUN_EVENTS_FOLLOWERS` and
+  the MCP server's in-flight caps. The Kelos variant limits and the
+  conflict runs' cap are the database's, whatever the replicas. Each
+  replica also runs its own periodic passes: the GitHub listings of the
+  GitHub reconciliation, the readiness backstop and the conflict
+  reconciliation, and the observer's Task list, double with two
+  replicas; the decisions they lead to do not (their delivery keys
+  deduplicate them). Prometheus counters are per pod: `sum()` them, but
+  not the queue gauges, which every pod reports for the whole database.
+
+On SIGTERM `/readyz` answers 503 and the loops claim nothing more. Work
+in flight runs for `GORDON_SHUTDOWN_GRACE`; work still running then is
+cut and handed back, on a context of its own for up to 3 s: an inbox
+item is released due at once, its attempt not counted
+(`gordon_inbox_retries_total{reason="shutdown"}`), and an action is
+recorded ambiguous, recovered after its backoff by whichever worker
+claims it. Run streams and the image build lease are released; session
+advisory locks go with their session. Only a hand-back the database
+refuses leaves a row leased until `GORDON_LEASE_TTL`.
+
+Database connections: each pool grows to `max(4, CPUs of the node)`
+(pgx's default; a `pool_max_conns` parameter in the URL caps it), and
+each worker also opens one session outside the pool per lock it holds
+(admission, target or conflict pass): at most
+`GORDON_WORKER_CONCURRENCY` plus one. The worker role's connection limit
+must cover every worker pod of a rollout (replicas plus the surge), each
+at its pool plus those sessions.
 
 ## Probes and metrics
 

@@ -44,6 +44,9 @@ type Store interface {
 	// AcquireLease takes the scheduler's worker lease for owner until ttl
 	// from now; held is false when another owner holds it.
 	AcquireLease(ctx context.Context, owner string, ttl time.Duration) (l store.WorkerLease, held bool, err error)
+	// ReleaseLease ends owner's hold of the scheduler's worker lease; a
+	// lease another owner holds stays.
+	ReleaseLease(ctx context.Context, owner string) error
 }
 
 // PG is the scheduler's Store over Gordon's database.
@@ -62,4 +65,9 @@ func (p PG) Fenced(ctx context.Context, l store.WorkerLease, fn func(Tx) error) 
 // AcquireLease takes store.LeaseImageBuilds.
 func (p PG) AcquireLease(ctx context.Context, owner string, ttl time.Duration) (store.WorkerLease, bool, error) {
 	return p.Store.AcquireWorkerLease(ctx, store.LeaseImageBuilds, owner, ttl)
+}
+
+// ReleaseLease releases store.LeaseImageBuilds.
+func (p PG) ReleaseLease(ctx context.Context, owner string) error {
+	return p.Store.ReleaseWorkerLease(ctx, store.LeaseImageBuilds, owner)
 }

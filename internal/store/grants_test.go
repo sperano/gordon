@@ -309,7 +309,7 @@ func TestGrantWorkerDispatchRights(t *testing.T) {
 	if _, err := ws.ObservedRuns(ctx, 1); err != nil {
 		t.Fatalf("worker ObservedRuns: %v", err)
 	}
-	if err := ws.ObserveRun(ctx, runName, id, false, ""); err != nil {
+	if _, err := ws.ObserveRun(ctx, runName, id, false, ""); err != nil {
 		t.Fatalf("worker ObserveRun: %v", err)
 	}
 	if _, err := ws.PruneTasks(ctx, 0); err != nil {
@@ -577,7 +577,7 @@ func TestGrantWorkerSyncsTasks(t *testing.T) {
 	if _, err := ws.Complete(ctx, claimOne(t, ws, "w").Lease, running); err != nil {
 		t.Fatalf("worker Complete of a status change: %v", err)
 	}
-	if err := ws.ChangeRunStatus(ctx, id, route.StatusChange{TaskID: 2, Status: route.StatusWaitingOnYou}); err != nil {
+	if err := ws.ChangeRunStatus(ctx, "", id, route.StatusChange{TaskID: 2, Status: route.StatusWaitingOnYou}); err != nil {
 		t.Fatalf("worker ChangeRunStatus: %v", err)
 	}
 	if n := count(t, dbURL, `SELECT count(*) FROM tasks WHERE (id, status) IN ((7, 'running'), (2, 'waiting_on_you'))`); n != 2 {

@@ -13,7 +13,7 @@ type TickFunc func(ctx, work context.Context) (int, error)
 // Loop runs tick until ctx ends, waiting idle after a batch that claimed
 // nothing or failed. Once ctx ends it claims nothing more; the batch in
 // flight keeps running for up to grace, then its work context is
-// cancelled (its rows' leases expire and another worker recovers them).
+// cancelled (its rows are handed back: recordContext).
 // Loop returns when that batch has returned.
 func Loop(ctx context.Context, name string, grace, idle time.Duration, log *slog.Logger, tick TickFunc) {
 	LoopDrained(ctx, name, grace, idle, log, tick, func() {})

@@ -292,7 +292,7 @@ func TestChangeRunStatus(t *testing.T) {
 	}
 	c := route.StatusChange{TaskID: 5, Status: route.StatusWaitingOnYou, From: []string{route.StatusQueued, route.StatusRunning}}
 	for range 2 {
-		if err := s.ChangeRunStatus(ctx, id, c); err != nil {
+		if err := s.ChangeRunStatus(ctx, "", id, c); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -357,7 +357,7 @@ func TestRunEndReviewIfPROpen(t *testing.T) {
 			inbox := claimOne(t, s, "w").ID
 			change := end
 			change.TaskID, change.ReviewIfPROpen = task, c.flag
-			if err := s.ChangeRunStatus(ctx, inbox, change); err != nil {
+			if err := s.ChangeRunStatus(ctx, "", inbox, change); err != nil {
 				t.Fatal(err)
 			}
 			if got := taskStatus(t, dbURL, task); got != c.want {
@@ -377,7 +377,7 @@ func TestRunEndReviewIfPROpenFrom(t *testing.T) {
 		VALUES (710, 'github', 'pr_event', $1)`, transcript.PROpened)
 	accept(t, s, "obs")
 	inbox := claimOne(t, s, "w").ID
-	if err := s.ChangeRunStatus(ctx, inbox, route.StatusChange{TaskID: 710, Status: route.StatusWaitingOnYou,
+	if err := s.ChangeRunStatus(ctx, "", inbox, route.StatusChange{TaskID: 710, Status: route.StatusWaitingOnYou,
 		From: []string{route.StatusQueued, route.StatusRunning}, ReviewIfPROpen: true}); err != nil {
 		t.Fatal(err)
 	}
