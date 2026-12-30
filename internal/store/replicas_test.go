@@ -5,6 +5,7 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/sperano/gordon/internal/kelos"
 	"github.com/sperano/gordon/internal/route"
 	"github.com/sperano/gordon/internal/store"
@@ -105,6 +106,54 @@ func TestChangeRunStatusAfterTheRecordedEnd(t *testing.T) {
 	}
 	if st := statusOf(t, s); st != store.StatusRunning {
 		t.Fatalf("status %q after a stale replica's hook, want the next run's running", st)
+	}
+}
+
+// TestChangeRunStatusWaitsOnTheObserversRecord: a status change that
+// starts while another replica's observer is recording the run's end
+// waits on that record and, once it commits, changes nothing.
+func TestChangeRunStatusWaitsOnTheObserversRecord(t *testing.T) {
+	s, dbURL := storetest.Open(t)
+	syncAs(t, s, dbURL, taskRow(5, store.StatusRunning))
+	id := recorded(t, s, "k1", "vikunja/comment/1", withTask("p"))
+	if _, err := s.ObserveRun(ctx, runName, id, true, kelos.PhaseRunning); err != nil {
+		t.Fatal(err)
+	}
+	conn, err := pgx.Connect(ctx, dbURL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close(ctx)
+	tx, err := conn.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	// The other replica's ObserveRun, its record not committed yet.
+	if _, err := tx.Exec(ctx, `UPDATE runs SET state = 'finished' WHERE name = $1 AND inbox_id = $2`,
+		runName, id); err != nil {
+		t.Fatal(err)
+	}
+	var xid string
+	if err := tx.QueryRow(ctx, `SELECT pg_current_xact_id()::xid::text`).Scan(&xid); err != nil {
+		t.Fatal(err)
+	}
+	guarded, cancel := context.WithTimeout(ctx, lockWaitGuard)
+	defer cancel()
+	done := make(chan error, 1)
+	go func() {
+		done <- s.ChangeRunStatus(guarded, runName, id, route.StatusChange{TaskID: 5,
+			Status: route.StatusWaitingOnYou, From: []string{route.StatusQueued, route.StatusRunning}})
+	}()
+	waitForRowLockWaiter(t, dbURL, xid, done)
+	if err := tx.Commit(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if err := <-done; err != nil {
+		t.Fatalf("ChangeRunStatus: %v", err)
+	}
+	if st := statusOf(t, s); st != store.StatusRunning {
+		t.Fatalf("status %q after the change that waited on the recorded end, want running", st)
 	}
 }
 
