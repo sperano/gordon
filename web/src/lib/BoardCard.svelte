@@ -138,6 +138,7 @@
 		<PullRequestLinks {pullRequests} />
 		<time datetime={task.updatedAt} title={formatTime(task.updatedAt)}>{age(task.updatedAt, now)}</time>
 	</span>
+	{#if actions.length > 0}
 	<div class="actions">
 		{#each actions as action (action.label)}
 			{#if action.kind === 'link'}
@@ -149,6 +150,7 @@
 			{/if}
 		{/each}
 	</div>
+	{/if}
 </li>
 
 <style>
