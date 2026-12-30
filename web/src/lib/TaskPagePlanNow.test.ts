@@ -1,6 +1,6 @@
-// The task page's Plan, beside Start in the command row as on the
+// The task page's Plan, beside Dispatch in the command row as on the
 // board card of a saved idea: offered where planNowOffered says, sent
-// with planNow (no text), then no longer offered while Start stays until
+// with planNow (no text), then no longer offered while Dispatch stays until
 // a start is requested (the worker's start supersedes the request); the
 // planning panel shows the new request, never a stale outcome from an
 // earlier one.
@@ -68,7 +68,7 @@ function setup(t: Thread, outcomes: Record<string, Outcome> = {}, tasks = fakeAp
 
 const tick = (ms = 0) => act(() => vi.advanceTimersByTimeAsync(ms));
 const planNowButton = () => screen.queryByRole('button', { name: 'Plan' });
-const startButton = () => screen.queryByRole('button', { name: 'Start' });
+const startButton = () => screen.queryByRole('button', { name: 'Dispatch' });
 const sentList = () => screen.queryByRole('list', { name: 'Commands sent' });
 
 function runOf(state: string): RunSummary {
@@ -92,7 +92,7 @@ describe('TaskPage Plan', () => {
 		vi.useRealTimers();
 	});
 
-	it('offers Plan before Start on a saved idea, as the board card does', async () => {
+	it('offers Plan before Dispatch on a saved idea, as the board card does', async () => {
 		vi.useFakeTimers();
 		setup(idea());
 		await tick();
@@ -136,7 +136,7 @@ describe('TaskPage Plan', () => {
 		expect(planNowButton()).toBeNull();
 	});
 
-	it('offers no Plan while the project options cannot be read, Start still', async () => {
+	it('offers no Plan while the project options cannot be read, Dispatch still', async () => {
 		vi.useFakeTimers();
 		const tasks = fakeApi().api;
 		tasks.options.mockRejectedValue(new Error('boom'));
@@ -156,7 +156,7 @@ describe('TaskPage Plan', () => {
 	});
 
 	it.each<PlanningActivity['state']>(['WAITING_FOR_SESSION', 'PLANNING'])(
-		'offers Start but no Plan while a request is %s',
+		'offers Dispatch but no Plan while a request is %s',
 		async (state) => {
 			vi.useFakeTimers();
 			setup(idea({ planning: activity({ state }) }));
@@ -168,7 +168,7 @@ describe('TaskPage Plan', () => {
 	);
 
 	it.each<PlanningActivity['state']>(['NEEDS_YOUR_ANSWER', 'PLAN_READY'])(
-		'offers Start but no Plan on a task its %s request holds waiting on you',
+		'offers Dispatch but no Plan on a task its %s request holds waiting on you',
 		async (state) => {
 			vi.useFakeTimers();
 			setup(idea({ planning: activity({ state }) }, { status: 'WAITING_ON_YOU' }));
@@ -178,28 +178,28 @@ describe('TaskPage Plan', () => {
 		}
 	);
 
-	it('offers no Start on a task waiting on you whose work has a recorded run', async () => {
+	it('offers no Dispatch on a task waiting on you whose work has a recorded run', async () => {
 		vi.useFakeTimers();
 		setup(idea({ planning: activity({ state: 'PLAN_READY' }), runs: [runOf('finished')] }, { status: 'WAITING_ON_YOU' }));
 		await tick();
 		expect(startButton()).toBeNull();
 	});
 
-	it('offers no Start on a task waiting on you with no answered request', async () => {
+	it('offers no Dispatch on a task waiting on you with no answered request', async () => {
 		vi.useFakeTimers();
 		setup(idea({}, { status: 'WAITING_ON_YOU' }));
 		await tick();
 		expect(startButton()).toBeNull();
 	});
 
-	it('offers no Start on an archived task its answered request holds waiting on you', async () => {
+	it('offers no Dispatch on an archived task its answered request holds waiting on you', async () => {
 		vi.useFakeTimers();
 		setup(idea({ planning: activity({ state: 'PLAN_READY' }) }, { status: 'WAITING_ON_YOU', archived: true }));
 		await tick();
 		expect(startButton()).toBeNull();
 	});
 
-	it('sends startTask from the Start kept after Plan, then offers neither', async () => {
+	it('sends startTask from the Dispatch kept after Plan, then offers neither', async () => {
 		vi.useFakeTimers();
 		const { commands } = setup(idea(), { k1: { state: 'recorded' }, k2: { state: 'recorded' } });
 		await tick();
@@ -212,7 +212,7 @@ describe('TaskPage Plan', () => {
 		expect(startButton()).toBeNull();
 	});
 
-	it('sends planNow with no text, then shows the request under way offering Start alone', async () => {
+	it('sends planNow with no text, then shows the request under way offering Dispatch alone', async () => {
 		vi.useFakeTimers();
 		const { commands, now } = setup(idea(), { k1: { state: 'recorded' } });
 		await tick();

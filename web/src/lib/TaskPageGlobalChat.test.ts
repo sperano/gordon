@@ -102,7 +102,7 @@ describe('TaskPage of the global chat', () => {
 		expect(screen.queryByText('never shown')).toBeNull();
 		expect(screen.queryByRole('link', { name: 'sperano/gordon#9' })).toBeNull();
 		expect(screen.queryByRole('combobox', { name: /agent/i })).toBeNull();
-		expect(screen.queryByRole('button', { name: 'Start' })).toBeNull();
+		expect(screen.queryByRole('button', { name: 'Dispatch' })).toBeNull();
 		expect(screen.queryByRole('region', { name: 'Runs on this task' })).toBeNull();
 		expect(screen.queryByRole('region', { name: 'Subtasks' })).toBeNull();
 		expect(screen.queryByRole('region', { name: 'Siblings' })).toBeNull();

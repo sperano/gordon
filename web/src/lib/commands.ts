@@ -7,7 +7,7 @@
 import { graphql, type Fetch } from './api';
 import { askHold } from './askhold';
 import { dropCommand } from './board';
-import type { OpsTarget, TaskMode } from './inbox';
+import { DISPATCH, type OpsTarget, type TaskMode } from './inbox';
 import type { PlanningActivity, PlanningState } from './planning';
 import type { AccountChoice, CoreChoice, Entry, MemoryChoice, PullRequest, RunSummary, TaskStatus, TaskSummary } from './thread';
 
@@ -227,8 +227,8 @@ const OPEN: TaskStatus[] = ['BACKLOG', 'QUEUED', 'RUNNING', 'WAITING_ON_YOU', 'R
 export const ROW_COMMANDS: RowCommandSpec[] = [
 	{
 		command: 'startTask',
-		label: 'Start',
-		hint: "Start the task's agent to work on it (the board's drag to running)"
+		label: DISPATCH,
+		hint: "Dispatch the task's agent to work on it (the board's drag to running)"
 	},
 	{
 		command: 'restartTask',
@@ -427,7 +427,7 @@ export function startRecorded(sent: { slot: string; outcome: Outcome }[]): boole
 /** The outbox slot of a Plan sent from the task page's row: its command's name. */
 export const PLAN_NOW_SLOT: RowCommand = 'planNow';
 
-/** The task page's Plan: the board card's, placed before Start (pageCommands). */
+/** The task page's Plan: the board card's, placed before Dispatch (pageCommands). */
 export const PLAN_NOW_COMMAND: RowCommandSpec = {
 	command: PLAN_NOW_SLOT,
 	label: 'Plan',
@@ -468,14 +468,14 @@ export function planningHeldStart(
 	);
 }
 
-/** The row's Start: ROW_COMMANDS' own spec. */
+/** The row's Dispatch: ROW_COMMANDS' own spec. */
 const START_COMMAND = ROW_COMMANDS.find((c) => c.command === START_SLOT) as RowCommandSpec;
 
 /**
- * The task page's row commands: specs (rowCommands) with Start added when
+ * The task page's row commands: specs (rowCommands) with Dispatch added when
  * heldStart (planningHeldStart) says the worker accepts it though specs
- * hold none, and Plan placed before Start when planNow
- * (planNowOffered) says it applies. Start stays offered until a start
+ * hold none, and Plan placed before Dispatch when planNow
+ * (planNowOffered) says it applies. Dispatch stays offered until a start
  * sent from the page is recorded, a planning request under way or a
  * recorded Plan included: the worker's start supersedes the request.
  * Plan goes once a start or a Plan sent from the page is
@@ -498,7 +498,7 @@ export function pageCommands(
 	return at < 0 ? [PLAN_NOW_COMMAND, ...row] : [...row.slice(0, at), PLAN_NOW_COMMAND, ...row.slice(at)];
 }
 
-/** specs with Start first, where rowCommands places it. */
+/** specs with Dispatch first, where rowCommands places it. */
 function withStart(specs: RowCommandSpec[]): RowCommandSpec[] {
 	return [START_COMMAND, ...specs.filter((c) => c.command !== START_SLOT)];
 }

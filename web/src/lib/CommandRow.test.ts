@@ -169,7 +169,7 @@ describe('CommandRow', () => {
 		const actions = within(screen.getByRole('group', { name: 'Actions' }));
 		const project = actions.getByRole('combobox', { name: 'Move to project' });
 		expect(project.closest('label')?.querySelector('span')?.textContent).toBe('Project');
-		expect(actions.getAllByRole('button').map((button) => button.textContent?.trim())).toEqual(['Start', 'Auto merge']);
+		expect(actions.getAllByRole('button').map((button) => button.textContent?.trim())).toEqual(['Dispatch', 'Auto merge']);
 		const closing = within(screen.getByRole('group', { name: 'Finish or stop' }));
 		expect(closing.getAllByRole('button').map((button) => button.textContent?.trim())).toEqual([
 			'Close as done', "Close as won't do", 'Delete'
@@ -261,11 +261,11 @@ describe('CommandRow', () => {
 		expect(screen.queryByRole('group', { name: 'Confirm' })).toBeNull();
 	});
 
-	it('shows Start as the primary button, the others plain', () => {
+	it('shows Dispatch as the primary button, the others plain', () => {
 		setup(BACKLOG);
 		const row = within(screen.getByRole('group', { name: 'No-model commands' }));
 		expect(row.getAllByRole('button').map((b) => [b.textContent?.trim(), b.classList.contains('primary')])).toEqual([
-			['Start', true],
+			['Dispatch', true],
 			['Auto merge', false],
 			['Close as done', false],
 			["Close as won't do", false],
@@ -275,14 +275,14 @@ describe('CommandRow', () => {
 
 	it('sends startTask at once, with no confirmation', async () => {
 		const { onsend } = setup(BACKLOG);
-		await fireEvent.click(screen.getByRole('button', { name: 'Start' }));
+		await fireEvent.click(screen.getByRole('button', { name: 'Dispatch' }));
 		expect(onsend.mock.calls.map(([spec]) => spec.command)).toEqual(['startTask']);
 		expect(screen.queryByRole('group', { name: 'Confirm' })).toBeNull();
 	});
 
-	it('holds Start while a start is on its way', () => {
+	it('holds Dispatch while a start is on its way', () => {
 		setup(BACKLOG, [], ['startTask']);
-		expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Start' }).disabled).toBe(true);
+		expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Dispatch' }).disabled).toBe(true);
 	});
 
 	it.each([

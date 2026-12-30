@@ -77,7 +77,7 @@ describe('TaskPage stored outcomes', () => {
 		await act(() => vi.advanceTimersByTimeAsync(POLL_MS));
 	}
 	const sentList = () => screen.queryByRole('list', { name: 'Commands sent' });
-	const startButton = () => screen.queryByRole('button', { name: 'Start' });
+	const startButton = () => screen.queryByRole('button', { name: 'Dispatch' });
 
 	/** Starts a backlog task whose start Gordon recorded; loadSide answers the page's reads around the thread. */
 	async function start(loadSide?: LoadSide) {
@@ -88,7 +88,7 @@ describe('TaskPage stored outcomes', () => {
 		await act(() => vi.advanceTimersByTimeAsync(POLL_MS));
 	}
 
-	it('offers no Start once its start is recorded, though the task still reads as not started', async () => {
+	it('offers no Dispatch once its start is recorded, though the task still reads as not started', async () => {
 		await start();
 		expect(within(sentList()!).getByRole('status').textContent).toBe('done');
 		expect(startButton()).toBeNull();

@@ -161,7 +161,7 @@ describe('App', () => {
 		await act(() => new Promise((r) => setTimeout(r, 0)));
 		// Dragging to running never sends at once: it opens the drawer first.
 		expect(bodies.some((b) => b.query.includes('startTask'))).toBe(false);
-		await fireEvent.click(screen.getByRole('button', { name: 'Start' }));
+		await fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Dispatch' }));
 		await act(() => new Promise((r) => setTimeout(r, 0)));
 		const starts = bodies.filter((b) => b.query.includes('startTask'));
 		expect(starts.map((b) => b.variables)).toEqual([{ id: '1', key: 'k' }]);

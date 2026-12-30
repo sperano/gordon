@@ -101,20 +101,20 @@ describe('BoardDrawer', () => {
 		expect(screen.getByText('Waiting for an execution slot. No pod is running yet.')).toBeTruthy();
 	});
 
-	it('withholds Start and warns while a plan is ready for review: never an unseen approval by drag', async () => {
-		// BACKLOG offers Start on its own (unlike WAITING_ON_YOU, already
+	it('withholds Dispatch and warns while a plan is ready for review: never an unseen approval by drag', async () => {
+		// BACKLOG offers Dispatch on its own (unlike WAITING_ON_YOU, already
 		// STARTED): only planBlocksStart's filter can be hiding it here.
 		const planning: PlanningActivity = { state: 'PLAN_READY', reason: null, requestedAt: '2026-12-06T10:00:00Z', updatedAt: '2026-12-06T10:00:00Z' };
 		renderDrawer({ task: summary({ status: 'BACKLOG' }), planning });
 		await settle();
 		expect(screen.getByText('A plan is ready for review: review it on the task page before starting.')).toBeTruthy();
-		expect(screen.queryByRole('button', { name: 'Start' })).toBeNull();
+		expect(screen.queryByRole('button', { name: 'Dispatch' })).toBeNull();
 	});
 
-	it('offers Start, both close buttons, as on the task page, for an open task', async () => {
+	it('offers Dispatch, both close buttons, as on the task page, for an open task', async () => {
 		renderDrawer({ task: summary({ status: 'BACKLOG' }) });
 		await settle();
-		expect(screen.getByRole('button', { name: 'Start' })).toBeTruthy();
+		expect(screen.getByRole('button', { name: 'Dispatch' })).toBeTruthy();
 		expect(screen.getByRole('button', { name: 'Close as done' })).toBeTruthy();
 		expect(screen.getByRole('button', { name: "Close as won't do" })).toBeTruthy();
 		expect(screen.queryByRole('button', { name: 'Cancel' })).toBeNull();
@@ -132,7 +132,7 @@ describe('BoardDrawer', () => {
 		const outcome = vi.fn(async () => ({ state: 'recorded' as const }));
 		const { onrecorded } = renderDrawer({ task: summary({ status: 'BACKLOG' }), api: fakeApi({ command, outcome }) });
 		await settle();
-		await fireEvent.click(screen.getByRole('button', { name: 'Start' }));
+		await fireEvent.click(screen.getByRole('button', { name: 'Dispatch' }));
 		await settle();
 		expect(command).toHaveBeenCalledWith('startTask', '1', 'key-1');
 		await act(() => vi.advanceTimersByTimeAsync(STORED_OUTCOME_POLL_MS));

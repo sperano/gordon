@@ -1,9 +1,9 @@
 <script lang="ts">
 	// The commands no model answers, one click each: only those that apply
-	// to the task as shown. A command hard to undo asks first; Start sends
+	// to the task as shown. A command hard to undo asks first; Dispatch sends
 	// at once. Each one's result shows in the row for a while: sent, done,
-	// or why Gordon refused it. Plan (a saved idea's, before Start) asks
-	// for a plan, starting nothing. Start, highlighted, sends what the
+	// or why Gordon refused it. Plan (a saved idea's, before Dispatch) asks
+	// for a plan, starting nothing. Dispatch, highlighted, sends what the
 	// board's drag to running would. The agent select changes the agent (the
 	// model) the task's next runs take, the mode select between do and an
 	// ops target (the owner's alone), the cores and memory selects the

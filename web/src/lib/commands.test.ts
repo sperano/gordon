@@ -428,7 +428,7 @@ describe('pageCommands', () => {
 	const names = (specs: { command: string }[]) => specs.map((c) => c.command);
 	const recorded: Outcome = { state: 'recorded' };
 
-	it('places Plan before Start when it applies', () => {
+	it('places Plan before Dispatch when it applies', () => {
 		expect(names(pageCommands(backlog, true, false, []))).toEqual([
 			'planNow',
 			'startTask',
@@ -448,12 +448,12 @@ describe('pageCommands', () => {
 		expect(pageCommands(backlog, false, false, [])).toEqual(backlog);
 	});
 
-	it('puts Plan first when Start is not offered', () => {
+	it('puts Plan first when Dispatch is not offered', () => {
 		const noStart = backlog.filter((c) => c.command !== 'startTask');
 		expect(pageCommands(noStart, true, false, [])).toEqual([PLAN_NOW_COMMAND, ...noStart]);
 	});
 
-	it('keeps Start but drops Plan once a Plan sent from the page is recorded', () => {
+	it('keeps Dispatch but drops Plan once a Plan sent from the page is recorded', () => {
 		expect(names(pageCommands(backlog, true, false, [{ slot: 'planNow', outcome: recorded }]))).toEqual([
 			'startTask',
 			'mergeWhenGreen',
@@ -463,7 +463,7 @@ describe('pageCommands', () => {
 		]);
 	});
 
-	it('offers neither Plan nor Start once a start sent from the page is recorded', () => {
+	it('offers neither Plan nor Dispatch once a start sent from the page is recorded', () => {
 		const rest = ['mergeWhenGreen', 'completeTask', 'closeTask', 'deleteTask'];
 		expect(names(pageCommands(backlog, true, false, [{ slot: 'startTask', outcome: recorded }]))).toEqual(rest);
 		expect(names(pageCommands(backlog, true, true, [{ slot: 'startTask', outcome: recorded }]))).toEqual(rest);
@@ -476,19 +476,19 @@ describe('pageCommands', () => {
 		expect(names(pageCommands(backlog, true, false, [{ slot: 'planNow', outcome: refused }]))).toEqual(both);
 	});
 
-	it('adds Start first when the planning request holds the start (heldStart)', () => {
+	it('adds Dispatch first when the planning request holds the start (heldStart)', () => {
 		const waiting = rowCommands('WAITING_ON_YOU', [], []);
 		expect(names(waiting)).not.toContain('startTask');
 		const row = pageCommands(waiting, false, true, []);
 		expect(row[0]).toEqual({
 			command: 'startTask',
-			label: 'Start',
-			hint: "Start the task's agent to work on it (the board's drag to running)"
+			label: 'Dispatch',
+			hint: "Dispatch the task's agent to work on it (the board's drag to running)"
 		});
 		expect(names(row.slice(1))).toEqual(names(waiting));
 	});
 
-	it('adds no second Start when specs already hold one', () => {
+	it('adds no second Dispatch when specs already hold one', () => {
 		expect(pageCommands(backlog, false, true, [])).toEqual(backlog);
 	});
 });
