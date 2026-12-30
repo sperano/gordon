@@ -133,11 +133,17 @@ const PlanNowPrompt = "The owner asked you for this task's plan (Plan Now). Read
 	"with a short rationale. Choose a Sonnet agent only when the work is very safe and Opus would add no value " +
 	"(mechanical edits, docs, a pattern copied exactly with no state, concurrency or cross-file invariants); " +
 	"otherwise choose Opus. When a question must be answered before any sensible plan, ask it in your answer " +
-	"instead of proposing one. This request cannot start, approve, close or create anything: the owner reviews " +
-	"the plan and approves it. Your answer is the request's reply, shown beside the plan: at most two short " +
+	"instead of proposing one. " + PlanMoveRule + " This request cannot start, approve, close or create " +
+	"anything: the owner reviews the plan and approves it. Your answer is the request's reply, shown beside the plan: at most two short " +
 	"lines, no progress notes, and never a restatement of the plan, its rationale or its choices, which the plan " +
 	"panel already shows; say why it is split only when it is split, and when a question blocks the plan, the " +
 	"reply is that question alone. The owner's text, when there is one, follows."
+
+// PlanMoveRule is what a planning request does with a task filed in the
+// wrong project (its token takes move_task): move it and propose no plan,
+// since the plan belongs to the other project's Session.
+const PlanMoveRule = "When the task was filed in the wrong project, move it with move_task and propose no plan: " +
+	"your reply says where it moved and that the owner asks Plan Now again there."
 
 // PlanText is what a planning request asks of its agent: PlanNowPrompt,
 // then the owner's plan-now text when there is one.

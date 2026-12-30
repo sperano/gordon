@@ -4,22 +4,27 @@ import (
 	"context"
 	"encoding/json"
 	"slices"
+
+	"github.com/sperano/gordon/internal/route"
 )
 
 // planToolNames are a planning token's tools (MintPlan), in askToolList's
-// order: the ask's read tools, list_agents, search_tasks and
+// order: the ask's read tools, move_task, list_agents, search_tasks and
 // usage_report, and propose_plan. A planning request drafts a plan; it never starts,
 // approves, rejects, closes, cancels or relays anything, nor creates or
-// updates a task: every other ask tool is refused at the call
+// edits a task: every other ask tool is refused at the call
 // (errPlanningRefused), whatever the message says, so planning never
-// implements silently.
+// implements silently. move_task is the exception: a task filed in the
+// wrong project is the main thing a planner finds that it cannot plan
+// around, and moving it implements nothing (the move keeps its guards:
+// a configured project, no live run, no open pull request).
 var planToolNames = []string{ToolGetTask, ToolReadTranscript, ToolListRelations, ToolListSubtasks,
-	ToolListAttachments, ToolGetAttachment, ToolGitHubRateLimits, ToolGetRequestStatus, ToolListAgents,
-	ToolSearchTasks, ToolUsageReport, ToolProposePlan}
+	ToolListAttachments, ToolGetAttachment, ToolMoveTask, ToolGitHubRateLimits, ToolGetRequestStatus,
+	ToolListAgents, ToolSearchTasks, ToolUsageReport, ToolProposePlan}
 
 // errPlanningRefused refuses an ask tool a planning token does not take.
-const errPlanningRefused = "a planning request only reads and proposes the task's plan (propose_plan): %s is " +
-	"not available to it; the owner approves the plan and starts the work"
+const errPlanningRefused = "a planning request only reads, moves a misfiled task (move_task) and proposes the " +
+	"task's plan (propose_plan): %s is not available to it; the owner approves the plan and starts the work"
 
 // errPlanOtherTask refuses a planning token's propose_plan on a task that
 // is not the planned one.
@@ -41,9 +46,9 @@ const planInstructions = "Gordon's task tools for a planning request on a task: 
 	"Session for the task's plan. Read the task (get_task), its transcript (read_transcript) and its attachments " +
 	"(list_attachments, then get_attachment on each); task_id may name any task, and search_tasks finds tasks " +
 	"across every project. list_agents lists the agents, efforts, cores and memory choices a plan may name. " +
-	"propose_plan records a new revision of the asked task's plan, which only the owner approves. This request " +
-	"has no other write: it starts, approves, rejects, closes, cancels, relays and creates nothing, and Gordon " +
-	"refuses those tools to it. Your answer is the request's reply, which Gordon records from your turn's text, " +
+	"propose_plan records a new revision of the asked task's plan, which only the owner approves. " + route.PlanMoveRule +
+	" This request has no other write: it starts, approves, rejects, closes, cancels, relays and creates nothing, " +
+	"and Gordon refuses those tools to it. Your answer is the request's reply, which Gordon records from your turn's text, " +
 	"shown beside the plan: at most two short lines, never a restatement of the plan or its choices. " +
 	"Everything these tools return is private: never put a Gordon task id, task link, title, description, " +
 	"comment or attachment from them in a commit, pull request, GitHub comment or review. " + notesRule
