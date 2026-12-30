@@ -99,7 +99,7 @@ describe('HelpPage', () => {
 				'On the quick-add line, Enter saves the task for later instead and Shift+Enter starts it now.'
 		);
 		expect(then).toBe(
-			"Then, on the task's plan, approve and start it (Approve plan and start), ask for changes (Request changes), or keep it for later."
+			"Then, on the task's plan, approve and start it (Approve plan and start), ask for changes (Request changes), or keep it for later. Once you request changes, these actions hide until the revised plan is ready."
 		);
 	});
 

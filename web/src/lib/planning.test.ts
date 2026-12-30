@@ -4,6 +4,7 @@ import {
 	planningFailedText,
 	planningInProgress,
 	planningOutcomeText,
+	planRevisionAwaited,
 	type PlanningState
 } from './planning';
 
@@ -30,6 +31,24 @@ describe('planningCancellable', () => {
 		['FAILED', false]
 	])('%s is cancellable: %s', (state, expected) => {
 		expect(planningCancellable(state)).toBe(expected);
+	});
+});
+
+describe('planRevisionAwaited', () => {
+	it.each<[PlanningState, boolean]>([
+		['WAITING_FOR_SESSION', true],
+		['PLANNING', true],
+		['NEEDS_YOUR_ANSWER', true],
+		['PLAN_READY', false],
+		['SUPERSEDED', false],
+		['FAILED', false]
+	])('%s awaits a revision: %s', (state, expected) => {
+		expect(planRevisionAwaited({ state, reason: null, requestedAt: '2026-12-30T00:00:00Z', updatedAt: '2026-12-30T00:00:00Z' })).toBe(expected);
+	});
+
+	it('awaits nothing without a planning request', () => {
+		expect(planRevisionAwaited(null)).toBe(false);
+		expect(planRevisionAwaited(undefined)).toBe(false);
 	});
 });
 
