@@ -1,6 +1,6 @@
-import { fireEvent, render, screen, within } from '@testing-library/svelte';
+import { fireEvent, render, screen } from '@testing-library/svelte';
 import { describe, expect, it, vi } from 'vitest';
-import ProjectNav from './ProjectNav.svelte';
+import ProjectMarks from './ProjectMarks.svelte';
 import type { ProjectEntry } from './board';
 import { projectEntry } from './board.fixture';
 
@@ -13,34 +13,11 @@ const PROJECTS: ProjectEntry[] = [
 
 function renderNav(current: string | null, busy = false) {
 	const onmark = vi.fn();
-	render(ProjectNav, { projects: PROJECTS, current, busy, onmark });
+	render(ProjectMarks, { projects: PROJECTS, current, busy, onmark });
 	return onmark;
 }
 
-/** Each link of the navigation named name: its accessible text, href and aria-current. */
-function links(name: string) {
-	return within(screen.getByRole('navigation', { name }))
-		.getAllByRole('link')
-		.map((a) => [a.textContent, a.getAttribute('href'), a.getAttribute('aria-current')]);
-}
-
-describe('ProjectNav', () => {
-	it('lists the live projects in order, a star on the favorites, and the archived ones apart', () => {
-		renderNav(null);
-		expect(links('Projects')).toEqual([
-			['All projects', '/board', 'page'],
-			['★wiki', '/board/wiki', null],
-			['gordon', '/board/gordon', null]
-		]);
-		expect(screen.getByRole('link', { name: 'wiki' })).toBeTruthy();
-		expect(screen.getByText('Archived projects (2)')).toBeTruthy();
-		expect(links('Archived projects')).toEqual([
-			['★old', '/board/old', null],
-			['stale', '/board/stale', null]
-		]);
-		expect(screen.getByText('Archived projects (2)').closest('details')!.open).toBe(false);
-	});
-
+describe('ProjectMarks', () => {
 	it('offers no mark on the every-project board', () => {
 		renderNav(null);
 		expect(screen.queryByRole('button')).toBeNull();
@@ -58,10 +35,8 @@ describe('ProjectNav', () => {
 		]);
 	});
 
-	it("opens the archived list on an archived project's board and offers to unarchive it", async () => {
+	it("notes an archived project and offers to unarchive it", async () => {
 		const onmark = renderNav('old');
-		expect(screen.getByText('Archived projects (2)').closest('details')!.open).toBe(true);
-		expect(links('Archived projects')[0]).toEqual(['★old', '/board/old', 'page']);
 		expect(screen.getByText('Archived: its tasks stay off the every-project board.')).toBeTruthy();
 		await fireEvent.click(screen.getByRole('button', { name: 'Remove from favorites' }));
 		await fireEvent.click(screen.getByRole('button', { name: 'Unarchive project' }));
@@ -76,9 +51,14 @@ describe('ProjectNav', () => {
 		expect(screen.getAllByRole('button').map((b) => (b as HTMLButtonElement).disabled)).toEqual([true, true]);
 	});
 
-	it('leaves the archived list out when no project is archived', () => {
-		render(ProjectNav, { projects: [projectEntry('gordon')], current: 'gordon', onmark: vi.fn() });
-		expect(screen.queryByText(/Archived projects/)).toBeNull();
+	it('shows no archived note for a live project', () => {
+		renderNav('gordon');
 		expect(screen.queryByText(/Archived:/)).toBeNull();
+	});
+
+	it('shows nothing for a project that is not listed', () => {
+		const { container } = render(ProjectMarks, { projects: PROJECTS, current: 'nope', onmark: vi.fn() });
+		expect(container.textContent).toBe('');
+		expect(screen.queryByRole('navigation')).toBeNull();
 	});
 });

@@ -120,15 +120,10 @@ describe('ListPage', () => {
 		expect(screen.getByRole('columnheader', { name: /Updated/ }).getAttribute('aria-sort')).toBe('descending');
 	});
 
-	it("links the projects' lists and both views of this project", async () => {
+	it('shows no project links and links both views of this project', async () => {
 		renderPage();
 		await settle();
-		const projects = within(screen.getByRole('navigation', { name: 'Projects' })).getAllByRole('link');
-		expect(projects.map((a) => [a.textContent, a.getAttribute('href'), a.getAttribute('aria-current')])).toEqual([
-			['All projects', '/list', null],
-			['gordon', '/list/gordon', 'page'],
-			['vigie', '/list/vigie', null]
-		]);
+		expect(screen.queryByRole('navigation', { name: 'Projects' })).toBeNull();
 		const views = within(screen.getByRole('navigation', { name: 'Views' })).getAllByRole('link');
 		expect(views.map((a) => [a.textContent, a.getAttribute('href'), a.getAttribute('aria-current')])).toEqual([
 			['Board', '/board/gordon', null],
