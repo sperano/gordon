@@ -115,7 +115,7 @@ export interface ProjectDefaults {
 	effort: string | null;
 	cores: CoreChoice[];
 	memory: MemoryChoice[];
-	/** Whether the project has an ask lane, which Plan Now needs (askFirstOffered). */
+	/** Whether the project has an ask lane, which Plan needs (askFirstOffered). */
 	askLane: boolean;
 }
 

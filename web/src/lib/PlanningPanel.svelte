@@ -53,10 +53,10 @@
 		'start-now': 'Starting…'
 	};
 
-	/** The last sent command's recorded outcome line, kept across the stale-tracker clear below for retry and Start Now: recording either is itself what moves planning to a new requestedAt (via ondecided's reload), so without this the confirmation is cleared by the very reload it caused before it is ever seen. A cancel's own "Planning cancelled." (or a keep's line) does not carry over: a later, unrelated request replacing it should show as new, not trailed by the stale cancel line (below). Forgotten on the next command sent. */
+	/** The last sent command's recorded outcome line, kept across the stale-tracker clear below for retry and Dispatch: recording either is itself what moves planning to a new requestedAt (via ondecided's reload), so without this the confirmation is cleared by the very reload it caused before it is ever seen. A cancel's own "Planning cancelled." (or a keep's line) does not carry over: a later, unrelated request replacing it should show as new, not trailed by the stale cancel line (below). Forgotten on the next command sent. */
 	let completedLine = $state<{ text: string; tone: 'success' } | undefined>();
 
-	/** The request a sent command belongs to; a later request (a retry's fresh planNow, or a new Plan Now after a cancel) carries a new requestedAt, so the stale tracker is forgotten instead of hiding the new request's own actions. */
+	/** The request a sent command belongs to; a later request (a retry's fresh planNow, or a new Plan after a cancel) carries a new requestedAt, so the stale tracker is forgotten instead of hiding the new request's own actions. */
 	let trackedRequestedAt: string | undefined;
 	$effect(() => {
 		const requestedAt = planning?.requestedAt;

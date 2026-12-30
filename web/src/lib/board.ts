@@ -134,8 +134,8 @@ export function markLabel(mark: ProjectMark, entry: ProjectEntry): string {
 	return entry.archived ? 'Unarchive project' : 'Archive project';
 }
 
-/** A command a card's own direct action sends: Start Now (startTask) and
- * Plan Now (planNow) send at once, with no confirmation of their own (a
+/** A command a card's own direct action sends: Dispatch (startTask) and
+ * Plan (planNow) send at once, with no confirmation of their own (a
  * saved idea with no plan under way has none to lose). Every other
  * command (closing, cancelling, or starting a task that might have an
  * unapproved plan) goes through the task drawer instead, which shows what

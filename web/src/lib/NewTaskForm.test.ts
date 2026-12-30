@@ -415,7 +415,9 @@ describe('NewTaskForm', () => {
 		expect(within(flags).getByRole('note').textContent?.replace(/\s+/g, ' ').trim()).toBe('Manual steps after merge, from *manual-steps. Clear');
 		expect(screen.getByRole<HTMLInputElement>('checkbox', { name: 'Auto merge' }).checked).toBe(true);
 		expect(within(screen.getByRole('list', { name: 'Blocked by: picked' })).getByText('#12 Add retry')).toBeTruthy();
-		expect(screen.getByRole('alert').textContent).toContain('*dooo: no mode or flag "dooo"');
+		const alert = screen.getByRole('alert');
+		expect(alert.querySelector('p')?.textContent).toBe("Some of the line's tokens are not in this form:");
+		expect(alert.textContent).toContain('*dooo: no mode or flag "dooo"');
 	});
 
 	it('sends the manual steps a quick-add line set when it is not cleared', async () => {

@@ -414,7 +414,7 @@ describe('startRecorded', () => {
 
 describe('planNowRecorded', () => {
 	const recorded: Outcome = { state: 'recorded' };
-	it('holds only a Plan Now the transcript recorded', () => {
+	it('holds only a Plan the transcript recorded', () => {
 		expect(planNowRecorded([{ slot: 'planNow', outcome: recorded }])).toBe(true);
 		expect(planNowRecorded([{ slot: 'planNow', outcome: { state: 'waiting' } }])).toBe(false);
 		expect(planNowRecorded([{ slot: 'planNow', outcome: { state: 'refused', unchanged: true, reason: 'in-progress' } }])).toBe(false);
@@ -444,16 +444,16 @@ describe('pageCommands', () => {
 		});
 	});
 
-	it('leaves the row as is when Plan Now does not apply', () => {
+	it('leaves the row as is when Plan does not apply', () => {
 		expect(pageCommands(backlog, false, false, [])).toEqual(backlog);
 	});
 
-	it('puts Plan Now first when Start is not offered', () => {
+	it('puts Plan first when Start is not offered', () => {
 		const noStart = backlog.filter((c) => c.command !== 'startTask');
 		expect(pageCommands(noStart, true, false, [])).toEqual([PLAN_NOW_COMMAND, ...noStart]);
 	});
 
-	it('keeps Start but drops Plan Now once a Plan Now sent from the page is recorded', () => {
+	it('keeps Start but drops Plan once a Plan sent from the page is recorded', () => {
 		expect(names(pageCommands(backlog, true, false, [{ slot: 'planNow', outcome: recorded }]))).toEqual([
 			'startTask',
 			'mergeWhenGreen',
@@ -463,13 +463,13 @@ describe('pageCommands', () => {
 		]);
 	});
 
-	it('offers neither Plan Now nor Start once a start sent from the page is recorded', () => {
+	it('offers neither Plan nor Start once a start sent from the page is recorded', () => {
 		const rest = ['mergeWhenGreen', 'completeTask', 'closeTask', 'deleteTask'];
 		expect(names(pageCommands(backlog, true, false, [{ slot: 'startTask', outcome: recorded }]))).toEqual(rest);
 		expect(names(pageCommands(backlog, true, true, [{ slot: 'startTask', outcome: recorded }]))).toEqual(rest);
 	});
 
-	it('keeps both while a sent Plan Now waits or once it is refused', () => {
+	it('keeps both while a sent Plan waits or once it is refused', () => {
 		const both = ['planNow', 'startTask', 'mergeWhenGreen', 'completeTask', 'closeTask', 'deleteTask'];
 		expect(names(pageCommands(backlog, true, false, [{ slot: 'planNow', outcome: { state: 'waiting' } }]))).toEqual(both);
 		const refused: Outcome = { state: 'refused', unchanged: true, reason: 'planning-pending' };

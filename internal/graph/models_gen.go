@@ -1874,7 +1874,7 @@ const (
 	PlanningStatePlanReady PlanningState = "PLAN_READY"
 	// Ended by the owner (cancelled, a start, a close, an approval, or its plan kept for later): a late reply is archived as superseded.
 	PlanningStateSuperseded PlanningState = "SUPERSEDED"
-	// The request never reached its Session, its turn ended without completing, or the plan run a busy Session handed it to was refused, failed or stopped. The task stays in the backlog, and Plan Now may be asked again.
+	// The request never reached its Session, its turn ended without completing, or the plan run a busy Session handed it to was refused, failed or stopped. The task stays in the backlog, and Plan may be asked again.
 	PlanningStateFailed PlanningState = "FAILED"
 )
 

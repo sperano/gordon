@@ -1,5 +1,5 @@
 // A task's planning activity: the owner's request for a plan from the
-// project's Session (Plan Now), read-only here (planNow and
+// project's Session (Plan), read-only here (planNow and
 // cancelPlanning, commands.ts). It is no task status and no mode
 // (internal/route/planning.go): the request moves through
 // waiting-for-Session, planning, then an answer (needs an answer, or a
@@ -82,14 +82,14 @@ export function planKept(planning: PlanningActivity | null | undefined): boolean
 	return planning?.state === 'SUPERSEDED' && planning.reason === PLANNING_REASON_KEPT;
 }
 
-/** Whether a planning request is under way, before the Session answered: no Plan Now is offered then, and the board card offers no Start either (it shows View planning, the planning panel Cancel planning); the task page keeps its Start, whose start supersedes the request. */
+/** Whether a planning request is under way, before the Session answered: no Plan is offered then, and the board card offers no Start either (it shows View planning, the planning panel Cancel planning); the task page keeps its Start, whose start supersedes the request. */
 export function planningPending(planning: PlanningActivity | null | undefined): boolean {
 	return planning?.state === 'WAITING_FOR_SESSION' || planning?.state === 'PLANNING';
 }
 
-/** What else is known of a task that Plan Now depends on; the board knows only askLane, and Gordon still decides. */
+/** What else is known of a task that Plan depends on; the board knows only askLane, and Gordon still decides. */
 export interface PlanNowFacts {
-	/** Whether its project has an ask lane (NewTaskProject.modes has ASK): its Session drafts the plan. Unknown (not loaded) withholds Plan Now. */
+	/** Whether its project has an ask lane (NewTaskProject.modes has ASK): its Session drafts the plan. Unknown (not loaded) withholds Plan. */
 	askLane?: boolean;
 	/** Whether a revision of its plan is approved. */
 	planApproved?: boolean;
@@ -98,7 +98,7 @@ export interface PlanNowFacts {
 }
 
 /**
- * Whether Plan Now applies to task: a saved idea (savedIdea) in the
+ * Whether Plan applies to task: a saved idea (savedIdea) in the
  * backlog, a do task, neither archived, deleted nor an agent's subtask
  * awaiting the owner's go, in a project with an ask lane, with no
  * approved plan and no run recorded. The router (cmdPlanNow) refuses it in every other case; the board and

@@ -31,22 +31,24 @@ func TestEditTaskQueuesThePatch(t *testing.T) {
 		name, args string
 		task       int64
 		edit       event.CommandEditFields
+		note       string
 	}{
-		{"priority", `{"priority":"high"}`, ownTask, event.CommandEditFields{Priority: ep("high")}},
+		{"priority", `{"priority":"high"}`, ownTask, event.CommandEditFields{Priority: ep("high")}, editNote},
 		{"priority normal, own task by id", `{"task_id":7,"priority":"normal"}`, ownTask,
-			event.CommandEditFields{Priority: ep("normal")}},
+			event.CommandEditFields{Priority: ep("normal")}, editNote},
 		{"every field", `{"title":"T","description":"","agent":"codex","effort":"","priority":"low"}`, ownTask,
 			event.CommandEditFields{Title: ep("T"), Description: ep(""), Agent: ep("codex"), Effort: ep(""),
-				Priority: ep("low")}},
-		{"a tolerated do mode, ignored", `{"mode":"do","priority":"low"}`, ownTask,
-			event.CommandEditFields{Priority: ep("low")}},
-		{"created subtask", `{"task_id":9,"title":"Sub"}`, 9, event.CommandEditFields{Title: ep("Sub")}},
+				Priority: ep("low")}, editNote},
+		{"a tolerated do mode, ignored and said so", `{"mode":"do","priority":"low"}`, ownTask,
+			event.CommandEditFields{Priority: ep("low")}, editNote +
+				" The mode sent was ignored: edit_task no longer changes a task's mode, and the task keeps the one it has."},
+		{"created subtask", `{"task_id":9,"title":"Sub"}`, 9, event.CommandEditFields{Title: ep("Sub")}, editNote},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			f, cmds := withMoves(t)
 			got := accepted(t, f.call(ToolEditTask, c.args))
-			if got != (Accepted{TaskID: c.task, RequestID: "r1", Note: editNote}) {
-				t.Errorf("answer %+v, want task %d under r1 with the edit note", got, c.task)
+			if got != (Accepted{TaskID: c.task, RequestID: "r1", Note: c.note}) {
+				t.Errorf("answer %+v, want task %d under r1 with note %q", got, c.task, c.note)
 			}
 			want := []event.Command{{Key: "mcp-edit_task-r1", Task: c.task, Name: event.CommandEdit, Edit: &c.edit,
 				Author: "claude-opus"}}

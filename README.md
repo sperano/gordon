@@ -413,7 +413,7 @@ labels, ntfy and auto-merge.
   approve-plan's decision, the keep recorded in the keep-plan's
   decision (`plan_keep.go`) and the original idea its `apply-plan` keeps;
   `plans.go`, `plans_read.go`),
-  a task's planning activity (`task_planning`: its latest Plan Now
+  a task's planning activity (`task_planning`: its latest Plan
   request and where it stands, written in the deciding command's
   transaction, by the ask lane and by the request's dead-letter;
   `planning.go`),

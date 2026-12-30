@@ -141,7 +141,7 @@ func planningSuperseded(c event.Command, t event.Task, st State, res commanded) 
 
 // planningHeldStart reports a start of t while its answered planning
 // request (PlanningAnswered) holds it in waiting on the owner and no run
-// of it was ever recorded: the owner's Start Now, which supersedes the
+// of it was ever recorded: the owner's Dispatch, which supersedes the
 // request, rather than a start of work already under way.
 func planningHeldStart(t event.Task, st State, led Ledger) bool {
 	return led.TaskStatus(t.ID) == StatusWaitingOnYou && st.Planning.In(PlanningAnswered) &&

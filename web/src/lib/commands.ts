@@ -424,17 +424,17 @@ export function startRecorded(sent: { slot: string; outcome: Outcome }[]): boole
 	return sent.some((i) => i.slot === START_SLOT && i.outcome.state === 'recorded');
 }
 
-/** The outbox slot of a Plan Now sent from the task page's row: its command's name. */
+/** The outbox slot of a Plan sent from the task page's row: its command's name. */
 export const PLAN_NOW_SLOT: RowCommand = 'planNow';
 
-/** The task page's Plan Now: the board card's, placed before Start (pageCommands). */
+/** The task page's Plan: the board card's, placed before Start (pageCommands). */
 export const PLAN_NOW_COMMAND: RowCommandSpec = {
 	command: PLAN_NOW_SLOT,
 	label: 'Plan',
 	hint: "Ask the project's Session for the task's plan, starting nothing (the board card's Plan)"
 };
 
-/** Whether a Plan Now sent from the page is recorded: the request is under way even while the page has yet to read the task's new planning. */
+/** Whether a Plan sent from the page is recorded: the request is under way even while the page has yet to read the task's new planning. */
 export function planNowRecorded(sent: { slot: string; outcome: Outcome }[]): boolean {
 	return sent.some((i) => i.slot === PLAN_NOW_SLOT && i.outcome.state === 'recorded');
 }
@@ -446,7 +446,7 @@ const TASK_FAMILIES = ['task-implement', 'task-followup', 'task-wake', 'alert-tr
 const PLANNING_ANSWERED: PlanningState[] = ['NEEDS_YOUR_ANSWER', 'PLAN_READY'];
 
 /**
- * Whether a start of the task is the owner's Start Now on its answered
+ * Whether a start of the task is the owner's Dispatch on its answered
  * planning request (Go's route.planningHeldStart): the request holds the
  * unarchived task in waiting on you and no run of its work was ever
  * recorded. The worker accepts that start, superseding the request,
@@ -474,11 +474,11 @@ const START_COMMAND = ROW_COMMANDS.find((c) => c.command === START_SLOT) as RowC
 /**
  * The task page's row commands: specs (rowCommands) with Start added when
  * heldStart (planningHeldStart) says the worker accepts it though specs
- * hold none, and Plan Now placed before Start when planNow
+ * hold none, and Plan placed before Start when planNow
  * (planNowOffered) says it applies. Start stays offered until a start
  * sent from the page is recorded, a planning request under way or a
- * recorded Plan Now included: the worker's start supersedes the request.
- * Plan Now goes once a start or a Plan Now sent from the page is
+ * recorded Plan included: the worker's start supersedes the request.
+ * Plan goes once a start or a Plan sent from the page is
  * recorded: the page has yet to read the task's new status or planning,
  * and offering it then would send a second command.
  */
@@ -679,7 +679,7 @@ export interface Progress {
 /** The chat mode's stored detail on a transcript entry. */
 const ASK_DETAIL = 'ask';
 
-/** The Plan Now command's stored detail on a transcript entry. */
+/** The Plan command's stored detail on a transcript entry. */
 const PLAN_NOW_DETAIL = 'plan-now';
 
 /** A transcript entry's detail as shown: the stored `ask` reads as chat, `plan-now` as planning. */

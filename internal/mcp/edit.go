@@ -16,6 +16,12 @@ const editNote = "Queued: Gordon writes the fields given from the task's fresh s
 	"reads what became of it (an edit of agent or effort refused while a run of the task is live or its pull " +
 	"request is open)."
 
+// editModeIgnoredNote is added to editNote when the call still sent a
+// mode: edit_task no longer changes one, so the caller learns it was
+// dropped rather than written.
+const editModeIgnoredNote = " The mode sent was ignored: edit_task no longer changes a task's mode, and the " +
+	"task keeps the one it has."
+
 // editFieldsNote is edit_task's description of what it changes and
 // when, every identity's.
 const editFieldsNote = "A patch: each field given is set, each omitted stays as it is, and a call with none is " +
@@ -96,9 +102,12 @@ func (s *Server) editTaskAs(author string) runner {
 				return nil, err
 			}
 		}
-		fields := withoutMode(a.CommandEditFields)
+		fields, note := withoutMode(a.CommandEditFields), editNote
+		if a.Mode != nil {
+			note += editModeIgnoredNote
+		}
 		return s.sendWith(ctx, ToolEditTask, target, a.writeArgs,
-			event.Command{Name: event.CommandEdit, Edit: &fields, Author: by}, editNote)
+			event.Command{Name: event.CommandEdit, Edit: &fields, Author: by}, note)
 	}
 }
 

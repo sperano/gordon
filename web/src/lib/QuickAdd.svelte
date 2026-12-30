@@ -241,7 +241,7 @@
 		clearTimeout(fade);
 	});
 
-	/** Why the line's draft cannot be planned now; '' when it can. Plan Now makes a do task and
+	/** Why the line's draft cannot be planned now; '' when it can. Plan makes a do task and
 	 * sends no mode, so a line whose *mode token names another is refused, not quietly changed. */
 	function planNowProblem(p: QuickAdd, draft: Draft): string {
 		const token = modeToken(p);
