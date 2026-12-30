@@ -142,20 +142,17 @@ func planShapeProperties() (task, children map[string]any) {
 func proposePlanTool() askOwnerTool {
 	task, children := planShapeProperties()
 	def := tool{Name: ToolProposePlan, Title: "Propose plan", Description: "For the owner: propose a new revision " +
-		"of the task's plan, which only the owner approves (approve-plan) or keeps for later. It never approves, " +
-		"starts or creates anything, and a revision is never changed: propose another to change it. Give " +
-		"exactly one of task (one task implements the plan) and children (a split into subtasks, each with " +
-		"the earlier ones it waits for); prefer one task when one coherent pull request delivers the outcome. " +
-		"The choices (agent, effort, cores, memory) are names from list_agents, \"\" for the inherited " +
-		"default; a name that is not configured is refused. Send it only when the owner's message asks for it. " +
-		"A task that is archived, closed, no do task or " +
-		fmt.Sprintf("whose plan is approved is refused, and so is a revision past %d per task.",
-			store.MaxPlanRevisionsPerTask),
+		"of the task's plan; only the owner approves it. It starts and creates nothing, and a revision is " +
+		"never changed: propose another. Give exactly one of task (one task implements the plan) and " +
+		"children (subtasks, each with the earlier ones it waits for). Agent, effort, cores and memory are " +
+		"names from list_agents, \"\" for the default. Send it only when the owner's message asks for it. " +
+		"Refused for an archived or closed task, a non-do task, an approved plan, " +
+		fmt.Sprintf("or a revision past %d per task.", store.MaxPlanRevisionsPerTask),
 		InputSchema: map[string]any{"type": "object", "additionalProperties": false,
 			"required": []string{"title", "brief"}, "properties": map[string]any{
 				"task_id":             ownerTaskIDProperty,
 				"title":               map[string]any{"type": "string", "minLength": 1, "maxLength": event.MaxSubtaskTitle},
-				"brief":               planTextProperty("What the work is, Markdown (GitHub flavour): the task's new description once approved."),
+				"brief":               planTextProperty("What the work is, Markdown: the task's new description once approved."),
 				"outcome":             planTextProperty("The outcome the plan delivers."),
 				"scope":               planTextProperty("What is in scope."),
 				"exclusions":          planListProperty("What is out of scope."),

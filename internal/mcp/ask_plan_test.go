@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"reflect"
@@ -282,7 +283,11 @@ func TestProposePlanDefinition(t *testing.T) {
 	if tl.InputSchema["additionalProperties"] != false {
 		t.Error("additionalProperties is not false")
 	}
-	if !strings.Contains(tl.Description, "never approves, starts or creates anything") {
+	if !strings.Contains(tl.Description, "It starts and creates nothing") {
 		t.Errorf("description %q", tl.Description)
+	}
+	refusal := fmt.Sprintf("or a revision past %d per task.", store.MaxPlanRevisionsPerTask)
+	if !strings.Contains(tl.Description, "Refused for an archived or closed task, a non-do task, an approved plan, "+refusal) {
+		t.Errorf("description %q lacks the refusal clause", tl.Description)
 	}
 }
