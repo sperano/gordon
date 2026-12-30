@@ -138,7 +138,7 @@ func New(c Config) *API {
 	if c.Now == nil {
 		c.Now = time.Now
 	}
-	query, stream := newGraphQL(c)
+	query, stream := newGraphQL(c, KeepaliveInterval)
 	return &API{cfg: c, graphql: query, graphqlStream: stream,
 		querySlots: make(chan struct{}, maxQueries), streamSlots: make(chan struct{}, maxStreams),
 		uploadSlots: make(chan struct{}, maxUploadsInFlight),
