@@ -111,7 +111,8 @@ func TestAskTokenAgent(t *testing.T) {
 // TestSettleAskDeliveries: an unanswered delivery whose reply's entry an
 // older worker recorded is answered as of the entry, one whose ask an
 // older worker dead-lettered is deleted; an open one, one answered
-// already and one of a pending ask stay as they are.
+// already (its ask dead-lettered too) and one of a pending ask stay as
+// they are.
 func TestSettleAskDeliveries(t *testing.T) {
 	owner, dbURL := storetest.Open(t)
 	ws := workerStore(t, owner, dbURL)
@@ -130,6 +131,7 @@ func TestSettleAskDeliveries(t *testing.T) {
 		replied.Key)
 	seedTaskAsk(t, dbURL, action.AskSession, "ask-b", "5/k1", store.ActionFailed, `{"task":5}`)
 	seedTaskAsk(t, dbURL, action.AskSession, "ask-c", "5/k1", store.ActionPending, `{"task":5}`)
+	seedTaskAsk(t, dbURL, action.AskSession, "ask-d", "5/k1", store.ActionFailed, `{"task":5}`)
 	n, deleted, err := ws.SettleAskDeliveries(ctx)
 	if err != nil || n != 1 || deleted != 1 {
 		t.Fatalf("SettleAskDeliveries = %d, %d, %v; want 1 answered, 1 deleted", n, deleted, err)

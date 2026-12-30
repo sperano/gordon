@@ -296,6 +296,27 @@ func TestReconcileSettlesAnOlderWorkersReply(t *testing.T) {
 	}
 }
 
+// TestReconcileSkipsTheAskPruneWhenTheSettleFails: a settle that fails
+// fails the reconciliation with its error, and the deliveries past the
+// grace are not pruned on an unsettled table.
+func TestReconcileSkipsTheAskPruneWhenTheSettleFails(t *testing.T) {
+	e := newEnv(t)
+	storetest.Exec(t, e.dbURL, `INSERT INTO ask_deliveries (key, task_key, request, session, variant, answered_at)
+		VALUES ('ask/a/5/k1', 5, 'k1', 'a', 'x', now() - make_interval(secs => $1))`,
+		(store.AskUploadGrace + time.Minute).Seconds())
+	storetest.Exec(t, e.dbURL, `CREATE FUNCTION refuse_ask_settle() RETURNS trigger LANGUAGE plpgsql AS
+		$$ BEGIN RAISE EXCEPTION 'ask settle refused'; END $$`)
+	storetest.Exec(t, e.dbURL, `CREATE TRIGGER refuse_ask_settle BEFORE UPDATE ON ask_deliveries
+		FOR EACH STATEMENT EXECUTE FUNCTION refuse_ask_settle()`)
+	r := &Reconciler{Store: e.store, Metrics: e.metric, Log: logging.New(e.logs, slog.LevelInfo)}
+	if err := r.Once(ctx); err == nil || !strings.Contains(err.Error(), "ask settle refused") {
+		t.Fatalf("Once = %v, want the settle's error", err)
+	}
+	if n := e.count(t, `SELECT count(*) FROM ask_deliveries`); n != 1 {
+		t.Fatalf("%d deliveries left, want the one past the grace kept unpruned", n)
+	}
+}
+
 // TestReconcilePrunesPageViewsPastTheirRetention: the days past
 // pageview.RetentionDays before the clock's day are deleted, the last
 // one kept stays.

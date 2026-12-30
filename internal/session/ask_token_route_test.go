@@ -201,7 +201,8 @@ func TestAskTokenIsPostOnly(t *testing.T) {
 
 // TestAskTokenBusyWhenEverySlotIsTaken: with every one of the route's
 // slots taken, a pull answers busy before anything is read; one answered
-// frees its slot.
+// frees its slot. The file transfers' slots all taken leave the route
+// answering.
 func TestAskTokenBusyWhenEverySlotIsTaken(t *testing.T) {
 	f := newFixture(t)
 	f.st.asks = fakeAsks{err: errors.New("read")}
@@ -220,4 +221,15 @@ func TestAskTokenBusyWhenEverySlotIsTaken(t *testing.T) {
 	if len(f.h.tokenSlots) != 0 {
 		t.Errorf("%d slots still taken, want none", len(f.h.tokenSlots))
 	}
+	for range maxRequests {
+		f.h.slots <- struct{}{}
+	}
+	defer func() {
+		for range maxRequests {
+			<-f.h.slots
+		}
+	}()
+	f.observed = nil
+	f.want(t, f.pull(t, f.credential(t, "gordon"), pullBody, ""), http.StatusOK,
+		`{"token":"`+must(t)(f.keys.MintAskFor(task, "claude-opus", "k1"))+`"}`+"\n", "ask_token/ok")
 }
