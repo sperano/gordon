@@ -31,11 +31,16 @@ type Description struct {
 }
 
 // Session is a warm ask Session a project of the routing configuration
-// names: the project and its variant.
+// names: the project and its variant; Global is the global chat's Session,
+// which belongs to no project.
 type Session struct {
 	Project string
 	Variant string
+	Global  bool
 }
+
+// globalChatText is how the pods page describes the global chat's pod.
+const globalChatText = "global chat"
 
 // actions are what each task family's run does, as a sentence starts.
 var actions = map[run.Family]string{
@@ -143,6 +148,9 @@ func describeSession(name string, sessions map[string]Session) Description {
 	if !ok {
 		return Description{Kind: KindSession, Text: "ask session " + name}
 	}
+	if s.Global {
+		return Description{Kind: KindSession, Text: globalChatText}
+	}
 	d := Description{Kind: KindSession, Project: s.Project, Agent: s.Variant, Text: s.Project + " chat bot"}
 	if s.Variant != "" {
 		d.Text += " with " + s.Variant
@@ -160,13 +168,17 @@ func describeOther(app string) Description {
 }
 
 // SessionsOf are the warm ask Sessions projects name (each project's ask
-// Session and fan-out Sessions), by Session name.
-func SessionsOf(projects []profile.Project) map[string]Session {
+// Session and fan-out Sessions) and the global chat's Session (g, nil
+// when there is none), by Session name.
+func SessionsOf(projects []profile.Project, g *profile.GlobalSession) map[string]Session {
 	out := map[string]Session{}
 	for _, p := range projects {
 		for _, s := range p.FanOut() {
 			out[s.Name] = Session{Project: p.Name, Variant: s.Variant}
 		}
+	}
+	if g != nil {
+		out[g.Name] = Session{Global: true}
 	}
 	return out
 }

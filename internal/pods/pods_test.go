@@ -295,9 +295,19 @@ func TestSessionsOf(t *testing.T) {
 		{Name: "a", AskSession: &profile.AskSession{Name: "session-a", Variant: "claude-opus"},
 			FanOutSessions: []profile.AskSession{{Name: "session-a-codex", Variant: "codex-sol"}}},
 		{Name: "b"},
-	})
+	}, nil)
 	want := map[string]Session{"session-a": {Project: "a", Variant: "claude-opus"},
 		"session-a-codex": {Project: "a", Variant: "codex-sol"}}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("SessionsOf = %+v; want %+v", got, want)
+	}
+}
+
+// TestSessionsOfGlobal: the global chat's Session is named too, as global.
+func TestSessionsOfGlobal(t *testing.T) {
+	g := &profile.GlobalSession{AskSession: profile.AskSession{Name: "global-chat", Variant: "claude-opus"}}
+	got := SessionsOf([]profile.Project{{Name: "b"}}, g)
+	want := map[string]Session{"global-chat": {Global: true}}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("SessionsOf = %+v; want %+v", got, want)
 	}
