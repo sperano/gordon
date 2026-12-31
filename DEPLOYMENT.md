@@ -4246,8 +4246,9 @@ wrong project: the planner moves it, with the move's own checks, and
 proposes no plan, telling the owner to ask Plan again),
 `create_task` and `set_relation` (a task the owner's text asks for,
 a prerequisite in another project for one, and its relation: only an
-added `blocked_by` or `blocking` from the planned task, `refused`
-otherwise) and
+added `blocked_by` or `blocking` from the planned task to a task
+already related to it, as the one its `create_task` filed is once
+created, `refused` otherwise) and
 `propose_plan` (on its own
 task), each while its request is pending (`waiting` or `planning`;
 `refused` once it is not), only; every other ask tool, the

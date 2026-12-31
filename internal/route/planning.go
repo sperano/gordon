@@ -145,7 +145,7 @@ const PlanMoveRule = "When the task was filed in the wrong project, move it with
 // asks for a task of its own (a prerequisite, a follow-up): its token
 // takes create_task and set_relation, as every ask's does.
 const PlanCreateRule = "When the owner's text asks for another task, file it with create_task and relate it with " +
-	"set_relation (blocked_by, blocking) as asked."
+	"set_relation, once list_relations shows it, as blocked_by or blocking as asked."
 
 // PlanText is what a planning request asks of its agent: PlanNowPrompt,
 // then the owner's plan-now text when there is one.

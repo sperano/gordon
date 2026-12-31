@@ -81,3 +81,22 @@ func TestPlanningRelationOnlyAddsItsTasksBlockers(t *testing.T) {
 		}
 	}
 }
+
+// TestPlanningRelationOnlyToARelatedTask: a planning token relates its
+// task only to a task Gordon already relates to it (the one its
+// create_task filed, once created), never to any other task; a failed
+// relations read queues nothing.
+func TestPlanningRelationOnlyToARelatedTask(t *testing.T) {
+	f, _, cmds := planningFixture(t)
+	if got, want := f.callError(ToolSetRelation, `{"kind":"blocked_by","other_task_id":11}`),
+		fmt.Sprintf(errPlanningUnrelated, 11); got != want {
+		t.Errorf("unrelated task: %q, want %q", got, want)
+	}
+	f.store.relErr = errors.New("down")
+	if got, want := f.callError(ToolSetRelation, planningRelationArgs), "task relations unavailable, retry later"; got != want {
+		t.Errorf("failed read: %q, want %q", got, want)
+	}
+	if len(cmds.accepted) != 0 {
+		t.Errorf("commands %+v, want none", cmds.accepted)
+	}
+}

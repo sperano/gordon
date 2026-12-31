@@ -778,7 +778,8 @@ labels, ntfy and auto-merge.
   the ask's reads,
   `move_task` (a misfiled task: move it and propose no plan),
   `create_task` and `set_relation` (a task the owner asks for, and only
-  an added `blocked_by` or `blocking` from its own task;
+  an added `blocked_by` or `blocking` from its own task to a task
+  already related to it, as one its `create_task` filed is;
   `ask_planning_writes.go`) and
   `propose_plan`, on its own task while its request is
   pending (`store.PlanningPending` for the first two); every other ask

@@ -22,8 +22,8 @@ import (
 // turn, planning included, to file a task (a prerequisite in another
 // project, a follow-up) and relate it, which implements nothing either.
 // Both run only while the request is pending (planningWrite), and
-// set_relation only adds a blocker from the planned task
-// (planningRelation).
+// set_relation only adds a blocker from the planned task to a task
+// already related to it (planningRelation).
 var planToolNames = []string{ToolGetTask, ToolReadTranscript, ToolListRelations, ToolListSubtasks,
 	ToolListAttachments, ToolGetAttachment, ToolSetRelation, ToolMoveTask, ToolCreateTask, ToolGitHubRateLimits,
 	ToolGetRequestStatus, ToolListAgents, ToolSearchTasks, ToolUsageReport, ToolProposePlan}
@@ -93,7 +93,7 @@ func (s *Server) planRunners() map[string]runner {
 		}
 	}
 	out[ToolCreateTask] = s.planningWrite(out[ToolCreateTask])
-	out[ToolSetRelation] = s.planningWrite(planningRelation(out[ToolSetRelation]))
+	out[ToolSetRelation] = s.planningWrite(s.planningRelation(out[ToolSetRelation]))
 	return out
 }
 

@@ -59,8 +59,8 @@ extend type Mutation {
   Queues the owner's request for the task's plan from its project's
   Session, with text when given (an answer to its questions, or what to
   change). The Session only reads, moves a misfiled task to its project,
-  files a task the text asks for (create_task) and adds its blocked_by or
-  blocking relation to this task (set_relation), and proposes a plan
+  files a task the text asks for (create_task) and, once it is related,
+  marks this task blocked_by or blocking it (set_relation), and proposes a plan
   revision: it starts, approves and closes nothing. Its answer puts the task in waiting on the
   owner. Refused with task-done, task-archived, not-do-task,
   ask-lane-off, in-progress, planning-pending (a request still under way)
