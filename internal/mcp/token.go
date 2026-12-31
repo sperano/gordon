@@ -57,8 +57,12 @@ const identityMACContext = "gordon-mcp/v1/identity/"
 // planMACContext is what the MAC of a planning token (MintPlan) signs
 // before the task id, a slash, the agent, a slash and the request:
 // distinct from askRequestMACContext, so no ask token passes for a
-// planning token, nor the reverse.
-const planMACContext = "gordon-mcp/v2/plan/"
+// planning token, nor the reverse. Version 3 since a planning request's
+// message no longer carries its token: the version 2 tokens
+// (gordon-mcp/v2/plan/) earlier messages wrote into Sessions' logs never
+// expired, and no context signs them any more, so Authenticate refuses
+// every one without a key rotation.
+const planMACContext = "gordon-mcp/v3/plan/"
 
 // planSep separates a planning token's agent from its request in the
 // token's middle part: no agent name holds it.
@@ -246,7 +250,8 @@ func (k *Keyring) Authenticate(token string) (Principal, error) {
 // rest <agent/request in base64url>_<MAC>, or of an ask token tied to its
 // ask (MintAskFor), rest <agent|request in base64url>_<MAC>. Every other
 // rest, the old deterministic ask tokens' included (<MAC> alone, or
-// <agent in base64url>_<MAC>), is refused.
+// <agent in base64url>_<MAC>), and every version 2 planning token, is
+// refused.
 func (k *Keyring) authenticateAskAs(id, rest string) (Principal, error) {
 	cut := len(rest) - macLength - len(tokenSep)
 	if cut <= 0 || rest[cut:cut+len(tokenSep)] != tokenSep {

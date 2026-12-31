@@ -27,6 +27,14 @@ func legacyAskOf(id string) string {
 	return "gmcp1_ask-" + id + "_" + legacyMAC("gordon-mcp/v2/ask/"+id)
 }
 
+// legacyPlanOf is the version 2 planning token Gordon minted for task
+// id's claude-opus Session's planning request web-r1, which the
+// request's message carried.
+func legacyPlanOf(id string) string {
+	return "gmcp1_ask-" + id + "_" + base64.RawURLEncoding.EncodeToString([]byte("claude-opus/web-r1")) + "_" +
+		legacyMAC("gordon-mcp/v2/plan/"+id+"/claude-opus/web-r1")
+}
+
 // legacyAskAsOf is the deterministic ask token naming its agent Gordon
 // minted for task id's claude-opus Session (the former MintAskAs).
 func legacyAskAsOf(id string) string {
@@ -41,7 +49,8 @@ var legacyAsk, legacyAskAs = legacyAskOf("2080"), legacyAskAsOf("2080")
 // minted before they were tied to their ask, which never expired and are
 // written in Sessions' logs, are refused under the very key that signed
 // them, with or without their agent, under the version 2 contexts and the
-// version 1 ones before them; Verify refuses them too.
+// version 1 ones before them, and so are the version 2 planning tokens;
+// Verify refuses them too.
 func TestAuthenticateRefusesDeterministicAskTokens(t *testing.T) {
 	k := keyring(t)
 	agent := base64.RawURLEncoding.EncodeToString([]byte("claude-opus"))
@@ -50,6 +59,7 @@ func TestAuthenticateRefusesDeterministicAskTokens(t *testing.T) {
 		"v2 ask agent": legacyAskAs,
 		"v1 ask":       "gmcp1_ask-2080_" + legacyMAC("gordon-mcp/v1/ask/2080"),
 		"v1 ask agent": "gmcp1_ask-2080_" + agent + "_" + legacyMAC("gordon-mcp/v1/ask-agent/2080/claude-opus"),
+		"v2 plan":      legacyPlanOf("2080"),
 	} {
 		if m := askHookToken.FindStringSubmatch(token); m == nil {
 			t.Fatalf("%s: %q is no ask token's shape", name, token)

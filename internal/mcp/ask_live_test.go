@@ -137,11 +137,13 @@ func TestAskStateReadInTheSlot(t *testing.T) {
 }
 
 // TestDeterministicAskTokensRefused: the MCP server answers the ask
-// tokens Gordon minted before they were tied to their ask unauthorized,
-// whatever the ask states say, without asking them.
+// tokens Gordon minted before they were tied to their ask, and the
+// version 2 planning tokens, unauthorized, whatever the ask states say,
+// without asking them.
 func TestDeterministicAskTokensRefused(t *testing.T) {
 	id := strconv.FormatInt(ownTask, 10)
-	for name, token := range map[string]string{"ask": legacyAskOf(id), "agent-bound ask": legacyAskAsOf(id)} {
+	for name, token := range map[string]string{"ask": legacyAskOf(id), "agent-bound ask": legacyAskAsOf(id),
+		"v2 planning": legacyPlanOf(id)} {
 		f := newFixture(t)
 		asks := liveAsks()
 		f.server.reads.Asks = asks

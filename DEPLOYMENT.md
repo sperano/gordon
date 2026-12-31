@@ -4247,9 +4247,15 @@ which its runs resume too.` ("Ask conversations").
 A planning request ("Planning requests") carries a planning token
 instead, never an ask token: `gmcp1_ask-<task id>_<agent/request in
 base64url>_<MAC>`, the MAC an HMAC-SHA256 of
-`gordon-mcp/v2/plan/<task id>/<agent>/<request>` (the request the
+`gordon-mcp/v3/plan/<task id>/<agent>/<request>` (the request the
 `plan-now`'s key), so the hook takes it as an ask token while no ask
-token passes for it, nor the reverse. It lists an ask token's tools,
+token passes for it, nor the reverse.
+The version 2 planning tokens (the MAC of
+`gordon-mcp/v2/plan/<task id>/<agent>/<request>`), which earlier
+planning messages wrote into Sessions' logs and which never expired,
+are neither minted nor accepted (401), without rotating the key; a
+planning turn or plan run under way while that change rolled out holds
+a version 2 token and is refused from then on. It lists an ask token's tools,
 every one of them: a Session's proxy lists its tools once, with its
 first turn's token, and keeps them for its later asks, so a Session
 whose first turn is a Plan Now must still list `create_task` and the

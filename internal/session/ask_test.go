@@ -169,8 +169,9 @@ func TestAskRequestsShareTheTasksSlot(t *testing.T) {
 
 // TestAskRoutesRefuseDeterministicAskTokens: the ask tokens Gordon
 // minted before they were tied to their ask (gmcp1_ask-<task>_<MAC>, and
-// with the agent before the MAC), signed under the deployed key, reach
-// neither ask route, even with an ask of the task under way.
+// with the agent before the MAC) and the version 2 planning tokens, signed
+// under the deployed key, reach neither ask route, even with an ask of
+// the task under way.
 func TestAskRoutesRefuseDeterministicAskTokens(t *testing.T) {
 	sign := func(msg string) string {
 		h := hmac.New(sha256.New, testKey)
@@ -182,6 +183,8 @@ func TestAskRoutesRefuseDeterministicAskTokens(t *testing.T) {
 	for name, token := range map[string]string{
 		"ask":             "gmcp1_ask-" + id + "_" + sign("gordon-mcp/v2/ask/"+id),
 		"agent-bound ask": "gmcp1_ask-" + id + "_" + agent + "_" + sign("gordon-mcp/v2/ask-agent/"+id+"/claude-opus"),
+		"v2 planning": "gmcp1_ask-" + id + "_" + base64.RawURLEncoding.EncodeToString([]byte("claude-opus/k1")) + "_" +
+			sign("gordon-mcp/v2/plan/"+id+"/claude-opus/k1"),
 	} {
 		for _, c := range []struct{ method, path, observed string }{
 			{http.MethodPut, pathAsk, "ask_put/refused"},

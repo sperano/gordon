@@ -102,6 +102,43 @@ func TestAuthenticateRefusesForgedAskForTokens(t *testing.T) {
 	}
 }
 
+// TestAuthenticateRefusesMalformedAskForTokens: an ask token tied to its
+// ask whose MAC is right for what it names is still refused when its
+// agent and request are no canonical base64url (trailing bits set, or a
+// character outside the alphabet), or when its task id is padded with a
+// zero or is zero.
+func TestAuthenticateRefusesMalformedAskForTokens(t *testing.T) {
+	k := keyring(t)
+	// 19 bytes: their base64url ends in a character holding 4 unused bits.
+	const named = "claude-opus|web-r12"
+	token, err := k.MintAskFor(2080, "claude-opus", "web-r12")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := k.Authenticate(token); err != nil {
+		t.Fatalf("Authenticate(%q) = %v, want accepted", token, err)
+	}
+	mac := token[len(token)-macLength:]
+	middle := enc(named)
+	trailing := middle[:len(middle)-1] + string(middle[len(middle)-1]+1)
+	if raw, err := base64.RawURLEncoding.DecodeString(trailing); err != nil || string(raw) != named {
+		t.Fatalf("%q decodes to %q, %v; want %q", trailing, raw, err, named)
+	}
+	macOf := func(id string) string {
+		return base64.RawURLEncoding.EncodeToString(k.askRequestMAC(id, "claude-opus", "web-r12"))
+	}
+	for name, forged := range map[string]string{
+		"non-canonical base64": "gmcp1_ask-2080_" + trailing + "_" + mac,
+		"malformed base64":     "gmcp1_ask-2080_" + middle[:len(middle)-1] + "!_" + mac,
+		"padded task id":       "gmcp1_ask-02080_" + middle + "_" + macOf("02080"),
+		"zero task id":         "gmcp1_ask-0_" + middle + "_" + macOf("0"),
+	} {
+		if p, err := k.Authenticate(forged); !errors.Is(err, errBadToken) || p != (Principal{}) {
+			t.Errorf("%s: Authenticate = %+v, %v; want errBadToken", name, p, err)
+		}
+	}
+}
+
 // TestMintTurn: a planning request's turn gets its planning token, any
 // other ask's its own token naming the Session's variant, or no agent
 // when the variant is no agent name; a planning request of such a

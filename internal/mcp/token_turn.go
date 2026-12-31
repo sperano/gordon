@@ -13,9 +13,9 @@ import (
 	"github.com/sperano/gordon/internal/store"
 )
 
-// An ask's turn carries a token tied to that ask (MintAskFor): the ask
-// lane puts it in the message, and the project's ask Session pulls it
-// from the session store's ask-token route with its own credential
+// An ask's turn has a token tied to that ask (MintAskFor), which its
+// message never carries: the project's ask Session pulls it from the
+// session store's ask-token route with its own credential
 // (MintSession). Gordon accepts it only while its ask is delivered and
 // unanswered (AskStates, ask_live.go).
 
@@ -75,8 +75,8 @@ type Turn struct {
 	Planning bool
 }
 
-// MintTurn returns the token of turn t's message, the one the ask lane
-// puts in it and the ask-token route answers: a planning request's
+// MintTurn returns the token of turn t, the one the ask-token route
+// answers (the turn's message never carries it): a planning request's
 // planning token (MintPlan), else the ask's own (MintAskFor), naming the
 // Session's variant when it is an agent name (store.AskTokenAgent, which
 // the ask's state is read by).

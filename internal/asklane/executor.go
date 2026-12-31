@@ -115,7 +115,8 @@ type Executor struct {
 	// Tokens mints the token of each ask's turn, which the Session pulls
 	// from the session store's ask-token route and reads the task with
 	// through Gordon's MCP server; the message never carries it (nil: no
-	// token, and the message says none is handed over).
+	// token, and the message has no token line, its first line ending in
+	// ':').
 	Tokens AskTokens
 	// Author is the hold notices' author, Gordon's service user
 	// (policy service_user).
