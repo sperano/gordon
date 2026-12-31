@@ -22,7 +22,7 @@ const SETTINGS_FIELDS =
 const GLOBAL_FIELDS =
 	'autoMerge autoMergeConfigured resourceDefaults { cores memory } ' +
 	'coreChoices { name cores default } memoryChoices { name memory default } ' +
-	'accounts { name enabled enabledUntil default offered } agentDefaults { implementation chat plan } agents ' +
+	'accounts { name enabled enabledUntil default offered } agentDefaults { implementation chat plan } agents defaultVariant ' +
 	'updatedAt updatedBy';
 
 /** The named theme colors a project may keep: the palette before RGB
@@ -95,6 +95,9 @@ export interface GlobalSettings {
 	agentDefaults: AgentDefaults;
 	/** Every configured agent, by name. */
 	agents: string[];
+	/** The routing configuration's default agent: what a new task takes
+	 * where no setting and no project's auto-assign agent names one. */
+	defaultVariant: string;
 	updatedAt: string;
 	updatedBy: string | null;
 }

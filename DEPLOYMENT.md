@@ -2499,6 +2499,9 @@ when left out; given, it replaces each of its agents, one it leaves out
 cleared), and shows each project's Sessions and the ones answering
 now (`projectSettings`' `sessions`, `chatSession` and `planSession`);
 `openProjectChat` names the chat agent's Session.
+`globalSettings`' `defaultVariant` is the routing file's
+`default_variant`, which the page names as what an implementation
+agent of none falls back to.
 
 `GET /v2/projects/{name}/settings` reads a project's row, `PUT` replaces it
 with a JSON object of `default_agent`, `default_mode`, `default_effort`,

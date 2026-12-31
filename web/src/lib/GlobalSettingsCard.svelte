@@ -140,7 +140,13 @@
 			live run keeps what it started with.
 		</p>
 	{/if}
-	<GlobalAgentDefaults defaults={settings.agentDefaults} agents={settings.agents} {busy} onpick={pickAgents} />
+	<GlobalAgentDefaults
+		defaults={settings.agentDefaults}
+		agents={settings.agents}
+		defaultVariant={settings.defaultVariant}
+		{busy}
+		onpick={pickAgents}
+	/>
 	{#if settings.accounts.length > 0}
 		<h3 id={`${uid}-accounts-title`}>Subscription accounts</h3>
 		<ul class="accounts" aria-labelledby={`${uid}-accounts-title`}>

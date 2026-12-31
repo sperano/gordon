@@ -56,6 +56,7 @@ export function globalSettings(over: Partial<GlobalSettings> = {}): GlobalSettin
 		accounts: [],
 		agentDefaults: { implementation: null, chat: null, plan: null },
 		agents: ['claude-fable', 'claude-opus', 'gpt-sol'],
+		defaultVariant: 'claude-opus',
 		updatedAt: READ_AT,
 		updatedBy: null,
 		...over
