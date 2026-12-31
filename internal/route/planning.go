@@ -131,7 +131,7 @@ const PlanNowPrompt = "Plan Now: read the task, its transcript (owner's notes: t
 	"request can deliver and verify the outcome; split only for independently reviewable outcomes, a necessary " +
 	"order or independent work. Pick agent, effort, cores and memory from list_agents with a one-sentence " +
 	"rationale: Sonnet only for very safe work (mechanical edits, docs, a pattern copied exactly with no state, concurrency or cross-file invariants), else Opus. " +
-	"When a question blocks any sensible plan, ask it instead of proposing. " + PlanMoveRule + " This request cannot start, approve, close or create anything. Your reply, shown beside the plan, is at most " +
+	"When a question blocks any sensible plan, ask it instead of proposing. " + PlanMoveRule + " " + PlanCreateRule + " This request cannot start, approve or close anything. Your reply, shown beside the plan, is at most " +
 	"two short lines and never restates it; say why only when the work is split; when a question blocks the plan, the reply is that question alone. The owner's text, when " +
 	"there is one, follows."
 
@@ -140,6 +140,12 @@ const PlanNowPrompt = "Plan Now: read the task, its transcript (owner's notes: t
 // since the plan belongs to the other project's Session.
 const PlanMoveRule = "When the task was filed in the wrong project, move it with move_task and propose no plan: " +
 	"your reply says where it moved and that the owner asks Plan Now again there."
+
+// PlanCreateRule is what a planning request does when the owner's text
+// asks for a task of its own (a prerequisite, a follow-up): its token
+// takes create_task and set_relation, as every ask's does.
+const PlanCreateRule = "When the owner's text asks for another task, file it with create_task and relate it with " +
+	"set_relation (blocked_by, blocking) as asked."
 
 // PlanText is what a planning request asks of its agent: PlanNowPrompt,
 // then the owner's plan-now text when there is one.

@@ -29,6 +29,14 @@ type fakePlans struct {
 	writes   []planWrite
 	requests []string
 	err      error
+	// ended reports every planning request no longer pending; pendErr
+	// fails the read.
+	ended   bool
+	pendErr error
+}
+
+func (f *fakePlans) PlanningPending(context.Context, int64, string) (bool, error) {
+	return !f.ended, f.pendErr
 }
 
 func (f *fakePlans) ProposePlan(_ context.Context, task int64, rev route.PlanRevision, by, request string) (int, error) {

@@ -344,7 +344,8 @@ func validID(id json.RawMessage) bool {
 // gets the task tools, the cluster triage identity its own, a
 // workstation agent's identity the task tools on the task each call
 // names, an ask token the task tools' reads (of any task) and task writes,
-// a planning token the ask's reads, move_task and propose_plan alone.
+// a planning token the ask's listing, running its reads, move_task,
+// create_task, set_relation and propose_plan alone.
 func (s *Server) dispatch(ctx context.Context, who Principal, req request) (any, *rpcError) {
 	switch req.Method {
 	case "initialize":
@@ -359,9 +360,7 @@ func (s *Server) dispatch(ctx context.Context, who Principal, req request) (any,
 			return map[string]any{"tools": globalChatToolList}, nil
 		case IsWorkstation(who.Identity):
 			return map[string]any{"tools": workstationToolList}, nil
-		case who.Plan != "":
-			return map[string]any{"tools": planToolList}, nil
-		case who.Ask:
+		case who.Ask, who.Plan != "":
 			return map[string]any{"tools": askToolList}, nil
 		}
 		return map[string]any{"tools": toolList}, nil

@@ -31,6 +31,9 @@ const (
 // the store's plan errors.
 type PlanWriter interface {
 	ProposePlan(ctx context.Context, task int64, rev route.PlanRevision, author, request string) (int, error)
+	// PlanningPending reports whether a task's planning request is still
+	// pending (store.Store.PlanningPending).
+	PlanningPending(ctx context.Context, task int64, request string) (bool, error)
 }
 
 // PlanProposed answers propose_plan: the task and the number its
