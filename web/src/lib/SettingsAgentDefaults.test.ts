@@ -36,6 +36,11 @@ async function pick(label: string, option: string) {
 	await settle();
 }
 
+/** The help line the select labelled label is described by. */
+function help(label: string): string {
+	return document.getElementById(select(label).getAttribute('aria-describedby')!)!.textContent!;
+}
+
 /** The hint naming the Sessions answering now. */
 function answering(): string {
 	return screen.getByText(/Asks and the project chat go to/).textContent!.replace(/\s+/g, ' ').trim();
@@ -90,7 +95,7 @@ describe('default agent settings', () => {
 	it('saves a global default agent at once with the others as stored, and the project follows it', async () => {
 		const { globalSaves } = await mount();
 		expect(options('Global implementation agent')).toEqual([
-			"[The configuration's default]",
+			'[Configuration default (claude-opus)]',
 			'claude-fable',
 			'claude-opus',
 			'gpt-sol'
@@ -103,8 +108,31 @@ describe('default agent settings', () => {
 			autoMerge: true,
 			agentDefaults: { implementation: 'claude-opus', chat: 'gpt-sol', plan: null }
 		});
-		await pick('Global chat agent', "Each project's ask Session");
+		await pick('Global chat agent', "None: each project's ask Session");
 		expect(globalSaves.at(-1)?.agentDefaults).toEqual({ implementation: 'claude-opus', chat: null, plan: null });
+	});
+
+	it("names the agent each global default's none resolves to", async () => {
+		await mount(page({ global: globalSettings({ defaultVariant: 'gpt-sol' }) }));
+		expect(options('Global implementation agent')[0]).toBe('[Configuration default (gpt-sol)]');
+		expect(options('Global chat agent')[0]).toBe("[None: each project's ask Session]");
+		expect(options('Global planning agent')[0]).toBe("[None: each project's ask Session]");
+	});
+
+	it('describes each global default agent in its own help line', async () => {
+		await mount();
+		expect(help('Global implementation agent')).toBe(
+			"The agent a new task takes in a project without settings, and the one a new project's settings start with. " +
+				"A project with settings keeps its own default agent. None: the project's auto-assign agent, else claude-opus."
+		);
+		expect(help('Global chat agent')).toBe(
+			"Answers a task's asks and the project chat, in every project whose own setting follows this one and that has " +
+				"a Session running this agent; elsewhere the project's ask Session answers."
+		);
+		expect(help('Global planning agent')).toBe(
+			'Answers Plan and ask-first, in every project whose own setting follows this one and that has a Session ' +
+				"running this agent; elsewhere the project's ask Session answers."
+		);
 	});
 
 	it('keeps a stored global agent the configuration lost on show', async () => {

@@ -54,7 +54,7 @@ describe('settings data', () => {
 			'globalSettings { autoMerge autoMergeConfigured resourceDefaults { cores memory } ' +
 				'coreChoices { name cores default } memoryChoices { name memory default } ' +
 				'accounts { name enabled enabledUntil default offered } agentDefaults { implementation chat plan } agents ' +
-				'updatedAt updatedBy }'
+				'defaultVariant updatedAt updatedBy }'
 		);
 		expect(bodies[0].query).toContain('sessions { session agent }');
 	});

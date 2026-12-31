@@ -354,6 +354,8 @@ type GlobalSettings {
   agentDefaults: AgentDefaults!
   "Every configured agent, by name: what a default agent may name."
   agents: [String!]!
+  "The routing configuration's default_variant: what a new task takes where neither a setting nor its project's auto_assign_variant names an agent."
+  defaultVariant: String!
   updatedAt: Time!
   "Who last edited them; null for settings nobody edited."
   updatedBy: String

@@ -248,6 +248,7 @@ func (r *Resolver) globalSettingsOf(g store.GlobalSettings) *GlobalSettings {
 	return &GlobalSettings{AutoMerge: g.AutoMerge, AutoMergeConfigured: r.autoMergeOn(),
 		ResourceDefaults: resourceDefaultsOf(g.Resources), CoreChoices: r.Choices.coreChoices(),
 		MemoryChoices: r.Choices.memoryChoices(), Accounts: r.accountSettingsOf(g.Accounts),
-		AgentDefaults: agentDefaultsOf(g.Agents), Agents: r.agentNames(), UpdatedAt: g.UpdatedAt,
+		AgentDefaults: agentDefaultsOf(g.Agents), Agents: r.agentNames(),
+		DefaultVariant: r.Routing.DefaultVariant, UpdatedAt: g.UpdatedAt,
 		UpdatedBy: optional(g.UpdatedBy)}
 }

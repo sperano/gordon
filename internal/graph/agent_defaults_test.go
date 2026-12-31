@@ -24,14 +24,15 @@ func sessionsResolver(s graph.Store) *graph.Resolver {
 	return &graph.Resolver{Store: s, Routing: sessionsRouting(), Owner: "eric"}
 }
 
-const agentsQuery = `{ globalSettings { agentDefaults { implementation chat plan } agents } }`
+const agentsQuery = `{ globalSettings { agentDefaults { implementation chat plan } agents defaultVariant } }`
 
 // TestGlobalAgentDefaults: the global settings answer the default agents
-// (none on the seeded row) and every configured agent by name.
+// (none on the seeded row), every configured agent by name, and the
+// routing configuration's default_variant (the fixture's claude-opus).
 func TestGlobalAgentDefaults(t *testing.T) {
 	wantData(t, run(t, &graphtest.Store{}, agentsQuery), `{"globalSettings":{"agentDefaults":{"implementation":null,
 		"chat":null,"plan":null},"agents":["claude-fable","claude-haiku","claude-opus","claude-sonnet","deepseek",
-		"gpt-astra","gpt-sol","qwen-coder"]}}`)
+		"gpt-astra","gpt-sol","qwen-coder"],"defaultVariant":"claude-opus"}}`)
 }
 
 // TestUpdateGlobalAgentDefaults: an edit with agentDefaults stores them,
@@ -198,4 +199,14 @@ func TestAgentEditsReplaceEveryField(t *testing.T) {
 	wantData(t, asOwner(t, s, `mutation { updateGlobalSettings(settings: {autoMerge: true,
 		agentDefaults: {chat: "claude-fable"}}) { agentDefaults { implementation chat plan } } }`),
 		`{"updateGlobalSettings":{"agentDefaults":{"implementation":null,"chat":"claude-fable","plan":null}}}`)
+}
+
+// TestGlobalDefaultVariant: defaultVariant is the routing
+// configuration's default_variant, whatever it names.
+func TestGlobalDefaultVariant(t *testing.T) {
+	c := testRouting()
+	c.DefaultVariant = "gpt-sol"
+	r := &graph.Resolver{Store: &graphtest.Store{}, Routing: c, Owner: "eric"}
+	wantData(t, runResolver(t, r, `{ globalSettings { defaultVariant } }`),
+		`{"globalSettings":{"defaultVariant":"gpt-sol"}}`)
 }

@@ -434,8 +434,10 @@ type GlobalSettings struct {
 	// The default agents of every project.
 	AgentDefaults *AgentDefaults `json:"agentDefaults"`
 	// Every configured agent, by name: what a default agent may name.
-	Agents    []string  `json:"agents"`
-	UpdatedAt time.Time `json:"updatedAt"`
+	Agents []string `json:"agents"`
+	// The routing configuration's default_variant: what a new task takes where neither a setting nor its project's auto_assign_variant names an agent.
+	DefaultVariant string    `json:"defaultVariant"`
+	UpdatedAt      time.Time `json:"updatedAt"`
 	// Who last edited them; null for settings nobody edited.
 	UpdatedBy *string `json:"updatedBy,omitempty"`
 	// Every subscription account a runner of the routing configuration lists, by name, with the owner's setting of it: an account turned off, or past the end of its last day, is left out of accountChoices, NewTaskAgent.accounts and accountLimits, refused by setAccount and createTask (account-disabled), and a run of a task still choosing it takes its runner's default account (its credential_secret without one). A runner's default account stays in its choices and limits even when its setting is off.

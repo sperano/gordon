@@ -295,6 +295,7 @@ type ComplexityRoot struct {
 		AutoMerge           func(childComplexity int) int
 		AutoMergeConfigured func(childComplexity int) int
 		CoreChoices         func(childComplexity int) int
+		DefaultVariant      func(childComplexity int) int
 		MemoryChoices       func(childComplexity int) int
 		ResourceDefaults    func(childComplexity int) int
 		UpdatedAt           func(childComplexity int) int
@@ -2036,6 +2037,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.GlobalSettings.CoreChoices(childComplexity), true
+	case "GlobalSettings.defaultVariant":
+		if e.ComplexityRoot.GlobalSettings.DefaultVariant == nil {
+			break
+		}
+
+		return e.ComplexityRoot.GlobalSettings.DefaultVariant(childComplexity), true
 	case "GlobalSettings.memoryChoices":
 		if e.ComplexityRoot.GlobalSettings.MemoryChoices == nil {
 			break
@@ -5840,6 +5847,8 @@ func (ec *executionContext) childFields_GlobalSettings(ctx context.Context, fiel
 		return ec.fieldContext_GlobalSettings_agentDefaults(ctx, field)
 	case "agents":
 		return ec.fieldContext_GlobalSettings_agents(ctx, field)
+	case "defaultVariant":
+		return ec.fieldContext_GlobalSettings_defaultVariant(ctx, field)
 	case "updatedAt":
 		return ec.fieldContext_GlobalSettings_updatedAt(ctx, field)
 	case "updatedBy":
@@ -12602,6 +12611,29 @@ func (ec *executionContext) _GlobalSettings_agents(ctx context.Context, field gr
 	)
 }
 func (ec *executionContext) fieldContext_GlobalSettings_agents(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("GlobalSettings", field, false, false, "String")
+}
+
+func (ec *executionContext) _GlobalSettings_defaultVariant(ctx context.Context, field graphql.CollectedField, obj *GlobalSettings) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_GlobalSettings_defaultVariant(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.DefaultVariant, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_GlobalSettings_defaultVariant(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("GlobalSettings", field, false, false, "String")
 }
 
@@ -28945,6 +28977,11 @@ func (ec *executionContext) _GlobalSettings(ctx context.Context, sel ast.Selecti
 			}
 		case "agents":
 			out.Values[i] = ec._GlobalSettings_agents(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "defaultVariant":
+			out.Values[i] = ec._GlobalSettings_defaultVariant(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}
