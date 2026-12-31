@@ -167,6 +167,23 @@ func TestCompleteQueuesRequeues(t *testing.T) {
 	}
 }
 
+// TestCompleteRequeueNamesItsBlocker: the requeue of a task a done
+// blocker blocked carries the blocker to the queued delivery.
+func TestCompleteRequeueNamesItsBlocker(t *testing.T) {
+	s, _ := storetest.Open(t)
+	accept(t, s, "k1")
+	dec := route.Decision{Outcome: route.Ignore, DeliveryKey: "k1",
+		Requeue: []route.Requeue{{TaskID: 8, ProjectID: 3, Depth: 1, Blocker: 5}}}
+	if _, err := s.Complete(ctx, claimOne(t, s, "w").Lease, dec); err != nil {
+		t.Fatal(err)
+	}
+	ev, err := event.Parse(claimOne(t, s, "w").Delivery())
+	if err != nil || ev.OnTask == nil || ev.OnTask.Task.ID != 8 || ev.OnTask.Synthetic == nil ||
+		*ev.OnTask.Synthetic != (event.Synthetic{Requeue: "k1", Depth: 1, Blocker: 5}) {
+		t.Fatalf("requeued delivery %+v (%v), want task 8's naming blocker 5", ev.OnTask, err)
+	}
+}
+
 func TestLedgerTaskRuns(t *testing.T) {
 	s, _ := storetest.Open(t)
 	recorded(t, s, "k1", "vikunja/comment/1", submitOnly())

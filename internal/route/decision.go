@@ -91,6 +91,9 @@ type Requeue struct {
 	// Depth is the queued delivery's depth: one more than the requeuing
 	// delivery's, so fan-out ends at MaxRequeueDepth.
 	Depth int `json:"depth"`
+	// Blocker is the done task the requeued one was blocked by, 0 when
+	// the requeue is for another relation (a parent's chain).
+	Blocker int64 `json:"blocker,omitempty"`
 }
 
 // FamilyDecision is the decision of one dispatch family.

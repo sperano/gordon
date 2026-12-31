@@ -36,6 +36,11 @@ const (
 	CancelStop = "cancel-stop"
 )
 
+// BlockerDone is the notice kind of the last open blocker of a task that
+// waits for no start getting done: nothing starts the task, the owner
+// does.
+const BlockerDone = "blocker-done"
+
 // Recorded are the notices Gordon recorded among comments, oldest first.
 func Recorded(comments []event.TaskComment) []event.TaskComment {
 	var out []event.TaskComment

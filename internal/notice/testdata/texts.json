@@ -1,4 +1,5 @@
 {
+ "blocker_done": "THE COAST IS CLEAR: [\\#3 Ship \\<it\\> \\& \"more\"](https://gordon.example/tasks/41) IS DONE, AND NOTHING BLOCKS THIS TASK NOW. IT WASN'T WAITING TO START, SO I STARTED NOTHING. START IT WHEN YOU'RE READY.",
  "cancel_stop": "CANCELLED. THE AGENT IS OFF THE CASE. KELOS TASKS DELETED: `vikunja-a-claude-opus-5`. SEND `/gordon start` TO START A NEW AGENT. ANYTHING THE STOPPED ONE PUSHED STAYS ON THE TASK'S BRANCH. CATCH YOU LATER.",
  "chain_cycle": "THE CHAIN IS STUCK IN A CYCLE: [\\#3 Ship \\<it\\> \\& \"more\"](https://gordon.example/tasks/41), \\#13 Other. EACH OF THEM WAITS FOR ANOTHER, SO NONE CAN START. REMOVE ONE OF THEIR BLOCKED-BY RELATIONS AND THE CHAIN MOVES ON.",
  "chain_done": "CHAIN COMPLETE. EVERY SUBTASK IS DONE. LOOK IT OVER AND CLOSE IT YOURSELF.\n\nMERGED:\n\n- [https://github.com/o/r/pull/1](https://github.com/o/r/pull/1)\n- [https://github.com/o/r/pull/2?a=1\\&b=2](https://github.com/o/r/pull/2?a=1&b=2)",

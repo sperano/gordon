@@ -1552,7 +1552,13 @@ at start (`ignoring removed routing fields`).
   the fresh task's labels and agent, never from `in progress`.
 - **Blockers and start notices** (`task-implement`): a run
   (an ops run included, below) waits, unsubmitted, while a task blocking it (any project) is open,
-  its row `queued`; a blocker getting done requeues the tasks it blocked. Once submitted, the
+  its row `queued`; a blocker getting done requeues the tasks it blocked.
+  A requeued task waiting for no start (its row `waiting_on_you` or
+  `backlog`; not archived) gets, once that blocker is done and none is
+  open, the `blocker-done` notice (`post-notice:task/<id>:blocker-done:<blocker>`)
+  linking the blocker, and nothing starts; a task no start would run
+  (done, `no-agent`, a chain parent, no agent assignee, an ops target
+  unknown or not covering its project) gets none. Once submitted, the
   run is announced: the stale `agent-error` label off and the start
   notice; no label goes on (its status shows `running`). Follow-ups announce their start the same way. Each
   waits for its run's submission: a refused submission announces nothing.

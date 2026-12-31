@@ -1,5 +1,5 @@
 {
-  "description": "A done blocker with no live run writes nothing (no label of Gordon's state is taken off) and requeues the task it blocked and its own chain parent; a related task of an unconfigured project is not requeued.",
+  "description": "A done blocker with no live run writes nothing (no label of Gordon's state is taken off) and requeues the task it blocked (naming itself its blocker) and its own chain parent; a related task of an unconfigured project is not requeued.",
   "delivery": {
     "source": "task",
     "body": {
@@ -76,7 +76,8 @@
       {
         "task_id": 4111,
         "project_id": 3,
-        "depth": 1
+        "depth": 1,
+        "blocker": 5000
       }
     ],
     "status_change": {

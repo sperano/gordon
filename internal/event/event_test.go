@@ -255,6 +255,15 @@ func TestParseTaskUpdateSynthetic(t *testing.T) {
 	if !errors.Is(err, ErrMalformed) {
 		t.Fatalf("negative depth: %v, want ErrMalformed", err)
 	}
+	blocker, err := ParseTaskUpdate([]byte(`{"event_name":"task.updated","data":{"task":{"id":7,"project_id":3},` +
+		`"gordon":{"requeue":"vikunja/task.updated/5/x","depth":1,"blocker":5}}}`))
+	if err != nil || blocker.OnTask.Synthetic == nil || blocker.OnTask.Synthetic.Blocker != 5 ||
+		blocker.DeliveryKey == ev.DeliveryKey {
+		t.Fatalf("a blocker's requeue %+v, %v: want blocker 5, its own key", blocker.OnTask, err)
+	}
+	if ev.OnTask.Synthetic.Blocker != 0 {
+		t.Fatalf("a requeue naming no blocker reads blocker %d", ev.OnTask.Synthetic.Blocker)
+	}
 	plain, err := ParseTaskUpdate([]byte(`{"event_name":"task.updated","data":{"task":{"id":7,"project_id":3}}}`))
 	if err != nil || plain.OnTask.Synthetic != nil || plain.DeliveryKey == ev.DeliveryKey {
 		t.Fatalf("plain delivery %+v, %v: no marker, its own key", plain.OnTask, err)
