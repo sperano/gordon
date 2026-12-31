@@ -193,7 +193,7 @@ func TestPlanningTokenFilesAndRelatesTasks(t *testing.T) {
 // a task the owner's text asks for.
 func TestPlanningRulesTellATaskIsFiledWhenAsked(t *testing.T) {
 	const rule = "When the owner's text asks for another task, file it with create_task and relate it with " +
-		"set_relation (blocked_by, blocking) as asked."
+		"set_relation, once list_relations shows it, as blocked_by or blocking as asked."
 	for name, text := range map[string]string{"prompt": route.PlanNowPrompt, "instructions": planInstructions} {
 		if !strings.Contains(text, rule) {
 			t.Errorf("planning %s %q lack the create rule", name, text)

@@ -107,12 +107,18 @@ func TestPlanRequestAnsweredWithAPlan(t *testing.T) {
 		t.Fatal(err)
 	}
 	expectPlanning(t, ws, "r1", route.PlanningActive, "")
+	if ok, err := ws.PlanningPending(ctx, transcriptTask, "r1"); err != nil || !ok {
+		t.Fatalf("pending %v, %v; want the request under way", ok, err)
+	}
 	if _, err := ws.ProposePlan(ctx, transcriptTask, taskRevision("Italian"), planAuthor, "r1"); err != nil {
 		t.Fatalf("ProposePlan under the request: %v", err)
 	}
 	planReply(t, ws, "r1", true)
 	planReply(t, ws, "r1", true)
 	expectPlanning(t, ws, "r1", route.PlanningReady, "")
+	if ok, err := ws.PlanningPending(ctx, transcriptTask, "r1"); err != nil || ok {
+		t.Errorf("pending %v, %v; want the answered request refused", ok, err)
+	}
 	if got := statusOf(t, ws); got != store.StatusWaitingOnYou {
 		t.Errorf("status %q, want waiting_on_you", got)
 	}
