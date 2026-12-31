@@ -76,7 +76,7 @@ func TestPlanNowMessage(t *testing.T) {
 		{"without a text", "", head + planNowWant},
 	} {
 		t.Run(c.name, func(t *testing.T) {
-			if got := Message(planSpec(c.text), 2077, "k1", ""); got != c.want {
+			if got := Message(planSpec(c.text), 2077, "k1", false); got != c.want {
 				t.Errorf("Message = %q\nwant %q", got, c.want)
 			}
 		})
@@ -84,7 +84,8 @@ func TestPlanNowMessage(t *testing.T) {
 }
 
 // TestPlanRequestPostedAndAnswered: a pending planning request is posted
-// with the planning token (never an ask token), marked planning once
+// once its planning token (never an ask token) is minted, with the token
+// line but not the token, marked planning once
 // posted, and its reply settles the request (RecordPlanReply), never as
 // an ordinary ask's answer.
 func TestPlanRequestPostedAndAnswered(t *testing.T) {
@@ -97,9 +98,9 @@ func TestPlanRequestPostedAndAnswered(t *testing.T) {
 		t.Errorf("minted %v, want %v", tokens.minted, want)
 	}
 	if len(rt.requests) != 2 || !containsLine(rt.requests[1].Text,
-		"Read it with the gordon MCP tools (task_id 2077), with this ask's token as "+
-			"`Authorization: Bearer plan-2077-claude-opus-k1`") {
-		t.Fatalf("requests %+v, want the message with the planning token", rt.requests)
+		"Read it with the gordon MCP tools (task_id 2077); the Session's hook hands this ask's token to the gordon "+
+			"server.") {
+		t.Fatalf("requests %+v, want the message with the token line", rt.requests)
 	}
 	if want := []string{planRequest}; !reflect.DeepEqual(h.store.plan.marked, want) {
 		t.Errorf("marked %v, want %v", h.store.plan.marked, want)

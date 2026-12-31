@@ -21,8 +21,9 @@ func (h *Handler) guardAsk(op string, c call) http.HandlerFunc {
 	return h.guardWith(op, credential{h.verifyAsk, errAskAuth}, c)
 }
 
-// verifyAsk returns the task of an ask or planning token. One tied to
-// its ask (mcp.Principal.Request) comes with the check that it is taken
+// verifyAsk returns the task of an ask or planning token (Authenticate
+// refuses the old deterministic ask tokens). An ask token, tied to its
+// ask (mcp.Principal.Request), comes with the check that it is taken
 // only while that ask is delivered and unanswered, or answered less than
 // store.AskUploadGrace ago: the Session uploads the task's conversation
 // once the turn's result reached its runtime, when Gordon may have

@@ -277,14 +277,7 @@ func TestAttachImageAsAnAsk(t *testing.T) {
 	for agent, want := range map[string]string{"claude-sonnet": "claude-sonnet", "": "claude-opus"} {
 		f := newFixture(t)
 		images := withImages(f)
-		f.token = keyring(t).MintAsk(ownTask)
-		if agent != "" {
-			token, err := keyring(t).MintAskAs(ownTask, agent)
-			if err != nil {
-				t.Fatal(err)
-			}
-			f.token = token
-		}
+		f.token = askTokenAs(t, ownTask, agent)
 		if r := f.call(ToolAttachImage, svgArgs("a.svg", "<svg/>")); r.IsError || len(images.stored) != 1 ||
 			images.stored[0].task != ownTask || images.stored[0].author != want {
 			t.Errorf("ask %q: %+v, stored %+v", agent, r.Content, images.stored)

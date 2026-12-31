@@ -30,7 +30,7 @@ func workstationFixture(t *testing.T) (*fixture, *fakeCommands) {
 	}
 	f.token = token
 	subs := &fakeSubtasks{run: "vik-7-gordon-impl-opus"}
-	f.server = New(k, Reads{Store: f.store, Commands: cmds, Subtasks: subs}, "abc123",
+	f.server = New(k, Reads{Store: f.store, Asks: liveAsks(), Commands: cmds, Subtasks: subs}, "abc123",
 		func(tool, result string) { f.observed = append(f.observed, tool+"/"+result) },
 		slog.New(slog.NewTextHandler(io.Discard, nil)))
 	n := 0

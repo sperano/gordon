@@ -22,7 +22,7 @@ func TestMintPlanNamesItsAgentAndRequest(t *testing.T) {
 		t.Fatal(err)
 	}
 	h := hmac.New(sha256.New, testKey)
-	h.Write([]byte("gordon-mcp/v2/plan/2080/claude-opus/web-r1"))
+	h.Write([]byte("gordon-mcp/v3/plan/2080/claude-opus/web-r1"))
 	enc := base64.RawURLEncoding.EncodeToString
 	if want := "gmcp1_ask-2080_" + enc([]byte("claude-opus/web-r1")) + "_" + enc(h.Sum(nil)); token != want {
 		t.Fatalf("MintPlan = %q, want %q", token, want)
@@ -62,7 +62,7 @@ func TestAuthenticateRefusesForgedPlanTokens(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	ask, err := k.MintAskAs(2080, "claude-opus")
+	ask, err := k.MintAskFor(2080, "claude-opus", "web-r1")
 	if err != nil {
 		t.Fatal(err)
 	}

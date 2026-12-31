@@ -71,7 +71,7 @@ func imageBuildFixture(t *testing.T, token string) (*fixture, *fakeImageBuilds) 
 	f.token = token
 	builds := &fakeImageBuilds{underway: map[int64]bool{ownTask: true}}
 	repos := map[string]string{"gordon": "sperano/gordon"}
-	f.server = New(keyring(t), Reads{Store: f.store, ImageBuilds: &ImageBuilds{Catalog: cat, Store: builds,
+	f.server = New(keyring(t), Reads{Store: f.store, Asks: liveAsks(), ImageBuilds: &ImageBuilds{Catalog: cat, Store: builds,
 		Repository: func(p string) (string, bool) { r, ok := repos[p]; return r, ok }}}, "abc123",
 		func(tool, result string) { f.observed = append(f.observed, tool+"/"+result) },
 		slog.New(slog.NewTextHandler(io.Discard, nil)))
@@ -279,7 +279,7 @@ func TestAskSubmitStoreFailures(t *testing.T) {
 // without its agent is refused, a task token does not know the tool,
 // and with image builds off the tool answers unavailable.
 func TestAskSubmitNeedsAnAskNamingItsAgentAndImageBuilds(t *testing.T) {
-	f, builds := imageBuildFixture(t, keyring(t).MintAsk(ownTask))
+	f, builds := imageBuildFixture(t, askToken(t, ownTask))
 	if got := f.callError(ToolSubmitImageBuild, `{"image":"gordon","ref":"main"}`); got != errNotAsk {
 		t.Errorf("ask without agent: %q, want %q", got, errNotAsk)
 	}

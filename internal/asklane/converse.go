@@ -103,7 +103,7 @@ func (e *Executor) post(ctx, waitCtx context.Context, rt *runtime, q ask, pod st
 	if err := e.planPostable(ctx, q); err != nil {
 		return nil, err
 	}
-	token := e.turnToken(q)
+	withToken := e.hasTurnToken(q)
 	// Marked before the send: a request marked planning may be in the
 	// journal, and is never handed to a plan run (handOff); an ask marked
 	// delivered has its token accepted from the moment the Session may
@@ -114,7 +114,7 @@ func (e *Executor) post(ctx, waitCtx context.Context, rt *runtime, q ask, pod st
 	if err := e.markDelivered(ctx, q); err != nil {
 		return nil, err
 	}
-	return rt.send(q.id, Message(q.spec, q.spec.Task, q.request, token))
+	return rt.send(q.id, Message(q.spec, q.spec.Task, q.request, withToken))
 }
 
 // await reads until t ends, interrupting it once it runs past its

@@ -59,11 +59,7 @@ func askOwnerFixture(t *testing.T, token string) (*fixture, *fakeCommands) {
 
 func askAsToken(t *testing.T) string {
 	t.Helper()
-	token, err := keyring(t).MintAskAs(ownTask, askAgent)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return token
+	return askTokenAs(t, ownTask, askAgent)
 }
 
 // TestAskSendsTheOwnersCommand: an ask token naming its agent sends the
@@ -115,7 +111,7 @@ func TestAskOwnersCommandReachesAnyTask(t *testing.T) {
 // do not reach the tool at all.
 func TestOnlyAnAskNamingItsAgentSendsTheOwnersCommands(t *testing.T) {
 	k := keyring(t)
-	f, cmds := askOwnerFixture(t, k.MintAsk(ownTask))
+	f, cmds := askOwnerFixture(t, askToken(t, ownTask))
 	if got := f.callError(testOwnerTool, `{"text":"n"}`); got != errNotAsk {
 		t.Errorf("ask without agent: %q, want %q", got, errNotAsk)
 	}

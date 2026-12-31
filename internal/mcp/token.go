@@ -48,22 +48,21 @@ const macContext = "gordon-mcp/v2/task/"
 // identity's and no identity token a task's.
 const identityMACContext = "gordon-mcp/v1/identity/"
 
-// askMACContext is what an ask token's MAC signs before the task id:
-// distinct from macContext, so no task token is an ask token and no ask
-// token a task token.
-const askMACContext = "gordon-mcp/v2/ask/"
-
-// askAgentMACContext is what the MAC of an ask token naming its agent
-// (MintAskAs) signs before the task id, a slash and the agent: distinct
-// from askMACContext, so a token without its agent never passes for one
-// with it.
-const askAgentMACContext = "gordon-mcp/v2/ask-agent/"
+// The deterministic ask tokens Gordon minted before an ask's token was
+// tied to its ask, gmcp1_ask-<task>_<MAC> (under gordon-mcp/v2/ask/) and
+// gmcp1_ask-<task>_<agent in base64url>_<MAC> (gordon-mcp/v2/ask-agent/),
+// never expired and were written to Sessions' logs: no context signs them
+// any more, so Authenticate refuses every one without a key rotation.
 
 // planMACContext is what the MAC of a planning token (MintPlan) signs
 // before the task id, a slash, the agent, a slash and the request:
-// distinct from askAgentMACContext, so no ask token passes for a
-// planning token, nor the reverse.
-const planMACContext = "gordon-mcp/v2/plan/"
+// distinct from askRequestMACContext, so no ask token passes for a
+// planning token, nor the reverse. Version 3 since a planning request's
+// message no longer carries its token: the version 2 tokens
+// (gordon-mcp/v2/plan/) earlier messages wrote into Sessions' logs never
+// expired, and no context signs them any more, so Authenticate refuses
+// every one without a key rotation.
+const planMACContext = "gordon-mcp/v3/plan/"
 
 // planSep separates a planning token's agent from its request in the
 // token's middle part: no agent name holds it.
@@ -131,7 +130,7 @@ var ErrUnknownIdentity = errors.New("unknown MCP identity")
 // Principal is who a token authenticates: the agent of task Task
 // (> 0), or the identity Identity (one of Identities, Task 0). Ask is set
 // for an ask token: Task's reads and task writes, for the ask Session
-// answering on it. Agent is the agent an ask token names (MintAskAs),
+// answering on it. Agent is the agent an ask token names (MintAskFor),
 // the ask Session's: only such a token sends the owner's commands
 // (event.AskOwnerCommands); "" for any other token. Plan is the planning
 // request a planning token (MintPlan) was minted for, Ask and Agent set
@@ -158,7 +157,8 @@ var ErrShortKey = fmt.Errorf("mcp signing key: want at least %d bytes", MinKeyBy
 // task's Gordon id), the MAC an HMAC-SHA256 of the task id under the
 // key, and identity tokens,
 // gmcp1_<identity>_<MAC> (MintIdentity, Authenticate), and ask tokens,
-// gmcp1_ask-<task>_<MAC> (MintAsk, Authenticate), each MAC under its own
+// gmcp1_ask-<task>_<agent|request in base64url>_<MAC> (MintAskFor,
+// Authenticate), and planning tokens (MintPlan), each MAC under its own
 // domain so no kind passes for another. A token is deterministic (the
 // same task or identity always gets the same token, so a rebuilt Task
 // renders the same spec) and grants its task or identity only (an ask
@@ -186,32 +186,6 @@ func (k *Keyring) MintIdentity(name string) (string, error) {
 		return "", fmt.Errorf("%w %q: want one of %v", ErrUnknownIdentity, name, Identities)
 	}
 	return tokenPrefix + tokenSep + name + tokenSep + base64.RawURLEncoding.EncodeToString(k.identityMAC(name)), nil
-}
-
-// MintAsk returns the ask token of task task (> 0):
-// gmcp1_ask-<task>_<MAC>, deterministic like a task token. The ask lane
-// no longer mints it (MintTurn), and Gordon still accepts it until a
-// later step refuses it; it reads what the task's token reads and
-// creates and updates tasks (askToolNames).
-func (k *Keyring) MintAsk(task int64) string {
-	id := strconv.FormatInt(task, 10)
-	return tokenPrefix + tokenSep + AskTokenPrefix + id + tokenSep + base64.RawURLEncoding.EncodeToString(k.askMAC(id))
-}
-
-// MintAskAs returns the ask token of task task (> 0) for the ask
-// Session of agent (an agent name, event.ValidAgent):
-// gmcp1_ask-<task>_<agent in base64url>_<MAC>, the MAC over the task and
-// the agent. It does what MintAsk's does and sends the owner's commands
-// for the asked task, recorded as agent's. The agent's base64url keeps
-// the token within the ask hook's characters (A-Z a-z 0-9 _ -); the MAC's
-// fixed length tells it apart from the agent.
-func (k *Keyring) MintAskAs(task int64, agent string) (string, error) {
-	if !event.ValidAgent(agent) {
-		return "", fmt.Errorf("ask token: agent %q is no agent name", agent)
-	}
-	id := strconv.FormatInt(task, 10)
-	return tokenPrefix + tokenSep + AskTokenPrefix + id + tokenSep + base64.RawURLEncoding.EncodeToString([]byte(agent)) +
-		tokenSep + base64.RawURLEncoding.EncodeToString(k.askAgentMAC(id, agent)), nil
 }
 
 // MintPlan returns the planning token of task task's planning request
@@ -251,7 +225,7 @@ func (k *Keyring) Authenticate(token string) (Principal, error) {
 	if len(parts) != 3 || parts[0] != tokenPrefix {
 		return Principal{}, errBadToken
 	}
-	if id, ok := strings.CutPrefix(parts[1], AskTokenPrefix); ok && len(parts[2]) > macLength {
+	if id, ok := strings.CutPrefix(parts[1], AskTokenPrefix); ok {
 		return k.authenticateAskAs(id, parts[2])
 	}
 	mac, err := base64.RawURLEncoding.DecodeString(parts[2])
@@ -264,23 +238,20 @@ func (k *Keyring) Authenticate(token string) (Principal, error) {
 		}
 		return Principal{Identity: parts[1]}, nil
 	}
-	id, ask := strings.CutPrefix(parts[1], AskTokenPrefix)
-	sign := k.mac
-	if ask {
-		sign = k.askMAC
-	}
+	id := parts[1]
 	task, err := strconv.ParseInt(id, 10, 64)
-	if err != nil || task <= 0 || strconv.FormatInt(task, 10) != id || !hmac.Equal(mac, sign(id)) {
+	if err != nil || task <= 0 || strconv.FormatInt(task, 10) != id || !hmac.Equal(mac, k.mac(id)) {
 		return Principal{}, errBadToken
 	}
-	return Principal{Task: task, Ask: ask}, nil
+	return Principal{Task: task}, nil
 }
 
-// authenticateAskAs returns the principal of an ask token naming its
-// agent (MintAskAs), rest <agent in base64url>_<MAC>, of a planning
-// token (MintPlan), rest <agent/request in base64url>_<MAC>, or of an ask
-// token tied to its ask (MintAskFor), rest <agent|request in
-// base64url>_<MAC>.
+// authenticateAskAs returns the principal of a planning token (MintPlan),
+// rest <agent/request in base64url>_<MAC>, or of an ask token tied to its
+// ask (MintAskFor), rest <agent|request in base64url>_<MAC>. Every other
+// rest, the old deterministic ask tokens' included (<MAC> alone, or
+// <agent in base64url>_<MAC>), and every version 2 planning token, is
+// refused.
 func (k *Keyring) authenticateAskAs(id, rest string) (Principal, error) {
 	cut := len(rest) - macLength - len(tokenSep)
 	if cut <= 0 || rest[cut:cut+len(tokenSep)] != tokenSep {
@@ -299,16 +270,11 @@ func (k *Keyring) authenticateAskAs(id, rest string) (Principal, error) {
 		return k.authenticateAskFor(task, id, agent, request, mac)
 	}
 	agent, request, plan := strings.Cut(string(raw), planSep)
-	switch {
-	case !event.ValidAgent(agent):
+	if !plan || !event.ValidAgent(agent) || !event.ValidCommandKey(request, event.MaxCommandKeyLength) ||
+		!hmac.Equal(mac, k.planMAC(id, agent, request)) {
 		return Principal{}, errBadToken
-	case !plan && hmac.Equal(mac, k.askAgentMAC(id, agent)):
-		return Principal{Task: task, Ask: true, Agent: agent}, nil
-	case plan && event.ValidCommandKey(request, event.MaxCommandKeyLength) &&
-		hmac.Equal(mac, k.planMAC(id, agent, request)):
-		return Principal{Task: task, Ask: true, Agent: agent, Plan: request}, nil
 	}
-	return Principal{}, errBadToken
+	return Principal{Task: task, Ask: true, Agent: agent, Plan: request}, nil
 }
 
 var errBadToken = errors.New("invalid token")
@@ -316,12 +282,6 @@ var errBadToken = errors.New("invalid token")
 func (k *Keyring) mac(id string) []byte { return k.sign(macContext + id) }
 
 func (k *Keyring) identityMAC(name string) []byte { return k.sign(identityMACContext + name) }
-
-func (k *Keyring) askMAC(id string) []byte { return k.sign(askMACContext + id) }
-
-func (k *Keyring) askAgentMAC(id, agent string) []byte {
-	return k.sign(askAgentMACContext + id + "/" + agent)
-}
 
 func (k *Keyring) planMAC(id, agent, request string) []byte {
 	return k.sign(planMACContext + id + planSep + agent + planSep + request)

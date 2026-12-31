@@ -13,9 +13,9 @@ import (
 	"github.com/sperano/gordon/internal/store"
 )
 
-// An ask's turn carries a token tied to that ask (MintAskFor): the ask
-// lane puts it in the message, and the project's ask Session pulls it
-// from the session store's ask-token route with its own credential
+// An ask's turn has a token tied to that ask (MintAskFor), which its
+// message never carries: the project's ask Session pulls it from the
+// session store's ask-token route with its own credential
 // (MintSession). Gordon accepts it only while its ask is delivered and
 // unanswered (AskStates, ask_live.go).
 
@@ -47,9 +47,11 @@ var ErrBadProject = errors.New("session credential: no project name")
 // agent name, event.ValidAgent, or "" when the Session's variant is
 // none): gmcp1_ask-<task>_<agent|request in base64url>_<MAC>, the MAC
 // over the task, the agent and the request under askRequestMACContext.
-// It has an ask token's shape, which the Session's hook reads as one, and
-// does what MintAskAs's does (MintAsk's without an agent); Gordon accepts
-// it only while that ask is delivered and unanswered.
+// It has an ask token's shape, which the Session's hook reads as one: it
+// reads any task and creates and updates tasks (askToolNames), and with
+// an agent sends the owner's commands for the asked task, recorded as
+// agent's. Gordon accepts it only while that ask is delivered and
+// unanswered.
 func (k *Keyring) MintAskFor(task int64, agent, request string) (string, error) {
 	switch {
 	case agent != "" && !event.ValidAgent(agent):
@@ -73,8 +75,8 @@ type Turn struct {
 	Planning bool
 }
 
-// MintTurn returns the token of turn t's message, the one the ask lane
-// puts in it and the ask-token route answers: a planning request's
+// MintTurn returns the token of turn t, the one the ask-token route
+// answers (the turn's message never carries it): a planning request's
 // planning token (MintPlan), else the ask's own (MintAskFor), naming the
 // Session's variant when it is an agent name (store.AskTokenAgent, which
 // the ask's state is read by).

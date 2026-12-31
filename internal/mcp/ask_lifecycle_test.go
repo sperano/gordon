@@ -159,7 +159,7 @@ func TestLifecycleToolsNeedAnAskNamingItsAgent(t *testing.T) {
 	f, cmds := withCommands(t)
 	k := keyring(t)
 	for _, c := range lifecycleCases {
-		f.token = k.MintAsk(ownTask)
+		f.token = askToken(t, ownTask)
 		if got := f.callError(c.tool, `{}`); got != errNotAsk {
 			t.Errorf("%s, ask without agent: %q, want %q", c.tool, got, errNotAsk)
 		}
