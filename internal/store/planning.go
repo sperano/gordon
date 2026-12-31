@@ -176,6 +176,17 @@ func (s *Store) PlanningPostable(ctx context.Context, task int64, request string
 	return ok, err
 }
 
+// PlanningPending reports whether task's planning request request is
+// still pending (waiting or planning), whether or not a plan run took it:
+// a planning token's writes but propose_plan are refused otherwise.
+func (s *Store) PlanningPending(ctx context.Context, task int64, request string) (bool, error) {
+	var ok bool
+	err := s.pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM task_planning
+		WHERE task_id = $1 AND request = $2 AND state = ANY($3))`,
+		task, request, route.PlanningPending).Scan(&ok)
+	return ok, err
+}
+
 // MarkPlanning records that task's planning request request reached its
 // Session: waiting becomes planning. Any other state is left.
 func (s *Store) MarkPlanning(ctx context.Context, task int64, request string) error {

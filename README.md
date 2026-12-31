@@ -777,9 +777,12 @@ labels, ntfy and auto-merge.
   (a Session's proxy lists once, with its first turn's token) and runs
   the ask's reads,
   `move_task` (a misfiled task: move it and propose no plan),
-  `create_task` and `set_relation` (a task the owner asks for) and
+  `create_task` and `set_relation` (a task the owner asks for, and only
+  an added `blocked_by` or `blocking` from its own task;
+  `ask_planning_writes.go`) and
   `propose_plan`, on its own task while its request is
-  pending; every other ask tool is refused at the call.
+  pending (`store.PlanningPending` for the first two); every other ask
+  tool is refused at the call.
   `edit_description` writes the task's description at once, as the web
   app's `editDescription` (`store.EditTaskDescription`, its editor and
   transcript author the ask's agent), through the worker's

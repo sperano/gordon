@@ -97,6 +97,12 @@ func TestPlanRequestAnsweredWithAPlan(t *testing.T) {
 	if ok, err := ws.PlanningPostable(ctx, transcriptTask, "r1"); err != nil || !ok {
 		t.Fatalf("postable %v, %v; want the waiting request", ok, err)
 	}
+	if ok, err := ws.PlanningPending(ctx, transcriptTask, "r1"); err != nil || !ok {
+		t.Fatalf("pending %v, %v; want the waiting request", ok, err)
+	}
+	if ok, err := ws.PlanningPending(ctx, transcriptTask, "r0"); err != nil || ok {
+		t.Fatalf("pending %v, %v; want another request refused", ok, err)
+	}
 	if err := ws.MarkPlanning(ctx, transcriptTask, "r1"); err != nil {
 		t.Fatal(err)
 	}
@@ -159,6 +165,9 @@ func TestCancelledPlanningArchivesTheLateReply(t *testing.T) {
 	expectPlanning(t, ws, "r1", route.PlanningSuperseded, route.PlanningReasonCancelled)
 	if ok, err := ws.PlanningPostable(ctx, transcriptTask, "r1"); err != nil || ok {
 		t.Errorf("postable %v, %v; want the cancelled request refused", ok, err)
+	}
+	if ok, err := ws.PlanningPending(ctx, transcriptTask, "r1"); err != nil || ok {
+		t.Errorf("pending %v, %v; want the cancelled request refused", ok, err)
 	}
 	if _, err := ws.ProposePlan(ctx, transcriptTask, taskRevision("Late"), planAuthor, "r1"); !errors.Is(err,
 		store.ErrPlanningSuperseded) {

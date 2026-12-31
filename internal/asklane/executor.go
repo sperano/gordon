@@ -137,8 +137,10 @@ type Executor struct {
 }
 
 // AskTokens mints the token of an ask's turn (mcp.Keyring.MintTurn): a
-// planning request's planning token, which reads, moves a misfiled task
-// and proposes the task's plan, nothing else (planning.go); any other
+// planning request's planning token, which reads, moves a misfiled task,
+// files a task the owner asks for and adds its blocking relation while
+// the request is pending, and proposes the task's plan, nothing else
+// (planning.go); any other
 // ask's own token, tied to the ask (its request key) and accepted only
 // while it is delivered and unanswered, which reads every task and
 // creates and updates tasks, and sends the owner's commands when it names

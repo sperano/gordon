@@ -21,6 +21,9 @@ import (
 // create_task and set_relation are the others: the owner may ask any
 // turn, planning included, to file a task (a prerequisite in another
 // project, a follow-up) and relate it, which implements nothing either.
+// Both run only while the request is pending (planningWrite), and
+// set_relation only adds a blocker from the planned task
+// (planningRelation).
 var planToolNames = []string{ToolGetTask, ToolReadTranscript, ToolListRelations, ToolListSubtasks,
 	ToolListAttachments, ToolGetAttachment, ToolSetRelation, ToolMoveTask, ToolCreateTask, ToolGitHubRateLimits,
 	ToolGetRequestStatus, ToolListAgents, ToolSearchTasks, ToolUsageReport, ToolProposePlan}
@@ -79,7 +82,9 @@ func planOf(ctx context.Context) string {
 }
 
 // planRunners are a planning token's tools: the ask's that planToolNames
-// names, and a refusal for each other ask tool.
+// names, create_task and set_relation only while the request is pending
+// (planningWrite) and set_relation narrowed (planningRelation), and a
+// refusal for each other ask tool.
 func (s *Server) planRunners() map[string]runner {
 	out := s.askRunners()
 	for name := range out {
@@ -87,6 +92,8 @@ func (s *Server) planRunners() map[string]runner {
 			out[name] = refusePlanning(name)
 		}
 	}
+	out[ToolCreateTask] = s.planningWrite(out[ToolCreateTask])
+	out[ToolSetRelation] = s.planningWrite(planningRelation(out[ToolSetRelation]))
 	return out
 }
 
