@@ -115,6 +115,7 @@ describe('default agent settings', () => {
 	it("names the agent each global default's none resolves to", async () => {
 		await mount(page({ global: globalSettings({ defaultVariant: 'gpt-sol' }) }));
 		expect(options('Global implementation agent')[0]).toBe('[Configuration default (gpt-sol)]');
+		expect(help('Global implementation agent')).toMatch(/ None: the project's auto-assign agent, else gpt-sol\.$/);
 		expect(options('Global chat agent')[0]).toBe("[None: each project's ask Session]");
 		expect(options('Global planning agent')[0]).toBe("[None: each project's ask Session]");
 	});
