@@ -1,0 +1,73 @@
+{
+  "description": "The requeue a done blocker asks for, of a task waiting on the owner (its run ended before it was blocked), posts the blocker-done notice naming the blocker and starts nothing; its status stays.",
+  "delivery": {
+    "source": "task",
+    "body": {
+      "event_name": "task.updated",
+      "data": {
+        "task": {
+          "id": 4111,
+          "project_id": 3
+        },
+        "gordon": {
+          "requeue": "task/updated/5000/955d8197e249d3af80fad3b548c6cb5b",
+          "depth": 1,
+          "blocker": 5000
+        }
+      }
+    },
+    "headers": {
+      "X-Gordon-Synthetic": "requeue"
+    }
+  },
+  "state": {
+    "task": {
+      "id": 4111,
+      "project_id": 3,
+      "done": false,
+      "assignees": [
+        "claude-opus"
+      ],
+      "relations": {
+        "blocked_by": [
+          {
+            "id": 5000,
+            "project_id": 3,
+            "done": true
+          }
+        ]
+      },
+      "gordon_only": true
+    }
+  },
+  "ledger": {
+    "tasks": [
+      {
+        "task_id": 4111,
+        "status": "waiting_on_you"
+      }
+    ]
+  },
+  "expect": {
+    "outcome": "act",
+    "delivery_key": "task/updated/4111/b2739901e7aa0382fdd4b7ad0dd7ea9f",
+    "request_key": "task/4111",
+    "families": [
+      {
+        "family": "task-implement",
+        "project": "hollingsworth",
+        "outcome": "act",
+        "reason": "blocker-done",
+        "actions": [
+          {
+            "key": "post-notice:task/4111:blocker-done:5000",
+            "kind": "post-notice",
+            "target": "task/4111",
+            "value": "blocker-done",
+            "detail": "5000"
+          }
+        ]
+      }
+    ]
+  }
+}

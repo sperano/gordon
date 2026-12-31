@@ -183,13 +183,14 @@ func reviewRequests(dec route.Decision) []Delivery {
 }
 
 // requeues are the synthetic deliveries a decision asks for, each naming
-// the delivery that asked. A requeue of a task id the router would refuse
+// the delivery that asked (and the done blocker, for a task it blocked). A requeue of a task id the router would refuse
 // (from relation data) is skipped: retrying the decision cannot fix
 // it.
 func requeues(dec route.Decision) []Delivery {
 	out := make([]Delivery, 0, len(dec.Requeue))
 	for _, q := range dec.Requeue {
-		d, err := TaskUpdate(q.TaskID, q.ProjectID, event.Synthetic{Requeue: dec.DeliveryKey, Depth: q.Depth})
+		d, err := TaskUpdate(q.TaskID, q.ProjectID, event.Synthetic{Requeue: dec.DeliveryKey, Depth: q.Depth,
+			Blocker: q.Blocker})
 		if err == nil {
 			out = append(out, d)
 		}

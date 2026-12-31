@@ -115,7 +115,8 @@ func (r Router) unconfiguredDone(ev event.Event, st State) Decision {
 // agentStart decides a task's implementation run
 // (taskspawners.yaml): the start a task waits to make for its blockers,
 // decided again on each update (waitingStart); a start command decides
-// every other start (cmdStart). Eligible from the task row's status and
+// every other start (cmdStart). A task waiting for no start is told its
+// last blocker is done instead (blockerDone). Eligible from the task row's status and
 // the fresh task, and waiting while a task blocking it is open; a
 // dispatched run is announced once submitted. An ops task's waiting
 // start is the owner's (cmdStart refuses any other), so it runs its
@@ -124,7 +125,9 @@ func (r Router) agentStart(proj profile.Project, ev event.Event, fresh event.Tas
 	family, mode, refused := r.startMode(proj, fresh)
 	fd := r.family(family, proj.Name)
 	if !fresh.Done && !waitingStart(fresh, status) {
-		fd.Outcome, fd.Reason = Ignore, ReasonNoStartWaiting
+		if !r.blockerDone(&fd, ev, fresh, led, status) {
+			fd.Outcome, fd.Reason = Ignore, ReasonNoStartWaiting
+		}
 		return fd
 	}
 	if b := r.startBlocker(fresh); b != nil {

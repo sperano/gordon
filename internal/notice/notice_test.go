@@ -75,6 +75,9 @@ func TestTextsGolden(t *testing.T) {
 			Project: "gordon"}}),
 		"subtasks_settled": SettledText("claude-opus", []Settled{{TaskID: 40, Title: "A & B", Mode: "do",
 			Outcome: "done"}, {Title: "C", Mode: "do", Outcome: "rejected"}}),
+		// Gordon's own: a blocked task waiting for no start, its last
+		// blocker done.
+		"blocker_done": c.BlockerDoneText(sub),
 	}
 	for key, got := range cases {
 		if w := want(t, l, key); got != w {

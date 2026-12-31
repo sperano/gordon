@@ -143,7 +143,9 @@ labels, ntfy and auto-merge.
   linked task (its row's agent, else the project's default agent) and never
   from the pull request's labels; the task lifecycle families, decided on
   Gordon's own task update (source `task`) of a task it changed (the start a
-  queued task still waits to make and its start notice, the
+  queued task still waits to make and its start notice,
+  the blocker-done notice of a task waiting on you or in the backlog
+  whose last blocker a requeue reports done (it starts nothing), the
   done cleanup that closes a task marked done (its live runs cancelled), each decided from the
   task row's status and never from a label of Gordon's state, which it
   neither reads nor writes (`in progress`, `action-needed`, `queued`),

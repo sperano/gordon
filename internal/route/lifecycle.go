@@ -88,8 +88,9 @@ func (r Router) doneClose(proj profile.Project, t event.Task, led Ledger) (Famil
 
 // requeues are the related tasks whose decision a change of t may move
 // (subtask_chain.on_update): its parents' chains and, when t is done,
-// each task it blocked, which a blocker getting done notifies of nothing.
-// Only tasks of configured projects; never past MaxRequeueDepth.
+// each task it blocked, which a blocker getting done notifies of nothing
+// else; that requeue names t as its Blocker. Only tasks of configured
+// projects; never past MaxRequeueDepth.
 func (r Router) requeues(ev event.Event, t event.Task) []Requeue {
 	depth := 0
 	if s := ev.OnTask.Synthetic; s != nil {
@@ -98,17 +99,23 @@ func (r Router) requeues(ev event.Event, t event.Task) []Requeue {
 	if depth >= MaxRequeueDepth {
 		return nil
 	}
-	related := slices.Clone(t.Relations.Parents)
-	if t.Done && depth == 0 {
-		related = append(related, t.Relations.Blocking...)
-	}
 	var out []Requeue
-	for _, rel := range related {
+	add := func(rel event.Related, blocker int64) {
 		if _, ok := r.Config.Project(rel.ProjectID); !ok || rel.ID == t.ID {
-			continue
+			return
 		}
-		if !slices.ContainsFunc(out, func(q Requeue) bool { return q.TaskID == rel.ID }) {
-			out = append(out, Requeue{TaskID: rel.ID, ProjectID: rel.ProjectID, Depth: depth + 1})
+		if i := slices.IndexFunc(out, func(q Requeue) bool { return q.TaskID == rel.ID }); i >= 0 {
+			out[i].Blocker = max(out[i].Blocker, blocker)
+			return
+		}
+		out = append(out, Requeue{TaskID: rel.ID, ProjectID: rel.ProjectID, Depth: depth + 1, Blocker: blocker})
+	}
+	for _, rel := range t.Relations.Parents {
+		add(rel, 0)
+	}
+	if t.Done && depth == 0 {
+		for _, rel := range t.Relations.Blocking {
+			add(rel, t.ID)
 		}
 	}
 	return out

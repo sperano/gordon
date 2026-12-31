@@ -187,7 +187,7 @@ func (e *Executor) chainText(ctx context.Context, a action.Action, parent int64)
 		return e.cycleText(ctx, a)
 	case notice.PROverlap, notice.MergeHeld:
 		return e.overlapText(ctx, a)
-	case notice.ChainStarted, notice.ChainWaiting, notice.ChainStopped:
+	case notice.ChainStarted, notice.ChainWaiting, notice.ChainStopped, notice.BlockerDone:
 	default:
 		return "", outcome.Permanent(fmt.Errorf("no text for notice kind %q", a.Value))
 	}
@@ -204,6 +204,8 @@ func (e *Executor) chainText(ctx context.Context, a action.Action, parent int64)
 		return c.WaitingText(eventTask(t)), nil
 	case notice.ChainStopped:
 		return c.StoppedText(eventTask(t)), nil
+	case notice.BlockerDone:
+		return c.BlockerDoneText(eventTask(t)), nil
 	}
 	return c.StartedText(eventTask(t)), nil
 }

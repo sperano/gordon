@@ -79,9 +79,12 @@ func (c TaskComment) ReactedBy(value, user string) bool {
 // Reconcile the reconciler's pass that found the task (the complete
 // parents' sweep; the deleted Vikunja reconciliation's, kept so a
 // delivery it queued still decodes). Depth
-// bounds the requeue fan-out (route.MaxRequeueDepth).
+// bounds the requeue fan-out (route.MaxRequeueDepth). Blocker is the
+// task whose getting done asked for the requeue (0 for any other), which
+// the decision checks against the fresh task's relations.
 type Synthetic struct {
 	Requeue   string `json:"requeue,omitempty"`
 	Reconcile string `json:"reconcile,omitempty"`
 	Depth     int    `json:"depth"`
+	Blocker   int64  `json:"blocker,omitempty"`
 }

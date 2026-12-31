@@ -230,3 +230,30 @@ func TestStartNoticeStyles(t *testing.T) {
 		})
 	}
 }
+
+// TestBlockerDoneNotice: the blocker-done notice is recorded on the
+// blocked task and links the blocker its detail names, read fresh (in
+// another project too); a detail that names no task id fails for good.
+func TestBlockerDoneNotice(t *testing.T) {
+	f := newFake(t)
+	f.put(Task{ID: 50, ProjectID: 3, Title: "Dependent"})
+	f.put(Task{ID: 44, ProjectID: 4, Title: "Blocker"})
+	ex := executor(f, nil)
+	ex.Links = gordonLinks
+	a := action.Notice(action.Task(50), notice.BlockerDone, "44")
+	if err := ex.Execute(ctx, a); err != nil {
+		t.Fatal(err)
+	}
+	const want = "THE COAST IS CLEAR: [\\#44 Blocker](https://gordon.example/tasks/44) IS DONE, AND NOTHING " +
+		"BLOCKS THIS TASK NOW. IT WASN'T WAITING TO START, SO I STARTED NOTHING. START IT WHEN YOU'RE READY."
+	if cs := f.posts(50); len(cs) != 1 || cs[0].Comment != want {
+		t.Fatalf("comments %+v, want the blocker-done notice", cs)
+	}
+	if got := f.thread.recorded(50); len(got) != 1 || got[0].Key != "post-notice:task/50:blocker-done:44" {
+		t.Errorf("recorded %+v, want the notice under its key", got)
+	}
+	err := ex.Execute(ctx, action.Notice(action.Task(50), notice.BlockerDone, "x"))
+	if !outcome.IsPermanent(err) {
+		t.Errorf("a detail naming no task: %v, want a permanent failure", err)
+	}
+}
