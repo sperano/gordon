@@ -125,7 +125,7 @@ func (r Router) agentStart(proj profile.Project, ev event.Event, fresh event.Tas
 	family, mode, refused := r.startMode(proj, fresh)
 	fd := r.family(family, proj.Name)
 	if !fresh.Done && !waitingStart(fresh, status) {
-		if !r.blockerDone(&fd, ev, fresh, led, status) {
+		if !r.blockerDone(&fd, ev, fresh, led, status, refused) {
 			fd.Outcome, fd.Reason = Ignore, ReasonNoStartWaiting
 		}
 		return fd

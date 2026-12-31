@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/sperano/gordon/internal/event"
+	"github.com/sperano/gordon/internal/profile"
 	"github.com/sperano/gordon/internal/replay"
 	"github.com/sperano/gordon/internal/route"
 	"github.com/sperano/gordon/internal/run"
@@ -69,7 +70,8 @@ func TestBlockerDoneNoticesAWaitingTask(t *testing.T) {
 // no blocker-done notice: a start waiting for its blockers starts, as it
 // did; a blocker still open, a requeue naming no blocker or a blocker the
 // fresh task does not hold done, a task done, archived, under way, in
-// review or a chain parent (its chain moves on by itself) say nothing.
+// review, a chain parent (its chain moves on by itself), labelled
+// no-agent or with no agent assignee (no start would run it) say nothing.
 func TestBlockerDoneNoticeOnlyWhenNothingBlocks(t *testing.T) {
 	r := router()
 	done := event.Related{ID: 7, ProjectID: 136, Done: true}
@@ -78,6 +80,10 @@ func TestBlockerDoneNoticeOnlyWhenNothingBlocks(t *testing.T) {
 	closed.Done = true
 	chain := blockedBy(136, done)
 	chain.Labels = []string{"chain"}
+	noAgent := blockedBy(136, done)
+	noAgent.Labels = []string{"no-agent"}
+	unassigned := blockedBy(136, done)
+	unassigned.Assignees = nil
 	archived := waiting
 	archived.Archived = []int64{5}
 	cases := []struct {
@@ -107,6 +113,8 @@ func TestBlockerDoneNoticeOnlyWhenNothingBlocks(t *testing.T) {
 		{"in review", blockerRequeue(t, 136), blockedBy(136, done), rowStatus(route.StatusReview),
 			route.Ignore, route.ReasonNoStartWaiting},
 		{"a chain parent", blockerRequeue(t, 136), chain, waiting, route.Ignore, route.ReasonNoStartWaiting},
+		{"labelled no-agent", blockerRequeue(t, 136), noAgent, waiting, route.Ignore, route.ReasonNoStartWaiting},
+		{"no agent assignee", blockerRequeue(t, 136), unassigned, waiting, route.Ignore, route.ReasonNoStartWaiting},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -115,6 +123,42 @@ func TestBlockerDoneNoticeOnlyWhenNothingBlocks(t *testing.T) {
 			expectFamily(t, fd, run.TaskImplement, c.outcome, c.reason)
 			if slices.Contains(keys(fd.Actions), blockerDoneKey) {
 				t.Errorf("actions %v, want no blocker-done notice", keys(fd.Actions))
+			}
+		})
+	}
+}
+
+// TestBlockerDoneNoticeOnAnOpsTask: a waiting ops task whose target
+// covers its project gets the blocker-done notice like any other; one
+// whose target is unknown or does not cover its project, which no start
+// would run, says nothing.
+func TestBlockerDoneNoticeOnAnOpsTask(t *testing.T) {
+	const opsKey = "post-notice:task/5:blocker-done:8"
+	cases := []struct {
+		name    string
+		tk      *event.Task
+		outcome route.Outcome
+		reason  string
+		want    []string
+	}{
+		{"target covers the project", opsFresh(hollingsworthID, profile.TargetCluster),
+			route.Act, route.ReasonBlockerDone, []string{opsKey}},
+		{"target does not cover the project", opsFresh(vigieID, profile.TargetCluster),
+			route.Ignore, route.ReasonNoStartWaiting, nil},
+		{"no target", opsFresh(hollingsworthID, ""), route.Ignore, route.ReasonNoStartWaiting, nil},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			req := synthetic(t, opsTask, c.tk.ProjectID,
+				map[string]any{"requeue": "task/updated/8/x", "depth": 1, "blocker": doneBlockerID})
+			d := opsRouter().DecideAuthenticated(req, route.State{Task: c.tk}, rowStatus(route.StatusWaitingOnYou))
+			fd := d.Families[0]
+			expectFamily(t, fd, run.TaskImplement, c.outcome, c.reason)
+			if got := keys(fd.Actions); !slices.Equal(got, c.want) {
+				t.Errorf("actions %v, want %v", got, c.want)
+			}
+			if len(fd.Runs) != 0 || d.StatusChange != nil {
+				t.Errorf("runs %+v, status change %+v: want none", fd.Runs, d.StatusChange)
 			}
 		})
 	}

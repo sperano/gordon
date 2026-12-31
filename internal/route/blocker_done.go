@@ -23,13 +23,16 @@ var blockerDoneStatuses = []string{StatusWaitingOnYou, StatusBacklog}
 // notice of the blocker whose getting done requeued it (the requeue's
 // Blocker), once nothing blocks it any more. The fresh task decides: the
 // blocker must be among its blockers and done, and none of them open.
-// A chain parent's chain moves on by itself (chain), an archived task
-// moves no more. The notice's key names the blocker, so a requeue decided
+// The notice invites a start, so a task no start would run says nothing:
+// one startBlocker holds (done, no-agent, a chain parent, whose chain
+// moves on by itself, no agent assignee) or startMode refused (an ops
+// target unknown or not covering its project). An archived task moves
+// no more. The notice's key names the blocker, so a requeue decided
 // twice posts it once. It reports whether it posted.
-func (r Router) blockerDone(fd *FamilyDecision, ev event.Event, t event.Task, led Ledger, status string) bool {
+func (r Router) blockerDone(fd *FamilyDecision, ev event.Event, t event.Task, led Ledger, status, refused string) bool {
 	s := ev.OnTask.Synthetic
-	if s == nil || s.Blocker <= 0 || t.Done || !slices.Contains(blockerDoneStatuses, status) ||
-		led.TaskArchived(t.ID) || t.HasLabel(r.Config.Policy.ChainLabel) || len(t.OpenBlockers()) > 0 {
+	if s == nil || s.Blocker <= 0 || refused != "" || r.startBlocker(t) != nil ||
+		!slices.Contains(blockerDoneStatuses, status) || led.TaskArchived(t.ID) || len(t.OpenBlockers()) > 0 {
 		return false
 	}
 	if !slices.ContainsFunc(t.Relations.BlockedBy, func(b event.Related) bool { return b.ID == s.Blocker && b.Done }) {
