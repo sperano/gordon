@@ -80,10 +80,7 @@ func TestAuthenticateRefusesForgedAskForTokens(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	as, err := k.MintAskAs(2080, "claude-opus")
-	if err != nil {
-		t.Fatal(err)
-	}
+	as := legacyAskAs
 	mac, planMAC, asMAC := token[len(token)-macLength:], plan[len(plan)-macLength:], as[len(as)-macLength:]
 	for name, forged := range map[string]string{
 		"other request":          "gmcp1_ask-2080_" + enc("claude-opus|web-r2") + "_" + mac,

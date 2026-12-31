@@ -17,7 +17,7 @@ import (
 func withCreateTask(t *testing.T, subs bool) (*fixture, *fakeCommands) {
 	t.Helper()
 	f, cmds := withCommands(t)
-	reads := Reads{Store: f.store, Commands: cmds,
+	reads := Reads{Store: f.store, Asks: liveAsks(), Commands: cmds,
 		Projects: func(name string) bool { return name == "gordon" || name == "vigie" }}
 	if subs {
 		reads.Subtasks = &fakeSubtasks{run: "vik-7-gordon-impl-opus-retry2"}

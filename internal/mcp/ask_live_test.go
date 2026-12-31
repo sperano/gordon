@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"reflect"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -87,20 +88,15 @@ func TestAskTokenRefusedOnceItsAskIsOver(t *testing.T) {
 	}
 }
 
-// TestOtherTokensAskNoAskState: a task token, an ask token not tied to
-// its ask and a planning token are served without the store being asked.
+// TestOtherTokensAskNoAskState: a task token and a planning token are
+// served without the store being asked.
 func TestOtherTokensAskNoAskState(t *testing.T) {
 	k := keyring(t)
-	as, err := k.MintAskAs(ownTask, "claude-opus")
-	if err != nil {
-		t.Fatal(err)
-	}
 	plan, err := k.MintPlan(ownTask, "claude-opus", "k1")
 	if err != nil {
 		t.Fatal(err)
 	}
-	for name, token := range map[string]string{"task": k.Mint(ownTask), "ask": k.MintAsk(ownTask),
-		"agent-bound ask": as, "planning": plan} {
+	for name, token := range map[string]string{"task": k.Mint(ownTask), "planning": plan} {
 		f := newFixture(t)
 		asks := &fakeAsks{}
 		f.server.reads.Asks = asks
@@ -137,5 +133,21 @@ func TestAskStateReadInTheSlot(t *testing.T) {
 	}
 	if len(f.server.slots) != 0 || len(f.server.inFlight) != 0 {
 		t.Errorf("slot not freed: %d shared, %v per token", len(f.server.slots), f.server.inFlight)
+	}
+}
+
+// TestDeterministicAskTokensRefused: the MCP server answers the ask
+// tokens Gordon minted before they were tied to their ask unauthorized,
+// whatever the ask states say, without asking them.
+func TestDeterministicAskTokensRefused(t *testing.T) {
+	id := strconv.FormatInt(ownTask, 10)
+	for name, token := range map[string]string{"ask": legacyAskOf(id), "agent-bound ask": legacyAskAsOf(id)} {
+		f := newFixture(t)
+		asks := liveAsks()
+		f.server.reads.Asks = asks
+		code, body := f.postAs(token, strings.NewReader(listTools))
+		if code != http.StatusUnauthorized || strings.TrimSpace(body) != errAuth || len(asks.claims) != 0 {
+			t.Errorf("%s: %d %q, asked %+v; want unauthorized, the store not asked", name, code, body, asks.claims)
+		}
 	}
 }

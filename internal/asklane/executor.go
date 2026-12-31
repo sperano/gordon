@@ -112,9 +112,10 @@ type Executor struct {
 	// request's value.
 	Now   func() time.Time
 	NewID func() string
-	// Tokens mints the ask token each message carries, which the Session
-	// reads the task with through Gordon's MCP server (nil: no token, and
-	// the message names none).
+	// Tokens mints the token of each ask's turn, which the Session pulls
+	// from the session store's ask-token route and reads the task with
+	// through Gordon's MCP server; the message never carries it (nil: no
+	// token, and the message says none is handed over).
 	Tokens AskTokens
 	// Author is the hold notices' author, Gordon's service user
 	// (policy service_user).

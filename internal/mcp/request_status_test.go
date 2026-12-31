@@ -48,7 +48,7 @@ func (f *fakeRequests) CommandProgress(_ context.Context, keys []string) (store.
 func withRequests(t *testing.T, reqs RequestStatusReader) *fixture {
 	t.Helper()
 	f := newFixture(t)
-	f.server = New(keyring(t), Reads{Store: f.store, Requests: reqs}, "abc123",
+	f.server = New(keyring(t), Reads{Store: f.store, Asks: liveAsks(), Requests: reqs}, "abc123",
 		func(tool, result string) { f.observed = append(f.observed, tool+"/"+result) },
 		slog.New(slog.NewTextHandler(io.Discard, nil)))
 	return f
@@ -147,7 +147,7 @@ func TestGetRequestStatusRefusesCreateTask(t *testing.T) {
 		reqs := &fakeRequests{}
 		f := withRequests(t, reqs)
 		if ask {
-			f.token = keyring(t).MintAsk(ownTask)
+			f.token = askToken(t, ownTask)
 		}
 		a := f.rpc("tools/call", `{"name":"get_request_status","arguments":{"tool":"create_task","request_id":"r1"}}`)
 		if a.Error == nil || a.Error.Code != codeInvalidParams || a.Error.Message != want || len(reqs.asked) != 0 {

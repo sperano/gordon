@@ -17,7 +17,7 @@ import (
 func newAskFixture(t *testing.T) *fixture {
 	t.Helper()
 	f := newFixture(t)
-	f.token = keyring(t).MintAsk(ownTask)
+	f.token = askToken(t, ownTask)
 	return f
 }
 
@@ -261,7 +261,7 @@ func TestAskTokenRefusesTheOtherTools(t *testing.T) {
 // ids from and projects to move to) with the own task's ask token.
 func withAskCommands(t *testing.T) (*fixture, *fakeCommands) {
 	f, cmds := withMoves(t)
-	f.token = keyring(t).MintAsk(ownTask)
+	f.token = askToken(t, ownTask)
 	return f, cmds
 }
 

@@ -292,7 +292,7 @@ func TestProposalToolsNeedAnAskNamingItsAgent(t *testing.T) {
 	subs.have = ownProposals
 	k := keyring(t)
 	for _, c := range proposalCases {
-		f.token = k.MintAsk(ownTask)
+		f.token = askToken(t, ownTask)
 		if got := f.callError(c.tool, `{}`); got != errNotAsk {
 			t.Errorf("%s, ask without agent: %q, want %q", c.tool, got, errNotAsk)
 		}

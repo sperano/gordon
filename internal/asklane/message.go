@@ -27,35 +27,39 @@ func (e *Executor) markDelivered(ctx context.Context, q ask) error {
 	return nil
 }
 
-// turnToken is the token of q's turn (AskTokens), "" without Tokens or
-// when none can be minted (a planning request's agent that is no agent
-// name, a request key that is no command key): the message then names
-// none, never a token granting more than the turn's.
-func (e *Executor) turnToken(q ask) string {
+// hasTurnToken reports whether q's turn has a token (AskTokens) the
+// Session can pull from the session store's ask-token route: not without
+// Tokens, nor when none can be minted (a planning request's agent that is
+// no agent name, a request key that is no command key). The message never
+// carries the token itself: what the model reads ends in the Session's
+// logs, which outlive the turn.
+func (e *Executor) hasTurnToken(q ask) bool {
 	if e.Tokens == nil {
-		return ""
+		return false
 	}
-	token, err := e.Tokens.MintTurn(mcp.Turn{Task: q.spec.Task, Variant: q.spec.Variant, Request: q.request,
+	_, err := e.Tokens.MintTurn(mcp.Turn{Task: q.spec.Task, Variant: q.spec.Variant, Request: q.request,
 		Planning: q.plan != ""})
-	if err != nil {
-		return ""
-	}
-	return token
+	return err == nil
 }
 
 // askHeader opens every ask's message, a project chat's included: the
-// Session's UserPromptSubmit hook (Hollingsworth's ask_token.py) reads the
-// ask token only after a first line opening `Ask from the owner on Gordon
+// Session's UserPromptSubmit hook (Hollingsworth's ask_token.py) pulls the
+// turn's token only for a first line opening `Ask from the owner on Gordon
 // task <id> "` (DEPLOYMENT.md "Ask token"). The parenthesis names the
-// project and the ask's request key, with which the Session pulls the
-// turn's token from the session store's ask-token route; it stays on the
-// first line, whose end the hook does not read, since the deployed hook
-// reads the second line whole.
+// project and the ask's request key, with which the hook pulls the token
+// from the session store's ask-token route.
 const askHeader = "Ask from the owner on Gordon task %d %q (project %s, ask %s)"
 
 // chatHeader follows askHeader in a project chat's message.
 const chatHeader = ", sent in the project's chat, about no task in particular: this task is the chat's " +
 	"thread, whose earlier turns read_transcript reads"
+
+// tokenLine is the second line of a message whose turn has a token
+// (hasTurnToken): a fixed text naming the task's Gordon id, never the
+// token, which the Session's hook pulls and hands to its gordon MCP
+// server.
+const tokenLine = "Read it with the gordon MCP tools (task_id %d); the Session's hook hands this ask's token " +
+	"to the gordon server."
 
 // conversationLine is the third line of a task's ask (not a project
 // chat's) carrying a token: the task's Claude Code session id
@@ -76,18 +80,19 @@ const askFirstPrompt = "The owner created this task from the text below and aske
 
 // Message is what the Session receives for an ask: the task it is about,
 // by its Gordon id gordonID (the task_id of Gordon's MCP tools), the
-// ask's request key request, the turn's token that reads it (when there
-// is one), the task's conversation (with
-// a token), an ask-first task's first ask its instructions
+// ask's request key request, when the turn has a token (withToken) the
+// line saying the Session's hook hands it over (tokenLine, never the
+// token) and the task's conversation, an ask-first task's first ask its
+// instructions
 // (askFirstPrompt), a planning request its own (route.PlanText), then the
 // owner's text.
 //
 // A project chat's ask (spec.Chat) is about no task: its header goes on to
 // say so, naming the chat task as the thread that holds the earlier turns,
 // and it names no conversation (the chat keeps the Session's shared one).
-// It still opens like every ask's (askHeader): the Session's hook hands the
-// token to its gordon MCP server only from a first line opening so.
-func Message(spec route.AskSpec, gordonID int64, request, token string) string {
+// It still opens like every ask's (askHeader): the Session's hook pulls
+// the token only for a first line opening so.
+func Message(spec route.AskSpec, gordonID int64, request string, withToken bool) string {
 	header := fmt.Sprintf(askHeader, gordonID, spec.Title, spec.Project, request)
 	if spec.Chat {
 		header += chatHeader
@@ -99,11 +104,10 @@ func Message(spec route.AskSpec, gordonID int64, request, token string) string {
 	case spec.AskFirst:
 		text = askFirstPrompt + "\n\n" + text
 	}
-	if token == "" {
+	if !withToken {
 		return header + ":\n\n" + text
 	}
-	msg := fmt.Sprintf("%s.\nRead it with the gordon MCP tools (task_id %d), with this ask's token as "+
-		"`Authorization: Bearer %s`", header, gordonID, token)
+	msg := header + ".\n" + fmt.Sprintf(tokenLine, gordonID)
 	if !spec.Chat {
 		msg += "\n" + fmt.Sprintf(conversationLine, session.ID(gordonID))
 	}

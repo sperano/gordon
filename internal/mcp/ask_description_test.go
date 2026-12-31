@@ -55,7 +55,7 @@ func descriptionFixture(t *testing.T) (*fixture, *fakeEditor) {
 	t.Helper()
 	f := newFixture(t)
 	ed := &fakeEditor{}
-	f.server = New(keyring(t), Reads{Store: f.store, Descriptions: ed}, "abc123",
+	f.server = New(keyring(t), Reads{Store: f.store, Asks: liveAsks(), Descriptions: ed}, "abc123",
 		func(tool, result string) { f.observed = append(f.observed, tool+"/"+result) },
 		slog.New(slog.NewTextHandler(io.Discard, nil)))
 	f.token = askAsToken(t)
@@ -175,7 +175,7 @@ func TestEditDescriptionRefusesBadArguments(t *testing.T) {
 func TestEditDescriptionNeedsAnAskNamingItsAgent(t *testing.T) {
 	f, ed := descriptionFixture(t)
 	k := keyring(t)
-	f.token = k.MintAsk(ownTask)
+	f.token = askToken(t, ownTask)
 	if got := f.callError(ToolEditDescription, `{"description":"x"}`); got != errNotAsk {
 		t.Errorf("ask without agent: %q, want %q", got, errNotAsk)
 	}

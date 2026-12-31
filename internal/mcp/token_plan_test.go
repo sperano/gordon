@@ -62,7 +62,7 @@ func TestAuthenticateRefusesForgedPlanTokens(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	ask, err := k.MintAskAs(2080, "claude-opus")
+	ask, err := k.MintAskFor(2080, "claude-opus", "web-r1")
 	if err != nil {
 		t.Fatal(err)
 	}

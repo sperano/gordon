@@ -524,12 +524,13 @@ func TestAskWaitsForTheTaskRow(t *testing.T) {
 	}
 }
 
-// fakeTokens mints "plan-<task>-<variant>-<request>" for a planning
-// request, recorded as "plan:<task>/<variant>/<request>", refusing a
-// variant with a space as MintPlan refuses one that is no agent name;
-// "tok-<task>-<variant>-<request>" for any other ask, recorded as
-// "<task>/<variant>/<request>", refusing it when fail is set (a request
-// key that is no command key).
+// fakeTokens mints "gmcp1_ask-<task>_plan-<variant>-<request>" for a
+// planning request, recorded as "plan:<task>/<variant>/<request>",
+// refusing a variant with a space as MintPlan refuses one that is no agent
+// name; "gmcp1_ask-<task>_tok-<variant>-<request>" for any other ask,
+// recorded as "<task>/<variant>/<request>", refusing it when fail is set
+// (a request key that is no command key). Its tokens open like real ones,
+// so a message carrying one is caught (tokenPrefix).
 type fakeTokens struct {
 	minted []string
 	fail   bool
@@ -542,25 +543,29 @@ func (f *fakeTokens) MintTurn(t mcp.Turn) (string, error) {
 			return "", errors.New("no agent name")
 		}
 		f.minted = append(f.minted, "plan:"+id+"/"+t.Variant+"/"+t.Request)
-		return "plan-" + id + "-" + t.Variant + "-" + t.Request, nil
+		return tokenPrefix + id + "_plan-" + t.Variant + "-" + t.Request, nil
 	}
 	if f.fail {
 		return "", errors.New("no command key")
 	}
 	f.minted = append(f.minted, id+"/"+t.Variant+"/"+t.Request)
-	return "tok-" + id + "-" + t.Variant + "-" + t.Request, nil
+	return tokenPrefix + id + "_tok-" + t.Variant + "-" + t.Request, nil
 }
+
+// tokenPrefix opens every ask and planning token (mcp.AskTokenPrefix
+// after the scheme's): no message the Session receives holds it.
+const tokenPrefix = "gmcp1_ask-"
 
 // task2077Session is session.ID(2077), computed outside Go (Python's
 // uuid.uuid5 of the id's namespace and name).
 const task2077Session = "a0655e7f-1889-55c6-8c78-40740c002fd6"
 
-// TestAskCarriesItsToken: with Tokens, the message carries the token of
-// the ask's turn, minted for its Gordon id, the Session's variant and the
-// ask's request key (the value's part after the task), and the Gordon id
-// to pass as task_id; a token that cannot be minted leaves the message
-// without one.
-func TestAskCarriesItsToken(t *testing.T) {
+// TestAskNamesItsTokenWithoutCarryingIt: with Tokens, the token of the
+// ask's turn is minted for its Gordon id, the Session's variant and the
+// ask's request key, and the message says the Session's hook hands it
+// over, naming the Gordon id to pass as task_id, never the token; a token
+// that cannot be minted leaves the message without the line.
+func TestAskNamesItsTokenWithoutCarryingIt(t *testing.T) {
 	for _, c := range []struct {
 		name   string
 		fail   bool
@@ -568,8 +573,7 @@ func TestAskCarriesItsToken(t *testing.T) {
 		minted []string
 	}{
 		{"minted", false, "Ask from the owner on Gordon task 2077 \"Fix it\" (project gordon, ask k1).\n" +
-			"Read it with the gordon MCP tools (task_id 2077), with this ask's token as `Authorization: Bearer " +
-			"tok-2077-claude-opus-k1`\n" +
+			"Read it with the gordon MCP tools (task_id 2077); the Session's hook hands this ask's token to the gordon server.\n" +
 			"This task's conversation is Claude Code session " + task2077Session + ", which its runs resume too." +
 			"\n\n/clear why?", []string{"2077/claude-opus/k1"}},
 		{"refused", true, "Ask from the owner on Gordon task 2077 \"Fix it\" (project gordon, ask k1):\n\n/clear why?",

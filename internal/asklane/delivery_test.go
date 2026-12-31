@@ -132,17 +132,16 @@ var headerAsk = regexp.MustCompile(`^Ask from the owner on Gordon task (\d+) ("(
 
 // TestHeaderNamesTheRequestKey: the first line names the ask's request
 // key after the project, past a title that quotes the same words, in a
-// task's ask and a project chat's alike; the second line stays the one
-// the deployed hook reads whole.
+// task's ask and a project chat's alike, from which the Session's hook
+// pulls the token; the second line names the task_id and no token.
 func TestHeaderNamesTheRequestKey(t *testing.T) {
-	const token = "gmcp1_ask-2077_abc-DEF_9"
 	for _, chat := range []bool{false, true} {
 		s := spec
 		if chat {
 			chatSpec(&s)
 		}
 		s.Title = `say "(project x, ask y)"`
-		lines := strings.SplitN(Message(s, 2077, "mcp-ask-start_task-r1:2", token), "\n", 3)
+		lines := strings.SplitN(Message(s, 2077, "mcp-ask-start_task-r1:2", true), "\n", 3)
 		m := headerAsk.FindStringSubmatch(lines[0])
 		if m == nil {
 			t.Fatalf("chat %v: header %q names no request key", chat, lines[0])
@@ -151,8 +150,8 @@ func TestHeaderNamesTheRequestKey(t *testing.T) {
 		if m[1] != "2077" || err != nil || title != s.Title || m[3] != "gordon" || m[4] != "mcp-ask-start_task-r1:2" {
 			t.Errorf("chat %v: header reads task %s, title %s, project %s, ask %s", chat, m[1], m[2], m[3], m[4])
 		}
-		if tok := hookTokenLine.FindStringSubmatch(lines[1]); tok == nil || tok[2] != token {
-			t.Errorf("chat %v: the hook does not read line %q", chat, lines[1])
+		if tok := hookTokenLine.FindStringSubmatch(lines[1]); tok == nil || tok[1] != "2077" {
+			t.Errorf("chat %v: second line %q is not the token line", chat, lines[1])
 		}
 	}
 }

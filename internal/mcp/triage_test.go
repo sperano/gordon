@@ -36,7 +36,7 @@ func triageFixture(t *testing.T) (*fixture, *fakeCommands) {
 	}
 	f.token = token
 	projects := func(name string) bool { return name == "gordon" || name == "hollingsworth" }
-	f.server = New(k, Reads{Store: f.store, Commands: cmds, Projects: projects}, "abc123",
+	f.server = New(k, Reads{Store: f.store, Asks: liveAsks(), Commands: cmds, Projects: projects}, "abc123",
 		func(tool, result string) { f.observed = append(f.observed, tool+"/"+result) },
 		slog.New(slog.NewTextHandler(io.Discard, nil)))
 	n := 0

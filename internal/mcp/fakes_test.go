@@ -240,6 +240,29 @@ var (
 	secondHopRow = store.TaskRow{ID: 11, Project: "gordon", Title: "M1.9", Status: store.StatusBacklog, Mode: store.ModeDo}
 )
 
+// askRequest is the request key of the ask the tests' ask tokens are
+// tied to (askToken), live in every fixture (liveAsks).
+const askRequest = "k1"
+
+// liveAsks reports every ask under way, so an ask token tied to its ask
+// is served (ask_live_test.go covers the others).
+func liveAsks() *fakeAsks { return &fakeAsks{live: true} }
+
+// askToken is the token of task's ask askRequest for a Session whose
+// variant is no agent name: it reads and writes as an ask, and sends no
+// owner's command.
+func askToken(t *testing.T, task int64) string { return askTokenAs(t, task, "") }
+
+// askTokenAs is the token of task's ask askRequest for agent's Session.
+func askTokenAs(t *testing.T, task int64, agent string) string {
+	t.Helper()
+	token, err := keyring(t).MintAskFor(task, agent, askRequest)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return token
+}
+
 func newFixture(t *testing.T) *fixture {
 	t.Helper()
 	f := &fixture{t: t,
@@ -259,7 +282,7 @@ func newFixture(t *testing.T) *fixture {
 	}
 	k := keyring(t)
 	f.token = k.Mint(ownTask)
-	f.server = New(k, Reads{Store: f.store}, "abc123",
+	f.server = New(k, Reads{Store: f.store, Asks: liveAsks()}, "abc123",
 		func(tool, result string) { f.observed = append(f.observed, tool+"/"+result) },
 		slog.New(slog.NewTextHandler(io.Discard, nil)))
 	return f

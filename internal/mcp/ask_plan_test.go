@@ -55,7 +55,7 @@ func planFixture(t *testing.T) (*fixture, *fakePlans) {
 	t.Helper()
 	f := newFixture(t)
 	plans := &fakePlans{}
-	f.server = New(keyring(t), Reads{Store: f.store, Plans: plans}, "abc123",
+	f.server = New(keyring(t), Reads{Store: f.store, Asks: liveAsks(), Plans: plans}, "abc123",
 		func(tool, result string) { f.observed = append(f.observed, tool+"/"+result) },
 		slog.New(slog.NewTextHandler(io.Discard, nil)))
 	withRoster(f, rosterDispatch(), &fakeRosterSettings{})
@@ -257,7 +257,7 @@ func TestProposePlanMapsStoreErrors(t *testing.T) {
 func TestProposePlanNeedsAnAskNamingItsAgent(t *testing.T) {
 	f, plans := planFixture(t)
 	k := keyring(t)
-	f.token = k.MintAsk(ownTask)
+	f.token = askToken(t, ownTask)
 	if got := f.callError(ToolProposePlan, `{"title":"t","brief":"b","task":{}}`); got != errNotAsk {
 		t.Errorf("ask without agent: %q, want %q", got, errNotAsk)
 	}

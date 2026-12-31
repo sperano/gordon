@@ -63,7 +63,7 @@ func TestSetPostMergeStepsCommand(t *testing.T) {
 func withSteps(t *testing.T, rules StepRules) (*fixture, *fakeSteps) {
 	f := newFixture(t)
 	steps := &fakeSteps{steps: map[int64]route.Steps{}}
-	f.server = New(keyring(t), Reads{Store: f.store, Steps: steps, StepRules: rules}, "abc123",
+	f.server = New(keyring(t), Reads{Store: f.store, Asks: liveAsks(), Steps: steps, StepRules: rules}, "abc123",
 		func(tool, result string) { f.observed = append(f.observed, tool+"/"+result) },
 		slog.New(slog.NewTextHandler(io.Discard, nil)))
 	return f, steps

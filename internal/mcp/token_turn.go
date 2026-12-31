@@ -47,9 +47,11 @@ var ErrBadProject = errors.New("session credential: no project name")
 // agent name, event.ValidAgent, or "" when the Session's variant is
 // none): gmcp1_ask-<task>_<agent|request in base64url>_<MAC>, the MAC
 // over the task, the agent and the request under askRequestMACContext.
-// It has an ask token's shape, which the Session's hook reads as one, and
-// does what MintAskAs's does (MintAsk's without an agent); Gordon accepts
-// it only while that ask is delivered and unanswered.
+// It has an ask token's shape, which the Session's hook reads as one: it
+// reads any task and creates and updates tasks (askToolNames), and with
+// an agent sends the owner's commands for the asked task, recorded as
+// agent's. Gordon accepts it only while that ask is delivered and
+// unanswered.
 func (k *Keyring) MintAskFor(task int64, agent, request string) (string, error) {
 	switch {
 	case agent != "" && !event.ValidAgent(agent):

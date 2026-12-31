@@ -24,7 +24,7 @@ func planningFixture(t *testing.T) (*fixture, *fakePlans, *fakeCommands) {
 	t.Helper()
 	f := newFixture(t)
 	plans, cmds := &fakePlans{}, &fakeCommands{}
-	f.server = New(keyring(t), Reads{Store: f.store, Plans: plans, Commands: cmds}, "abc123",
+	f.server = New(keyring(t), Reads{Store: f.store, Asks: liveAsks(), Plans: plans, Commands: cmds}, "abc123",
 		func(tool, result string) { f.observed = append(f.observed, tool+"/"+result) },
 		slog.New(slog.NewTextHandler(io.Discard, nil)))
 	withRoster(f, rosterDispatch(), &fakeRosterSettings{})

@@ -200,16 +200,13 @@ func askFor(agent, request string) func(k *mcp.Keyring) (string, error) {
 	return func(k *mcp.Keyring) (string, error) { return k.MintAskFor(task, agent, request) }
 }
 
-// TestAskRoutesTakeOtherAskTokensUnchecked: an ask token not tied to an
-// ask and a planning token reach the ask routes without the store being
-// asked.
-func TestAskRoutesTakeOtherAskTokensUnchecked(t *testing.T) {
+// TestAskRoutesTakePlanningTokensUnchecked: a planning token reaches the
+// ask routes without the store being asked.
+func TestAskRoutesTakePlanningTokensUnchecked(t *testing.T) {
 	f := newFixture(t)
-	for name, token := range map[string]string{"ask": f.keys.MintAsk(task),
-		"planning": must(t)(f.keys.MintPlan(task, "claude-opus", "k1"))} {
-		if rec := f.doAsk(t, http.MethodPut, pathAsk, strings.NewReader(file), token); rec.Code != http.StatusOK {
-			t.Errorf("%s: answer %d %q", name, rec.Code, rec.Body.String())
-		}
+	token := must(t)(f.keys.MintPlan(task, "claude-opus", "k1"))
+	if rec := f.doAsk(t, http.MethodPut, pathAsk, strings.NewReader(file), token); rec.Code != http.StatusOK {
+		t.Errorf("answer %d %q", rec.Code, rec.Body.String())
 	}
 	if len(f.st.asks.claims) != 0 {
 		t.Errorf("asked %+v, want nothing", f.st.asks.claims)

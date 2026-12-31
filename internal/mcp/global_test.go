@@ -35,7 +35,7 @@ func globalChatWriter(t *testing.T) (*fixture, *fakeCommands) {
 	}
 	f.token = token
 	cmds := &fakeCommands{}
-	f.server = New(k, Reads{Store: f.store, Commands: cmds}, "abc123",
+	f.server = New(k, Reads{Store: f.store, Asks: liveAsks(), Commands: cmds}, "abc123",
 		func(tool, result string) { f.observed = append(f.observed, tool+"/"+result) },
 		slog.New(slog.NewTextHandler(io.Discard, nil)))
 	n := 0

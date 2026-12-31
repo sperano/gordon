@@ -1,10 +1,14 @@
 package session
 
 import (
+	"crypto/hmac"
+	"crypto/sha256"
+	"encoding/base64"
 	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -24,9 +28,22 @@ func (f *fixture) doAsk(t *testing.T, method, path string, body io.Reader, token
 	return rec
 }
 
+// liveRequest is the request key of the ask liveAsk delivers.
+const liveRequest = "k1"
+
+// liveAsk records task's ask liveRequest delivered to a claude-opus
+// Session and unanswered, and returns its token, which the ask routes
+// take.
+func (f *fixture) liveAsk(t *testing.T) string {
+	t.Helper()
+	f.st.asks.deliveries = append(f.st.asks.deliveries, store.AskDelivery{Key: "ask/s/" + liveRequest, TaskID: task,
+		Request: liveRequest, Variant: "claude-opus"})
+	return must(t)(f.keys.MintAskFor(task, "claude-opus", liveRequest))
+}
+
 func TestAskPutStoresTheTasksConversation(t *testing.T) {
 	f := newFixture(t)
-	rec := f.doAsk(t, http.MethodPut, pathAsk, strings.NewReader(file), f.keys.MintAsk(task))
+	rec := f.doAsk(t, http.MethodPut, pathAsk, strings.NewReader(file), f.liveAsk(t))
 	f.want(t, rec, http.StatusOK, `{"task_uid":"`+task5ID+`","run_name":"`+store.AskRunName+`","session_id":"`+
 		task5ID+`","bytes":8,"sha256":"`+fileSHA+`"}`+"\n", "ask_put/ok")
 	if got := f.st.sessions[task][task5ID]; string(got.Body) != file || got.SessionID != task5ID {
@@ -38,7 +55,7 @@ func TestAskPutStoresTheTasksConversation(t *testing.T) {
 // stored last, and a run what the ask stored last.
 func TestAskLatestIsTheTasksLatest(t *testing.T) {
 	f := newFixture(t)
-	ask := f.keys.MintAsk(task)
+	ask := f.liveAsk(t)
 	f.do(http.MethodPut, Prefix+runUID, strings.NewReader("run\n"), task)
 	f.observed = nil
 	f.want(t, f.doAsk(t, http.MethodGet, pathAskLatest, nil, ask), http.StatusOK, "run\n", "ask_latest/ok")
@@ -56,16 +73,18 @@ func TestAskLatestIsTheTasksLatest(t *testing.T) {
 
 func TestAskLatestWithoutASessionIsNotFound(t *testing.T) {
 	f := newFixture(t)
-	f.want(t, f.doAsk(t, http.MethodGet, pathAskLatest, nil, f.keys.MintAsk(task)), http.StatusNotFound,
+	f.want(t, f.doAsk(t, http.MethodGet, pathAskLatest, nil, f.liveAsk(t)), http.StatusNotFound,
 		errNone+"\n", "ask_latest/not_found")
 }
 
-func TestAskRoutesTakeAnAskTokenNamingItsAgent(t *testing.T) {
+// TestAskRoutesTakeAnAskTokenWithoutAnAgent: a token whose Session's
+// variant is no agent name reaches the ask routes while its ask is
+// delivered and unanswered.
+func TestAskRoutesTakeAnAskTokenWithoutAnAgent(t *testing.T) {
 	f := newFixture(t)
-	token, err := f.keys.MintAskAs(task, "claude-opus")
-	if err != nil {
-		t.Fatal(err)
-	}
+	f.st.asks.deliveries = append(f.st.asks.deliveries, store.AskDelivery{Key: "ask/s/no-agent", TaskID: task,
+		Request: liveRequest, Variant: "custom variant"})
+	token := must(t)(f.keys.MintAskFor(task, "", liveRequest))
 	if rec := f.doAsk(t, http.MethodPut, pathAsk, strings.NewReader(file), token); rec.Code != http.StatusOK {
 		t.Fatalf("answer %d %q", rec.Code, rec.Body.String())
 	}
@@ -87,7 +106,7 @@ func TestAskRoutesRefuseATaskToken(t *testing.T) {
 		}
 	}
 	f.observed = nil
-	f.want(t, f.doAsk(t, http.MethodGet, pathLatest, nil, f.keys.MintAsk(task)), http.StatusUnauthorized,
+	f.want(t, f.doAsk(t, http.MethodGet, pathLatest, nil, f.liveAsk(t)), http.StatusUnauthorized,
 		errAuth+"\n", "latest/refused")
 	f.observed = nil
 	f.want(t, f.doAsk(t, http.MethodPut, pathAsk, strings.NewReader(file), ""), http.StatusUnauthorized,
@@ -99,7 +118,7 @@ func TestAskRoutesRefuseATaskToken(t *testing.T) {
 
 func TestAskPutRefusesAnEmptyFileAndOneOverTheCap(t *testing.T) {
 	f := newFixture(t)
-	ask := f.keys.MintAsk(task)
+	ask := f.liveAsk(t)
 	f.want(t, f.doAsk(t, http.MethodPut, pathAsk, strings.NewReader(""), ask), http.StatusBadRequest,
 		errEmpty+"\n", "ask_put/invalid")
 	f.observed = nil
@@ -120,7 +139,7 @@ func TestTooLargeNamesTheCap(t *testing.T) {
 func TestAskPutOfAnotherTasksKeyIsNotFound(t *testing.T) {
 	f := newFixture(t)
 	f.st.sessions[task+1] = map[string]store.Session{task5ID: {}}
-	f.want(t, f.doAsk(t, http.MethodPut, pathAsk, strings.NewReader(file), f.keys.MintAsk(task)),
+	f.want(t, f.doAsk(t, http.MethodPut, pathAsk, strings.NewReader(file), f.liveAsk(t)),
 		http.StatusNotFound, errNotRun+"\n", "ask_put/not_found")
 }
 
@@ -131,7 +150,7 @@ func TestAskStoreFailuresAnswer500(t *testing.T) {
 	} {
 		f := newFixture(t)
 		f.st.err = errors.New("database down")
-		f.want(t, f.doAsk(t, c.method, c.path, strings.NewReader(file), f.keys.MintAsk(task)),
+		f.want(t, f.doAsk(t, c.method, c.path, strings.NewReader(file), f.liveAsk(t)),
 			http.StatusInternalServerError, errInternal+"\n", c.op+"/unavailable")
 	}
 }
@@ -144,6 +163,38 @@ func TestAskRequestsShareTheTasksSlot(t *testing.T) {
 		t.Fatal("the first slot was refused")
 	}
 	defer f.h.release(task)
-	f.want(t, f.doAsk(t, http.MethodGet, pathAskLatest, nil, f.keys.MintAsk(task)), http.StatusServiceUnavailable,
+	f.want(t, f.doAsk(t, http.MethodGet, pathAskLatest, nil, f.liveAsk(t)), http.StatusServiceUnavailable,
 		errBusy+"\n", "ask_latest/unavailable")
+}
+
+// TestAskRoutesRefuseDeterministicAskTokens: the ask tokens Gordon
+// minted before they were tied to their ask (gmcp1_ask-<task>_<MAC>, and
+// with the agent before the MAC), signed under the deployed key, reach
+// neither ask route, even with an ask of the task under way.
+func TestAskRoutesRefuseDeterministicAskTokens(t *testing.T) {
+	sign := func(msg string) string {
+		h := hmac.New(sha256.New, testKey)
+		h.Write([]byte(msg))
+		return base64.RawURLEncoding.EncodeToString(h.Sum(nil))
+	}
+	id := strconv.FormatInt(task, 10)
+	agent := base64.RawURLEncoding.EncodeToString([]byte("claude-opus"))
+	for name, token := range map[string]string{
+		"ask":             "gmcp1_ask-" + id + "_" + sign("gordon-mcp/v2/ask/"+id),
+		"agent-bound ask": "gmcp1_ask-" + id + "_" + agent + "_" + sign("gordon-mcp/v2/ask-agent/"+id+"/claude-opus"),
+	} {
+		for _, c := range []struct{ method, path, observed string }{
+			{http.MethodPut, pathAsk, "ask_put/refused"},
+			{http.MethodGet, pathAskLatest, "ask_latest/refused"},
+		} {
+			f := newFixture(t)
+			f.liveAsk(t)
+			f.observed = nil
+			f.want(t, f.doAsk(t, c.method, c.path, strings.NewReader(file), token), http.StatusUnauthorized,
+				errAskAuth+"\n", c.observed)
+			if len(f.st.sessions) != 0 || len(f.st.asks.claims) != 0 {
+				t.Errorf("%s: stored %v, asked %+v; want nothing", name, f.st.sessions, f.st.asks.claims)
+			}
+		}
+	}
 }
