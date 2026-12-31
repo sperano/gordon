@@ -36,11 +36,11 @@ func planningFixture(t *testing.T) (*fixture, *fakePlans, *fakeCommands) {
 	return f, plans, cmds
 }
 
-// TestPlanningTokenListsItsTools: the ask's reads, move_task,
-// list_agents, search_tasks, usage_report and propose_plan, in the ask's
-// order, and nothing that writes but move_task and propose_plan; its
-// instructions are the planning ones.
-func TestPlanningTokenListsItsTools(t *testing.T) {
+// TestPlanningTokenListsTheAsksTools: a planning token lists exactly an
+// ask token's tools, so an ask Session's proxy, which lists once with its
+// first turn's token, keeps create_task and the owner's tools for its
+// later asks after a Plan Now; its instructions are the planning ones.
+func TestPlanningTokenListsTheAsksTools(t *testing.T) {
 	f, _, _ := planningFixture(t)
 	var got struct {
 		Tools []tool `json:"tools"`
@@ -48,18 +48,19 @@ func TestPlanningTokenListsItsTools(t *testing.T) {
 	if err := json.Unmarshal(f.rpc("tools/list", "").Result, &got); err != nil {
 		t.Fatal(err)
 	}
-	var names []string
-	for _, tl := range got.Tools {
-		names = append(names, tl.Name)
-		if want := tl.Name != ToolProposePlan && tl.Name != ToolMoveTask; tl.Annotations["readOnlyHint"] != want {
-			t.Errorf("%s: annotations %v, want readOnlyHint %v", tl.Name, tl.Annotations, want)
-		}
+	var want struct {
+		Tools []tool `json:"tools"`
 	}
-	want := []string{ToolGetTask, ToolReadTranscript, ToolListRelations, ToolListSubtasks, ToolListAttachments,
-		ToolGetAttachment, ToolMoveTask, ToolGitHubRateLimits, ToolGetRequestStatus, ToolListAgents, ToolSearchTasks,
-		ToolUsageReport, ToolProposePlan}
-	if !reflect.DeepEqual(names, want) {
-		t.Errorf("tools %v\nwant %v", names, want)
+	if err := json.Unmarshal([]byte(marshal(map[string]any{"tools": askToolList})), &want); err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(got.Tools, want.Tools) {
+		t.Errorf("tools %v\nwant the ask's %v", toolNames(got.Tools), toolNames(want.Tools))
+	}
+	for _, name := range planToolNames {
+		if !slices.Contains(toolNames(got.Tools), name) {
+			t.Errorf("planning tool %s is not listed", name)
+		}
 	}
 	var init struct {
 		Instructions string `json:"instructions"`
@@ -67,6 +68,15 @@ func TestPlanningTokenListsItsTools(t *testing.T) {
 	if err := json.Unmarshal(f.rpc("initialize", `{}`).Result, &init); err != nil || init.Instructions != planInstructions {
 		t.Errorf("instructions %q, %v; want the planning ones", init.Instructions, err)
 	}
+}
+
+// toolNames are tools' names, in order.
+func toolNames(tools []tool) []string {
+	out := make([]string, len(tools))
+	for i, tl := range tools {
+		out[i] = tl.Name
+	}
+	return out
 }
 
 // TestPlanInstructionsPinsShortReplyRule: planInstructions tells the reply
@@ -89,7 +99,7 @@ func TestPlanningTokenRefusesEveryOtherAskTool(t *testing.T) {
 	refused := []string{"start_task", "approve_subtasks", "reject_subtasks", "send_do", "close_task",
 		"complete_task", "cancel_task", "restart_task", "delete_task", "set_agent", "set_resources", "set_account",
 		"set_fix_suggestions", "edit_description", "add_note", "retract", "rereview", "merge_when_green", "run_steps",
-		"create_subtasks", "create_subtask", "create_task", "set_relation", "set_flag",
+		"create_subtasks", "create_subtask", "set_flag",
 		"submit_image_build", "attach_image"}
 	for name := range f.server.askRunners() {
 		if !slices.Contains(planToolNames, name) && !slices.Contains(refused, name) {
@@ -145,11 +155,49 @@ func TestPlanningRulesTellAMisfiledTaskIsMoved(t *testing.T) {
 			t.Errorf("planning %s %q lack the move rule", name, text)
 		}
 	}
-	const refusal = "a planning request only reads, moves a misfiled task (move_task) and proposes the task's " +
-		"plan (propose_plan): set_flag is not available to it; the owner approves the plan and starts the work"
+	const refusal = "a planning request only reads, moves a misfiled task (move_task), files and relates tasks " +
+		"the owner asks for (create_task, set_relation) and proposes the task's plan (propose_plan): set_flag is " +
+		"not available to it; the owner approves the plan and starts the work"
 	f, _, _ := planningFixture(t)
 	if got := f.callError(ToolSetFlag, `{"flag":"local","value":true}`); got != refusal {
 		t.Errorf("refusal %q, want %q", got, refusal)
+	}
+}
+
+// TestPlanningTokenFilesAndRelatesTasks: create_task files a task related
+// to the planned one and set_relation relates two tasks, as an ask's
+// would: the owner may ask a Plan Now for a prerequisite and its blocking.
+func TestPlanningTokenFilesAndRelatesTasks(t *testing.T) {
+	f, _, cmds := planningFixture(t)
+	f.server.reads.Projects = func(name string) bool { return name == "dummy" }
+	if r := f.call(ToolCreateTask, `{"project":"dummy","title":"Prerequisite","request_id":"pre"}`); r.IsError {
+		t.Fatalf("create_task: %+v", r)
+	}
+	if a := accepted(t, f.call(ToolSetRelation, `{"kind":"blocked_by","other_task_id":8,"request_id":"rel"}`)); a.TaskID != ownTask {
+		t.Fatalf("set_relation: answer %+v", a)
+	}
+	want := []event.Command{
+		{Key: store.AgentFiledTaskKey(ToolCreateTask, ownTask, "pre"), Name: event.CommandCreateTask, Project: "dummy",
+			NewTask: &event.CommandNewTask{Title: "Prerequisite", Mode: event.NewTaskDo,
+				Relations: []event.CommandRelation{{Kind: event.RelationRelated, Other: ownTask}}}},
+		{Key: "mcp-set_relation-rel", Task: ownTask, Name: event.CommandSetRelation,
+			Relation: &event.CommandRelation{Kind: event.RelationBlockedBy, Other: 8}},
+	}
+	if !reflect.DeepEqual(cmds.accepted, want) {
+		t.Errorf("commands %+v\nwant %+v", cmds.accepted, want)
+	}
+}
+
+// TestPlanningRulesTellATaskIsFiledWhenAsked: the planning prompt and the
+// planning token's instructions both tell the planner to file and relate
+// a task the owner's text asks for.
+func TestPlanningRulesTellATaskIsFiledWhenAsked(t *testing.T) {
+	const rule = "When the owner's text asks for another task, file it with create_task and relate it with " +
+		"set_relation (blocked_by, blocking) as asked."
+	for name, text := range map[string]string{"prompt": route.PlanNowPrompt, "instructions": planInstructions} {
+		if !strings.Contains(text, rule) {
+			t.Errorf("planning %s %q lack the create rule", name, text)
+		}
 	}
 }
 
