@@ -143,8 +143,8 @@ func (s *Store) TaskView(_ context.Context, id int64) (store.TaskView, error) {
 	return v, nil
 }
 
-// Tasks implements graph.Store: a view's AwaitingApproval and
-// PlanAwaitingApproval are the test's to set.
+// Tasks implements graph.Store: a view's AwaitingApproval,
+// PlanAwaitingApproval and PlanningPending are the test's to set.
 func (s *Store) Tasks(_ context.Context, q store.TaskQuery) ([]store.TaskView, map[store.TaskLane]int, error) {
 	s.Lock()
 	defer s.Unlock()

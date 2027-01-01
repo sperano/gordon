@@ -11,7 +11,8 @@ extend type Board {
   The planning activity of each of the board's tasks that has one, ordered
   by task id: the kanban board's planning badge, never a claim that an
   implementation pod is running (planning tasks stay in Backlog or wait on
-  the owner, never Running).
+  the owner, never Running; while their request is under way the board
+  shows them in planningLane).
   """
   planning: [TaskPlanning!]!
 }
@@ -24,9 +25,9 @@ type TaskPlanning {
 
 "Where a planning request stands."
 enum PlanningState {
-  "Queued for the project's Session, not reached yet (busy, resuming, not ready). The task stays in the backlog."
+  "Queued for the project's Session, not reached yet (busy, resuming, not ready). The task stays in the backlog, shown in the board's planning lane."
   WAITING_FOR_SESSION
-  "Posted to the Session, which is drafting the plan. The task stays in the backlog."
+  "Posted to the Session, which is drafting the plan. The task stays in the backlog, shown in the board's planning lane."
   PLANNING
   "Answered without a new plan revision: the Session asks the owner. The task waits on the owner."
   NEEDS_YOUR_ANSWER

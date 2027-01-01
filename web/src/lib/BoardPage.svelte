@@ -5,6 +5,7 @@
 	import BoardColumn from './BoardColumn.svelte';
 	import BoardDrawer from './BoardDrawer.svelte';
 	import BoardNeedsApproval from './BoardNeedsApproval.svelte';
+	import BoardPlanning from './BoardPlanning.svelte';
 	import ProjectMarks from './ProjectMarks.svelte';
 	import ViewSwitch from './ViewSwitch.svelte';
 	import {
@@ -34,9 +35,10 @@
 	import type { TaskStatus, TaskSummary } from './thread';
 
 	/** The default desktop board's status lanes, in order: the owner's
-	 * active work, after the Blocked lane (BoardBlocked). Needs approval,
-	 * Done and Won't do are counted views (BoardNeedsApproval,
-	 * BoardClosed), not lanes here. */
+	 * active work, after the Needs approval lane (BoardNeedsApproval,
+	 * shown unless its toggle hides it), the Planning lane (BoardPlanning)
+	 * and the Blocked lane (BoardBlocked). Done and Won't do are a
+	 * counted view (BoardClosed), not lanes here. */
 	const ACTIVE_STATUSES: TaskStatus[] = ['BACKLOG', 'QUEUED', 'RUNNING', 'WAITING_ON_YOU', 'REVIEW', 'READY_TO_MERGE'];
 
 	interface Props {
@@ -84,7 +86,7 @@
 	let dragging = $state<TaskSummary | undefined>();
 	let sending = $state<string | undefined>();
 	let marking = $state(false);
-	let showApproval = $state(false);
+	let showApproval = $state(true);
 	let showClosed = $state(false);
 	let drawerTask = $state<TaskSummary | undefined>();
 	let closedOver = $state(false);
@@ -249,19 +251,6 @@
 		<p class="notice" role="status">{notice}</p>
 	{/if}
 	{#if reader.page}
-		{#if showApproval}
-			<BoardNeedsApproval
-				lane={reader.page.board.needsApproval}
-				{parents}
-				{pullRequests}
-				{planning}
-				{defaults}
-				{projectColors}
-				showProject={project === null}
-				now={reader.readAt}
-				onopen={openDrawer}
-			/>
-		{/if}
 		{#if showClosed && doneColumn && wontDoColumn}
 			<BoardClosed
 				done={doneColumn}
@@ -277,6 +266,34 @@
 		{/if}
 		<div class="columns">
 			<div class="lanes">
+				{#if showApproval}
+					<BoardNeedsApproval
+						lane={reader.page.board.needsApproval}
+						{parents}
+						{pullRequests}
+						{planning}
+						{defaults}
+						{projectColors}
+						showProject={project === null}
+						now={reader.readAt}
+						onopen={openDrawer}
+					/>
+				{/if}
+				<BoardPlanning
+					lane={reader.page.board.planningLane}
+					{parents}
+					{pullRequests}
+					{planning}
+					{blockers}
+					{defaults}
+					{projectColors}
+					showProject={project === null}
+					now={reader.readAt}
+					{sending}
+					ondragstart={(task) => (dragging = task)}
+					ondragend={() => (dragging = undefined)}
+					onopen={openDrawer}
+				/>
 				<BoardBlocked
 					lane={reader.page.board.blocked}
 					{parents}

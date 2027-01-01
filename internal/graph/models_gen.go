@@ -190,7 +190,7 @@ type AttemptCost struct {
 
 type Board struct {
 	Project *string `json:"project,omitempty"`
-	// One column per status, in TaskStatus order, without the tasks of needsApproval and blocked.
+	// One column per status, in TaskStatus order, without the tasks of needsApproval, planningLane and blocked.
 	Columns []BoardColumn `json:"columns"`
 	// The open tasks waiting for the owner's go, whatever their status: an
 	// agent's proposed subtask (awaitingApproval) or a task whose plan waits
@@ -198,16 +198,22 @@ type Board struct {
 	// unlike the inbox's approval section, the board leaves that one in
 	// its status's column.
 	NeedsApproval *BoardLane `json:"needsApproval"`
+	// The Backlog and Waiting on you tasks whose planning request is under
+	// way (planning's WAITING_FOR_SESSION or PLANNING): their project's
+	// Session drafts their plan. A task of needsApproval is not in it; a
+	// blocked one is, not in blocked. Once the Session answers, the task is
+	// back in its status's column (or in needsApproval, its plan ready).
+	PlanningLane *BoardLane `json:"planningLane"`
 	// The Backlog, Queued and Waiting on you tasks waiting on another task:
 	// an open task blocks them (openBlockers) or they are snoozed until no
-	// open task does (snoozedUntilUnblocked). A task of needsApproval is not
-	// in it. A Queued one starts once its blockers settle; the others still
+	// open task does (snoozedUntilUnblocked). A task of needsApproval or of
+	// planningLane is not in it. A Queued one starts once its blockers settle; the others still
 	// wait for the owner's go.
 	Blocked *BoardLane `json:"blocked"`
-	// The parent of each task of the columns, needsApproval and blocked that has one (the lowest id when it has several), ordered by task id.
+	// The parent of each task of the columns, needsApproval, planningLane and blocked that has one (the lowest id when it has several), ordered by task id.
 	Parents []BoardParent `json:"parents"`
-	// The agent pull requests of the tasks of the columns, needsApproval and
-	// blocked, what the board's cards and the list's rows link: an entry per
+	// The agent pull requests of the tasks of the columns, needsApproval,
+	// planningLane and blocked, what the board's cards and the list's rows link: an entry per
 	// task with any, ordered by task id, each task's highest number first.
 	PullRequests []TaskPullRequests `json:"pullRequests"`
 	// The open blocker of each task of the Queued column and of blocked that
@@ -219,7 +225,8 @@ type Board struct {
 	// The planning activity of each of the board's tasks that has one, ordered
 	// by task id: the kanban board's planning badge, never a claim that an
 	// implementation pod is running (planning tasks stay in Backlog or wait on
-	// the owner, never Running).
+	// the owner, never Running; while their request is under way the board
+	// shows them in planningLane).
 	Planning []TaskPlanning `json:"planning"`
 }
 
@@ -1866,9 +1873,9 @@ func (e PlanShape) MarshalJSON() ([]byte, error) {
 type PlanningState string
 
 const (
-	// Queued for the project's Session, not reached yet (busy, resuming, not ready). The task stays in the backlog.
+	// Queued for the project's Session, not reached yet (busy, resuming, not ready). The task stays in the backlog, shown in the board's planning lane.
 	PlanningStateWaitingForSession PlanningState = "WAITING_FOR_SESSION"
-	// Posted to the Session, which is drafting the plan. The task stays in the backlog.
+	// Posted to the Session, which is drafting the plan. The task stays in the backlog, shown in the board's planning lane.
 	PlanningStatePlanning PlanningState = "PLANNING"
 	// Answered without a new plan revision: the Session asks the owner. The task waits on the owner.
 	PlanningStateNeedsYourAnswer PlanningState = "NEEDS_YOUR_ANSWER"

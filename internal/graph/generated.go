@@ -150,6 +150,7 @@ type ComplexityRoot struct {
 		NeedsApproval func(childComplexity int) int
 		Parents       func(childComplexity int) int
 		Planning      func(childComplexity int) int
+		PlanningLane  func(childComplexity int) int
 		Project       func(childComplexity int) int
 		PullRequests  func(childComplexity int) int
 		QueueBlockers func(childComplexity int) int
@@ -1490,6 +1491,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Board.Planning(childComplexity), true
+	case "Board.planningLane":
+		if e.ComplexityRoot.Board.PlanningLane == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Board.PlanningLane(childComplexity), true
 	case "Board.project":
 		if e.ComplexityRoot.Board.Project == nil {
 			break
@@ -5551,6 +5558,8 @@ func (ec *executionContext) childFields_Board(ctx context.Context, field graphql
 		return ec.fieldContext_Board_columns(ctx, field)
 	case "needsApproval":
 		return ec.fieldContext_Board_needsApproval(ctx, field)
+	case "planningLane":
+		return ec.fieldContext_Board_planningLane(ctx, field)
 	case "blocked":
 		return ec.fieldContext_Board_blocked(ctx, field)
 	case "parents":
@@ -10293,6 +10302,38 @@ func (ec *executionContext) _Board_needsApproval(ctx context.Context, field grap
 	)
 }
 func (ec *executionContext) fieldContext_Board_needsApproval(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Board",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_BoardLane(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _Board_planningLane(ctx context.Context, field graphql.CollectedField, obj *Board) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Board_planningLane(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.PlanningLane, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *BoardLane) graphql.Marshaler {
+			return ec.marshalNBoardLane2ᚖgithubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐBoardLane(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Board_planningLane(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	fc = &graphql.FieldContext{
 		Object:     "Board",
 		Field:      field,
@@ -27987,6 +28028,11 @@ func (ec *executionContext) _Board(ctx context.Context, sel ast.SelectionSet, ob
 			}
 		case "needsApproval":
 			out.Values[i] = ec._Board_needsApproval(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				atomic.AddUint32(&out.Invalids, 1)
+			}
+		case "planningLane":
+			out.Values[i] = ec._Board_planningLane(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
 				atomic.AddUint32(&out.Invalids, 1)
 			}

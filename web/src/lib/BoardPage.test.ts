@@ -149,7 +149,7 @@ describe('BoardPage', () => {
 		expect(card.querySelector('.stripe')?.getAttribute('title')).toBe('Subtask of #208800 Gordon epic');
 	});
 
-	it("links each card's pull requests, in its column and in the needs-approval panel", async () => {
+	it("links each card's pull requests, in its column and in the needs-approval lane", async () => {
 		const proposed = summary({ id: '5', title: 'Approve it', status: 'BACKLOG', awaitingApproval: true });
 		const prs = [
 			{ task: '4', pullRequests: [pullRequest('sperano/gordon', 66)] },
@@ -161,8 +161,6 @@ describe('BoardPage', () => {
 			[...within(column(name)).getByRole('listitem').querySelectorAll('a.pr')].map((a) => a.getAttribute('href'));
 		expect(linksOf('review')).toEqual(['https://github.com/sperano/gordon/pull/66']);
 		expect(linksOf('backlog')).toEqual([]);
-		await fireEvent.click(screen.getByRole('button', { name: /Needs approval/ }));
-		await settle();
 		expect(linksOf('Needs approval')).toEqual(['https://github.com/sperano/vigie/pull/3']);
 	});
 
@@ -176,12 +174,12 @@ describe('BoardPage', () => {
 		expect(within(column('running')).getByRole('listitem').querySelector('.chip')?.textContent).toBe('Implementation');
 	});
 
-	it("shows the board's blocked lane and six active lanes, with their counts and cards, the project's links", async () => {
+	it("shows the board's needs-approval, planning and blocked lanes and six active lanes, with their counts and cards, the project's links", async () => {
 		const { load } = renderPage();
 		await settle();
 		expect(load).toHaveBeenCalledWith('gordon');
 		const headings = screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent?.replace(/\s+/g, ' ').trim());
-		expect(headings).toEqual(['blocked 0', 'backlog 1', 'queued 0', 'running 1', 'waiting on you 0', 'review 1', 'ready to merge 0']);
+		expect(headings).toEqual(['Needs approval 0', 'planning 0', 'blocked 0', 'backlog 1', 'queued 0', 'running 1', 'waiting on you 0', 'review 1', 'ready to merge 0']);
 		const running = within(column('running')).getByRole('listitem');
 		expect(running.textContent?.replace(/\s+/g, ' ').trim()).toBe(
 			'#2 Implementation Task controls Build it subtask of Epic codex do 1h ago View run'
@@ -191,10 +189,9 @@ describe('BoardPage', () => {
 		expect(screen.queryByRole('navigation', { name: 'Projects' })).toBeNull();
 	});
 
-	it('does not show Needs approval, Done or Won\'t do as lanes: they are counted views', async () => {
+	it('does not show Done or Won\'t do as lanes: they are a counted view', async () => {
 		renderPage();
 		await settle();
-		expect(screen.queryByRole('region', { name: 'needs approval' })).toBeNull();
 		expect(screen.queryByRole('region', { name: 'done' })).toBeNull();
 		expect(screen.queryByRole('region', { name: "won't do" })).toBeNull();
 		expect(screen.getByRole('button', { name: 'Needs approval · 0' })).toBeTruthy();
@@ -281,8 +278,6 @@ describe('BoardPage', () => {
 		await settle();
 		expect(card('vigie task').querySelector('[title="Project"]')?.textContent).toBe('vigie');
 		expect(card('gordon task').querySelector('[title="Project"]')?.textContent).toBe('gordon');
-		await fireEvent.click(screen.getByRole('button', { name: /Needs approval/ }));
-		await settle();
 		const proposal = within(column('Needs approval')).getByRole('listitem');
 		expect(proposal.querySelector('[title="Project"]')?.textContent).toBe('sillage');
 	});

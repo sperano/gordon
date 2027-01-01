@@ -118,7 +118,7 @@ func (r *Resolver) boardPlanning(ctx context.Context, b *Board) ([]TaskPlanning,
 			ids = appendIDs(ids, c.Tasks, nil)
 		}
 	}
-	for _, lane := range []*BoardLane{b.NeedsApproval, b.Blocked} {
+	for _, lane := range []*BoardLane{b.NeedsApproval, b.PlanningLane, b.Blocked} {
 		ids = appendIDs(ids, lane.Tasks, boardPlanningColumns)
 	}
 	slices.Sort(ids)

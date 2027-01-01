@@ -1173,7 +1173,7 @@ type LimitWindow {
 
 type Board {
   project: String
-  "One column per status, in TaskStatus order, without the tasks of needsApproval and blocked."
+  "One column per status, in TaskStatus order, without the tasks of needsApproval, planningLane and blocked."
   columns: [BoardColumn!]!
   """
   The open tasks waiting for the owner's go, whatever their status: an
@@ -1184,18 +1184,26 @@ type Board {
   """
   needsApproval: BoardLane!
   """
+  The Backlog and Waiting on you tasks whose planning request is under
+  way (planning's WAITING_FOR_SESSION or PLANNING): their project's
+  Session drafts their plan. A task of needsApproval is not in it; a
+  blocked one is, not in blocked. Once the Session answers, the task is
+  back in its status's column (or in needsApproval, its plan ready).
+  """
+  planningLane: BoardLane!
+  """
   The Backlog, Queued and Waiting on you tasks waiting on another task:
   an open task blocks them (openBlockers) or they are snoozed until no
-  open task does (snoozedUntilUnblocked). A task of needsApproval is not
-  in it. A Queued one starts once its blockers settle; the others still
+  open task does (snoozedUntilUnblocked). A task of needsApproval or of
+  planningLane is not in it. A Queued one starts once its blockers settle; the others still
   wait for the owner's go.
   """
   blocked: BoardLane!
-  "The parent of each task of the columns, needsApproval and blocked that has one (the lowest id when it has several), ordered by task id."
+  "The parent of each task of the columns, needsApproval, planningLane and blocked that has one (the lowest id when it has several), ordered by task id."
   parents: [BoardParent!]!
   """
-  The agent pull requests of the tasks of the columns, needsApproval and
-  blocked, what the board's cards and the list's rows link: an entry per
+  The agent pull requests of the tasks of the columns, needsApproval,
+  planningLane and blocked, what the board's cards and the list's rows link: an entry per
   task with any, ordered by task id, each task's highest number first.
   """
   pullRequests: [TaskPullRequests!]!

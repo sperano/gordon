@@ -181,7 +181,7 @@ export function unlisted(board: Board, showClosed: boolean): number {
 		.filter((c) => showClosed || !CLOSED.includes(c.status))
 		.reduce(
 			(n, c) => n + c.total - c.tasks.length,
-			[board.needsApproval, board.blocked].reduce((n, lane) => n + lane.total - lane.tasks.length, 0)
+			[board.needsApproval, board.planningLane, board.blocked].reduce((n, lane) => n + lane.total - lane.tasks.length, 0)
 		);
 }
 

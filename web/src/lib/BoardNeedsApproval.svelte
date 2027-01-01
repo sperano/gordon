@@ -1,5 +1,6 @@
 <script lang="ts">
-	// The board's counted view of the open tasks awaiting the owner's go:
+	// The board's lane of the open tasks awaiting the owner's go, first in
+	// the row of lanes and shown by default (BoardPage's toggle hides it):
 	// an agent's do subtask, proposed until approved, has a card per
 	// parent plan, counting its proposed children once; the standalone
 	// proposals (an ask's create_task, no parent) and the tasks whose own
@@ -110,11 +111,18 @@
 		background: var(--color-surface-sunken);
 		border-radius: var(--radius);
 	}
+	/* Pinned like a status column's header (BoardColumn). */
 	h2 {
+		position: sticky;
+		top: 0;
+		z-index: 1;
 		display: flex;
 		align-items: center;
 		gap: var(--space-2);
-		margin: 0;
+		margin: calc(-1 * var(--space-3)) calc(-1 * var(--space-3)) 0;
+		padding: var(--space-3);
+		border-radius: var(--radius) var(--radius) 0 0;
+		background: var(--color-surface-sunken);
 		font-size: var(--font-size-md);
 	}
 	.count {

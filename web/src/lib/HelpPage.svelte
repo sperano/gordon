@@ -61,11 +61,13 @@
 
 	<h2 id="start">{SECTIONS[1].title}</h2>
 	<p>
-		The board shows six active lanes (backlog, queued, running, waiting on you, review, ready to merge), after a
-		<em>blocked</em> lane: the backlog, queued and waiting tasks another open task blocks or that are snoozed until
-		unblocked, each badge saying what happens once the blocker settles (a queued task starts by itself, any other
-		needs your go), unless the card's planning badge takes its place. Needs approval, done
-		and won't do are counted views above them, each a button naming how many it holds, not lanes of their own. Clicking a card, or its own <strong>Task controls</strong> button, opens a task drawer with the same
+		The board shows six active lanes (backlog, queued, running, waiting on you, review, ready to merge), after three
+		lanes of their own: <em>needs approval</em>, shown unless its button (naming how many it holds) hides it;
+		<em>planning</em>, the backlog and waiting tasks whose plan the project Session is drafting or is about to,
+		back in their lane once it answers; and <em>blocked</em>, the backlog, queued and waiting tasks another open
+		task blocks or that are snoozed until unblocked, each badge saying what happens once the blocker settles (a
+		queued task starts by itself, any other needs your go), unless the card's planning badge takes its place. Done
+		and won't do are a counted view above them, a button naming how many it holds, not lanes of their own. Clicking a card, or its own <strong>Task controls</strong> button, opens a task drawer with the same
 		controls as the task page: its resolved agent, effort and resources, Cancel when it applies, and both close
 		buttons.
 	</p>
@@ -98,7 +100,7 @@
 		</li>
 		<li><strong>Cancel</strong> stops a running or queued agent; its work so far stays on the branch.</li>
 		<li>
-			<strong>Approve</strong>: a subtask an agent proposes waits in the board's <em>needs approval</em> view
+			<strong>Approve</strong>: a subtask an agent proposes waits in the board's <em>needs approval</em> lane
 			(its proposed siblings grouped under their parent plan) and the inbox's <em>waiting for approval</em>
 			section, and never starts, until it is approved or rejected on its page or its parent's. A task whose plan
 			waits for your approval (never started, its Session not revising it) is listed there too, marked
