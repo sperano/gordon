@@ -117,3 +117,26 @@ func TestRefusedPlanningMoveLinksNothing(t *testing.T) {
 		t.Errorf("planning %+v, want none", d.Planning)
 	}
 }
+
+// TestReplanMoveLinksNothing: a move sent by the Session of Gordon's own
+// re-plan (a gordon-replan- request), still open, moves the task again
+// but links nothing, so it queues no further re-plan: each owner's
+// plan-now re-plans once, however the Sessions disagree on the project.
+func TestReplanMoveLinksNothing(t *testing.T) {
+	replan := event.ReplanCommand(5, "move-task:task/5:142:mcp-move_task-r0", "").Key
+	for _, state := range route.PlanningOpen {
+		t.Run(state, func(t *testing.T) {
+			d := decidePlanningMove(t, replan, movePlanningState(replan, state), replay.Ledger{})
+			if len(d.Families) != 1 {
+				t.Fatalf("families %+v, want the move's alone", d.Families)
+			}
+			expectFamily(t, d.Families[0], run.TaskCommand, route.Act, "")
+			if got := keys(d.Families[0].Actions); !reflect.DeepEqual(got, []string{planningMoveAction}) {
+				t.Errorf("actions %v, want the move", got)
+			}
+			if d.Planning != nil {
+				t.Errorf("planning %+v, want none", d.Planning)
+			}
+		})
+	}
+}

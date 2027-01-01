@@ -778,8 +778,8 @@ labels, ntfy and auto-merge.
   (a Session's proxy lists once, with its first turn's token) and runs
   the ask's reads,
   `move_task` (a misfiled task: move it and propose no plan; the move
-  carries the request, and Gordon re-plans the task in its new project:
-  `store/planning_replan.go`),
+  carries the request, and Gordon re-plans the task in its new project,
+  once per owner's plan-now: `store/planning_replan.go`),
   `create_task` and `set_relation` (a task the owner asks for, and only
   an added `blocked_by` or `blocking` from its own task to a task
   already related to it, as one its `create_task` filed is;

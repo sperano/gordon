@@ -4809,7 +4809,11 @@ the new project's planning Session, and a refusal (`ask-lane-off` in a
 project without an ask Session, for one) adds a notice to the thread. Its
 entry is Gordon's command, not a second owner's message. A request the
 owner ended or replaced before the move is made is not re-planned, nor
-is a task moved by the owner or a task run's agent. The move does not
+is a task moved by the owner or a task run's agent, nor one moved again
+by the Session of Gordon's re-plan itself: each owner's `plan-now`
+re-plans once, so two Sessions that disagree on the project cannot
+bounce the task, and that second move only moves it, its request left
+to the Session's reply. The move does not
 wait for the old Session's turn to end: the new request may be posted
 while that turn finishes its reply.
 

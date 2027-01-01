@@ -58,10 +58,14 @@ func agentMove(c event.Command) bool { return strings.HasPrefix(c.Key, event.Age
 // Session sent (c.PlanRequest) that acts with the move-task action a: the
 // request, still t's latest and open (PlanningOpen), is linked to a, so
 // the move, once made, re-plans the task in its new project
-// (event.ReplanCommand). nil for any other move, or a request the owner
-// ended or replaced meanwhile.
+// (event.ReplanCommand). nil for any other move, a request the owner
+// ended or replaced meanwhile, or a request that is itself Gordon's
+// re-plan (event.IsReplanKey): each owner's plan-now re-plans once, so
+// two Sessions that disagree on the project cannot bounce the task, a
+// planning turn per hop.
 func planningMove(c event.Command, t event.Task, p *PlanningState, a action.Action) *PlanningChange {
-	if c.PlanRequest == "" || p == nil || p.Request != c.PlanRequest || !p.In(PlanningOpen) {
+	if c.PlanRequest == "" || event.IsReplanKey(c.PlanRequest) || p == nil || p.Request != c.PlanRequest ||
+		!p.In(PlanningOpen) {
 		return nil
 	}
 	return &PlanningChange{Task: t.ID, Request: c.PlanRequest, Move: a.Key}

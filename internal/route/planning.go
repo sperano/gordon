@@ -149,7 +149,8 @@ const PlanNowPrompt = "Plan Now: read the task, its transcript (owner's notes: t
 // since the plan belongs to the other project's Session, which Gordon
 // asks once the move is made (event.ReplanCommand).
 const PlanMoveRule = "When the task was filed in the wrong project, move it with move_task and propose no plan: " +
-	"Gordon then plans it again in that project's Session, with the owner's text; your reply only says where it moved."
+	"Gordon then plans it again in that project's Session, once per Plan Now, with the owner's text; " +
+	"your reply only says where it moved."
 
 // PlanCreateRule is what a planning request does when the owner's text
 // asks for a task of its own (a prerequisite, a follow-up): its token

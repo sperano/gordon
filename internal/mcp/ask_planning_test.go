@@ -151,7 +151,7 @@ func TestPlanningTokenMovesItsTask(t *testing.T) {
 // move_task among what planning may do.
 func TestPlanningRulesTellAMisfiledTaskIsMoved(t *testing.T) {
 	const rule = "When the task was filed in the wrong project, move it with move_task and propose no plan: " +
-		"Gordon then plans it again in that project's Session, with the owner's text; your reply only says where it moved."
+		"Gordon then plans it again in that project's Session, once per Plan Now, with the owner's text; your reply only says where it moved."
 	for name, text := range map[string]string{"prompt": route.PlanNowPrompt, "instructions": planInstructions} {
 		if !strings.Contains(text, rule) {
 			t.Errorf("planning %s %q lack the move rule", name, text)
