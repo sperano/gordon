@@ -141,10 +141,13 @@ export class ConversationBuilder {
     this.push(created);
   }
 
-  /** A thinking event right after another joins its item, which then shows the latest. */
+  /**
+   * A thinking event right after another, memory samples between them aside,
+   * joins its item, which then shows the latest.
+   */
   private addLifecycle(event: EventOf<'lifecycle'>): void {
     if (isMemorySample(event)) this.memory = event;
-    const index = this.items.length - 1;
+    const index = lastIndex(this.items);
     const last = this.items[index];
     if (isThinking(event) && last?.kind === 'event' && isThinking(last.event)) {
       this.items[index] = { ...last, event };

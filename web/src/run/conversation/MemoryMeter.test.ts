@@ -118,6 +118,15 @@ describe('Transcript memory meter', () => {
     expect([...container.querySelectorAll('.items > li')].map((li) => li.id)).toEqual([`event=${evs[1]!.id}`]);
   });
 
+  it('keeps a live thinking batch under way when a sample follows it', () => {
+    const thinking: EventBody = { kind: 'lifecycle', lifecycle: { phase: 'thinking' } };
+    const { container } = showTranscript(events([say('working'), thinking, sampleBody(FULL)]));
+    const status = screen.getByRole('status');
+    expect(status.classList.contains('thinking')).toBe(true);
+    expect(status.querySelector('.dots')).not.toBeNull();
+    expect(container.querySelectorAll('.items > li')).toHaveLength(2);
+  });
+
   it('updates the meter in place when a newer sample arrives', async () => {
     const make = eventMaker();
     const first = [make(say('working')), make(sampleBody({ ...FULL, currentBytes: 100 * MIB }))];

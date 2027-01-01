@@ -96,6 +96,10 @@ func TestMalformedMemoryLineStaysRaw(t *testing.T) {
 		"a count past the contract": "kelos-memory current=" + strconv.FormatInt(maxMemoryBytes/mib+1, 10) +
 			"MiB max=2MiB top=none",
 		"no space after the prefix": "kelos-memorycurrent=1MiB max=2MiB top=none",
+		"a max in another unit":     "kelos-memory current=1MiB max=2GiB top=none",
+		"a max without digits":      "kelos-memory current=1MiB max=xMiB top=none",
+		"a pid past the contract": "kelos-memory current=1MiB max=2MiB top=" +
+			strconv.FormatInt(maxMemoryBytes+1, 10) + "/a/1MiB",
 	}
 	for name, line := range lines {
 		t.Run(name, func(t *testing.T) {
@@ -117,13 +121,29 @@ func TestMemorySampleAtTheContractsLargestCount(t *testing.T) {
 	}
 }
 
-func TestMemorySampleIsBounded(t *testing.T) {
-	t.Parallel()
-	entries := make([]string, contract.MaxMemoryProcesses+1)
+// memoryTopOf lists n processes, pids 1 to n.
+func memoryTopOf(n int) string {
+	entries := make([]string, n)
 	for i := range entries {
 		entries[i] = strconv.Itoa(i+1) + "/p/1MiB"
 	}
-	events := run(t, "kelos-memory current=1MiB max=2MiB top="+strings.Join(entries, ","))
+	return strings.Join(entries, ",")
+}
+
+func TestMemorySampleAtTheProcessBoundIsWhole(t *testing.T) {
+	t.Parallel()
+	ev := run(t, "kelos-memory current=1MiB max=2MiB top="+memoryTopOf(contract.MaxMemoryProcesses))[0]
+	if top := ev.Lifecycle.Memory.Top; len(top) != contract.MaxMemoryProcesses {
+		t.Errorf("%d processes, want %d", len(top), contract.MaxMemoryProcesses)
+	}
+	if ev.Truncated != nil {
+		t.Errorf("truncated = %v, want nil", ev.Truncated)
+	}
+}
+
+func TestMemorySampleIsBounded(t *testing.T) {
+	t.Parallel()
+	events := run(t, "kelos-memory current=1MiB max=2MiB top="+memoryTopOf(contract.MaxMemoryProcesses+1))
 	ev := events[0]
 	top := ev.Lifecycle.Memory.Top
 	if len(top) != contract.MaxMemoryProcesses || top[len(top)-1].PID != int64(contract.MaxMemoryProcesses) {

@@ -248,6 +248,18 @@ describe('memory samples', () => {
     expect(shownItems(c.items).map((i) => i.id)).toEqual([c.items[0]?.id, think.id]);
   });
 
+  it('joins a thinking event to the batch before the samples that follow it', () => {
+    const first = thinking();
+    const s = sample(100);
+    const second = thinking();
+    const c = buildConversation([say('a'), first, s, second], ATTEMPT);
+    expect(c.items.map((i) => i.id)).toEqual([c.items[0]?.id, first.id, s.id]);
+    const batch = c.items[1];
+    expect(batch?.kind === 'event' ? batch.event.id : undefined).toBe(second.id);
+    expect(c.itemOf.get(second.id)).toBe(1);
+    expect(shownItems(c.items).map((i) => i.id)).toEqual([c.items[0]?.id, first.id]);
+  });
+
   it('finds the last item that is not a sample', () => {
     const c = buildConversation([say('a'), sample(1), sample(2)], ATTEMPT);
     expect(lastIndex(c.items)).toBe(0);
