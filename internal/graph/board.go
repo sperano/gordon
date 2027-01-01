@@ -12,13 +12,14 @@ import (
 // when nil), one column per status in AllTaskStatus order, the open
 // tasks awaiting the owner's go in their own lane (the inbox's rule:
 // proposals and unapproved plans, but a plan kept for later, which stays
-// in the backlog), and those waiting on another task in
-// another (store.TaskQuery.Blocked), both out of their status's column.
+// in the backlog), those whose plan is being drafted in another
+// (store.TaskQuery.Planning), and those waiting on another task in a
+// third (store.TaskQuery.Blocked), each out of their status's column.
 // An empty project is refused: the store reads "" as every project,
 // which would answer a mislabelled board.
 func (r *Resolver) board(ctx context.Context, project *string) (*Board, error) {
 	q := store.TaskQuery{Limit: BoardColumnLimit, HideArchived: project == nil, SplitApproval: true,
-		PlanApproval: true, LeaveKeptPlans: true, SplitBlocked: true}
+		PlanApproval: true, LeaveKeptPlans: true, SplitBlocked: true, SplitPlanning: true}
 	if project != nil {
 		if *project == "" {
 			return nil, ErrBadProject
@@ -34,6 +35,9 @@ func (r *Resolver) board(ctx context.Context, project *string) (*Board, error) {
 	}
 	b := &Board{Project: project}
 	if b.NeedsApproval, err = boardLane(views, totals, q, store.ApprovalLane); err != nil {
+		return nil, err
+	}
+	if b.PlanningLane, err = boardLane(views, totals, q, store.PlanningLane); err != nil {
 		return nil, err
 	}
 	if b.Blocked, err = boardLane(views, totals, q, store.BlockedLane); err != nil {
@@ -121,10 +125,10 @@ func (r *Resolver) boardParents(ctx context.Context, ids []int64) ([]BoardParent
 }
 
 // boardPullRequests reads the agent pull requests of b's tasks, those
-// of its columns, of needsApproval and of blocked, in one store read: an
-// entry per task with any, ordered by task id.
+// of its columns, of needsApproval, of planningLane and of blocked, in
+// one store read: an entry per task with any, ordered by task id.
 func (r *Resolver) boardPullRequests(ctx context.Context, b *Board) ([]TaskPullRequests, error) {
-	tasks := slices.Concat(b.NeedsApproval.Tasks, b.Blocked.Tasks)
+	tasks := slices.Concat(b.NeedsApproval.Tasks, b.PlanningLane.Tasks, b.Blocked.Tasks)
 	for _, c := range b.Columns {
 		tasks = append(tasks, c.Tasks...)
 	}

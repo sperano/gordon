@@ -268,6 +268,13 @@ describe('commandMessage', () => {
 	});
 });
 
+const PLANNING_NOW = [
+	{
+		task: '2',
+		planning: { state: 'PLANNING' as const, reason: null, requestedAt: '2026-12-06T10:00:00Z', updatedAt: '2026-12-06T10:00:00Z' }
+	}
+];
+
 describe('taskCount', () => {
 	it("sums the columns' totals, not only the tasks they hold", () => {
 		const b = board([summary({ id: '1' }), summary({ id: '2', status: 'DONE' })]);
@@ -287,6 +294,12 @@ describe('taskCount', () => {
 		b.blocked.total = 4;
 		expect(taskCount(b)).toBe(5);
 	});
+
+	it('counts the tasks being planned', () => {
+		const b = board([summary({ id: '1' }), summary({ id: '2' })], [], 'gordon', [], PLANNING_NOW);
+		b.planningLane.total = 6;
+		expect(taskCount(b)).toBe(7);
+	});
 });
 
 describe('statusOf', () => {
@@ -300,6 +313,12 @@ describe('statusOf', () => {
 	it('gives the status of a task awaiting approval', () => {
 		const b = board([summary({ id: '1', status: 'QUEUED', awaitingApproval: true })]);
 		expect(statusOf(b, '1')).toBe('QUEUED');
+	});
+
+	it('gives the status of a task being planned', () => {
+		const b = board([summary({ id: '2', status: 'WAITING_ON_YOU' })], [], 'gordon', [], PLANNING_NOW);
+		expect(b.planningLane.tasks.map((t) => t.id)).toEqual(['2']);
+		expect(statusOf(b, '2')).toBe('WAITING_ON_YOU');
 	});
 
 	it('gives the status of a blocked task', () => {

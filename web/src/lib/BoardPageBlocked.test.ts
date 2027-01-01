@@ -54,7 +54,7 @@ describe('BoardPage blocked lane', () => {
 	it('lists the blocked tasks first, out of their columns, each saying what its blocker settling does', async () => {
 		await renderPage(PAGE);
 		const headings = screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent?.replace(/\s+/g, ' ').trim());
-		expect(headings).toEqual(['blocked 3', 'backlog 0', 'queued 0', 'running 0', 'waiting on you 2', 'review 0', 'ready to merge 0']);
+		expect(headings).toEqual(['Needs approval 0', 'planning 0', 'blocked 3', 'backlog 0', 'queued 0', 'running 0', 'waiting on you 2', 'review 0', 'ready to merge 0']);
 		const badges = within(lane('blocked'))
 			.getAllByRole('listitem')
 			.map((li) => [li.querySelector('.title')?.textContent, li.querySelector('.chip')?.textContent]);
@@ -91,11 +91,11 @@ describe('BoardPage blocked lane', () => {
 		expect(within(lane('blocked')).queryByText(/most recent of/)).toBeNull();
 	});
 
-	it("badges a blocked Backlog card with its planning, which wins over the blocked badge", async () => {
-		const planning = { state: 'PLANNING' as const, reason: null, requestedAt: '2026-12-06T10:00:00Z', updatedAt: '2026-12-06T10:00:00Z' };
+	it("badges a blocked Backlog card with its failed planning, which wins over the blocked badge", async () => {
+		const planning = { state: 'FAILED' as const, reason: null, requestedAt: '2026-12-06T10:00:00Z', updatedAt: '2026-12-06T10:00:00Z' };
 		await renderPage(boardPage(board([SNOOZED_UNBLOCKED], [], 'gordon', [], [{ task: '4', planning }])));
 		expect(within(lane('blocked')).getByRole('link', { name: 'Park it' })).toBeTruthy();
-		expect(card('Park it').querySelector('.chip')?.textContent).toBe('Planning · Session');
+		expect(card('Park it').querySelector('.chip')?.textContent).toBe('Planning failed');
 	});
 
 	it("shows a blocked card's badge in its drawer too", async () => {

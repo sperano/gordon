@@ -3,12 +3,15 @@ package store
 import (
 	"slices"
 	"strings"
+
+	"github.com/sperano/gordon/internal/route"
 )
 
 // Tasks' lanes besides the status lanes: the tasks awaiting the owner's
-// go (TaskQuery.SplitApproval) and the board's blocked lane
-// (TaskQuery.SplitBlocked), the tasks waiting on another task, each
-// limited and counted apart from their status's lane.
+// go (TaskQuery.SplitApproval), the board's planning lane
+// (TaskQuery.SplitPlanning), the tasks whose plan is being drafted, and
+// its blocked lane (TaskQuery.SplitBlocked), the tasks waiting on another
+// task, each limited and counted apart from their status's lane.
 
 // BlockedLaneStatuses are the statuses whose tasks SplitBlocked moves to
 // the blocked lane: those waiting on the owner or the scheduler, where an
@@ -18,9 +21,9 @@ var BlockedLaneStatuses = []TaskStatus{StatusBacklog, StatusQueued, StatusWaitin
 
 // Blocked reports whether q's SplitBlocked puts v in the blocked lane:
 // a task of BlockedLaneStatuses with an open blocker or snoozed until its
-// blockers settle, unless q puts it in the approval lane.
+// blockers settle, unless q puts it in the approval or the planning lane.
 func (q TaskQuery) Blocked(v TaskView) bool {
-	if !q.SplitBlocked || (q.SplitApproval && q.AwaitsApproval(v)) {
+	if !q.SplitBlocked || (q.SplitApproval && q.AwaitsApproval(v)) || q.Planning(v) {
 		return false
 	}
 	return slices.Contains(BlockedLaneStatuses, v.Row.Status) && (v.OpenBlockers > 0 || v.Snooze.ForBlockers)
@@ -32,6 +35,43 @@ func (q TaskQuery) Blocked(v TaskView) bool {
 func (q TaskQuery) AwaitsApproval(v TaskView) bool {
 	return v.AwaitingApproval || (q.PlanApproval && v.PlanAwaitingApproval && !(q.LeaveKeptPlans && v.PlanKept))
 }
+
+// PlanningLaneStatuses are the statuses whose tasks SplitPlanning moves
+// to the planning lane: the only ones a pending planning request leaves a
+// task in (plan-now is refused on a task under way, and a start
+// supersedes the request).
+var PlanningLaneStatuses = []TaskStatus{StatusBacklog, StatusWaitingOnYou}
+
+// Planning reports whether q's SplitPlanning puts v in the planning
+// lane: a task of PlanningLaneStatuses whose planning request is under
+// way, unless q puts it in the approval lane.
+func (q TaskQuery) Planning(v TaskView) bool {
+	if !q.SplitPlanning || (q.SplitApproval && q.AwaitsApproval(v)) {
+		return false
+	}
+	return slices.Contains(PlanningLaneStatuses, v.Row.Status) && v.PlanningPending
+}
+
+// pendingPlanningStates is route.PlanningPending as a list of SQL string
+// literals: the task_planning states of a request under way.
+var pendingPlanningStates = sqlList(route.PlanningPending)
+
+// planningPending is SQL true for a task t whose latest planning request
+// is under way (TaskView.PlanningPending).
+var planningPending = `EXISTS (SELECT 1 FROM task_planning pp_r WHERE pp_r.task_id = t.id
+	AND pp_r.state IN (` + pendingPlanningStates + `))`
+
+// planningLaneKey is the lane key tasksQuery gives the planning lane: no
+// status's name, and neither the approval lane's empty one nor the
+// blocked lane's.
+const planningLaneKey = "~planning"
+
+// lanePlanning is SQL true for a task t that Tasks puts in the planning
+// lane (TaskQuery.Planning; $11 SplitPlanning), the approval lane aside:
+// a status of PlanningLaneStatuses with a request under way (the planned
+// CTE, read once).
+var lanePlanning = `($11 AND t.status IN (` + quotedStatuses(PlanningLaneStatuses) + `)
+	AND t.id IN (SELECT task_id FROM planned))`
 
 // blockedLaneKey is the lane key tasksQuery gives the blocked lane: no
 // status's name, and not the approval lane's empty one.

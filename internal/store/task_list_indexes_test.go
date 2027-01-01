@@ -115,7 +115,8 @@ func TestTaskPullRequestReadsUseTheTaskIndex(t *testing.T) {
 }
 
 // TestTasksPlanReadsLanesInIndexOrder: the inbox's read (PlanApproval),
-// the board's (PlanApproval, SplitBlocked and LeaveKeptPlans) and the
+// the board's (PlanApproval, SplitBlocked, LeaveKeptPlans and
+// SplitPlanning) and the
 // same read with neither take each status lane's first tasks from
 // tasks_lane_order, without a window over every task of the lane.
 func TestTasksPlanReadsLanesInIndexOrder(t *testing.T) {
@@ -123,7 +124,7 @@ func TestTasksPlanReadsLanesInIndexOrder(t *testing.T) {
 	statuses := []string{string(store.StatusBacklog), string(store.StatusDone)}
 	for _, c := range []struct{ plans, board bool }{{false, false}, {true, false}, {true, true}} {
 		plan := explain(t, dbURL, store.TasksQuery, statuses, "", planLimit, true, false, true, false, c.plans,
-			c.board, c.board)
+			c.board, c.board, c.board)
 		if !readsIndex(plan, "tasks_lane_order") {
 			t.Errorf("%+v: Tasks plan = %+v, want the lanes read by tasks_lane_order", c, plan)
 		}

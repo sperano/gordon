@@ -47,25 +47,53 @@ function card(title: string) {
 	return screen.getByRole('link', { name: title }).closest('li')!;
 }
 
-async function openApproval() {
+async function toggleApproval() {
 	await fireEvent.click(screen.getByRole('button', { name: /Needs approval/ }));
 	await settle();
 }
 
+/** The board's lanes, in order, by their region names. */
+function laneNames(): string[] {
+	const lanes = document.querySelector('.lanes')!;
+	return [...lanes.children].map((el) => el.getAttribute('aria-label') ?? '');
+}
+
 describe('BoardPage needs approval', () => {
-	it('keeps the needs-approval panel closed until opened, its count on the toggle', async () => {
+	it('shows the needs-approval lane by default, first in the row of lanes, its toggle pressed with its count', async () => {
 		renderPage(PAGE);
 		await settle();
-		expect(screen.getByRole('button', { name: 'Needs approval · 2' })).toBeTruthy();
-		expect(screen.queryByRole('region', { name: 'Needs approval' })).toBeNull();
+		const toggle = screen.getByRole('button', { name: 'Needs approval · 2' });
+		expect(toggle.getAttribute('aria-pressed')).toBe('true');
+		expect(laneNames()).toEqual([
+			'Needs approval',
+			'planning',
+			'blocked',
+			'backlog',
+			'queued',
+			'running',
+			'waiting on you',
+			'review',
+			'ready to merge'
+		]);
 		expect(within(column('backlog')).getAllByRole('link').map((a) => a.textContent)).toEqual(['Plan it']);
 		expect(within(column('queued')).queryAllByRole('listitem')).toEqual([]);
 	});
 
-	it('groups the tasks awaiting approval by their parent plan, once opened', async () => {
+	it('hides the needs-approval lane when its toggle is pressed, and shows it again on the next press', async () => {
 		renderPage(PAGE);
 		await settle();
-		await openApproval();
+		await toggleApproval();
+		expect(screen.getByRole('button', { name: 'Needs approval · 2' }).getAttribute('aria-pressed')).toBe('false');
+		expect(screen.queryByRole('region', { name: 'Needs approval' })).toBeNull();
+		expect(laneNames()[0]).toBe('planning');
+		await toggleApproval();
+		expect(screen.getByRole('button', { name: 'Needs approval · 2' }).getAttribute('aria-pressed')).toBe('true');
+		expect(laneNames()[0]).toBe('Needs approval');
+	});
+
+	it('groups the tasks awaiting approval by their parent plan, in its lane', async () => {
+		renderPage(PAGE);
+		await settle();
 		const panel = column('Needs approval');
 		expect(panel.querySelector('h2')?.textContent?.replace(/\s+/g, ' ').trim()).toBe('Needs approval 2');
 		expect(within(panel).getByRole('link', { name: 'Epic' }).getAttribute('href')).toBe('/tasks/13');
@@ -76,7 +104,6 @@ describe('BoardPage needs approval', () => {
 	it('keeps a standalone proposal (no parent) in its own individual card', async () => {
 		renderPage(PAGE);
 		await settle();
-		await openApproval();
 		const panel = column('Needs approval');
 		expect(within(panel).getByRole('link', { name: 'Wire it' }).getAttribute('href')).toBe('/tasks/3');
 		expect(within(panel).getByRole('link', { name: 'Review proposal' }).getAttribute('href')).toBe('/tasks/3');
@@ -89,7 +116,6 @@ describe('BoardPage needs approval', () => {
 			{ task: '5', planning: ready }
 		])));
 		await settle();
-		await openApproval();
 		const panel = column('Needs approval');
 		expect(within(panel).getByText(/1 proposed child\b/)).toBeTruthy();
 		const own = card('Draft it');
@@ -101,7 +127,6 @@ describe('BoardPage needs approval', () => {
 		const plan = summary({ id: '5', title: 'Draft it', status: 'BACKLOG', planAwaitingApproval: true });
 		renderPage(boardPage(board([plan])));
 		await settle();
-		await openApproval();
 		expect(within(column('Needs approval')).getByRole('link', { name: 'Draft it' })).toBeTruthy();
 		expect(card('Draft it').getAttribute('draggable')).toBe('false');
 	});
@@ -109,7 +134,6 @@ describe('BoardPage needs approval', () => {
 	it('draws an empty panel without a parent group or a standalone card', async () => {
 		renderPage(boardPage(board([PLAN])));
 		await settle();
-		await openApproval();
 		const panel = column('Needs approval');
 		expect(panel.querySelector('h2')?.textContent?.replace(/\s+/g, ' ').trim()).toBe('Needs approval 0');
 		expect(within(panel).queryAllByRole('listitem')).toEqual([]);
@@ -120,14 +144,12 @@ describe('BoardPage needs approval', () => {
 		b.needsApproval.total = 250;
 		renderPage(boardPage(b));
 		await settle();
-		await openApproval();
 		expect(within(column('Needs approval')).getByText('The 1 most recent of 250.')).toBeTruthy();
 	});
 
 	it("does not let a standalone proposal be dragged, and only Running takes a drop", async () => {
 		const { send } = renderPage(PAGE);
 		await settle();
-		await openApproval();
 		expect(card('Wire it').getAttribute('draggable')).toBe('false');
 		await fireEvent.dragStart(card('Plan it'));
 		const taking = screen.getAllByRole('region').filter((r) => r.classList.contains('takes'));
@@ -139,7 +161,6 @@ describe('BoardPage needs approval', () => {
 	it('has no draggable attribute on a parent group card: it is a summary, not a task', async () => {
 		renderPage(PAGE);
 		await settle();
-		await openApproval();
 		const group = within(column('Needs approval')).getByRole('link', { name: 'Epic' }).closest('li')!;
 		expect(group.getAttribute('draggable')).toBeNull();
 	});

@@ -39,9 +39,19 @@ export function blockedOnTask(task: TaskSummary): boolean {
 	return open && ((task.openBlockers ?? 0) > 0 || task.snoozedUntilUnblocked === true);
 }
 
+/** Whether the server's board puts task in its planning lane (the
+ * store's TaskQuery.Planning): a Backlog or Waiting on you task whose
+ * planning request, in planning, waits for its Session or is planned. */
+export function planningOnTask(task: TaskSummary, planning: Board['planning']): boolean {
+	const state = planning.find((p) => p.task === task.id)?.planning.state;
+	const pending = state === 'WAITING_FOR_SESSION' || state === 'PLANNING';
+	return pending && ['BACKLOG', 'WAITING_ON_YOU'].includes(task.status);
+}
+
 /** A board with tasks in their status's column, or the lane they belong
  * to as the server sorts them: awaiting approval (a proposal or a plan
- * waiting) first, then blocked (blockedOnTask); totals their count. */
+ * waiting) first, then planning (planningOnTask), then blocked
+ * (blockedOnTask); totals their count. */
 export function board(
 	tasks: TaskSummary[],
 	parents: Board['parents'] = [],
@@ -51,15 +61,19 @@ export function board(
 	queueBlockers: Board['queueBlockers'] = []
 ): Board {
 	const awaiting = tasks.filter((t) => t.awaitingApproval || t.planAwaitingApproval);
-	const blocked = tasks.filter((t) => !awaiting.includes(t) && blockedOnTask(t));
+	const planned = tasks.filter((t) => !awaiting.includes(t) && planningOnTask(t, planning));
+	const blocked = tasks.filter((t) => !awaiting.includes(t) && !planned.includes(t) && blockedOnTask(t));
 	const columns: BoardColumn[] = STATUSES.map((status) => {
-		const of = tasks.filter((t) => t.status === status && !awaiting.includes(t) && !blocked.includes(t));
+		const of = tasks.filter(
+			(t) => t.status === status && !awaiting.includes(t) && !planned.includes(t) && !blocked.includes(t)
+		);
 		return { status, total: of.length, tasks: of };
 	});
 	return {
 		project,
 		columns,
 		needsApproval: { total: awaiting.length, tasks: awaiting },
+		planningLane: { total: planned.length, tasks: planned },
 		blocked: { total: blocked.length, tasks: blocked },
 		parents,
 		pullRequests,

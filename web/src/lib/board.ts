@@ -1,7 +1,8 @@
 // The board page's data: one project's tasks (every project's but the
 // archived ones' without one) in a column per Gordon status, the tasks
-// awaiting the owner's go (agents' subtasks and unapproved plans) and
-// those waiting on another task each in a lane of their own, each task's
+// awaiting the owner's go (agents' subtasks and unapproved plans), those
+// whose plan is being drafted and those waiting on another task each in a
+// lane of their own, each task's
 // parent for its color stripe, its agent pull requests for its links, its
 // planning badge and its exact wait reason, and the commands a card's
 // direct action or a drag sends.
@@ -16,6 +17,7 @@ export const BOARD_QUERY = `query Board($project: String) {
     project
     columns { status total tasks { ...BoardTask } }
     needsApproval { total tasks { ...BoardTask } }
+    planningLane { total tasks { ...BoardTask } }
     blocked { total tasks { ...BoardTask } }
     parents { task parent { id title } }
     pullRequests { task pullRequests { repository number url } }
@@ -49,7 +51,8 @@ export interface BoardColumn {
 }
 
 /** Tasks of the board out of their status's column: those awaiting the
- * owner's go, or those waiting on another task. */
+ * owner's go, those whose plan is being drafted, or those waiting on
+ * another task. */
 export interface BoardLane {
 	/** Every task of the lane; tasks holds the most recent of them. */
 	total: number;
@@ -64,9 +67,13 @@ export interface Board {
 	/** The tasks awaiting the owner's go, whatever their status: agents'
 	 * proposed subtasks and tasks whose plan waits. */
 	needsApproval: BoardLane;
+	/** The Backlog and Waiting on you tasks whose planning request is
+	 * under way (waiting for the project Session, or planning), but those
+	 * of needsApproval: out of their status's column, and out of blocked. */
+	planningLane: BoardLane;
 	/** The Backlog, Queued and Waiting on you tasks an open task blocks,
-	 * or snoozed until none does, but those of needsApproval: out of
-	 * their status's column. */
+	 * or snoozed until none does, but those of needsApproval and
+	 * planningLane: out of their status's column. */
 	blocked: BoardLane;
 	parents: { task: string; parent: BoardParentTask }[];
 	/** The tasks' agent pull requests: an entry per task with any, each
@@ -223,12 +230,12 @@ export function commandMessage(command: BoardCommand, task: Pick<TaskSummary, 't
 
 /** Every task of the board: the sum of its columns' and its lanes' totals. */
 export function taskCount(b: Board): number {
-	return b.columns.reduce((n, c) => n + c.total, b.needsApproval.total + b.blocked.total);
+	return b.columns.reduce((n, c) => n + c.total, b.needsApproval.total + b.planningLane.total + b.blocked.total);
 }
 
 /** The tasks the board read, its lanes' first, then its columns'. */
 export function boardTasks(b: Board): TaskSummary[] {
-	return [...b.needsApproval.tasks, ...b.blocked.tasks, ...b.columns.flatMap((c) => c.tasks)];
+	return [...b.needsApproval.tasks, ...b.planningLane.tasks, ...b.blocked.tasks, ...b.columns.flatMap((c) => c.tasks)];
 }
 
 /** task id on the board, fresh as of this read; undefined when no column
