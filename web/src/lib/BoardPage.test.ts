@@ -179,7 +179,7 @@ describe('BoardPage', () => {
 		await settle();
 		expect(load).toHaveBeenCalledWith('gordon');
 		const headings = screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent?.replace(/\s+/g, ' ').trim());
-		expect(headings).toEqual(['Needs approval 0', 'planning 0', 'blocked 0', 'backlog 1', 'queued 0', 'running 1', 'waiting on you 0', 'review 1', 'ready to merge 0']);
+		expect(headings).toEqual(['blocked 0', 'backlog 1', 'planning 0', 'Needs approval 0', 'waiting on you 0', 'queued 0', 'running 1', 'review 1', 'ready to merge 0']);
 		const running = within(column('running')).getByRole('listitem');
 		expect(running.textContent?.replace(/\s+/g, ' ').trim()).toBe(
 			'#2 Implementation Task controls Build it subtask of Epic codex do 1h ago View run'

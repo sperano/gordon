@@ -59,19 +59,19 @@ function laneNames(): string[] {
 }
 
 describe('BoardPage needs approval', () => {
-	it('shows the needs-approval lane by default, first in the row of lanes, its toggle pressed with its count', async () => {
+	it('shows the needs-approval lane by default, in its place in the row of lanes, its toggle pressed with its count', async () => {
 		renderPage(PAGE);
 		await settle();
 		const toggle = screen.getByRole('button', { name: 'Needs approval · 2' });
 		expect(toggle.getAttribute('aria-pressed')).toBe('true');
 		expect(laneNames()).toEqual([
-			'Needs approval',
-			'planning',
 			'blocked',
 			'backlog',
+			'planning',
+			'Needs approval',
+			'waiting on you',
 			'queued',
 			'running',
-			'waiting on you',
 			'review',
 			'ready to merge'
 		]);
@@ -85,10 +85,10 @@ describe('BoardPage needs approval', () => {
 		await toggleApproval();
 		expect(screen.getByRole('button', { name: 'Needs approval · 2' }).getAttribute('aria-pressed')).toBe('false');
 		expect(screen.queryByRole('region', { name: 'Needs approval' })).toBeNull();
-		expect(laneNames()[0]).toBe('planning');
+		expect(laneNames().slice(2, 4)).toEqual(['planning', 'waiting on you']);
 		await toggleApproval();
 		expect(screen.getByRole('button', { name: 'Needs approval · 2' }).getAttribute('aria-pressed')).toBe('true');
-		expect(laneNames()[0]).toBe('Needs approval');
+		expect(laneNames().slice(2, 5)).toEqual(['planning', 'Needs approval', 'waiting on you']);
 	});
 
 	it('groups the tasks awaiting approval by their parent plan, in its lane', async () => {
