@@ -1,10 +1,12 @@
 <script lang="ts">
-	// One of the board's six active-work lanes (Backlog, Queued, Running,
-	// Waiting on you, Review, Ready to merge): Needs approval, Done and
-	// Won't do are counted views, not lanes (BoardNeedsApproval,
-	// BoardClosed). Only Running takes a drop, and only of a task it would
-	// change (dropCommand): it opens the task drawer on the resolved
-	// settings rather than starting at once.
+	// One of the board's six status lanes (Backlog, Queued, Running,
+	// Waiting on you, Review, Ready to merge). The Needs approval,
+	// Planning and Blocked lanes are their own components
+	// (BoardNeedsApproval, BoardPlanning, BoardBlocked), and Done and
+	// Won't do are counted views, not lanes (BoardClosed). Only Running
+	// takes a drop, and only of a task it would change (dropCommand): it
+	// opens the task drawer on the resolved settings rather than starting
+	// at once.
 	import BoardCard from './BoardCard.svelte';
 	import { dropCommand, type BoardColumn, type BoardParentTask } from './board';
 	import type { ProjectDefaults } from './boardaction';
