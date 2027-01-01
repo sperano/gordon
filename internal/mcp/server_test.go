@@ -277,7 +277,8 @@ func TestTaskTokenInitializeGivesItsInstructions(t *testing.T) {
 		"title, description, agent, effort or priority (only the fields you give); get_task and " +
 		"list_subtasks read the priority, and create_task, create_subtask and create_subtasks take one. " +
 		"create_task files a standalone task, in any configured project, related to " +
-		"yours and left in its backlog for the owner. A do subtask you create waits for the owner's go; to continue " +
+		"yours and left in its backlog for the owner; when it must wait for your task (your pull request merged), " +
+		"pass relation blocked_by so Gordon never starts it before. A do subtask you create waits for the owner's go; to continue " +
 		"once your subtasks are settled, ask for a wake (wait_for_subtasks, or wake_when_done) and end your run. " +
 		"github_rate_limits reads the GitHub App's rate limits that Gordon and every agent's GH_TOKEN share. " +
 		"attach_image stores an image (PNG, JPEG, SVG, WebP) as your own task's attachment at once and answers the " +

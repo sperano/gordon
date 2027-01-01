@@ -139,7 +139,7 @@ func TestWorkstationCreateTaskRefusals(t *testing.T) {
 func TestWorkstationCreateTaskWithTaskID(t *testing.T) {
 	f, cmds := workstationFixture(t)
 	got := createdTask(t, f.call(ToolCreateTask, `{"task_id":7,"title":"Follow-up","mode":"do"}`))
-	if got != (CreatedTask{Project: "gordon", RequestID: "r1", Note: createTaskNote}) {
+	if got != (CreatedTask{Project: "gordon", RequestID: "r1", Note: relatedTaskNote}) {
 		t.Errorf("answer %+v", got)
 	}
 	want := []event.Command{{Key: "mcp-create_task-7-r1", Name: event.CommandCreateTask, Project: "gordon",
