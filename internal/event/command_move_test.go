@@ -58,6 +58,9 @@ func TestValidateMove(t *testing.T) {
 		{"no task", move(func(c *event.Command) { c.Task = 0 }), "task must be a positive"},
 		{"an agent", move(func(c *event.Command) { c.Agent = "claude" }), "move takes only its project"},
 		{"a text", move(func(c *event.Command) { c.Text = "x" }), "move takes only its project"},
+		{"a planning request", move(func(c *event.Command) { c.PlanRequest = "web-r1" }), ""},
+		{"an invalid planning request", move(func(c *event.Command) { c.PlanRequest = "a b" }),
+			"move's plan_request must be a planning request's key"},
 		{"a new task", move(func(c *event.Command) { c.NewTask = &event.CommandNewTask{Title: "T"} }), "move takes only its project"},
 		{"a relation", move(func(c *event.Command) {
 			c.Relation = &event.CommandRelation{Kind: event.RelationRelated, Other: 6}

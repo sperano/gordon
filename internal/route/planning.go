@@ -51,6 +51,10 @@ const (
 	PlanningReasonStarted   = "started"
 	PlanningReasonClosed    = "closed"
 	PlanningReasonApproved  = "approved"
+	// PlanningReasonMoved is a pending request whose Session moved its
+	// misfiled task to another project (move_task): Gordon asks that
+	// project's Session for the plan instead (event.ReplanCommand).
+	PlanningReasonMoved = "moved"
 	// PlanningReasonKept is an answered request whose plan the owner
 	// kept for later (keep-plan): its task back in the backlog.
 	PlanningReasonKept = "kept"
@@ -104,7 +108,10 @@ func (p *PlanningState) In(states []string) bool {
 // PlanningChange is the planning write a decision asks the store to make
 // in its transaction, once the decision acts: Request, when set, starts
 // a new request of that key, waiting (its base the plan's latest
-// revision then); otherwise the open request, if any (PlanningOpen;
+// revision then), with the owner's Text; with Move, Request is instead
+// the open request whose Session sent the move that the move-task action
+// keyed Move makes: the request is linked to it, so the move, once made,
+// re-plans the task in its new project. Otherwise the open request, if any (PlanningOpen;
 // From when set, and only one superseded for FromReason when that is
 // set), is superseded for Reason. With Run, Request is the pending
 // request a busy Session handed to a plan run: it becomes planning under
@@ -113,6 +120,8 @@ func (p *PlanningState) In(states []string) bool {
 type PlanningChange struct {
 	Task       int64    `json:"task"`
 	Request    string   `json:"request,omitempty"`
+	Text       string   `json:"text,omitempty"`
+	Move       string   `json:"move,omitempty"`
 	From       []string `json:"from,omitempty"`
 	FromReason string   `json:"from_reason,omitempty"`
 	Reason     string   `json:"reason,omitempty"`
@@ -137,9 +146,11 @@ const PlanNowPrompt = "Plan Now: read the task, its transcript (owner's notes: t
 
 // PlanMoveRule is what a planning request does with a task filed in the
 // wrong project (its token takes move_task): move it and propose no plan,
-// since the plan belongs to the other project's Session.
+// since the plan belongs to the other project's Session, which Gordon
+// asks once the move is made (event.ReplanCommand).
 const PlanMoveRule = "When the task was filed in the wrong project, move it with move_task and propose no plan: " +
-	"your reply says where it moved and that the owner asks Plan Now again there."
+	"Gordon then plans it again in that project's Session, once per Plan Now, with the owner's text; " +
+	"your reply only says where it moved."
 
 // PlanCreateRule is what a planning request does when the owner's text
 // asks for a task of its own (a prerequisite, a follow-up): its token

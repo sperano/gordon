@@ -32,7 +32,7 @@ const planNowWant = "Plan Now: read the task, its transcript (owner's notes: the
 	"order or independent work. Pick agent, effort, cores and memory from list_agents with a one-sentence " +
 	"rationale: Sonnet only for very safe work (mechanical edits, docs, a pattern copied exactly with no state, concurrency or cross-file invariants), else Opus. " +
 	"When a question blocks any sensible plan, ask it instead of proposing. " +
-	"When the task was filed in the wrong project, move it with move_task and propose no plan: your reply says where it moved and that the owner asks Plan Now again there. When the owner's text asks for another task, file it with create_task and relate it with set_relation, once list_relations shows it, as blocked_by or blocking as asked. This request cannot start, approve or close anything. Your reply, shown beside the plan, is at most " +
+	"When the task was filed in the wrong project, move it with move_task and propose no plan: Gordon then plans it again in that project's Session, once per Plan Now, with the owner's text; your reply only says where it moved. When the owner's text asks for another task, file it with create_task and relate it with set_relation, once list_relations shows it, as blocked_by or blocking as asked. This request cannot start, approve or close anything. Your reply, shown beside the plan, is at most " +
 	"two short lines and never restates it; say why only when the work is split; when a question blocks the plan, the reply is that question alone. The owner's text, when " +
 	"there is one, follows."
 

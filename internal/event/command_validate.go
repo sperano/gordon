@@ -36,7 +36,7 @@ func (c Command) Validate() error {
 	}
 	if planning, err := c.validPlanningCommand(); planning {
 		if err == nil && c.PlanRequest != "" {
-			return fmt.Errorf("%w: only plan-run takes a plan request", ErrMalformed)
+			return errPlanRequestArg()
 		}
 		return err
 	}

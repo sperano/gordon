@@ -29,14 +29,20 @@ func PlanRunCommand(task int64, request, text string) Command {
 		Name: CommandPlanRun, PlanRequest: request, Text: text}
 }
 
+// errPlanRequestArg refuses a planning request on a command that takes
+// none: only a plan-run and a planning Session's move carry one.
+func errPlanRequestArg() error {
+	return fmt.Errorf("%w: only plan-run and move take a plan request", ErrMalformed)
+}
+
 // validPlanRun checks a plan-run, reporting false for any other command
-// (refused when it carries a planning request): its key and task, its
+// (refused when it carries a planning request, but a move): its key and task, its
 // request (a command key), its optional text (an ask's bounds), and no
 // other argument.
 func (c Command) validPlanRun() (bool, error) {
 	if c.Name != CommandPlanRun {
-		if c.PlanRequest != "" {
-			return true, fmt.Errorf("%w: only plan-run takes a plan request", ErrMalformed)
+		if c.PlanRequest != "" && c.Name != CommandMove {
+			return true, errPlanRequestArg()
 		}
 		return false, nil
 	}

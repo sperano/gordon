@@ -276,8 +276,9 @@ func validProjectName(project string) error {
 	return nil
 }
 
-// validMove checks a move: its key, task and project, and none of the
-// other commands' arguments.
+// validMove checks a move: its key, task and project, its optional
+// planning request (a command key), and none of the other commands'
+// arguments.
 func (c Command) validMove() error {
 	switch {
 	case !validKey(c.Key):
@@ -288,6 +289,8 @@ func (c Command) validMove() error {
 		c.Flag != nil || c.FixSuggestions != nil || c.Message != 0 || c.Chain != 0 ||
 		c.subtaskArgsSet():
 		return fmt.Errorf("%w: move takes only its project", ErrMalformed)
+	case c.PlanRequest != "" && !validKey(c.PlanRequest):
+		return fmt.Errorf("%w: move's plan_request must be a planning request's key", ErrMalformed)
 	}
 	return validProjectName(c.Project)
 }

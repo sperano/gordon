@@ -64,8 +64,9 @@ func TestPlanningCommandShape(t *testing.T) {
 
 // TestPlanningCommandByRow: the owner's rows (the /v2/ API's and the web
 // app's) send both planning commands, Gordon's own row only a created
-// task's plan-now (event.PlanNowKey), and an agent's (an ask's for the
-// owner included) neither.
+// task's plan-now (event.PlanNowKey) or a moved task's re-plan
+// (event.ReplanKeyPrefix), and an agent's (an ask's for the owner
+// included) neither.
 func TestPlanningCommandByRow(t *testing.T) {
 	gordon := map[string]string{event.SyntheticHeader: "new-task"}
 	agent := map[string]string{event.AgentCommandHeader: "mcp"}
@@ -80,9 +81,15 @@ func TestPlanningCommandByRow(t *testing.T) {
 		{"owner's plan-now", event.CommandPlanNow, "k", nil, ""},
 		{"web app's cancel", event.CommandCancelPlanning, "web-k", map[string]string{event.WebCommandHeader: "web"}, ""},
 		{"Gordon's created task's plan-now", event.CommandPlanNow, event.PlanNowKey, gordon, ""},
-		{"Gordon's other plan-now", event.CommandPlanNow, "gordon-k", gordon, "Gordon sends only a created task's own plan-now"},
+		{"Gordon's re-plan", event.CommandPlanNow, event.ReplanKeyPrefix + "0123", gordon, ""},
+		{"Gordon's other plan-now", event.CommandPlanNow, "gordon-k", gordon,
+			"Gordon sends only a created or moved task's own plan-now"},
 		{"Gordon's cancel", event.CommandCancelPlanning, event.PlanNowKey, gordon,
-			"Gordon sends only a created task's own plan-now"},
+			"Gordon sends only a created or moved task's own plan-now"},
+		{"Gordon's re-plan key on a cancel", event.CommandCancelPlanning, event.ReplanKeyPrefix + "0123", gordon,
+			"Gordon sends only a created or moved task's own plan-now"},
+		{"agent's re-plan key", event.CommandPlanNow, event.ReplanKeyPrefix + "0123", agent,
+			"only the owner asks for a plan or cancels its planning"},
 		{"agent's plan-now", event.CommandPlanNow, "mcp-k", agent, "only the owner asks for a plan or cancels its planning"},
 		{"ask's cancel", event.CommandCancelPlanning, event.AskKeyPrefix + "k", ask,
 			"only the owner asks for a plan or cancels its planning"},

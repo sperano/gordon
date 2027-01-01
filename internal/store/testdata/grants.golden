@@ -282,7 +282,7 @@ worker task_labels UPDATE created_by; not created_at, task_id, title
 worker task_labels DELETE
 worker task_planning SELECT all
 worker task_planning INSERT all
-worker task_planning UPDATE base_revision, handed, reason, request, requested_at, run_name, state, updated_at; not task_id
+worker task_planning UPDATE base_revision, handed, move_action, reason, request, requested_at, run_name, state, text, updated_at; not task_id
 worker task_plans SELECT all
 worker task_plans INSERT all
 worker task_plans UPDATE applied_at, approved_at, approved_by, approved_revision, kept_at, kept_by, kept_revision, latest, original_description, original_format, original_title, resolved, updated_at; not task_id

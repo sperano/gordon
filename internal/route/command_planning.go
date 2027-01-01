@@ -11,10 +11,11 @@ import (
 // planningReads are the commands that read their task's planning
 // (Reads.Planning): the planning commands, those that end its open
 // request (a start, a close, a complete, a delete, a plan's approval or
-// its keep), and Gordon's hand-off of a request to a plan run.
+// its keep), Gordon's hand-off of a request to a plan run, and a move,
+// which a planning Session's links to its request (planningMove).
 var planningReads = []event.CommandName{event.CommandPlanNow, event.CommandCancelPlanning, event.CommandStart,
 	event.CommandClose, event.CommandComplete, event.CommandDelete, event.CommandApprovePlan, event.CommandKeepPlan,
-	event.CommandPlanRun}
+	event.CommandPlanRun, event.CommandMove}
 
 // supersedeReasons are the reasons each command that ends an open
 // planning request records.
@@ -42,7 +43,9 @@ func (r Router) runPlanningCommand(res *commanded, c event.Command, proj profile
 // cmdPlanNow asks t's project planning Session (AskAgents) for t's
 // plan: an ask-session
 // action whose spec carries the request (AskSpec.PlanRequest, the
-// command's key), and the new request, waiting (Decision.Planning).
+// command's key), and the new request, waiting, with the owner's text
+// (Decision.Planning), which a re-plan of the task moved by its Session
+// asks again (event.ReplanCommand).
 // Refused on a closed task, one that is not a do task, without an ask
 // session, while its work started or waits to (ReasonInProgress: a task
 // waiting on the owner is plannable only when its planning put it
@@ -70,7 +73,7 @@ func (r Router) cmdPlanNow(res *commanded, proj profile.Project, c event.Command
 	default:
 		fd.Outcome = Act
 		fd.Actions = append(fd.Actions, askAction(proj, c, t, *proj.AskSessionFor(st.AskAgents.plan()...)))
-		res.planning = &PlanningChange{Task: t.ID, Request: c.Key}
+		res.planning = &PlanningChange{Task: t.ID, Request: c.Key, Text: c.Text}
 		if status == StatusWaitingOnYou {
 			res.status = change(t.ID, StatusBacklog, StatusWaitingOnYou)
 		}

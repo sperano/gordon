@@ -783,9 +783,9 @@ type PlanRevision struct {
 type PlanningActivity struct {
 	// Where the request stands.
 	State PlanningState `json:"state"`
-	// Why it was superseded (cancelled, started, closed, approved, kept) or
-	// failed (session-unavailable, turn-ended; a plan run's run-refused,
-	// run-failed, run-gone); null otherwise.
+	// Why it was superseded (cancelled, started, closed, approved, kept,
+	// moved) or failed (session-unavailable, turn-ended; a plan run's
+	// run-refused, run-failed, run-gone); null otherwise.
 	Reason *string `json:"reason,omitempty"`
 	// When the owner asked for it.
 	RequestedAt time.Time `json:"requestedAt"`

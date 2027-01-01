@@ -117,7 +117,8 @@ func TestPlanningTokenRefusesEveryOtherAskTool(t *testing.T) {
 }
 
 // TestPlanningTokenMovesItsTask: move_task queues the move of the planned
-// task under its request_id, as an ask's would; the move's own
+// task under its request_id, as an ask's would, carrying the planning
+// request (so Gordon re-plans the task in its new project); the move's own
 // refusals (an unconfigured project, a task neither its own nor a
 // subtask it created) hold, nothing queued.
 func TestPlanningTokenMovesItsTask(t *testing.T) {
@@ -137,7 +138,8 @@ func TestPlanningTokenMovesItsTask(t *testing.T) {
 	if a := accepted(t, f.call(ToolMoveTask, `{"project":"dummy","request_id":"mine"}`)); a.TaskID != ownTask || a.Duplicate {
 		t.Fatalf("answer %+v", a)
 	}
-	want := []event.Command{{Key: "mcp-move_task-mine", Task: ownTask, Name: event.CommandMove, Project: "dummy"}}
+	want := []event.Command{{Key: "mcp-move_task-mine", Task: ownTask, Name: event.CommandMove, Project: "dummy",
+		PlanRequest: planRequestKey}}
 	if !reflect.DeepEqual(cmds.accepted, want) {
 		t.Errorf("commands %+v, want %+v", cmds.accepted, want)
 	}
@@ -149,7 +151,7 @@ func TestPlanningTokenMovesItsTask(t *testing.T) {
 // move_task among what planning may do.
 func TestPlanningRulesTellAMisfiledTaskIsMoved(t *testing.T) {
 	const rule = "When the task was filed in the wrong project, move it with move_task and propose no plan: " +
-		"your reply says where it moved and that the owner asks Plan Now again there."
+		"Gordon then plans it again in that project's Session, once per Plan Now, with the owner's text; your reply only says where it moved."
 	for name, text := range map[string]string{"prompt": route.PlanNowPrompt, "instructions": planInstructions} {
 		if !strings.Contains(text, rule) {
 			t.Errorf("planning %s %q lack the move rule", name, text)

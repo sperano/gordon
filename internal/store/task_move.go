@@ -35,7 +35,10 @@ func (s *Store) WithMoveTask(ctx context.Context, target, key string, taskID int
 			WHERE id = $1 AND project <> $2`, taskID, project); err != nil {
 			return fmt.Errorf("set project of task %d: %w", taskID, err)
 		}
-		return nil
+		if err := lockTaskRow(ctx, tx, taskID); err != nil {
+			return err
+		}
+		return replanMoved(ctx, tx, taskID, key)
 	})
 	return superseded, err
 }

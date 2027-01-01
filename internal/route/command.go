@@ -224,7 +224,7 @@ func (r Router) runArchived(fd *FamilyDecision, c event.Command, t event.Task, l
 }
 
 // runTaskCommand decides a task command c on t (a run, review, lifecycle,
-// merge-when-green, merge, relation, steps or retract command), or hands any
+// merge-when-green, merge, relation, steps, retract or move command), or hands any
 // other to runSettingCommand.
 func (r Router) runTaskCommand(res *commanded, c event.Command, proj profile.Project, t event.Task, st State, led Ledger) {
 	fd := &res.fd
@@ -253,6 +253,8 @@ func (r Router) runTaskCommand(res *commanded, c event.Command, proj profile.Pro
 		res.steps = r.cmdRunSteps(fd, proj, t, st, led)
 	case event.CommandRetract:
 		r.cmdRetract(fd, t, c, led)
+	case event.CommandMove:
+		r.cmdMove(res, c, t, st, led)
 	default:
 		r.runSettingCommand(fd, c, proj, t, st, led)
 	}
@@ -277,8 +279,6 @@ func (r Router) runSettingCommand(fd *FamilyDecision, c event.Command, proj prof
 		r.cmdSetResources(fd, c, t)
 	case event.CommandSetAccount:
 		r.cmdSetAccount(fd, c, t, st)
-	case event.CommandMove:
-		r.cmdMove(fd, c, t, st.PullRequest, led)
 	case event.CommandDelete:
 		r.cmdDelete(fd, c, t, st.PullRequest, led)
 	case event.CommandEdit:
