@@ -368,7 +368,8 @@
             "rate_limit_status",
             "runner_notice",
             "limit_hit",
-            "kelos_outputs"
+            "kelos_outputs",
+            "memory_sample"
           ]
         },
         "sessionId": { "$ref": "#/$defs/Label" },
@@ -383,7 +384,35 @@
           "type": "array",
           "maxItems": 64,
           "items": { "$ref": "#/$defs/Output" }
+        },
+        "memory": { "$ref": "#/$defs/Memory" }
+      },
+      "additionalProperties": false
+    },
+    "Memory": {
+      "type": "object",
+      "required": ["currentBytes", "top"],
+      "properties": {
+        "currentBytes": { "$ref": "#/$defs/Count" },
+        "maxBytes": { "$ref": "#/$defs/Count" },
+        "anonBytes": { "$ref": "#/$defs/Count" },
+        "fileBytes": { "$ref": "#/$defs/Count" },
+        "shmemBytes": { "$ref": "#/$defs/Count" },
+        "top": {
+          "type": "array",
+          "maxItems": 64,
+          "items": { "$ref": "#/$defs/MemoryProcess" }
         }
+      },
+      "additionalProperties": false
+    },
+    "MemoryProcess": {
+      "type": "object",
+      "required": ["pid", "name", "rssBytes"],
+      "properties": {
+        "pid": { "$ref": "#/$defs/Count" },
+        "name": { "$ref": "#/$defs/Label" },
+        "rssBytes": { "$ref": "#/$defs/Count" }
       },
       "additionalProperties": false
     },

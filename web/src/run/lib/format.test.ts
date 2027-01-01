@@ -10,6 +10,8 @@ describe('formats', () => {
     expect(formatBytes(512)).toBe('512 B');
     expect(formatBytes(8192)).toBe('8 KiB');
     expect(formatBytes(1536 * 1024)).toBe('1.5 MiB');
+    expect(formatBytes(8192 * 1024 * 1024)).toBe('8 GiB');
+    expect(formatBytes(2355 * 1024 * 1024)).toBe('2.3 GiB');
   });
 
   it('shows a time to the minute in the reader\'s time zone (UTC under test), and an unparsable one as given', () => {
@@ -26,6 +28,8 @@ describe('formats', () => {
     expect(formatBytes(1048575)).toBe('1 MiB');
     expect(formatBytes(1023 * 1024 + 50)).toBe('1023 KiB');
     expect(formatBytes(1023 * 1024 + 60)).toBe('1023.1 KiB');
+    expect(formatBytes(1023.96 * 1024 * 1024)).toBe('1 GiB');
+    expect(formatBytes(1023.9 * 1024 * 1024)).toBe('1023.9 MiB');
   });
 
   it('counts UTF-8 bytes', () => {

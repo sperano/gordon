@@ -3,6 +3,8 @@
   import type { CoverageState, Limits } from '../lib/contract';
   import {
     isBlankReasoningItem,
+    isMemoryItem,
+    lastIndex,
     shownItems,
     type Conversation,
     type Item,
@@ -22,6 +24,7 @@
   } from '../lib/window';
   import { provideWholeOutput } from './expand';
   import ItemView from './ItemView.svelte';
+  import MemoryMeter from './MemoryMeter.svelte';
   import { whenVisible } from './visible';
 
   let {
@@ -73,7 +76,7 @@
   });
   // Whether the attempt may still grow: its last thinking batch is then under way.
   const growing = $derived(live && coverage === 'following');
-  const lastId = $derived(conversation.items.at(-1)?.id);
+  const lastId = $derived(conversation.items[lastIndex(conversation.items)]?.id);
   const visible: readonly Item[] = $derived.by(() => {
     const shown = shownItems(conversation.items, targetId);
     const items = hideNotices ? withoutNotices(shown, targetId) : shown;
@@ -83,6 +86,7 @@
   // Why nothing is shown: no item yet, only the notices the reader hid, or the filter.
   const emptyText = $derived.by(() => {
     if (conversation.items.length === 0) return 'No events yet.';
+    if (conversation.items.every(isMemoryItem)) return 'Only memory samples, shown below.';
     if (filter === 'all' && conversation.items.some(isBlankReasoningItem)) {
       const hasHiddenNotice =
         hideNotices &&
@@ -328,6 +332,11 @@
   {/if}
   <div class="tail" bind:this={tail}></div>
   </div>
+  {#if conversation.memory}
+    <footer class="memory">
+      <MemoryMeter event={conversation.memory} />
+    </footer>
+  {/if}
 </section>
 
 <style>
@@ -387,5 +396,9 @@
   }
   .tail {
     height: var(--space-4);
+  }
+  .memory {
+    border-top: 1px solid var(--color-border);
+    padding-top: 0.5rem;
   }
 </style>

@@ -114,6 +114,7 @@ export const LIFECYCLE_LABELS: Record<LifecyclePhase, string> = {
   runner_notice: 'Runner notice',
   limit_hit: 'Usage limit hit',
   kelos_outputs: 'Kelos outputs',
+  memory_sample: 'Memory sample',
 };
 
 export const RAW_REASON_LABELS: Record<RawReason, string> = {

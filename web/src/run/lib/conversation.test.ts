@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { eventMaker } from '../dev/events';
 import { FIXTURE_RUNS } from '../dev/fixtures';
-import { ConversationBuilder, buildConversation, shownItems } from './conversation';
+import { ConversationBuilder, buildConversation, lastIndex, shownItems } from './conversation';
 
 const ATTEMPT = '7c9d0e1f-2a3b-4c5d-9e6f-7a8b9c0d1e2f.codex.0';
 const OTHER = '9e8d7c6b-5a4f-4e3d-8c2b-1a0f9e8d7c6b.codex.0';
@@ -198,5 +198,60 @@ describe('reasoning summaries', () => {
     expect(shownItems(c.items).map((item) => item.id)).toEqual([summary.id]);
     expect(shownItems(c.items, blank.id).map((item) => item.id)).toEqual([blank.id, summary.id]);
     expect(shownItems(c.items, summary.id).map((item) => item.id)).toEqual([summary.id]);
+  });
+});
+
+const sample = (currentMiB: number) =>
+  ev({
+    kind: 'lifecycle',
+    lifecycle: {
+      phase: 'memory_sample',
+      memory: { currentBytes: currentMiB * 1024 * 1024, maxBytes: 8192 * 1024 * 1024, top: [] },
+    },
+  });
+
+describe('memory samples', () => {
+  it('keeps the latest sample of the attempt as its memory', () => {
+    const first = sample(100);
+    const latest = sample(200);
+    const c = buildConversation([first, say('hi'), latest, other(sample(300))], ATTEMPT);
+    expect(c.memory?.id).toBe(latest.id);
+  });
+
+  it('has no memory before the first sample', () => {
+    const builder = new ConversationBuilder();
+    builder.add(say('hi'));
+    expect(builder.view().memory).toBeUndefined();
+    const s = sample(100);
+    builder.add(s);
+    expect(builder.view().memory?.id).toBe(s.id);
+  });
+
+  it('ignores a memory_sample without its memory', () => {
+    const c = buildConversation([ev({ kind: 'lifecycle', lifecycle: { phase: 'memory_sample' } })], ATTEMPT);
+    expect(c.memory).toBeUndefined();
+    expect(shownItems(c.items).length).toBe(1);
+  });
+
+  it('makes each sample an item the conversation does not show, unless kept', () => {
+    const s = sample(100);
+    const c = buildConversation([say('a'), s, say('b')], ATTEMPT);
+    expect(c.items.length).toBe(3);
+    expect(c.itemOf.get(s.id)).toBe(1);
+    expect(shownItems(c.items).map((i) => i.id)).toEqual([c.items[0]?.id, c.items[2]?.id]);
+    expect(shownItems(c.items, s.id).map((i) => i.id)).toEqual(c.items.map((i) => i.id));
+  });
+
+  it('keeps a thinking batch shown as the last item when a sample follows it', () => {
+    const think = thinking();
+    const c = buildConversation([say('a'), think, sample(100)], ATTEMPT);
+    expect(shownItems(c.items).map((i) => i.id)).toEqual([c.items[0]?.id, think.id]);
+  });
+
+  it('finds the last item that is not a sample', () => {
+    const c = buildConversation([say('a'), sample(1), sample(2)], ATTEMPT);
+    expect(lastIndex(c.items)).toBe(0);
+    expect(lastIndex(buildConversation([sample(1)], ATTEMPT).items)).toBe(-1);
+    expect(lastIndex([])).toBe(-1);
   });
 });

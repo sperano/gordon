@@ -122,6 +122,15 @@
 	--color-chart-cursor: var(--color-link);
 	--color-chart-grid: light-dark(#d9e0e8, #2b3743);
 
+	/* The run's memory meter: marks on its track. Each kind also has its
+	   name in the legend, never color alone. */
+	--color-meter-track: var(--color-surface-sunken);
+	--color-meter-anon: var(--color-chart-event);
+	--color-meter-file: var(--color-chart-running);
+	--color-meter-shmem: var(--color-chart-waiting);
+	--color-meter-other: var(--color-chart-unknown);
+	--color-meter-used: var(--color-chart-event);
+
 	/* A QR code (a minted token): dark on light in both schemes, as
 	   scanners expect. */
 	--color-qr-dark: light-dark(#000000, #000000);

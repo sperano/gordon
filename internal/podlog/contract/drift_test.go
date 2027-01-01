@@ -69,6 +69,7 @@ func TestGoTypesMatchSchemaObjects(t *testing.T) {
 		"Stream": Stream{}, "Limits": Limits{}, "Source": Source{}, "Message": Message{},
 		"ToolCall": ToolCall{}, "ToolProgress": ToolProgress{}, "ToolResult": ToolResult{}, "Media": Media{}, "Edit": Edit{}, "Usage": Usage{},
 		"Retry": Retry{}, "ErrorInfo": ErrorInfo{}, "Output": Output{}, "Lifecycle": Lifecycle{},
+		"Memory": Memory{}, "MemoryProcess": MemoryProcess{},
 		"Raw": Raw{}, "Gap": Gap{}, "Event": Event{}, "Snapshot": Snapshot{},
 		"AttemptUpdate": AttemptUpdate{}, "RunUpdate": RunUpdate{}, "Reset": Reset{}, "End": End{}, "Live": Live{},
 		"ErrorResponse": ErrorResponse{}, "ContractInfo": ContractInfo{}, "SourceLine": SourceLine{},
@@ -166,7 +167,8 @@ func eventEnumCases(defs map[string]map[string]any) []enumCase {
 			LifecycleSessionStarted, LifecycleStepStarted, LifecycleStepCompleted,
 			LifecycleTurnStarted, LifecycleTurnCompleted,
 			LifecycleTurnFailed, LifecycleCompacted, LifecycleThinking, LifecycleSessionCompleted,
-			LifecycleRateLimitStatus, LifecycleRunnerNotice, LifecycleLimitHit, LifecycleKelosOutputs})},
+			LifecycleRateLimitStatus, LifecycleRunnerNotice, LifecycleLimitHit, LifecycleKelosOutputs,
+			LifecycleMemorySample})},
 		{"raw reasons", property(defs, "Raw", "reason"), toStrings([]RawReason{
 			RawText, RawMalformedJSON, RawUnknownType, RawUnsupported, RawOversized})},
 		{"gap reasons", property(defs, "Gap", "reason"), toStrings([]GapReason{
@@ -231,6 +233,7 @@ func TestSchemaBoundsMatchLimits(t *testing.T) {
 		{property(defs, "Snapshot", "attempts"), MaxAttemptsPerRun},
 		{property(defs, "Snapshot", "events"), MaxEventsPerRun},
 		{property(defs, "Lifecycle", "outputs"), MaxOutputs},
+		{property(defs, "Memory", "top"), MaxMemoryProcesses},
 		{property(defs, "Message", "media"), MaxMedia},
 		{property(defs, "ToolResult", "media"), MaxMedia},
 		{property(defs, "Event", "truncated"), MaxTruncatedFields},

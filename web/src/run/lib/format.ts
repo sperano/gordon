@@ -5,6 +5,7 @@ const MS_PER_SECOND = 1000;
 const SECONDS_PER_MINUTE = 60;
 const BYTES_PER_KIB = 1024;
 const BYTES_PER_MIB = BYTES_PER_KIB * BYTES_PER_KIB;
+const BYTES_PER_GIB = BYTES_PER_MIB * BYTES_PER_KIB;
 /** Seconds and sizes show one decimal, rounded before the unit is chosen. */
 const DECIMALS = 1;
 const TENTHS = 10 ** DECIMALS;
@@ -28,13 +29,15 @@ export function formatDuration(ms: number): string {
   return `${formatCount(minutes)} min ${rest} s`;
 }
 
-/** A size in bytes: "512 B", "8 KiB", "1.5 MiB". */
+/** A size in bytes: "512 B", "8 KiB", "1.5 MiB", "8 GiB". */
 export function formatBytes(n: number): string {
   if (n < BYTES_PER_KIB) return `${formatCount(n)} B`;
-  // A size that rounds to 1024 KiB shows as 1 MiB.
+  // A size that rounds to 1024 KiB shows as 1 MiB, and 1024 MiB as 1 GiB.
   const kib = toTenths(n / BYTES_PER_KIB);
   if (kib < BYTES_PER_KIB) return `${trim(kib)} KiB`;
-  return `${trim(toTenths(n / BYTES_PER_MIB))} MiB`;
+  const mib = toTenths(n / BYTES_PER_MIB);
+  if (mib < BYTES_PER_KIB) return `${trim(mib)} MiB`;
+  return `${trim(toTenths(n / BYTES_PER_GIB))} GiB`;
 }
 
 function toTenths(n: number): number {

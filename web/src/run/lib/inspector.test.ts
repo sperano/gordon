@@ -116,6 +116,23 @@ describe('rowOf', () => {
     expect(rowOf(empty, withMedia, 'ended').summary).toBe('call c6: no output');
   });
 
+  it('summarizes a memory sample by its memory in use and limit', () => {
+    const MIB = 1024 * 1024;
+    const sample = (maxBytes?: number) =>
+      make({
+        kind: 'lifecycle',
+        lifecycle: {
+          phase: 'memory_sample',
+          memory: { currentBytes: 1082 * MIB, ...(maxBytes === undefined ? {} : { maxBytes }), top: [] },
+        },
+      });
+    const limited = sample(8192 * MIB);
+    const unlimited = sample();
+    const c = buildConversation([limited, unlimited], ATTEMPT);
+    expect(rowOf(limited, c, 'ended').summary).toBe('Memory sample: 1.1 GiB of 8 GiB');
+    expect(rowOf(unlimited, c, 'ended').summary).toBe('Memory sample: 1.1 GiB of no limit');
+  });
+
   it('summarizes an output by its first non-blank line, or says it is empty', () => {
     const bash = make({ kind: 'tool_call', toolCall: { callId: 'c7', name: 'Bash' } });
     const result = (output: string) =>

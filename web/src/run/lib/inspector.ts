@@ -22,6 +22,7 @@ import {
   TOOL_PROGRESS_LABELS,
   USAGE_SCOPE_LABELS,
 } from './labels';
+import { formatBytes } from './format';
 import { mediaSummary } from './media';
 import { failedEvent } from './search';
 import {
@@ -162,6 +163,10 @@ function lifecycleSummary(l: Lifecycle): string {
   if (l.phase === 'runner_notice') {
     const said = [l.subtype, l.detail].filter((part) => part !== undefined && part !== '');
     return said.length === 0 ? label : `${label}: ${firstLine(said.join(' · '))}`;
+  }
+  if (l.memory !== undefined) {
+    const limit = l.memory.maxBytes === undefined ? 'no limit' : formatBytes(l.memory.maxBytes);
+    return `${label}: ${formatBytes(l.memory.currentBytes)} of ${limit}`;
   }
   const detail = l.model ?? l.subtype ?? l.stopReason ?? l.detail;
   return detail === undefined ? label : `${label}: ${firstLine(detail)}`;
