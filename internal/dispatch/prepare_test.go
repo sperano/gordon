@@ -386,7 +386,7 @@ func checkRequestIDs(t *testing.T, rn route.Run) {
 	switch rn.Identity.CommentKind {
 	case string(rune(event.CommentKindReview)):
 		want = map[string]string{"task.spe.quebec/comment": "", "task.spe.quebec/review": id}
-	case run.CIKind: // a CI fix answers no comment or review
+	case run.CIKind, run.ThreadKind: // a CI or thread fix answers no comment or review
 		want = map[string]string{"task.spe.quebec/comment": "", "task.spe.quebec/review": ""}
 	}
 	for k, v := range want {

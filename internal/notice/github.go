@@ -13,9 +13,28 @@ const (
 	CICap          = "ci-cap"
 )
 
-// ReviewCapWithCI is the review-bot cap notice's detail when CI fixes
-// count toward the cap: its text then names them.
-const ReviewCapWithCI = "ci"
+// The review-bot cap notice's details, naming the fixes that count
+// toward the cap besides the bots' reviews: CI fixes, thread fixes, or
+// both. Its text then names them.
+const (
+	ReviewCapWithCI           = "ci"
+	ReviewCapWithThreads      = "threads"
+	ReviewCapWithCIAndThreads = "ci-threads"
+)
+
+// ReviewCapDetail is the review-bot cap notice's detail when CI fixes
+// (ci) or thread fixes (threads) count toward the cap: "" for neither.
+func ReviewCapDetail(ci, threads bool) string {
+	switch {
+	case ci && threads:
+		return ReviewCapWithCIAndThreads
+	case ci:
+		return ReviewCapWithCI
+	case threads:
+		return ReviewCapWithThreads
+	}
+	return ""
+}
 
 const (
 	// capPhrase and suggestionsCapPhrase open the cap notices' texts
@@ -23,6 +42,8 @@ const (
 	capPhrase            = "HAS REACHED ITS REVIEW-BOT ROUND LIMIT"
 	suggestionsCapPhrase = "HAS REACHED ITS FIX-SUGGESTIONS ROUND LIMIT"
 	capConfig            = "followUp.maxRoundsPerPR"
+	// threadStarters names the thread fixes among a cap's rounds.
+	threadStarters       = "UNRESOLVED REVIEW-BOT THREADS"
 	suggestionsCapConfig = "followUp.fixSuggestions.maxRounds"
 )
 
@@ -32,9 +53,10 @@ func SuggestionsCapPosted(text string) bool {
 	return strings.Contains(strings.ToUpper(text), suggestionsCapPhrase)
 }
 
-// ReviewCapText is cap_review_rounds.cap_comment; withCI names the CI
-// fixes among the rounds counted, when one ran on the pull request.
-func ReviewCapText(bots []string, maxRounds int, trigger string, withCI bool) string {
+// ReviewCapText is cap_review_rounds.cap_comment; detail (ReviewCapDetail)
+// names the CI fixes and the thread fixes among the rounds counted, when
+// one ran on the pull request.
+func ReviewCapText(bots []string, maxRounds int, trigger, detail string) string {
 	plural := "S"
 	if maxRounds == 1 {
 		plural = ""
@@ -46,8 +68,13 @@ func ReviewCapText(bots []string, maxRounds int, trigger string, withCI bool) st
 		names[i] = "`" + b + "`"
 	}
 	starters := "REVIEWS BY " + strings.Join(names, ", ")
-	if withCI {
+	switch detail {
+	case ReviewCapWithCI:
 		starters += " AND FAILED CI CHECKS"
+	case ReviewCapWithThreads:
+		starters += " AND " + threadStarters
+	case ReviewCapWithCIAndThreads:
+		starters += ", FAILED CI CHECKS AND " + threadStarters
 	}
 	return fmt.Sprintf("THIS PULL REQUEST %s: %s HAVE STARTED "+
 		"KELOS FOLLOW-UP AGENTS %d TIME%s, THE CONFIGURED MAXIMUM (`%s`). LATER REVIEWS BY THESE BOTS DO "+
@@ -77,7 +104,9 @@ func SuggestionsCapText(maxRounds int, trigger string) string {
 const ciCapPhrase = "HAS REACHED ITS FOLLOW-UP ROUND LIMIT"
 
 // CICapText is the notice of a pull request whose failed CI checks start
-// no agent: its review-bot rounds and CI fixes reached maxRounds.
+// no agent: its review-bot rounds, CI fixes and thread fixes reached
+// maxRounds. Its REVIEWS cover the thread fixes, which answer review-bot
+// threads.
 func CICapText(maxRounds int, trigger string) string {
 	plural := "S"
 	if maxRounds == 1 {

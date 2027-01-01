@@ -132,7 +132,8 @@ func (f *reviewState) sharedCap(review int64) bool {
 	}
 	taken := f.g.r.taken(f.history, f.g.led, f.g.proj, f.pr.Number, f.byID)
 	delete(taken, review)
-	return len(taken)+f.g.r.ciRounds(f.g.led, f.g.proj, f.pr.Number, "") >= limit
+	fixes := f.g.r.ciRounds(f.g.led, f.g.proj, f.pr.Number, "") + f.g.r.threadRounds(f.g.led, f.g.proj, f.pr.Number)
+	return len(taken)+fixes >= limit
 }
 
 // hasFindings is poll_review_bot.has_findings.
@@ -148,27 +149,35 @@ func (f *reviewState) hasFindings(rv event.Review, bp botPattern) bool {
 func (f *reviewState) threads(bot profile.Bot, bp botPattern, suggestions bool) int {
 	n := 0
 	for _, t := range f.g.rd.Threads {
-		if t.Resolved || strings.TrimSuffix(t.Author, botSuffix) != strings.TrimSuffix(bot.Login, botSuffix) {
-			continue
+		if f.counts(t, bot, bp, suggestions) {
+			n++
 		}
-		if !suggestions && bp.suggestions != nil && strings.HasPrefix(t.Body, suggestionMarker) {
-			continue
-		}
-		n++
 	}
 	return n
 }
 
+// counts reports t an unresolved thread the bot started, a suggestion
+// only when suggestions count.
+func (f *reviewState) counts(t event.ReviewThread, bot profile.Bot, bp botPattern, suggestions bool) bool {
+	if t.Resolved || strings.TrimSuffix(t.Author, botSuffix) != strings.TrimSuffix(bot.Login, botSuffix) {
+		return false
+	}
+	return suggestions || bp.suggestions == nil || !strings.HasPrefix(t.Body, suggestionMarker)
+}
+
 // pending is pending_followup: the first bot whose latest review has no
 // follow-up, no start notice, no cap, and findings or unresolved threads.
+// Threads alone no longer hold a head once its thread fix ran
+// (threadFix): it had its answer, as a review whose follow-up ran has.
 func (f *reviewState) pending() bool {
+	fixed := f.g.threadFixRan()
 	for _, bot := range f.g.r.Config.Policy.ReviewBots {
 		rv, ok := latestReview(f.history.Reviews, bot.Login)
-		if !ok || f.followUpExists(rv.ID) || f.announced(rv.ID) || f.sharedCap(rv.ID) {
+		if !ok || !f.due(rv.ID) {
 			continue
 		}
 		bp := f.bots[bot.Login]
-		if f.hasFindings(rv, bp) || f.threads(bot, bp, f.suggestionsOn()) > 0 {
+		if f.hasFindings(rv, bp) || (!fixed && f.threads(bot, bp, f.suggestionsOn()) > 0) {
 			return true
 		}
 	}

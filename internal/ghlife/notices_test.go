@@ -73,7 +73,7 @@ func TestUnrecordedPRNoticeIsPosted(t *testing.T) {
 	}{
 		{"its action marker", appBot, "x\n<!-- gordon:action=" + failed.Key + " -->", failed},
 		{"the legacy cap notice", "sperano", "This pull request has reached its review-bot round limit: ...", reviewCap},
-		{"a cap notice's text", appBot, notice.ReviewCapText([]string{"x"}, 3, "/gordon", false), reviewCap},
+		{"a cap notice's text", appBot, notice.ReviewCapText([]string{"x"}, 3, "/gordon", ""), reviewCap},
 		{"a legacy kind marker", appBot, "x <!-- kelos:review-cap -->", reviewCap},
 	}
 	for _, c := range cases {

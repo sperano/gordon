@@ -50,7 +50,9 @@ type Readiness struct {
 	FixSuggestions bool `json:"fix_suggestions,omitempty"`
 	// PRTask is the pull request's linked task as a run on it takes it
 	// (State.PRTask), read only when a configured CI check failed on the
-	// head (Router.CIFailed): a CI fix runs with its agent and choices.
+	// head (Router.CIFailed) or a review bot's thread is unresolved
+	// (Router.UnresolvedBotThreads): a CI or thread fix runs with its
+	// agent and choices.
 	PRTask *PRTask   `json:"pr_task,omitempty"`
 	ReadAt time.Time `json:"read_at"`
 	// Parent is the lowest id of the task's parents (0 for none), which
@@ -148,7 +150,7 @@ func (r Router) readiness(ev event.Event, st State, led Ledger, head string) Dec
 
 // readyPR is reconcile_pr_ready.reconcile_pull for one pull request,
 // with the status change of its task (readyStatus), and the CI fix of
-// its head when one is due (ciFix).
+// its head when one is due (ciFix), else its thread fix (threadFix).
 func (r Router) readyPR(proj profile.Project, rd *Readiness, led Ledger, head string) ([]FamilyDecision, *StatusChange) {
 	fd := r.family(run.PRReadiness, proj.Name)
 	pr := rd.PullRequest
@@ -178,6 +180,8 @@ func (r Router) readyPR(proj profile.Project, rd *Readiness, led Ledger, head st
 	out := []FamilyDecision{fd}
 	if ci, ok := g.ciFix(); ok {
 		out = append(out, ci)
+	} else if th, ok := g.threadFix(fd.Reason); ok {
+		out = append(out, th)
 	}
 	return out, readyStatus(rd.Task.ID, g.shown)
 }

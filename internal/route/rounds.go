@@ -61,7 +61,7 @@ func (r Router) suggestionsLimit() int {
 // its rounds (cap_review_rounds.check): a round is a bot review whose
 // follow-up ran, named by a start notice from a pull-request author or by
 // a run in the ledger (submitted, not announced yet), or a head a CI fix
-// ran on (ciRounds). It reports whether
+// (ciRounds) or a thread fix (threadRounds) ran on. It reports whether
 // the request is capped, the family then carrying the cap's write: the
 // notice, once per pull request. The suggestions cap is the pull
 // request's own: it never touches the linked task's fix-suggestions flag,
@@ -85,9 +85,10 @@ func (r Router) roundCap(fd *FamilyDecision, ev event.Event, h *PRHistory, led L
 	delete(taken, gh.CommentID)
 	target := action.PullRequest(gh.Repository, gh.PullRequest.Number)
 	ci := r.ciRounds(led, proj, gh.PullRequest.Number, "")
-	if p.MaxRoundsPerPR > 0 && len(taken)+ci >= p.MaxRoundsPerPR {
+	threads := r.threadRounds(led, proj, gh.PullRequest.Number)
+	if p.MaxRoundsPerPR > 0 && len(taken)+ci+threads >= p.MaxRoundsPerPR {
 		fd.Outcome, fd.Reason = Act, ReasonRoundCap
-		fd.Actions = append(fd.Actions, action.Notice(target, NoticeReviewCap, reviewCapDetail(ci)))
+		fd.Actions = append(fd.Actions, action.Notice(target, NoticeReviewCap, notice.ReviewCapDetail(ci > 0, threads > 0)))
 		return true
 	}
 	limit := r.suggestionsLimit()
@@ -107,15 +108,6 @@ func (r Router) roundCap(fd *FamilyDecision, ev event.Event, h *PRHistory, led L
 	fd.Outcome, fd.Reason = Act, ReasonSuggestionsCap
 	fd.Actions = append(fd.Actions, action.Notice(target, NoticeSuggestionsCap, ""))
 	return true
-}
-
-// reviewCapDetail is the review-bot cap notice's detail: it names the CI
-// fixes when ci of them count toward the cap.
-func reviewCapDetail(ci int) string {
-	if ci > 0 {
-		return notice.ReviewCapWithCI
-	}
-	return ""
 }
 
 // head is the push a review reviewed; a review without one is a cycle of

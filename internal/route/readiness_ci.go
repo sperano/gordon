@@ -93,7 +93,7 @@ func (g *gate) ciFix() (FamilyDecision, bool) {
 		fd.Outcome, fd.Reason = Act, ReasonCIRoundCap
 		fd.Actions = append(fd.Actions, action.Notice(action.PullRequest(pr.Repository, pr.Number), NoticeCICap, ""))
 	default:
-		g.ciSubmit(&fd, id, variant)
+		g.fixSubmit(&fd, id, variant)
 	}
 	return fd, true
 }
@@ -106,9 +106,9 @@ func (g *gate) ciRan(name string) bool {
 	return ok
 }
 
-// ciSubmit submits the CI fix and drafts the pull request for it, as a
-// review follow-up does (followUpWrites).
-func (g *gate) ciSubmit(fd *FamilyDecision, id run.Identity, variant string) {
+// fixSubmit submits a CI or thread fix and drafts the pull request for
+// it, as a review follow-up does (followUpWrites).
+func (g *gate) fixSubmit(fd *FamilyDecision, id run.Identity, variant string) {
 	pr := g.rd.PullRequest
 	req := profile.Request{Project: g.proj.Name, Variant: variant, Mode: profile.ModeFollowUp}
 	rn, _, ok := g.r.submit(fd, g.led, id, req)
@@ -121,7 +121,8 @@ func (g *gate) ciSubmit(fd *FamilyDecision, id run.Identity, variant string) {
 }
 
 // ciCapped reports the pull request's rounds at followUp.maxRoundsPerPR:
-// its review-bot rounds (taken) and the heads its CI fixes ran on.
+// its review-bot rounds (taken) and the heads its CI and thread fixes
+// ran on.
 func (g *gate) ciCapped() bool {
 	limit := g.r.Config.Policy.MaxRoundsPerPR
 	if limit <= 0 {
@@ -133,7 +134,8 @@ func (g *gate) ciCapped() bool {
 		f := g.newFindings()
 		reviews = len(g.r.taken(f.history, g.led, g.proj, pr.Number, f.byID))
 	}
-	return reviews+g.r.ciRounds(g.led, g.proj, pr.Number, pr.HeadSHA) >= limit
+	fixes := g.r.ciRounds(g.led, g.proj, pr.Number, pr.HeadSHA) + g.r.threadRounds(g.led, g.proj, pr.Number)
+	return reviews+fixes >= limit
 }
 
 // ciRounds counts the heads of the pull request its CI fixes ran on in

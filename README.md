@@ -82,7 +82,8 @@ labels, ntfy and auto-merge.
   `kelos/task-<id>` head, its id the lead):
   follow-up `grdn-<task>-<workspace>-followup-<pr>-<code><id>` (request kind
   `cmt`, `inl` or `rev`),
-  CI fix `grdn-<task>-<workspace>-followup-<pr>-ci<sha8>`, review
+  CI fix `grdn-<task>-<workspace>-followup-<pr>-ci<sha8>`,
+  thread fix `grdn-<task>-<workspace>-followup-<pr>-thr<sha8>`, review
   `grdn-<task>-<workspace>-<reviewer>-<pr>-<sha8>` (`pr-challenger`
   shortened to `challenger`), conflict
   `grdn-<task>-<workspace>-conflict-<pr>-<base8>-<head8>`. Otherwise:

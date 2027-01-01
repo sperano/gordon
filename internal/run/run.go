@@ -25,7 +25,9 @@
 //     grdn-<task>-<project>-followup-msg<id>
 //   - PR follow-up: grdn-<task>-<workspace>-followup-<pr>-<code><id>, else
 //     notask-<workspace>-followup-<pr>-<code><id>; a CI fix (CIKind) carries
-//     ci<sha8> of the head whose CI failed in place of <code><id>
+//     ci<sha8> of the head whose CI failed in place of <code><id>, and a
+//     thread fix (ThreadKind) thr<sha8> of the head whose review-bot
+//     threads were left unresolved
 //   - review: grdn-<task>-<workspace>-<reviewer>-<pr>-<sha8>, else
 //     notask-<workspace>-<reviewer>-<pr>-<sha8>
 //   - conflict: grdn-<task>-<workspace>-conflict-<pr>-<base8>-<head8>, else
@@ -173,7 +175,8 @@ type Identity struct {
 	// no CommentID.
 	MessageID int64 `json:"message_id,omitempty"`
 	// CommentKind is the follow-up letter: c, l or r (event.CommentKind*),
-	// or CIKind for a CI fix of HeadSHA, which has no CommentID.
+	// CIKind for a CI fix of HeadSHA, or ThreadKind for a thread fix of
+	// HeadSHA; neither has a CommentID.
 	CommentKind string `json:"comment_kind,omitempty"`
 	PR          int    `json:"pr,omitempty"`
 	HeadSHA     string `json:"head_sha,omitempty"`
@@ -425,6 +428,12 @@ const ReviewKindCode = "rev"
 // head, which the round cap counts as a round.
 const CIKind = "ci"
 
+// ThreadKind is the request kind of a PR follow-up that answers the
+// review-bot threads left unresolved on its head (HeadSHA) once no
+// review follow-up is due: its name carries thr<sha8>, one run per head,
+// which the round cap counts as a round.
+const ThreadKind = "thr"
+
 // FollowUpKindCode is the code a PR follow-up's name carries for a
 // request kind letter; an unknown letter stays as it is.
 func FollowUpKindCode(kind string) string {
@@ -436,11 +445,11 @@ func FollowUpKindCode(kind string) string {
 
 // followUpName is grdn-<task>-<workspace>-followup-<pr>-<code><id>, or
 // notask-<workspace>-followup-<pr>-<code><id> (prRunName); a CI fix's
-// detail is <pr>-ci<sha8>.
+// detail is <pr>-ci<sha8>, a thread fix's <pr>-thr<sha8>.
 func (i Identity) followUpName(suffix string) string {
 	detail := fmt.Sprintf("%d-%s%d", i.PR, FollowUpKindCode(i.CommentKind), i.CommentID)
-	if i.CommentKind == CIKind {
-		detail = fmt.Sprintf("%d-%s%s", i.PR, CIKind, short(i.HeadSHA))
+	if i.CommentKind == CIKind || i.CommentKind == ThreadKind {
+		detail = fmt.Sprintf("%d-%s%s", i.PR, i.CommentKind, short(i.HeadSHA))
 	}
 	return i.prRunName(followUpNameKind, detail, suffix)
 }

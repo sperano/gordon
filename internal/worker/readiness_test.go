@@ -35,6 +35,9 @@ type readinessFakes struct {
 	// linked, when set, is the linked task served in place of one with
 	// fix suggestions on.
 	linked *store.LinkedTask
+	// threads, when set, are the review threads served in place of one
+	// thread of a login no bot has.
+	threads []event.ReviewThread
 }
 
 func (f *readinessFakes) read(what string) error {
@@ -54,7 +57,11 @@ func (f *readinessFakes) Committed(_ context.Context, repo, sha string) (time.Ti
 }
 
 func (f *readinessFakes) ReviewThreads(_ context.Context, repo string, n int) ([]event.ReviewThread, error) {
-	return []event.ReviewThread{{Author: "x"}}, f.read(fmt.Sprintf("threads %s#%d", repo, n))
+	threads := []event.ReviewThread{{Author: "x"}}
+	if f.threads != nil {
+		threads = f.threads
+	}
+	return threads, f.read(fmt.Sprintf("threads %s#%d", repo, n))
 }
 
 func (f *readinessFakes) Tasks(_ context.Context, selector string) ([]route.KelosTask, error) {
