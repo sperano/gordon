@@ -1154,8 +1154,7 @@ labels, ntfy and auto-merge.
   you, review, ready to merge), after a *needs approval* lane
   (`needsApproval`, the agents' subtasks waiting for the owner's go,
   grouped by parent plan, and the tasks whose plan waits,
-  `BoardNeedsApproval.svelte`), shown by default and hidden by its
-  toggle, and a *planning* lane (`Board.planningLane`,
+  `BoardNeedsApproval.svelte`), always shown, and a *planning* lane (`Board.planningLane`,
   `BoardPlanning.svelte`: the backlog and waiting tasks whose planning
   request waits for the project Session or is being planned, blocked or
   not, out of their status's lane until the Session answers);

@@ -62,7 +62,7 @@
 	<h2 id="start">{SECTIONS[1].title}</h2>
 	<p>
 		The board shows six active lanes (backlog, queued, running, waiting on you, review, ready to merge), after three
-		lanes of their own: <em>needs approval</em>, shown unless its button (naming how many it holds) hides it;
+		lanes of their own: <em>needs approval</em>;
 		<em>planning</em>, the backlog and waiting tasks whose plan the project Session is drafting or is about to,
 		back in their lane once it answers; and <em>blocked</em>, the backlog, queued and waiting tasks another open
 		task blocks or that are snoozed until unblocked, each badge saying what happens once the blocker settles (a
