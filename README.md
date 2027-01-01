@@ -1164,10 +1164,9 @@ labels, ntfy and auto-merge.
   lanes;
   a *blocked* lane before the status lanes (`Board.blocked`, `BoardBlocked.svelte`:
   the backlog, queued and waiting tasks an open task blocks, out of their
-  status's lane, each saying whether it starts by itself once unblocked
-  or still needs the owner's go), so the waiting lane holds the inbox's
+  status's lane), so the waiting lane holds the inbox's
   tasks but the timed snoozes, which carry a badge;
-  each card's planning badge
+  each card's planning activity
   (`Board.planning`), resolved agent/effort/resources (`newTaskOptions`'
   defaults) and one contextual primary action (`src/lib/boardaction.ts`);
   a Queued card's exact wait reason (`Board.queueBlockers`, a dependency

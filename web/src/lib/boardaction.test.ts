@@ -132,6 +132,17 @@ describe('cardActions', () => {
 		expect(cardActions({ ...task, status: 'WAITING_ON_YOU' }, planning(state), undefined)).toEqual([]);
 	});
 
+	it.each(['PLAN_READY', 'NEEDS_YOUR_ANSWER'] as const)('offers nothing for a Backlog task with a %s request', (state) => {
+		expect(cardActions(task, planning(state), undefined)).toEqual([]);
+	});
+
+	it('offers Review parent plan, not View dependency, for a proposed subtask with an open blocker', () => {
+		const proposed = { ...task, status: 'QUEUED' as const, awaitingApproval: true };
+		expect(cardActions(proposed, undefined, { id: '8', title: 'Blocker' }, { id: '9', title: 'Italian support' })).toEqual([
+			{ kind: 'link', label: 'Review parent plan', href: '/tasks/9' }
+		]);
+	});
+
 	it("offers Review parent plan for an agent's proposed subtask, never Dispatch or Plan", () => {
 		const proposed = { ...task, status: 'BACKLOG' as const, awaitingApproval: true };
 		expect(cardActions(proposed, undefined, undefined, { id: '9', title: 'Italian support' })).toEqual([

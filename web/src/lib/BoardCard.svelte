@@ -37,7 +37,7 @@
 		planning?: PlanningActivity;
 		/** A Queued or blocked task's open blocker; undefined otherwise, or while a Queued one waits for an execution slot instead. */
 		blocker?: BoardParentTask;
-		/** The card is in the board's blocked lane: its badge says what its blocker settling does, and it never drags. */
+		/** The card is in the board's blocked lane: it never drags. */
 		blocked?: boolean;
 		/** The card is in a panel whose cards never drag (BoardNeedsApproval), whatever the task. */
 		fixed?: boolean;
