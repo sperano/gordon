@@ -88,7 +88,7 @@ func (r Router) roundCap(fd *FamilyDecision, ev event.Event, h *PRHistory, led L
 	threads := r.threadRounds(led, proj, gh.PullRequest.Number)
 	if p.MaxRoundsPerPR > 0 && len(taken)+ci+threads >= p.MaxRoundsPerPR {
 		fd.Outcome, fd.Reason = Act, ReasonRoundCap
-		fd.Actions = append(fd.Actions, action.Notice(target, NoticeReviewCap, reviewCapDetail(ci)))
+		fd.Actions = append(fd.Actions, action.Notice(target, NoticeReviewCap, notice.ReviewCapDetail(ci > 0, threads > 0)))
 		return true
 	}
 	limit := r.suggestionsLimit()
@@ -108,15 +108,6 @@ func (r Router) roundCap(fd *FamilyDecision, ev event.Event, h *PRHistory, led L
 	fd.Outcome, fd.Reason = Act, ReasonSuggestionsCap
 	fd.Actions = append(fd.Actions, action.Notice(target, NoticeSuggestionsCap, ""))
 	return true
-}
-
-// reviewCapDetail is the review-bot cap notice's detail: it names the CI
-// fixes when ci of them count toward the cap.
-func reviewCapDetail(ci int) string {
-	if ci > 0 {
-		return notice.ReviewCapWithCI
-	}
-	return ""
 }
 
 // head is the push a review reviewed; a review without one is a cycle of

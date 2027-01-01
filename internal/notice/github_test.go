@@ -25,8 +25,8 @@ func githubTexts(t *testing.T) map[string]string {
 func TestGitHubTextsGolden(t *testing.T) {
 	want := githubTexts(t)
 	got := map[string]string{
-		"cap_many":         ReviewCapText([]string{"gordon-cole-ai[bot]", "cubic-dev-ai[bot]"}, 50, "/gordon", false),
-		"cap_one":          ReviewCapText([]string{"cubic-dev-ai[bot]"}, 1, "/gordon", false),
+		"cap_many":         ReviewCapText([]string{"gordon-cole-ai[bot]", "cubic-dev-ai[bot]"}, 50, "/gordon", ""),
+		"cap_one":          ReviewCapText([]string{"cubic-dev-ai[bot]"}, 1, "/gordon", ""),
 		"suggestions_many": SuggestionsCapText(4, "/gordon"),
 		"suggestions_one":  SuggestionsCapText(1, "/gordon"),
 		"review_unfinished_public": ReviewUnfinishedText(ReviewUnfinishedInfo{Task: "grdn-41-gordon-pr-review-chal-7-0123abcd",
@@ -34,10 +34,12 @@ func TestGitHubTextsGolden(t *testing.T) {
 		"review_unfinished_private": ReviewUnfinishedText(ReviewUnfinishedInfo{Task: "grdn-41-gordon-pr-review-chal-7-0123abcd",
 			Check: "review/pr-challenger", Trigger: "/gordon", Namespace: "kelos-agents",
 			TaskURL: "https://gordon.example/tasks/41"}),
-		"conflict_started": ConflictStartedText("grdn-5-vigie-conflict-4-89abcdef-abc12345"),
-		"ci_cap_many":      CICapText(50, "/gordon"),
-		"ci_cap_one":       CICapText(1, "/gordon"),
-		"cap_with_ci":      ReviewCapText([]string{"cubic-dev-ai[bot]"}, 2, "/gordon", true),
+		"conflict_started":        ConflictStartedText("grdn-5-vigie-conflict-4-89abcdef-abc12345"),
+		"ci_cap_many":             CICapText(50, "/gordon"),
+		"ci_cap_one":              CICapText(1, "/gordon"),
+		"cap_with_ci":             ReviewCapText([]string{"cubic-dev-ai[bot]"}, 2, "/gordon", ReviewCapWithCI),
+		"cap_with_threads":        ReviewCapText([]string{"cubic-dev-ai[bot]"}, 2, "/gordon", ReviewCapWithThreads),
+		"cap_with_ci_and_threads": ReviewCapText([]string{"cubic-dev-ai[bot]"}, 3, "/gordon", ReviewCapWithCIAndThreads),
 	}
 	if len(got) != len(want) {
 		t.Fatalf("%d texts, the goldens have %d", len(got), len(want))
@@ -58,7 +60,7 @@ func TestSuggestionsCapRecognised(t *testing.T) {
 	}{
 		{"suggestions cap", SuggestionsCapText(2, "/gordon"), true},
 		{"lower case", "this pull request has reached its fix-suggestions round limit", true},
-		{"review-bot cap", ReviewCapText([]string{"b"}, 2, "/gordon", false), false},
+		{"review-bot cap", ReviewCapText([]string{"b"}, 2, "/gordon", ""), false},
 		{"plain", "thanks", false},
 	}
 	for _, c := range cases {

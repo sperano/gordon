@@ -19,6 +19,10 @@ const (
 	suggestion = "**Review verdict: suggestions** (review/pr-challenger)"
 	capNotice  = "post-notice:github/sperano/vigie/pull/4:review-cap"
 	ciCapNote  = capNotice + ":ci"
+	// threadCapNote and bothCapNote name the thread fixes, and both fixes,
+	// among the cap's rounds.
+	threadCapNote = capNotice + ":threads"
+	bothCapNote   = capNotice + ":ci-threads"
 )
 
 // started is a start notice naming a review follow-up of PR 4.
@@ -82,6 +86,9 @@ func TestRoundCapCountsAnnouncedBotRounds(t *testing.T) {
 			{Name: "grdn-5-vigie-followup-5-ci01234567", Family: run.PRFollowUp, Workspace: "vigie", PR: 5}}}, route.Dispatch, ""},
 		{"a thread fix's head counts", rounds(2), replay.Ledger{Runs: []route.RunRecord{
 			{Name: "grdn-5-vigie-followup-4-thr01234567", Family: run.PRFollowUp, Workspace: "vigie", PR: 4}}}, route.Act, route.ReasonRoundCap},
+		{"a CI fix's and a thread fix's heads count", rounds(1), replay.Ledger{Runs: []route.RunRecord{
+			{Name: "grdn-5-vigie-followup-4-ci01234567", Family: run.PRFollowUp, Workspace: "vigie", PR: 4},
+			{Name: "grdn-5-vigie-followup-4-thr89abcdef", Family: run.PRFollowUp, Workspace: "vigie", PR: 4}}}, route.Act, route.ReasonRoundCap},
 		{"a thread fix of another PR does not count", rounds(2), replay.Ledger{Runs: []route.RunRecord{
 			{Name: "grdn-5-vigie-followup-5-thr01234567", Family: run.PRFollowUp, Workspace: "vigie", PR: 5}}}, route.Dispatch, ""},
 		{"rounds announced by task-led names count", announcedAs(3, "grdn-5-vigie-followup-4-rev%d"), replay.Ledger{}, route.Act, route.ReasonRoundCap},
@@ -109,8 +116,13 @@ func TestRoundCapCountsAnnouncedBotRounds(t *testing.T) {
 			expectFamily(t, fd, run.PRFollowUp, c.outcome, c.reason)
 			if c.outcome == route.Act {
 				want := capNotice
-				if strings.Contains(c.name, "CI fix") {
+				switch ci, thr := strings.Contains(c.name, "CI fix"), strings.Contains(c.name, "thread fix"); {
+				case ci && thr:
+					want = bothCapNote
+				case ci:
 					want = ciCapNote
+				case thr:
+					want = threadCapNote
 				}
 				if got := keys(fd.Actions); !slices.Equal(got, []string{want}) || len(fd.Runs) != 0 {
 					t.Errorf("capped actions %v runs %v, want only the cap notice %s", got, fd.Runs, want)

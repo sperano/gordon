@@ -136,6 +136,15 @@ func TestThreadFixOncePerHead(t *testing.T) {
 	if !ok || fd.Outcome != route.Dispatch {
 		t.Errorf("after another head's fix: pr-followup %v %s/%q, want dispatch", ok, fd.Outcome, fd.Reason)
 	}
+	// The head's fix releases its threads alone: a due review with
+	// findings still holds the head, for its own follow-up.
+	rd := threadsState()
+	rd.Reviews[0].Body = verdictBlocking
+	ready, fd, ok = decideThreads(t, router(), rd, replay.Ledger{Runs: []route.RunRecord{threadRun("01234567")}})
+	if ok || ready.Reason != route.ReasonFollowUpPending {
+		t.Errorf("findings after the head's fix: pr-followup %v %s/%q, readiness %q; want none and %q",
+			ok, fd.Outcome, fd.Reason, ready.Reason, route.ReasonFollowUpPending)
+	}
 }
 
 func TestThreadFixHeldWithoutTheLinkedTask(t *testing.T) {
