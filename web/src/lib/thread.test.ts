@@ -16,7 +16,6 @@ import {
 	statusTone,
 	TASK_QUERY,
 	TRANSCRIPT_QUERY,
-	type TaskStatus,
 	type TaskSummary
 } from './thread';
 
