@@ -476,32 +476,6 @@ export async function loadRunEvents(fetchFn: Fetch, uid: string, after: number):
 	return answer.runEvents;
 }
 
-/** Who has to act next, by status: the "ball" of the page's header. */
-export interface Ball {
-	holder: 'agent' | 'gordon' | 'you' | 'nobody';
-	label: string;
-}
-
-export function ballOf(status: TaskStatus): Ball {
-	switch (status) {
-		case 'RUNNING':
-			return { holder: 'agent', label: 'ball: agent' };
-		case 'QUEUED':
-			return { holder: 'gordon', label: 'ball: Gordon (queued)' };
-		case 'WAITING_ON_YOU':
-			return { holder: 'you', label: 'ball: you' };
-		case 'REVIEW':
-			return { holder: 'you', label: 'ball: you (review)' };
-		case 'READY_TO_MERGE':
-			return { holder: 'you', label: 'ball: you (merge)' };
-		case 'BACKLOG':
-			return { holder: 'nobody', label: 'ball: nobody (not started)' };
-		case 'DONE':
-		case 'WONT_DO':
-			return { holder: 'nobody', label: 'ball: nobody (closed)' };
-	}
-}
-
 /** A status as the page writes it: WAITING_ON_YOU is waiting on you. */
 export function statusLabel(status: TaskStatus): string {
 	return status === 'WONT_DO' ? "won't do" : status.toLowerCase().replaceAll('_', ' ');

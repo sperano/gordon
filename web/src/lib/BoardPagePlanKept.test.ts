@@ -52,13 +52,13 @@ function cardIn(lane: string) {
 describe('BoardPage, a kept plan', () => {
 	it('counts a ready plan under Needs approval, out of Waiting on you, with no badge', async () => {
 		await renderBoard(planned(false));
-		expect(counts()).toEqual(['Needs approval 1', 'planning 0', 'blocked 0', 'backlog 0', 'queued 0', 'running 0', 'waiting on you 0', 'review 0', 'ready to merge 0']);
+		expect(counts()).toEqual(['blocked 0', 'backlog 0', 'planning 0', 'Needs approval 1', 'waiting on you 0', 'queued 0', 'running 0', 'review 0', 'ready to merge 0']);
 		expect(cardIn('Needs approval').querySelector('.chip')).toBeNull();
 	});
 
 	it('places a kept plan in Backlog, badged Plan kept with no link, out of Waiting on you', async () => {
 		await renderBoard(planned(true));
-		expect(counts()).toEqual(['Needs approval 0', 'planning 0', 'blocked 0', 'backlog 1', 'queued 0', 'running 0', 'waiting on you 0', 'review 0', 'ready to merge 0']);
+		expect(counts()).toEqual(['blocked 0', 'backlog 1', 'planning 0', 'Needs approval 0', 'waiting on you 0', 'queued 0', 'running 0', 'review 0', 'ready to merge 0']);
 		const card = cardIn('backlog');
 		expect(card.querySelector('.chip')?.textContent).toBe('Plan kept');
 		expect(within(card).queryByRole('link', { name: 'Review plan' })).toBeNull();

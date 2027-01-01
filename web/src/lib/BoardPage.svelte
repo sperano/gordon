@@ -21,7 +21,8 @@
 		REFRESH_MS,
 		statusOf,
 		taskById,
-		type BoardCommand,
+		type BoardColumn as BoardColumnData,
+	type BoardCommand,
 		type BoardPage,
 		type CommandReceipt,
 		type ProjectEntry,
@@ -34,12 +35,12 @@
 	import { poll } from './poll';
 	import type { TaskStatus, TaskSummary } from './thread';
 
-	/** The default desktop board's status lanes, in order: the owner's
-	 * active work, after the Needs approval lane (BoardNeedsApproval,
-	 * always shown), the Planning lane (BoardPlanning)
-	 * and the Blocked lane (BoardBlocked). Done and Won't do are a
-	 * counted view (BoardClosed), not lanes here. */
-	const ACTIVE_STATUSES: TaskStatus[] = ['BACKLOG', 'QUEUED', 'RUNNING', 'WAITING_ON_YOU', 'REVIEW', 'READY_TO_MERGE'];
+	/** The default desktop board's lanes, left to right: Blocked (BoardBlocked),
+	 * Backlog, Planning (BoardPlanning), Needs approval (BoardNeedsApproval,
+	 * always shown), then the other status columns in
+	 * ACTIVE_STATUSES' order. Done and Won't do are a counted view
+	 * (BoardClosed), not lanes here. */
+	const ACTIVE_STATUSES: TaskStatus[] = ['BACKLOG', 'WAITING_ON_YOU', 'QUEUED', 'RUNNING', 'REVIEW', 'READY_TO_MERGE'];
 
 	interface Props {
 		/** The board's project; null for every project's. */
@@ -96,7 +97,9 @@
 	const planning = $derived(reader.page ? planningByTask(reader.page.board) : new Map());
 	const blockers = $derived(reader.page ? blockerByTask(reader.page.board) : new Map());
 	const projectColors = $derived(new Map(reader.page?.projects.map((p) => [p.name, p.color]) ?? []));
-	const activeColumns = $derived(reader.page ? reader.page.board.columns.filter((c) => ACTIVE_STATUSES.includes(c.status)) : []);
+	const activeColumns = $derived(reader.page ? ACTIVE_STATUSES.flatMap((status) => reader.page!.board.columns.filter((c) => c.status === status)) : []);
+	const backlogColumn = $derived(activeColumns.find((c) => c.status === 'BACKLOG'));
+	const laterColumns = $derived(activeColumns.filter((c) => c.status !== 'BACKLOG'));
 	const doneColumn = $derived(reader.page?.board.columns.find((c) => c.status === 'DONE'));
 	const wontDoColumn = $derived(reader.page?.board.columns.find((c) => c.status === 'WONT_DO'));
 	const closedTotal = $derived((doneColumn?.total ?? 0) + (wontDoColumn?.total ?? 0));
@@ -222,6 +225,30 @@
 	});
 </script>
 
+{#snippet statusColumn(column: BoardColumnData | undefined)}
+	{#if column && reader.page}
+		<BoardColumn
+			{column}
+			{parents}
+			{pullRequests}
+			{planning}
+			{blockers}
+			{defaults}
+			{projectColors}
+			showProject={project === null}
+			now={reader.readAt}
+			{dragging}
+			{sending}
+			ondragstart={(task) => (dragging = task)}
+			ondragend={() => (dragging = undefined)}
+			ondrop={dropOnColumn}
+			onopen={openDrawer}
+			onplan={(task) => void direct('planNow', task)}
+			onstart={(task) => void direct('start', task)}
+		/>
+	{/if}
+{/snippet}
+
 <div class="board-page">
 	<ProjectMarks projects={reader.page?.projects ?? []} current={project} busy={marking} onmark={setMark} />
 	<ViewSwitch {project} current="board" />
@@ -262,17 +289,19 @@
 		{/if}
 		<div class="columns">
 			<div class="lanes">
-				<BoardNeedsApproval
-					lane={reader.page.board.needsApproval}
+				<BoardBlocked
+					lane={reader.page.board.blocked}
 					{parents}
 					{pullRequests}
 					{planning}
+					{blockers}
 					{defaults}
 					{projectColors}
 					showProject={project === null}
 					now={reader.readAt}
 					onopen={openDrawer}
 				/>
+				{@render statusColumn(backlogColumn)}
 				<BoardPlanning
 					lane={reader.page.board.planningLane}
 					{parents}
@@ -288,38 +317,19 @@
 					ondragend={() => (dragging = undefined)}
 					onopen={openDrawer}
 				/>
-				<BoardBlocked
-					lane={reader.page.board.blocked}
+				<BoardNeedsApproval
+					lane={reader.page.board.needsApproval}
 					{parents}
 					{pullRequests}
 					{planning}
-					{blockers}
 					{defaults}
 					{projectColors}
 					showProject={project === null}
 					now={reader.readAt}
 					onopen={openDrawer}
 				/>
-				{#each activeColumns as column (column.status)}
-					<BoardColumn
-						{column}
-						{parents}
-						{pullRequests}
-						{planning}
-						{blockers}
-						{defaults}
-						{projectColors}
-						showProject={project === null}
-						now={reader.readAt}
-						{dragging}
-						{sending}
-						ondragstart={(task) => (dragging = task)}
-						ondragend={() => (dragging = undefined)}
-						ondrop={dropOnColumn}
-						onopen={openDrawer}
-						onplan={(task) => void direct('planNow', task)}
-						onstart={(task) => void direct('start', task)}
-					/>
+				{#each laterColumns as column (column.status)}
+					{@render statusColumn(column)}
 				{/each}
 			</div>
 		</div>

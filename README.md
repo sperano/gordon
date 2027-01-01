@@ -1116,7 +1116,7 @@ labels, ntfy and auto-merge.
   the header with the typed fields, pull requests, the image builds
   their merges started (each linked to the builds page at
   `/builds#build-<id>`, which marks that build, opens its recent list and
-  shows its output) and who has the ball, the transcript with each run's
+  shows its output), the transcript with each run's
   stored output inline where it started (its run and command events,
   Gordon's start notices, its refusals of a start on a task assigned to
   no agent (`refused no-agent-assignee`, a refused `do` message's
@@ -1152,19 +1152,19 @@ labels, ntfy and auto-merge.
   puts it back); `/board` for
   every project and `/board/{project}` for one, the kanban board page
   (`src/lib/BoardPage.svelte`: the `board` query, read again every 30 s
-  like the inbox, six active lanes (backlog, queued, running, waiting on
-  you, review, ready to merge), after a *needs approval* lane
-  (`needsApproval`, the agents' subtasks waiting for the owner's go,
-  grouped by parent plan, and the tasks whose plan waits,
-  `BoardNeedsApproval.svelte`), always shown, and a *planning* lane (`Board.planningLane`,
-  `BoardPlanning.svelte`: the backlog and waiting tasks whose planning
-  request waits for the project Session or is being planned, blocked or
-  not, out of their status's lane until the Session answers);
+  like the inbox, in order a *blocked* lane (`Board.blocked`,
+  `BoardBlocked.svelte`: the backlog, queued and waiting tasks an open task
+  blocks, out of their status's lane, each saying whether it starts by
+  itself once unblocked or still needs the owner's go), backlog, a *planning*
+  lane (`Board.planningLane`, `BoardPlanning.svelte`: the backlog and
+  waiting tasks whose planning request waits for the project Session or is
+  being planned, blocked or not, out of their status's lane until the
+  Session answers), a *needs approval* lane (`needsApproval`, the agents'
+  subtasks waiting for the owner's go, grouped by parent plan, and the
+  tasks whose plan waits, `BoardNeedsApproval.svelte`), always shown,
+  waiting on you, then queued, running, review and ready to merge;
   *done*/*won't do* (`BoardClosed.svelte`) as a counted toggle view, not
-  lanes;
-  a *blocked* lane before the status lanes (`Board.blocked`, `BoardBlocked.svelte`:
-  the backlog, queued and waiting tasks an open task blocks, out of their
-  status's lane), so the waiting lane holds the inbox's
+  lanes; the waiting lane holds the inbox's
   tasks but the timed snoozes, which carry a badge;
   each card's planning activity
   (`Board.planning`), resolved agent/effort/resources (`newTaskOptions`'

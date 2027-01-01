@@ -54,18 +54,18 @@ function laneNames(): string[] {
 }
 
 describe('BoardPage needs approval', () => {
-	it('shows the needs-approval lane by default, first in the row of lanes, with no toggle button', async () => {
+	it('shows the needs-approval lane by default, in its place in the row of lanes, with no toggle button', async () => {
 		renderPage(PAGE);
 		await settle();
 		expect(screen.queryByRole('button', { name: /Needs approval/ })).toBeNull();
 		expect(laneNames()).toEqual([
-			'Needs approval',
-			'planning',
 			'blocked',
 			'backlog',
+			'planning',
+			'Needs approval',
+			'waiting on you',
 			'queued',
 			'running',
-			'waiting on you',
 			'review',
 			'ready to merge'
 		]);
