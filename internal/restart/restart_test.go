@@ -327,20 +327,22 @@ func TestNewestRestartsOlderSuperseded(t *testing.T) {
 // pull request.
 func TestPullRequestFollowUpsGroupByName(t *testing.T) {
 	cases := map[string][2]string{
-		"task-led codes":         {"grdn-5-gordon-followup-7-cmt3", "grdn-5-gordon-followup-7-rev4"},
-		"inline restarted":       {"grdn-5-gordon-followup-7-inl3-retry1", "grdn-5-gordon-followup-7-cmt4"},
-		"pr- code":               {"pr-gordon-followup-7-rev3", "pr-gordon-followup-7-cmt4"},
-		"older pr-followup code": {"pr-followup-gordon-7-rev3", "pr-followup-gordon-7-cmt4"},
-		"older then pr- code":    {"pr-followup-gordon-7-rev3", "pr-gordon-followup-7-cmt4"},
-		"legacy letters":         {"pr-followup-gordon-7-c3", "pr-followup-gordon-7-p4"},
-		"legacy then task-led":   {"pr-followup-gordon-7-c3", "grdn-5-gordon-followup-7-cmt4"},
-		"task-led then fallback": {"grdn-5-gordon-followup-7-rev3", "pr-gordon-followup-7-rev4-retry1"},
-		"notask code":            {"notask-gordon-followup-7-rev3", "notask-gordon-followup-7-cmt4"},
-		"pr- then notask":        {"pr-gordon-followup-7-rev3", "notask-gordon-followup-7-cmt4-retry1"},
-		"grdn- then grdn-":       {"grdn-5-gordon-followup-7-rev3", "grdn-7-gordon-followup-7-cmt4"},
-		"grdn- then pr-":         {"grdn-7-gordon-followup-7-rev3", "pr-gordon-followup-7-cmt4-retry1"},
-		"CI fix then comment":    {"grdn-5-gordon-followup-7-ci01234567", "grdn-5-gordon-followup-7-cmt4"},
-		"restarted CI fix":       {"grdn-5-gordon-followup-7-cmt3", "grdn-5-gordon-followup-7-ci89abcdef-retry1"},
+		"task-led codes":          {"grdn-5-gordon-followup-7-cmt3", "grdn-5-gordon-followup-7-rev4"},
+		"inline restarted":        {"grdn-5-gordon-followup-7-inl3-retry1", "grdn-5-gordon-followup-7-cmt4"},
+		"pr- code":                {"pr-gordon-followup-7-rev3", "pr-gordon-followup-7-cmt4"},
+		"older pr-followup code":  {"pr-followup-gordon-7-rev3", "pr-followup-gordon-7-cmt4"},
+		"older then pr- code":     {"pr-followup-gordon-7-rev3", "pr-gordon-followup-7-cmt4"},
+		"legacy letters":          {"pr-followup-gordon-7-c3", "pr-followup-gordon-7-p4"},
+		"legacy then task-led":    {"pr-followup-gordon-7-c3", "grdn-5-gordon-followup-7-cmt4"},
+		"task-led then fallback":  {"grdn-5-gordon-followup-7-rev3", "pr-gordon-followup-7-rev4-retry1"},
+		"notask code":             {"notask-gordon-followup-7-rev3", "notask-gordon-followup-7-cmt4"},
+		"pr- then notask":         {"pr-gordon-followup-7-rev3", "notask-gordon-followup-7-cmt4-retry1"},
+		"grdn- then grdn-":        {"grdn-5-gordon-followup-7-rev3", "grdn-7-gordon-followup-7-cmt4"},
+		"grdn- then pr-":          {"grdn-7-gordon-followup-7-rev3", "pr-gordon-followup-7-cmt4-retry1"},
+		"CI fix then comment":     {"grdn-5-gordon-followup-7-ci01234567", "grdn-5-gordon-followup-7-cmt4"},
+		"restarted CI fix":        {"grdn-5-gordon-followup-7-cmt3", "grdn-5-gordon-followup-7-ci89abcdef-retry1"},
+		"thread fix then comment": {"grdn-5-gordon-followup-7-thr01234567", "grdn-5-gordon-followup-7-cmt4"},
+		"restarted thread fix":    {"grdn-5-gordon-followup-7-cmt3", "grdn-5-gordon-followup-7-thr89abcdef-retry1"},
 	}
 	for name, c := range cases {
 		t.Run(name, func(t *testing.T) {

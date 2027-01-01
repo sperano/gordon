@@ -152,7 +152,7 @@ func (s StateReader) readOne(ctx context.Context, repo string, number int) (rout
 		func() (err error) { rd.TaskComments, err = s.taskComments(ctx, taskID); return err },
 		func() error { return s.readKelos(ctx, &rd, taskID) },
 		func() error { return s.readReviews(ctx, &rd, taskID) },
-		func() error { return s.readCIFixTask(ctx, r, &rd) },
+		func() error { return s.readFixTask(ctx, r, &rd) },
 		func() error { return s.readCommitted(ctx, r, &rd) },
 		func() (err error) {
 			if s.Config.Policy.Readiness.Notify {
@@ -224,12 +224,13 @@ func (s StateReader) readReviews(ctx context.Context, rd *route.Readiness, taskI
 	return err
 }
 
-// readCIFixTask reads the pull request's linked task, which a CI fix
-// runs with, only when a configured CI check failed on the head
-// (route.Router.CIFailed).
-func (s StateReader) readCIFixTask(ctx context.Context, r route.Router, rd *route.Readiness) error {
+// readFixTask reads the pull request's linked task, which a CI or
+// thread fix runs with, only when a configured CI check failed on the
+// head (route.Router.CIFailed) or a review bot's thread is unresolved
+// (route.Router.UnresolvedBotThreads, after readReviews).
+func (s StateReader) readFixTask(ctx context.Context, r route.Router, rd *route.Readiness) error {
 	pr := rd.PullRequest
-	if len(r.CIFailed(pr, rd.CheckRuns)) == 0 {
+	if len(r.CIFailed(pr, rd.CheckRuns)) == 0 && len(r.UnresolvedBotThreads(rd)) == 0 {
 		return nil
 	}
 	proj, _ := s.Config.PRProject(pr.Repository)

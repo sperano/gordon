@@ -56,11 +56,11 @@ const reviewRole = "pr-review"
 var modelFreeRoles = []string{"conflict-reconcile", "merge-close", "pr-open", "pr-readiness"}
 
 // followUpSuffix is limit_reaper.FOLLOW_UP_SUFFIX: a follow-up's request
-// kind and id, the legacy letter or a run.FollowUpKindCode, or a CI fix's
-// run.CIKind and short head.
+// kind and id, the legacy letter or a run.FollowUpKindCode, or a CI or
+// thread fix's run.CIKind or run.ThreadKind and short head.
 var followUpSuffix = regexp.MustCompile(`-(?:(?:[clpr]|` +
 	run.FollowUpKindCode("c") + `|` + run.FollowUpKindCode("l") + `|` + run.FollowUpKindCode("r") + `)\d+|` +
-	run.CIKind + `[0-9a-f]+)$`)
+	`(?:` + run.CIKind + `|` + run.ThreadKind + `)[0-9a-f]+)$`)
 
 // taskLedFollowUp is a PR follow-up's name without its request kind and
 // id: task-led <lead>-<workspace>-followup-<pr> (grdn-<id>,

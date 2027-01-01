@@ -42,6 +42,10 @@ const (
 	// CodeUnknownCIFix is a CI fix whose pull request's head, linked
 	// task or failed checks the state does not hold.
 	CodeUnknownCIFix = "unknown-ci-fix"
+	// CodeUnknownThreadFix is a thread fix whose pull request's head,
+	// linked task or unresolved review-bot threads the state does not
+	// hold.
+	CodeUnknownThreadFix = "unknown-thread-fix"
 )
 
 // ReasonPrefix starts the family reason of a run whose Task cannot be built.
@@ -85,7 +89,7 @@ func (b Builder) Build(in Input) (kelos.Task, error) {
 // run's, its credential Secret the one of its account (accountProfile),
 // which the run records.
 func (b Builder) BuildRun(in Input) (kelos.Task, profile.Resolved, error) {
-	in, err := b.ciInput(in)
+	in, err := b.fixInput(in)
 	if err != nil {
 		return kelos.Task{}, in.Run.Profile, err
 	}

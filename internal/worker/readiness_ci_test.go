@@ -84,3 +84,39 @@ func TestStateReaderCIFixReadFailures(t *testing.T) {
 		t.Errorf("settings down: %+v, %v; want unread and %v", st, err, down)
 	}
 }
+
+// threadReader reads PR 4 with its CI check passed, the review bots
+// configured and threads served, its linked task's row naming
+// claude-sonnet.
+func threadReader(threads []event.ReviewThread) StateReader {
+	f := &readinessFakes{runs: ciRuns("success"), threads: threads,
+		linked: &store.LinkedTask{Project: "vigie", Agent: "claude-sonnet", FixSuggestions: true}}
+	sr := readinessReader(f, profiletest.Defaults(), candidatePR(4, rdHead))
+	sr.Accounts, sr.Now = accountsFixture(), accountsClock
+	return sr
+}
+
+// TestStateReaderReadsTheThreadFixesLinkedTask: a head with CI green
+// and a review bot's unresolved thread reads its linked task, which a
+// thread fix runs with; only resolved or foreign threads read none.
+func TestStateReaderReadsTheThreadFixesLinkedTask(t *testing.T) {
+	cases := []struct {
+		name    string
+		threads []event.ReviewThread
+		want    *route.PRTask
+	}{
+		{"unresolved bot thread", []event.ReviewThread{{Author: "gordon-cole-ai", Body: "a bug", URL: "u"}},
+			&route.PRTask{Ref: run.GordonRef(54), Row: true, Agent: "claude-sonnet", FixSuggestions: true}},
+		{"resolved bot thread", []event.ReviewThread{{Resolved: true, Author: "gordon-cole-ai", Body: "a bug"}}, nil},
+		{"foreign thread", []event.ReviewThread{{Author: "mallory", Body: "a bug"}}, nil},
+	}
+	for _, c := range cases {
+		st, err := threadReader(c.threads).Read(context.Background(), readinessEvent(4), replay.Ledger{})
+		if err != nil || len(st.Readiness) != 1 {
+			t.Fatalf("%s: state %+v, %v", c.name, st, err)
+		}
+		if got := st.Readiness[0].PRTask; !reflect.DeepEqual(got, c.want) {
+			t.Errorf("%s: linked task %+v, want %+v", c.name, got, c.want)
+		}
+	}
+}

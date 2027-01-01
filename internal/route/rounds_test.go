@@ -80,6 +80,10 @@ func TestRoundCapCountsAnnouncedBotRounds(t *testing.T) {
 			{Name: "grdn-5-vigie-followup-4-ci01234567", Family: run.PRFollowUp, Workspace: "vigie", PR: 4}}}, route.Act, route.ReasonRoundCap},
 		{"a CI fix of another PR does not count", rounds(2), replay.Ledger{Runs: []route.RunRecord{
 			{Name: "grdn-5-vigie-followup-5-ci01234567", Family: run.PRFollowUp, Workspace: "vigie", PR: 5}}}, route.Dispatch, ""},
+		{"a thread fix's head counts", rounds(2), replay.Ledger{Runs: []route.RunRecord{
+			{Name: "grdn-5-vigie-followup-4-thr01234567", Family: run.PRFollowUp, Workspace: "vigie", PR: 4}}}, route.Act, route.ReasonRoundCap},
+		{"a thread fix of another PR does not count", rounds(2), replay.Ledger{Runs: []route.RunRecord{
+			{Name: "grdn-5-vigie-followup-5-thr01234567", Family: run.PRFollowUp, Workspace: "vigie", PR: 5}}}, route.Dispatch, ""},
 		{"rounds announced by task-led names count", announcedAs(3, "grdn-5-vigie-followup-4-rev%d"), replay.Ledger{}, route.Act, route.ReasonRoundCap},
 		{"rounds announced by coded pr- names count", announcedAs(3, "pr-vigie-followup-4-rev%d"), replay.Ledger{}, route.Act, route.ReasonRoundCap},
 		{"rounds announced by older coded pr-followup names count", announcedAs(3, "pr-followup-vigie-4-rev%d"), replay.Ledger{}, route.Act, route.ReasonRoundCap},

@@ -1799,6 +1799,7 @@ omitted, for none; `values-hollingsworth.yaml` sets `50` and `4`).
   replacement) keep their own rounds. A capped request is never drafted.
   The owner's requests are never capped.
   A CI fix's head (below) counts as a round of `max_rounds_per_pr` too.
+  So does a thread fix's head (below).
 - **CI fixes** (`pr-followup`, kind `ci`): a readiness decision (a
   completed check run or the backstop) of an agent PR whose expected
   checks all completed and one of whose `policy.readiness.ci_checks`
@@ -1821,6 +1822,24 @@ omitted, for none; `values-hollingsworth.yaml` sets `50` and `4`).
   accounts off only when such a check failed. The run renders the
   `pr-followup` template, its Event `check_run`, its Request the head's
   checks page.
+- **Thread fixes** (`pr-followup`, kind `thr`): a readiness decision
+  whose verdict waits on review-bot threads alone
+  (`review-follow-up-pending`, every pending bot's latest review without
+  findings it acts on, no review of a bot with findings still waiting
+  for its follow-up) submits one follow-up run for that head,
+  `<lead>-<workspace>-followup-<pr>-thr<sha8>`, and drafts the pull
+  request for it, as a CI fix does. It answers the unresolved threads a
+  review follow-up left open, which no review event would start again
+  (a later review of the same bot approved). A failed CI check is the
+  head's fix first. A head is answered once: once its thread fix ran,
+  whatever became of it, its threads alone no longer hold the verdict,
+  as a review whose follow-up ran no longer does. At
+  `max_rounds_per_pr` no run starts and the threads are the ROUND LIMIT
+  REACHED verdict's. The readiness read loads the PR's linked task when
+  a review bot's thread is unresolved too. The run renders the
+  `pr-followup` template, its Event `pull_request_review_thread`, its
+  Action `unresolved`, its Request the pull request's files page, and
+  its request lists each thread's link.
 - **A review check left unfinished**: a `pr-review` run can end,
   Succeeded or Failed, without posting its review or completing its
   `review/<reviewer>` check run, which then holds the readiness gate
@@ -2058,7 +2077,9 @@ repository, a repository without an entry is refused; `cubic_repos`,
   the task's fix-suggestions flag is on), a
   failed reviewer check among them, are the ROUND LIMIT REACHED verdict
   instead: never notified nor merged. A head whose CI check failed is
-  not ready (`checks-unacceptable`) and may get a CI fix (above). A pr-open Task of the PR, or a
+  not ready (`checks-unacceptable`) and may get a CI fix (above).
+  A head held by review-bot threads alone may get a thread fix (above).
+  A pr-open Task of the PR, or a
   readiness waiter Task of the head, still active defers the
   decision (`announcement-tasks-active`).
 - **Writes**, each found again before it is made: the PR CREATED notice

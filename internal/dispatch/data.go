@@ -67,10 +67,15 @@ type Input struct {
 //     Payload.PullRequest.Head.Ref, Payload.PullRequest.Base.Ref;
 //   - a CI fix (a pr-followup run of run.CIKind, decided on a readiness
 //     delivery): its pull request's readiness state stands in for the
-//     fresh pull request and its linked task (ciInput), Event is
+//     fresh pull request and its linked task (fixInput), Event is
 //     check_run, Action completed, CommentURL the head's checks page and
 //     CommentBody the failed checks (route.CIFixText), with no comment
 //     or review id;
+//   - a thread fix (a pr-followup run of run.ThreadKind, decided on a
+//     readiness delivery): the same readiness state (fixInput), Event
+//     pull_request_review_thread, Action unresolved, CommentURL the pull
+//     request's files page and CommentBody the review-bot threads left
+//     unresolved (route.ThreadFixText), with no comment or review id;
 //   - pr-conflict, the conflict dispatch's fields: id and ID (the
 //     episode), number, title, url, base_ref, base_sha, head_sha; a
 //     speculative resolution's (pr-conflict-sibling) also sibling (the
@@ -157,6 +162,9 @@ func (b Builder) data(in Input, proj profile.Project) (Data, error) {
 		}
 		if ciFix(id) {
 			return d, b.ciData(d, in)
+		}
+		if threadFix(id) {
+			return d, b.threadData(d, in)
 		}
 	}
 	return d, nil
