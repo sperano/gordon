@@ -16,7 +16,6 @@ describe('TaskHeader', () => {
 			'local',
 			'manual steps',
 			'fix suggestions',
-			'ball: you',
 			expect.stringMatching(/^\s*created .* ago\s+· updated .* ago\s*$/)
 		]);
 		expect(container.querySelector('.title .status')?.textContent).toBe('waiting on you');

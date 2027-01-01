@@ -1116,7 +1116,7 @@ labels, ntfy and auto-merge.
   the header with the typed fields, pull requests, the image builds
   their merges started (each linked to the builds page at
   `/builds#build-<id>`, which marks that build, opens its recent list and
-  shows its output) and who has the ball, the transcript with each run's
+  shows its output), the transcript with each run's
   stored output inline where it started (its run and command events,
   Gordon's start notices, its refusals of a start on a task assigned to
   no agent (`refused no-agent-assignee`, a refused `do` message's
