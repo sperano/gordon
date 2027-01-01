@@ -47,8 +47,9 @@ function childrenPlan(over: Partial<PlanRevision> = {}): PlanRevision {
 	});
 }
 
-function planning(state: PlanningState, updatedAt = '2026-12-30T00:00:00Z'): PlanningActivity {
-	return { state, reason: null, requestedAt: '2026-12-30T00:00:00Z', updatedAt };
+/** A planning request in state; its base revision defaults to taskPlan's 1, a request made on the revision shown (a request for changes). */
+function planning(state: PlanningState, updatedAt = '2026-12-30T00:00:00Z', baseRevision = 1): PlanningActivity {
+	return { state, reason: null, requestedAt: '2026-12-30T00:00:00Z', updatedAt, baseRevision };
 }
 
 const ACTIONS = ['Approve and dispatch', 'Request changes', 'Keep for later'];
@@ -58,6 +59,7 @@ function actionsShown(): string[] {
 }
 
 const AWAITED_TEXT = 'Changes requested: the project Session will answer with a revised plan.';
+const FINISHING_TEXT = 'The project Session is finishing its plan.';
 const SENT_TEXT = 'Sent: the project Session will answer with a revised plan.';
 
 async function requestChanges(): Promise<void> {
@@ -273,6 +275,28 @@ describe('PlanPanel', () => {
 			expect(screen.getByRole('status').textContent).toBe(AWAITED_TEXT);
 		}
 	);
+
+	it.each<PlanningState>(['WAITING_FOR_SESSION', 'PLANNING', 'NEEDS_YOUR_ANSWER'])(
+		'hides every action without claiming changes were requested while a first plan-now is still %s after proposing revision 1',
+		(state) => {
+			render(PlanPanel, base({ planning: planning(state, undefined, 0), approvePlan: vi.fn(), keepPlan: vi.fn(), planNow: vi.fn() }));
+			expect(actionsShown()).toEqual([]);
+			expect(screen.getByRole('status').textContent).toBe(FINISHING_TEXT);
+		}
+	);
+
+	it('offers every action once the first plan-now that proposed revision 1 is ready', async () => {
+		const props = { approvePlan: vi.fn(), keepPlan: vi.fn(), planNow: vi.fn() };
+		const { rerender } = render(PlanPanel, base({ ...props, planning: planning('PLANNING', undefined, 0) }));
+		await rerender(base({ ...props, planning: planning('PLAN_READY', '2026-12-30T00:01:00Z', 0) }));
+		expect(actionsShown()).toEqual(ACTIONS);
+		expect(screen.queryByRole('status')).toBeNull();
+	});
+
+	it('reads revision 2 as finishing, not as changes requested, while the open request was made on revision 1', () => {
+		render(PlanPanel, base({ plan: taskPlan({ revision: 2 }), planning: planning('PLANNING', undefined, 1), approvePlan: vi.fn(), keepPlan: vi.fn(), planNow: vi.fn() }));
+		expect(screen.getByRole('status').textContent).toBe(FINISHING_TEXT);
+	});
 
 	it.each<PlanningState>(['PLAN_READY', 'FAILED'])('offers every action while the latest planning request is %s', (state) => {
 		render(PlanPanel, base({ planning: planning(state), approvePlan: vi.fn(), keepPlan: vi.fn(), planNow: vi.fn() }));

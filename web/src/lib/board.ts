@@ -21,7 +21,7 @@ export const BOARD_QUERY = `query Board($project: String) {
     blocked { total tasks { ...BoardTask } }
     parents { task parent { id title } }
     pullRequests { task pullRequests { repository number url } }
-    planning { task planning { state reason requestedAt updatedAt } }
+    planning { task planning { state reason requestedAt updatedAt baseRevision } }
     queueBlockers { task blocker { id title } }
   }
   projectList { name favorite archived color }

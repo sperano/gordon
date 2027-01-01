@@ -5,6 +5,7 @@ import {
 	planningInProgress,
 	planningOutcomeText,
 	planningStamp,
+	planFinishing,
 	planRevisionAwaited,
 	type PlanningState
 } from './planning';
@@ -35,7 +36,15 @@ describe('planningCancellable', () => {
 	});
 });
 
-describe('planRevisionAwaited', () => {
+describe('planRevisionAwaited and planFinishing', () => {
+	const request = (state: PlanningState, baseRevision: number) => ({
+		state,
+		reason: null,
+		requestedAt: '2026-12-30T00:00:00Z',
+		updatedAt: '2026-12-30T00:00:00Z',
+		baseRevision
+	});
+
 	it.each<[PlanningState, boolean]>([
 		['WAITING_FOR_SESSION', true],
 		['PLANNING', true],
@@ -43,18 +52,38 @@ describe('planRevisionAwaited', () => {
 		['PLAN_READY', false],
 		['SUPERSEDED', false],
 		['FAILED', false]
-	])('%s awaits a revision: %s', (state, expected) => {
-		expect(planRevisionAwaited({ state, reason: null, requestedAt: '2026-12-30T00:00:00Z', updatedAt: '2026-12-30T00:00:00Z' })).toBe(expected);
+	])('a request made on the revision shown, %s, awaits a revision: %s', (state, expected) => {
+		expect(planRevisionAwaited(request(state, 1), 1)).toBe(expected);
+		expect(planFinishing(request(state, 1), 1)).toBe(false);
+	});
+
+	it.each<[PlanningState, boolean]>([
+		['WAITING_FOR_SESSION', true],
+		['PLANNING', true],
+		['NEEDS_YOUR_ANSWER', true],
+		['PLAN_READY', false],
+		['SUPERSEDED', false],
+		['FAILED', false]
+	])('a fresh plan-now that already proposed revision 1, %s, is finishing: %s', (state, expected) => {
+		expect(planRevisionAwaited(request(state, 0), 1)).toBe(false);
+		expect(planFinishing(request(state, 0), 1)).toBe(expected);
+	});
+
+	it('awaits a revision when the shown revision is older than the base', () => {
+		expect(planRevisionAwaited(request('PLANNING', 2), 1)).toBe(true);
+		expect(planFinishing(request('PLANNING', 2), 1)).toBe(false);
 	});
 
 	it('awaits nothing without a planning request', () => {
-		expect(planRevisionAwaited(null)).toBe(false);
-		expect(planRevisionAwaited(undefined)).toBe(false);
+		expect(planRevisionAwaited(null, 1)).toBe(false);
+		expect(planRevisionAwaited(undefined, 1)).toBe(false);
+		expect(planFinishing(null, 1)).toBe(false);
+		expect(planFinishing(undefined, 1)).toBe(false);
 	});
 });
 
 describe('planningStamp', () => {
-	const at = { reason: null, requestedAt: '2026-12-30T00:00:00Z', updatedAt: '2026-12-30T00:01:00Z' };
+	const at = { reason: null, requestedAt: '2026-12-30T00:00:00Z', updatedAt: '2026-12-30T00:01:00Z', baseRevision: 0 };
 
 	it('names the state and both times', () => {
 		expect(planningStamp({ state: 'PLANNING', ...at })).toBe('PLANNING|2026-12-30T00:00:00Z|2026-12-30T00:01:00Z');

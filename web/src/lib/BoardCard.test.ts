@@ -112,6 +112,7 @@ describe("BoardCard planning and actions", () => {
     reason: null,
     requestedAt: "2026-12-06T10:00:00Z",
     updatedAt: "2026-12-06T10:00:00Z",
+    baseRevision: 0,
   });
 
   it("badges a planning request, never as a running pod", () => {

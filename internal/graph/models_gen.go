@@ -791,6 +791,11 @@ type PlanningActivity struct {
 	RequestedAt time.Time `json:"requestedAt"`
 	// When its state last changed.
 	UpdatedAt time.Time `json:"updatedAt"`
+	// The plan's latest revision when the request was made, 0 when the task
+	// had no plan: a revision newer than it answers this request, so an open
+	// request waits on a revised plan only while the revision shown is not
+	// newer.
+	BaseRevision int `json:"baseRevision"`
 }
 
 type Pod struct {

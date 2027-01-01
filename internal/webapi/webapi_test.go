@@ -281,7 +281,7 @@ const boardPageQuery = `query Board($project: String) { board(project: $project)
 	columns { status total tasks { ...BoardTask } } needsApproval { total tasks { ...BoardTask } }
 	blocked { total tasks { ...BoardTask } } parents { task parent { id title } }
 	pullRequests { task pullRequests { repository number url } }
-	planning { task planning { state reason requestedAt updatedAt } } queueBlockers { task blocker { id title } } }
+	planning { task planning { state reason requestedAt updatedAt baseRevision } } queueBlockers { task blocker { id title } } }
 	projectList { name favorite archived color } }
 fragment BoardTask on TaskSummary { id project title status mode agent effort cores memory local manualSteps
 	origin archived createdAt updatedAt priority awaitingApproval planAwaitingApproval snoozedUntil

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { planNowOffered, planningPending, savedIdea, type PlanningActivity, type PlanningState } from './planning';
 
-const PLAN_AT = { requestedAt: '2026-12-06T10:00:00Z', updatedAt: '2026-12-06T10:00:00Z' };
+const PLAN_AT = { requestedAt: '2026-12-06T10:00:00Z', updatedAt: '2026-12-06T10:00:00Z', baseRevision: 0 };
 const planning = (state: PlanningState): PlanningActivity => ({ state, reason: null, ...PLAN_AT });
 
 describe('savedIdea', () => {

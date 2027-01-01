@@ -491,10 +491,11 @@ type ComplexityRoot struct {
 	}
 
 	PlanningActivity struct {
-		Reason      func(childComplexity int) int
-		RequestedAt func(childComplexity int) int
-		State       func(childComplexity int) int
-		UpdatedAt   func(childComplexity int) int
+		BaseRevision func(childComplexity int) int
+		Reason       func(childComplexity int) int
+		RequestedAt  func(childComplexity int) int
+		State        func(childComplexity int) int
+		UpdatedAt    func(childComplexity int) int
 	}
 
 	Pod struct {
@@ -3168,6 +3169,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 
 		return e.ComplexityRoot.PlanRevision.Title(childComplexity), true
 
+	case "PlanningActivity.baseRevision":
+		if e.ComplexityRoot.PlanningActivity.BaseRevision == nil {
+			break
+		}
+
+		return e.ComplexityRoot.PlanningActivity.BaseRevision(childComplexity), true
 	case "PlanningActivity.reason":
 		if e.ComplexityRoot.PlanningActivity.Reason == nil {
 			break
@@ -6142,6 +6149,8 @@ func (ec *executionContext) childFields_PlanningActivity(ctx context.Context, fi
 		return ec.fieldContext_PlanningActivity_requestedAt(ctx, field)
 	case "updatedAt":
 		return ec.fieldContext_PlanningActivity_updatedAt(ctx, field)
+	case "baseRevision":
+		return ec.fieldContext_PlanningActivity_baseRevision(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type PlanningActivity", field.Name)
 }
@@ -17284,6 +17293,29 @@ func (ec *executionContext) _PlanningActivity_updatedAt(ctx context.Context, fie
 }
 func (ec *executionContext) fieldContext_PlanningActivity_updatedAt(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("PlanningActivity", field, false, false, "Time")
+}
+
+func (ec *executionContext) _PlanningActivity_baseRevision(ctx context.Context, field graphql.CollectedField, obj *PlanningActivity) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_PlanningActivity_baseRevision(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.BaseRevision, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v int) graphql.Marshaler {
+			return ec.marshalNInt2int(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_PlanningActivity_baseRevision(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("PlanningActivity", field, false, false, "Int")
 }
 
 func (ec *executionContext) _Pod_name(ctx context.Context, field graphql.CollectedField, obj *Pod) (ret graphql.Marshaler) {
@@ -30361,6 +30393,11 @@ func (ec *executionContext) _PlanningActivity(ctx context.Context, sel ast.Selec
 			}
 		case "updatedAt":
 			out.Values[i] = ec._PlanningActivity_updatedAt(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "baseRevision":
+			out.Values[i] = ec._PlanningActivity_baseRevision(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}

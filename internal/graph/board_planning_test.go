@@ -56,14 +56,17 @@ func TestBoardWithoutTasksBeingPlannedHasAnEmptyPlanningLane(t *testing.T) {
 }
 
 // TestBoardReadsThePlanningLanesBadgesAndPullRequests: a task of the
-// planning lane keeps its planning badge and its pull requests.
+// planning lane keeps its planning badge (its base revision included)
+// and its pull requests.
 func TestBoardReadsThePlanningLanesBadgesAndPullRequests(t *testing.T) {
 	s := &graphtest.Store{Views: []store.TaskView{planningView(2, store.StatusWaitingOnYou, 2)},
 		PRs: []store.PRLink{{Repository: "sperano/gordon", Number: 62, TaskID: 2}},
 		Plans: map[int64]store.TaskPlan{2: {Planning: &store.PlanningRecord{State: route.PlanningWaiting,
-			RequestedAt: planAt, UpdatedAt: planAt}}}}
+			RequestedAt: planAt, UpdatedAt: planAt, BaseRevision: 3}}}}
 	wantData(t, run(t, s, boardPlanningQuery),
 		`{"board":{"planning":[{"task":"2","planning":{"state":"WAITING_FOR_SESSION"}}]}}`)
+	wantData(t, run(t, s, `{ board { planning { task planning { baseRevision } } } }`),
+		`{"board":{"planning":[{"task":"2","planning":{"baseRevision":3}}]}}`)
 	wantData(t, run(t, s, boardPullRequestsQuery), `{"board":{"pullRequests":[
 		{"task":"2","pullRequests":[{"repository":"sperano/gordon","number":62,"url":"https://github.com/sperano/gordon/pull/62"}]}]}}`)
 }

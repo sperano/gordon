@@ -130,9 +130,7 @@ func (r *Resolver) boardPlanning(ctx context.Context, b *Board) ([]TaskPlanning,
 		return nil, err
 	}
 	for _, p := range planning {
-		out = append(out, TaskPlanning{Task: ID(p.Task), Planning: &PlanningActivity{
-			State: planningStates[p.State], Reason: optional(p.Reason), RequestedAt: p.RequestedAt, UpdatedAt: p.UpdatedAt,
-		}})
+		out = append(out, TaskPlanning{Task: ID(p.Task), Planning: planningActivity(p.PlanningRecord)})
 	}
 	return out, nil
 }
@@ -161,6 +159,11 @@ func (r *Resolver) planning(ctx context.Context, task *Task) (*PlanningActivity,
 	if err != nil || p.Planning == nil {
 		return nil, err
 	}
-	return &PlanningActivity{State: planningStates[p.Planning.State], Reason: optional(p.Planning.Reason),
-		RequestedAt: p.Planning.RequestedAt, UpdatedAt: p.Planning.UpdatedAt}, nil
+	return planningActivity(*p.Planning), nil
+}
+
+// planningActivity is a stored planning record as the schema shows it.
+func planningActivity(p store.PlanningRecord) *PlanningActivity {
+	return &PlanningActivity{State: planningStates[p.State], Reason: optional(p.Reason),
+		RequestedAt: p.RequestedAt, UpdatedAt: p.UpdatedAt, BaseRevision: p.BaseRevision}
 }

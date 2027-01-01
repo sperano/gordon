@@ -6,7 +6,7 @@ import { board, boardPage, summary } from './board.fixture';
 import type { CommandsApi } from './commands';
 import type { PlanningActivity } from './planning';
 
-const AT = { requestedAt: '2026-12-06T10:00:00Z', updatedAt: '2026-12-06T11:00:00Z' };
+const AT = { requestedAt: '2026-12-06T10:00:00Z', updatedAt: '2026-12-06T11:00:00Z', baseRevision: 0 };
 const READY: PlanningActivity = { state: 'PLAN_READY', reason: null, ...AT };
 const KEPT: PlanningActivity = { state: 'SUPERSEDED', reason: 'kept', ...AT };
 

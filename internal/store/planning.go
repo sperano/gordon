@@ -26,14 +26,17 @@ const SupersededDetail = "ask superseded"
 var ErrPlanningSuperseded = errors.New("planning request is no longer pending")
 
 // PlanningRecord is a task's planning as the reads show it: its latest
-// request's key and state, why it was superseded or failed, and when it
-// was made and last changed.
+// request's key and state, why it was superseded or failed, when it
+// was made and last changed, and its base revision (the plan's latest
+// revision when it was made, 0 for none): a revision newer than the base
+// answers this request.
 type PlanningRecord struct {
-	Request     string
-	State       string
-	Reason      string
-	RequestedAt time.Time
-	UpdatedAt   time.Time
+	Request      string
+	State        string
+	Reason       string
+	RequestedAt  time.Time
+	UpdatedAt    time.Time
+	BaseRevision int
 }
 
 // PlanningStateOf is what a command reads of task's planning: its
@@ -53,8 +56,9 @@ func (s *Store) PlanningStateOf(ctx context.Context, task int64) (route.Planning
 // planningOf reads task's planning in tx, nil for a task never planned.
 func planningOf(ctx context.Context, tx pgx.Tx, task int64) (*PlanningRecord, error) {
 	var p PlanningRecord
-	err := tx.QueryRow(ctx, `SELECT request, state, reason, requested_at, updated_at FROM task_planning
-		WHERE task_id = $1`, task).Scan(&p.Request, &p.State, &p.Reason, &p.RequestedAt, &p.UpdatedAt)
+	err := tx.QueryRow(ctx, `SELECT request, state, reason, requested_at, updated_at, base_revision
+		FROM task_planning WHERE task_id = $1`, task).
+		Scan(&p.Request, &p.State, &p.Reason, &p.RequestedAt, &p.UpdatedAt, &p.BaseRevision)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, nil
 	}
@@ -73,14 +77,14 @@ type TaskPlanning struct {
 // board's planning badge, in one read for every task its columns hold,
 // unlike the single task's PlanOf.
 func (s *Store) PlanningOf(ctx context.Context, ids []int64) ([]TaskPlanning, error) {
-	rows, err := s.pool.Query(ctx, `SELECT task_id, request, state, reason, requested_at, updated_at
+	rows, err := s.pool.Query(ctx, `SELECT task_id, request, state, reason, requested_at, updated_at, base_revision
 		FROM task_planning WHERE task_id = ANY($1) ORDER BY task_id`, ids)
 	if err != nil {
 		return nil, err
 	}
 	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (TaskPlanning, error) {
 		var p TaskPlanning
-		err := r.Scan(&p.Task, &p.Request, &p.State, &p.Reason, &p.RequestedAt, &p.UpdatedAt)
+		err := r.Scan(&p.Task, &p.Request, &p.State, &p.Reason, &p.RequestedAt, &p.UpdatedAt, &p.BaseRevision)
 		return p, err
 	})
 }
