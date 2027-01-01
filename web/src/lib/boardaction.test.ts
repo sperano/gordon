@@ -7,27 +7,22 @@ const PLAN_AT = { requestedAt: '2026-12-06T10:00:00Z', updatedAt: '2026-12-06T10
 const planning = (state: PlanningActivity['state']): PlanningActivity => ({ state, reason: null, ...PLAN_AT });
 
 describe('cardBadge', () => {
-	it('badges an active or queued planning request, never as a running pod', () => {
-		expect(cardBadge({ status: 'BACKLOG' }, planning('WAITING_FOR_SESSION'), undefined)).toEqual({
-			text: 'Waiting for project Session',
-			tone: 'neutral'
-		});
-		expect(cardBadge({ status: 'RUNNING' }, planning('PLANNING'), undefined)?.text).toBe('Planning · Session');
+	it.each(['WAITING_FOR_SESSION', 'PLANNING', 'PLAN_READY'] as const)('shows no badge for a %s request: its lane or column says it', (state) => {
+		expect(cardBadge({ status: 'BACKLOG' }, planning(state), undefined)).toBeUndefined();
 	});
 
-	it('badges a plan ready or a question, in info tone', () => {
-		expect(cardBadge({ status: 'WAITING_ON_YOU' }, planning('PLAN_READY'), undefined)).toEqual({
-			text: 'Plan ready',
+	it('badges a question in info tone', () => {
+		expect(cardBadge({ status: 'WAITING_ON_YOU' }, planning('NEEDS_YOUR_ANSWER'), undefined)).toEqual({
+			text: 'Needs your answer',
 			tone: 'info'
 		});
-		expect(cardBadge({ status: 'WAITING_ON_YOU' }, planning('NEEDS_YOUR_ANSWER'), undefined)?.tone).toBe('info');
 	});
 
 	it('badges a failed request in warning tone', () => {
 		expect(cardBadge({ status: 'BACKLOG' }, planning('FAILED'), undefined)).toEqual({ text: 'Planning failed', tone: 'warning' });
 	});
 
-	it('shows no badge for a superseded request: the status badge below applies instead', () => {
+	it('shows no badge for a superseded request', () => {
 		expect(cardBadge({ status: 'BACKLOG' }, planning('SUPERSEDED'), undefined)).toBeUndefined();
 	});
 
@@ -36,9 +31,9 @@ describe('cardBadge', () => {
 		expect(cardBadge({ status: 'BACKLOG' }, kept, undefined)).toEqual({ text: 'Plan kept', tone: 'info' });
 	});
 
-	it('shows no Plan kept badge once the kept task left the backlog: its status badge applies', () => {
+	it('shows no Plan kept badge once the kept task left the backlog', () => {
 		const kept: PlanningActivity = { ...planning('SUPERSEDED'), reason: 'kept' };
-		expect(cardBadge({ status: 'RUNNING' }, kept, undefined)).toEqual({ text: 'Implementation', tone: 'info' });
+		expect(cardBadge({ status: 'RUNNING' }, kept, undefined)).toBeUndefined();
 	});
 
 	it("names a Queued task's open blocker, its exact wait reason", () => {
@@ -56,15 +51,8 @@ describe('cardBadge', () => {
 		expect(cardBadge({ status: 'QUEUED' }, undefined, undefined, true)).toEqual({ text: 'Starts when unblocked', tone: 'warning' });
 	});
 
-	it.each(['WAITING_ON_YOU', 'BACKLOG'] as const)('says a blocked %s card still needs the owner\'s go', (status) => {
-		expect(cardBadge({ status }, undefined, { id: '9', title: 'Locale infrastructure' }, true)).toEqual({
-			text: 'Needs your go once unblocked',
-			tone: 'warning'
-		});
-	});
-
-	it("keeps a blocked card's planning badge: the lane already says it is blocked", () => {
-		expect(cardBadge({ status: 'BACKLOG' }, planning('PLANNING'), undefined, true)?.text).toBe('Planning · Session');
+	it.each(['WAITING_ON_YOU', 'BACKLOG'] as const)('shows no badge for a blocked %s card: the lane says it is blocked', (status) => {
+		expect(cardBadge({ status }, undefined, { id: '9', title: 'Locale infrastructure' }, true)).toBeUndefined();
 	});
 
 	it('badges a timed snooze with the day it ends, in neutral tone', () => {
@@ -77,54 +65,39 @@ describe('cardBadge', () => {
 		expect(cardBadge({ status: 'WAITING_ON_YOU', snoozedUntil: null }, undefined, undefined)).toBeUndefined();
 	});
 
-	it('reads a Queued task with no blocker as waiting for a slot, not a dependency', () => {
-		expect(cardBadge({ status: 'QUEUED' }, undefined, undefined)).toEqual({
-			text: 'Waiting for an execution slot',
-			tone: 'neutral'
-		});
-	});
-
-	it.each([
-		['RUNNING', 'Implementation', 'info'],
-		['REVIEW', 'Pull request open', 'info'],
-		['READY_TO_MERGE', 'Ready to merge', 'success']
-	] as const)('badges %s as %s', (status, text, tone) => {
-		expect(cardBadge({ status }, undefined, undefined)).toEqual({ text, tone });
-	});
-
-	it('shows no badge for a plain Backlog or Waiting on you card', () => {
-		expect(cardBadge({ status: 'BACKLOG' }, undefined, undefined)).toBeUndefined();
-		expect(cardBadge({ status: 'WAITING_ON_YOU' }, undefined, undefined)).toBeUndefined();
-	});
+	it.each(['QUEUED', 'RUNNING', 'REVIEW', 'READY_TO_MERGE', 'BACKLOG', 'WAITING_ON_YOU'] as const)(
+		'shows no badge for a plain %s card: its column says it',
+		(status) => {
+			expect(cardBadge({ status }, undefined, undefined)).toBeUndefined();
+		}
+	);
 });
 
 describe('cardActions', () => {
 	const task = { id: '1', title: 'Fix it', status: 'BACKLOG' as const, mode: 'DO' as const, archived: false };
 
 	it('offers Plan and Dispatch for a saved idea with no planning request', () => {
-		expect(cardActions(task, undefined, undefined, [], undefined, true)).toEqual([
+		expect(cardActions(task, undefined, undefined, undefined, true)).toEqual([
 			{ kind: 'planNow', label: 'Plan' },
 			{ kind: 'startNow', label: 'Dispatch' }
 		]);
 	});
 
 	it('offers the same pair once a planning request is superseded: a fresh idea again', () => {
-		expect(cardActions(task, planning('SUPERSEDED'), undefined, [], undefined, true)).toEqual([
+		expect(cardActions(task, planning('SUPERSEDED'), undefined, undefined, true)).toEqual([
 			{ kind: 'planNow', label: 'Plan' },
 			{ kind: 'startNow', label: 'Dispatch' }
 		]);
 	});
 
-	it('offers Review plan, not Plan or Dispatch, for a Backlog task whose plan was kept for later', () => {
+	it('offers nothing for a Backlog task whose plan was kept for later: its title opens it', () => {
 		const kept: PlanningActivity = { ...planning('SUPERSEDED'), reason: 'kept' };
-		expect(cardActions(task, kept, undefined, [], undefined, true)).toEqual([
-			{ kind: 'link', label: 'Review plan', href: '/tasks/1' }
-		]);
+		expect(cardActions(task, kept, undefined, undefined, true)).toEqual([]);
 	});
 
 	it('offers only Dispatch for a saved idea whose project has no ask lane, or while that is unknown', () => {
-		expect(cardActions(task, undefined, undefined, [], undefined, false)).toEqual([{ kind: 'startNow', label: 'Dispatch' }]);
-		expect(cardActions(task, undefined, undefined, [])).toEqual([{ kind: 'startNow', label: 'Dispatch' }]);
+		expect(cardActions(task, undefined, undefined, undefined, false)).toEqual([{ kind: 'startNow', label: 'Dispatch' }]);
+		expect(cardActions(task, undefined, undefined)).toEqual([{ kind: 'startNow', label: 'Dispatch' }]);
 	});
 
 	it.each([
@@ -132,73 +105,54 @@ describe('cardActions', () => {
 		['an archived task', { archived: true }],
 		['a deleted task', { deleted: true }]
 	])('offers only Dispatch for %s, which Gordon refuses to plan', (_name, change) => {
-		expect(cardActions({ ...task, ...change }, undefined, undefined, [], undefined, true)).toEqual([
+		expect(cardActions({ ...task, ...change }, undefined, undefined, undefined, true)).toEqual([
 			{ kind: 'startNow', label: 'Dispatch' }
 		]);
 	});
 
-	it('offers View planning while a request is queued or under way', () => {
-		expect(cardActions(task, planning('WAITING_FOR_SESSION'), undefined, [])).toEqual([
-			{ kind: 'link', label: 'View planning', href: '/tasks/1' }
-		]);
-		expect(cardActions(task, planning('PLANNING'), undefined, [])).toEqual([
-			{ kind: 'link', label: 'View planning', href: '/tasks/1' }
-		]);
-	});
-
-	it('offers Open task once a planning request failed: Plan is asked again from the task page', () => {
-		expect(cardActions(task, planning('FAILED'), undefined, [])).toEqual([{ kind: 'link', label: 'Open task', href: '/tasks/1' }]);
+	it.each(['WAITING_FOR_SESSION', 'PLANNING', 'FAILED'] as const)('offers nothing while a request is %s', (state) => {
+		expect(cardActions(task, planning(state), undefined)).toEqual([]);
 	});
 
 	it("offers View dependency naming a Queued task's open blocker", () => {
 		const blocked = { ...task, status: 'QUEUED' as const };
-		expect(cardActions(blocked, undefined, { id: '9', title: 'Foundation' }, [])).toEqual([
+		expect(cardActions(blocked, undefined, { id: '9', title: 'Foundation' })).toEqual([
 			{ kind: 'link', label: 'View dependency', href: '/tasks/9' }
 		]);
 	});
 
-	it('offers Open task for a Queued task waiting on capacity, with no dependency to link', () => {
-		const blocked = { ...task, status: 'QUEUED' as const };
-		expect(cardActions(blocked, undefined, undefined, [])).toEqual([{ kind: 'link', label: 'Open task', href: '/tasks/1' }]);
+	it.each(['QUEUED', 'RUNNING', 'WAITING_ON_YOU', 'REVIEW', 'READY_TO_MERGE'] as const)(
+		'offers nothing for a %s task with no dependency to link: its title opens it',
+		(status) => {
+			expect(cardActions({ ...task, status }, undefined, undefined)).toEqual([]);
+		}
+	);
+
+	it.each(['PLAN_READY', 'NEEDS_YOUR_ANSWER'] as const)('offers nothing for Waiting on you with a %s request', (state) => {
+		expect(cardActions({ ...task, status: 'WAITING_ON_YOU' }, planning(state), undefined)).toEqual([]);
 	});
 
-	it('offers View run for a Running task', () => {
-		expect(cardActions({ ...task, status: 'RUNNING' }, undefined, undefined, [])).toEqual([
-			{ kind: 'link', label: 'View run', href: '/tasks/1' }
-		]);
+	it.each(['PLAN_READY', 'NEEDS_YOUR_ANSWER'] as const)('offers nothing for a Backlog task with a %s request', (state) => {
+		expect(cardActions(task, planning(state), undefined)).toEqual([]);
 	});
 
-	it('offers Review plan or Answer for Waiting on you, by its planning state', () => {
-		const waiting = { ...task, status: 'WAITING_ON_YOU' as const };
-		expect(cardActions(waiting, planning('PLAN_READY'), undefined, [])).toEqual([
-			{ kind: 'link', label: 'Review plan', href: '/tasks/1' }
-		]);
-		expect(cardActions(waiting, planning('NEEDS_YOUR_ANSWER'), undefined, [])).toEqual([
-			{ kind: 'link', label: 'Answer', href: '/tasks/1' }
-		]);
-		expect(cardActions(waiting, undefined, undefined, [])).toEqual([{ kind: 'link', label: 'Open task', href: '/tasks/1' }]);
-	});
-
-	it.each(['REVIEW', 'READY_TO_MERGE'] as const)('offers no action for %s with a pull request: its chip links it', (status) => {
-		expect(cardActions({ ...task, status }, undefined, undefined, [{ url: 'https://github.com/sperano/gordon/pull/1' }])).toEqual([]);
-	});
-
-	it('offers Open task when a Review task has no pull request linked yet', () => {
-		expect(cardActions({ ...task, status: 'REVIEW' }, undefined, undefined, [])).toEqual([
-			{ kind: 'link', label: 'Open task', href: '/tasks/1' }
+	it('offers Review parent plan, not View dependency, for a proposed subtask with an open blocker', () => {
+		const proposed = { ...task, status: 'QUEUED' as const, awaitingApproval: true };
+		expect(cardActions(proposed, undefined, { id: '8', title: 'Blocker' }, { id: '9', title: 'Italian support' })).toEqual([
+			{ kind: 'link', label: 'Review parent plan', href: '/tasks/9' }
 		]);
 	});
 
 	it("offers Review parent plan for an agent's proposed subtask, never Dispatch or Plan", () => {
 		const proposed = { ...task, status: 'BACKLOG' as const, awaitingApproval: true };
-		expect(cardActions(proposed, undefined, undefined, [], { id: '9', title: 'Italian support' })).toEqual([
+		expect(cardActions(proposed, undefined, undefined, { id: '9', title: 'Italian support' })).toEqual([
 			{ kind: 'link', label: 'Review parent plan', href: '/tasks/9' }
 		]);
 	});
 
-	it('offers Review proposal for a standalone proposal with no parent', () => {
+	it('offers nothing for a standalone proposal with no parent: its title opens it', () => {
 		const proposed = { ...task, status: 'BACKLOG' as const, awaitingApproval: true };
-		expect(cardActions(proposed, undefined, undefined, [])).toEqual([{ kind: 'link', label: 'Review proposal', href: '/tasks/1' }]);
+		expect(cardActions(proposed, undefined, undefined)).toEqual([]);
 	});
 });
 

@@ -59,9 +59,9 @@ describe('BoardPage blocked lane', () => {
 			.getAllByRole('listitem')
 			.map((li) => [li.querySelector('.title')?.textContent, li.querySelector('.chip')?.textContent]);
 		expect(badges).toEqual([
-			['Review later', 'Needs your go once unblocked'],
+			['Review later', undefined],
 			['Wire it', 'Starts when unblocked: Migrate first'],
-			['Park it', 'Needs your go once unblocked']
+			['Park it', undefined]
 		]);
 	});
 
@@ -98,11 +98,11 @@ describe('BoardPage blocked lane', () => {
 		expect(card('Park it').querySelector('.chip')?.textContent).toBe('Planning failed');
 	});
 
-	it("shows a blocked card's badge in its drawer too", async () => {
+	it("shows a blocked Queued card's badge in its drawer too", async () => {
 		await renderPage(PAGE);
-		await fireEvent.click(within(card('Review later')).getByRole('button', { name: 'Task controls for Review later' }));
+		await fireEvent.click(within(card('Wire it')).getByRole('button', { name: 'Task controls for Wire it' }));
 		await act(() => vi.advanceTimersByTimeAsync(0));
 		const drawer = screen.getByRole('dialog');
-		expect(within(drawer).getByText('Needs your go once unblocked')).toBeTruthy();
+		expect(within(drawer).getByText('Starts when unblocked: Migrate first')).toBeTruthy();
 	});
 });

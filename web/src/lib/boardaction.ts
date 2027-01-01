@@ -1,19 +1,17 @@
 // A board card's presentation: its planning badge (never a running pod;
 // "Plan kept" for a Backlog task whose plan was kept for later),
 // its resolved agent, effort and resources (the task's own choice, else
-// its project's default from newTaskOptions), and its one contextual
-// primary action, by status. A card of the blocked lane (board.ts's
-// Board.blocked) says what its blocker settling does: a Queued one starts by itself, any
-// other still needs the owner's go; its blocker (board.ts's queueBlockers)
-// is its exact wait reason. Gordon records no other reason (a capacity
-// hold is never written to the task row), so a Queued card without one
-// waits for an execution slot, read as such rather than invented detail.
-// A card snoozed until a time, out of the inbox, says until when.
+// its project's default from newTaskOptions), and its contextual actions.
+// A card shows only what its lane, column and title link do not: a
+// Queued card of the blocked lane (board.ts's Board.blocked) says it starts
+// by itself, a Queued one says its blocker (board.ts's queueBlockers) is its
+// exact wait reason (Gordon records no other), and a card snoozed until a
+// time, out of the inbox, says until when.
 import type { BoardParentTask } from './board';
 import { DISPATCH, taskHref } from './inbox';
 import { askFirstOffered, type NewTaskProject } from './newtask';
 import { planKept, planNowOffered, planningPending, savedIdea, type PlanningActivity, type PlanningState } from './planning';
-import type { CoreChoice, MemoryChoice, PullRequest, TaskSummary } from './thread';
+import type { CoreChoice, MemoryChoice, TaskSummary } from './thread';
 
 /** A card's badge: never "running" for a planning request, whatever its
  * task's status. */
@@ -30,10 +28,7 @@ export type CardAction =
 	| { kind: 'startNow'; label: string };
 
 const PLANNING_BADGE_TEXT: Partial<Record<PlanningState, string>> = {
-	WAITING_FOR_SESSION: 'Waiting for project Session',
-	PLANNING: 'Planning · Session',
 	NEEDS_YOUR_ANSWER: 'Needs your answer',
-	PLAN_READY: 'Plan ready',
 	FAILED: 'Planning failed'
 };
 
@@ -51,19 +46,18 @@ function planningBadge(planning: PlanningActivity | undefined): CardBadge | unde
 	if (!text) {
 		return undefined;
 	}
-	const tone = planning.state === 'FAILED' ? 'warning' : planning.state === 'NEEDS_YOUR_ANSWER' || planning.state === 'PLAN_READY' ? 'info' : 'neutral';
+	const tone = planning.state === 'FAILED' ? 'warning' : 'info';
 	return { text, tone };
 }
 
 /** A blocked Queued card's badge: Gordon starts it once its blockers settle. */
 export const STARTS_WHEN_UNBLOCKED = 'Starts when unblocked';
-/** Any other blocked card's badge: its blockers settling starts nothing. */
-export const NEEDS_GO_ONCE_UNBLOCKED = 'Needs your go once unblocked';
 
-/** The badge of a card of the blocked lane, given its open blocker. */
-function blockedBadge(task: Pick<TaskSummary, 'status'>, blocker: BoardParentTask | undefined): CardBadge {
+/** The badge of a card of the blocked lane, given its open blocker: only a
+ * Queued card has one, any other says nothing the lane does not. */
+function blockedBadge(task: Pick<TaskSummary, 'status'>, blocker: BoardParentTask | undefined): CardBadge | undefined {
 	if (task.status !== 'QUEUED') {
-		return { text: NEEDS_GO_ONCE_UNBLOCKED, tone: 'warning' };
+		return undefined;
 	}
 	return { text: blocker ? `${STARTS_WHEN_UNBLOCKED}: ${blocker.title}` : STARTS_WHEN_UNBLOCKED, tone: 'warning' };
 }
@@ -88,21 +82,15 @@ export function cardBadge(
 	if (blocked) {
 		return blockedBadge(task, blocker);
 	}
-	if (task.snoozedUntil) {
-		return { text: snoozedUntilText(task.snoozedUntil), tone: 'neutral' };
+	const snoozed = snoozedBadge(task);
+	if (snoozed) {
+		return snoozed;
 	}
-	switch (task.status) {
-		case 'QUEUED':
-			return blocker ? { text: `Blocked by ${blocker.title}`, tone: 'warning' } : { text: 'Waiting for an execution slot', tone: 'neutral' };
-		case 'RUNNING':
-			return { text: 'Implementation', tone: 'info' };
-		case 'REVIEW':
-			return { text: 'Pull request open', tone: 'info' };
-		case 'READY_TO_MERGE':
-			return { text: 'Ready to merge', tone: 'success' };
-		default:
-			return undefined;
-	}
+	return task.status === 'QUEUED' && blocker ? { text: `Blocked by ${blocker.title}`, tone: 'warning' } : undefined;
+}
+
+function snoozedBadge(task: Pick<TaskSummary, 'snoozedUntil'>): CardBadge | undefined {
+	return task.snoozedUntil ? { text: snoozedUntilText(task.snoozedUntil), tone: 'neutral' } : undefined;
 }
 
 /** The task's own cores and memory choices, and its project's agent,
@@ -177,60 +165,35 @@ export function snoozedUntilText(until: string): string {
 	return `Snoozed until ${new Date(until).toLocaleDateString(undefined, { dateStyle: 'medium' })}`;
 }
 
-/** task's card's one contextual primary action (none for a Review task
- * whose pull request chip is the link; two for a saved idea:
- * Plan and Dispatch, Plan only where planNowOffered, as on the
- * task page), given its planning activity, its Queued blocker, its
- * agent pull requests, its parent and whether its project has an ask
- * lane (ProjectDefaults.askLane; false while unknown). */
+/** task's card's contextual actions: Plan and Dispatch for a saved idea
+ * (Plan only where planNowOffered, as on the task page), View dependency
+ * for a Queued task's open blocker, Review parent plan for a proposed
+ * subtask; none otherwise, a link to the card's own task being its title.
+ * Given its planning activity, its Queued blocker, its parent and
+ * whether its project has an ask lane (ProjectDefaults.askLane; false
+ * while unknown). */
 export function cardActions(
 	task: Pick<TaskSummary, 'id' | 'title' | 'status' | 'mode' | 'archived' | 'deleted' | 'awaitingApproval'>,
 	planning: PlanningActivity | undefined,
 	blocker: BoardParentTask | undefined,
-	pullRequests: readonly Pick<PullRequest, 'url'>[],
 	parent?: BoardParentTask,
 	askLane = false
 ): CardAction[] {
-	const open = (label: string): CardAction[] => [{ kind: 'link', label, href: taskHref(task) }];
 	if (task.awaitingApproval) {
 		// Never Dispatch or Plan: the scheduler never starts an agent's
 		// subtask before the owner's go, whatever its own status reads.
-		return [{ kind: 'link', label: parent ? 'Review parent plan' : 'Review proposal', href: taskHref(parent ?? task) }];
+		// A parent's plan is another task's page; a standalone proposal's
+		// own page is its title link.
+		return parent ? [{ kind: 'link', label: 'Review parent plan', href: taskHref(parent) }] : [];
 	}
-	switch (task.status) {
-		case 'BACKLOG':
-			if (planningPending(planning)) {
-				return open('View planning');
-			}
-			if (planning?.state === 'FAILED') {
-				return open('Open task');
-			}
-			if (planKept(planning)) {
-				return open('Review plan');
-			}
-			if (savedIdea(planning)) {
-				const start: CardAction = { kind: 'startNow', label: DISPATCH };
-				return planNowOffered(task, planning, { askLane }) ? [{ kind: 'planNow', label: 'Plan' }, start] : [start];
-			}
-			return open('Open task');
-		case 'QUEUED':
-			return blocker ? [{ kind: 'link', label: 'View dependency', href: taskHref(blocker) }] : open('Open task');
-		case 'RUNNING':
-			return open('View run');
-		case 'WAITING_ON_YOU':
-			if (planning?.state === 'PLAN_READY') {
-				return open('Review plan');
-			}
-			if (planning?.state === 'NEEDS_YOUR_ANSWER') {
-				return open('Answer');
-			}
-			return open('Open task');
-		case 'REVIEW':
-		case 'READY_TO_MERGE': {
-			// The card's and drawer's pull request chip already links it.
-			return pullRequests.length > 0 ? [] : open('Open task');
-		}
-		default:
-			return open('Open task');
+	if (task.status === 'QUEUED' && blocker) {
+		return [{ kind: 'link', label: 'View dependency', href: taskHref(blocker) }];
 	}
+	if (task.status !== 'BACKLOG' || planningPending(planning) || planning?.state === 'FAILED' || planKept(planning) || !savedIdea(planning)) {
+		// Every other action would open the card's own task, which its
+		// title link already does.
+		return [];
+	}
+	const start: CardAction = { kind: 'startNow', label: DISPATCH };
+	return planNowOffered(task, planning, { askLane }) ? [{ kind: 'planNow', label: 'Plan' }, start] : [start];
 }

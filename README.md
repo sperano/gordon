@@ -1166,7 +1166,7 @@ labels, ntfy and auto-merge.
   *done*/*won't do* (`BoardClosed.svelte`) as a counted toggle view, not
   lanes; the waiting lane holds the inbox's
   tasks but the timed snoozes, which carry a badge;
-  each card's planning badge
+  each card's planning activity
   (`Board.planning`), resolved agent/effort/resources (`newTaskOptions`'
   defaults) and one contextual primary action (`src/lib/boardaction.ts`);
   a Queued card's exact wait reason (`Board.queueBlockers`, a dependency

@@ -46,7 +46,7 @@
 
 	const badge = $derived(cardBadge(task, planning, blocker, blocked));
 	const resolved = $derived(resolvedSummary(resolvedChoices(task, defaults)));
-	const actions = $derived(cardActions(task, planning, blocker, pullRequests, parent, defaults.get(task.project)?.askLane ?? false));
+	const actions = $derived(cardActions(task, planning, blocker, parent, defaults.get(task.project)?.askLane ?? false));
 	/** Dispatch is withheld while a plan is ready for review: the owner reviews it on the task page first, never an unseen approval by drag. */
 	const planBlocksStart = $derived(planning?.state === 'PLAN_READY');
 

@@ -66,7 +66,7 @@ function card(title: string) {
 }
 
 describe('BoardPage planning lane', () => {
-	it('lists the tasks whose plan is being drafted, a blocked one included, out of their columns, each badged with its planning', async () => {
+	it('lists the tasks whose plan is being drafted, a blocked one included, out of their columns, none badged', async () => {
 		await renderPage(PAGE);
 		const headings = screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent?.replace(/\s+/g, ' ').trim());
 		expect(headings).toEqual([
@@ -84,9 +84,9 @@ describe('BoardPage planning lane', () => {
 			.getAllByRole('listitem')
 			.map((li) => [li.querySelector('.title')?.textContent, li.querySelector('.chip')?.textContent]);
 		expect(badges).toEqual([
-			['Draft it', 'Planning · Session'],
-			['Ask it', 'Waiting for project Session'],
-			['Park it', 'Planning · Session']
+			['Draft it', undefined],
+			['Ask it', undefined],
+			['Park it', undefined]
 		]);
 	});
 

@@ -3,9 +3,7 @@
 	// Board.blocked): the Backlog, Queued and Waiting on you tasks an open
 	// task blocks, or that are snoozed until unblocked, out of their
 	// status's column, so Waiting on you holds
-	// what the inbox lists. Each card's badge says what its blocker
-	// settling does (boardaction.ts's cardBadge): a Queued task starts by
-	// itself, any other still needs the owner's go. The lane takes no drop
+	// what the inbox lists. The lane takes no drop
 	// and its cards never drag: nothing starts a blocked task before its
 	// blockers settle.
 	import BoardCard from './BoardCard.svelte';

@@ -65,8 +65,8 @@
 		lanes of their own: <em>needs approval</em>;
 		<em>planning</em>, the backlog and waiting tasks whose plan the project Session is drafting or is about to,
 		back in their lane once it answers; and <em>blocked</em>, the backlog, queued and waiting tasks another open
-		task blocks or that are snoozed until unblocked, each badge saying what happens once the blocker settles (a
-		queued task starts by itself, any other needs your go), unless the card's planning badge takes its place. Done
+		task blocks or that are snoozed until unblocked; a queued card's badge says it starts by itself once the
+		blocker settles, unless the card's planning badge takes its place. Done
 		and won't do are a counted view above them, a button naming how many it holds, not lanes of their own. Clicking a card, or its own <strong>Task controls</strong> button, opens a task drawer with the same
 		controls as the task page: its resolved agent, effort and resources, Cancel when it applies, and both close
 		buttons.
@@ -94,7 +94,7 @@
 		<li>
 			<strong>Keep for later</strong>: a plan ready for review waits on you until you approve it, ask for changes,
 			or keep it for later, which sends the task back to the backlog, out of <em>waiting on you</em>, its card
-			marked <em>Plan kept</em> with <strong>Review plan</strong>; the kept plan can still be approved on its task page
+			marked <em>Plan kept</em>; the kept plan can still be approved on its task page
 			whenever you are ready. When a planning request fails, Keep for later ends it and leaves the task in the
 			backlog as a saved idea, to plan or start later.
 		</li>

@@ -37,7 +37,7 @@
 		planning?: PlanningActivity;
 		/** A Queued or blocked task's open blocker; undefined otherwise, or while a Queued one waits for an execution slot instead. */
 		blocker?: BoardParentTask;
-		/** The card is in the board's blocked lane: its badge says what its blocker settling does, and it never drags. */
+		/** The card is in the board's blocked lane: it never drags. */
 		blocked?: boolean;
 		/** The card is in a panel whose cards never drag (BoardNeedsApproval), whatever the task. */
 		fixed?: boolean;
@@ -76,7 +76,7 @@
 	const canDrag = $derived(draggable(task) && !blocked && !fixed && !sending);
 	const badge = $derived(cardBadge(task, planning, blocker, blocked));
 	const resolved = $derived(resolvedSummary(resolvedChoices(task, defaults)));
-	const actions = $derived(cardActions(task, planning, blocker, pullRequests, parent, defaults.get(task.project)?.askLane ?? false));
+	const actions = $derived(cardActions(task, planning, blocker, parent, defaults.get(task.project)?.askLane ?? false));
 
 	function start(e: DragEvent) {
 		e.dataTransfer?.setData('text/plain', task.id);

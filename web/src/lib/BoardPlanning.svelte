@@ -3,8 +3,7 @@
 	// Board.planningLane): the Backlog and Waiting on you tasks whose
 	// planning request waits for the project Session or is being planned,
 	// out of their status's column until the Session answers. Each card
-	// keeps its planning badge (boardaction.ts's cardBadge) and drags as
-	// it would from its column: a start supersedes the request. The lane
+	// drags as it would from its column: a start supersedes the request. The lane
 	// itself takes no drop.
 	import BoardCard from './BoardCard.svelte';
 	import type { BoardLane, BoardParentTask } from './board';
