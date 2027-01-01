@@ -1,7 +1,7 @@
 <script lang="ts">
 	// The thread's header: the task's typed fields, its pull requests and
 	// the image builds their merges started (each linked on the builds
-	// page), who has the ball, and the tasks related to it
+	// page), and the tasks related to it
 	// (RelationEditor), and when it was created and last updated. Its edit
 	// controls share one compact row. The shell
 	// masthead identifies and links the project.
@@ -23,7 +23,6 @@
 	import OriginChip from './OriginChip.svelte';
 	import { coresLabel, coresTitle, memoryLabel, memoryTitle } from './resources';
 	import {
-		ballOf,
 		threadHref,
 		type CoreChoice,
 		type MemoryChoice,
@@ -79,7 +78,6 @@
 		now?: number;
 	} = $props();
 
-	const ball = $derived(ballOf(task.status));
 	const snoozed = $derived(snoozeLabel(task));
 </script>
 
@@ -117,7 +115,6 @@
 				>build {build.image} · {finishedLabel(build)}</a
 			>
 		{/each}
-		<span class="chip ball {ball.holder}">{ball.label}</span>
 		{#if snoozed}<span class="chip info">{snoozed}</span>{/if}
 		{#if !tags || task.archived}
 			{#each task.tags ?? [] as tag (tag.name)}<TagChip {tag} />{/each}
@@ -187,17 +184,5 @@
 	}
 	.fields a.chip {
 		text-decoration: none;
-	}
-	.ball.agent {
-		color: var(--color-success);
-		background: var(--color-success-bg);
-	}
-	.ball.you {
-		color: var(--color-warning);
-		background: var(--color-warning-bg);
-	}
-	.ball.gordon {
-		color: var(--color-info);
-		background: var(--color-info-bg);
 	}
 </style>

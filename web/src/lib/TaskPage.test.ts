@@ -158,7 +158,7 @@ describe('TaskPage', () => {
 		expect(description.textContent).not.toContain('##');
 	});
 
-	it('shows the header: the typed fields, the pull requests, the ball and the related tasks', async () => {
+	it('shows the header: the typed fields, the pull requests and the related tasks', async () => {
 		setup({
 			thread: thread({
 				pullRequests: [{ repository: 'sperano/gordon', number: 72, url: 'https://github.com/sperano/gordon/pull/72' }],
@@ -180,8 +180,7 @@ describe('TaskPage', () => {
 			'effort high',
 			'default cores',
 			'memory default',
-			'sperano/gordon#72',
-			'ball: agent'
+			'sperano/gordon#72'
 		]);
 		expect(within(header).getByRole('link', { name: 'sperano/gordon#72' }).getAttribute('href')).toBe(
 			'https://github.com/sperano/gordon/pull/72'
@@ -341,7 +340,7 @@ describe('TaskPage', () => {
 		await act(() => last().emit('task', side.task));
 		await settle();
 		expect(loadSide).toHaveBeenCalledTimes(2);
-		expect(screen.getByText('ball: you (review)')).toBeTruthy();
+		expect(document.querySelector('.title .status')?.textContent).toBe('review');
 	});
 
 	it('lists the runs, subtasks and siblings on the side', async () => {

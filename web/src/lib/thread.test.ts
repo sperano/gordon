@@ -5,7 +5,6 @@ import { PLANNING_FIELDS, type PlanningActivity } from './planning';
 import { TASK_TAG_FIELDS } from './tags';
 import { entry, stream, thread } from './thread.fixture';
 import {
-	ballOf,
 	loadRunEvents,
 	loadSide,
 	loadThread,
@@ -276,21 +275,6 @@ describe('loadRunEvents', () => {
 			{ query: RUN_EVENTS_QUERY, variables: { uid: 'aa', after: null } },
 			{ query: RUN_EVENTS_QUERY, variables: { uid: 'aa', after: '4' } }
 		]);
-	});
-});
-
-describe('ballOf', () => {
-	it.each([
-		['RUNNING', 'agent', 'ball: agent'],
-		['QUEUED', 'gordon', 'ball: Gordon (queued)'],
-		['WAITING_ON_YOU', 'you', 'ball: you'],
-		['REVIEW', 'you', 'ball: you (review)'],
-		['READY_TO_MERGE', 'you', 'ball: you (merge)'],
-		['BACKLOG', 'nobody', 'ball: nobody (not started)'],
-		['DONE', 'nobody', 'ball: nobody (closed)'],
-		['WONT_DO', 'nobody', 'ball: nobody (closed)']
-	] as [TaskStatus, string, string][])('gives %s to %s', (status, holder, label) => {
-		expect(ballOf(status)).toEqual({ holder, label });
 	});
 });
 
