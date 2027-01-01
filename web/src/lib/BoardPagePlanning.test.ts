@@ -15,7 +15,7 @@ const IDLE = summary({ id: '6', title: 'Idea', status: 'BACKLOG' });
 
 /** planning's entry of task in state. */
 function planningOf(task: string, state: PlanningState): Board['planning'][number] {
-	return { task, planning: { state, reason: null, requestedAt: '2026-12-06T09:00:00Z', updatedAt: '2026-12-06T09:00:00Z' } };
+	return { task, planning: { state, reason: null, requestedAt: '2026-12-06T09:00:00Z', updatedAt: '2026-12-06T09:00:00Z', baseRevision: 0 } };
 }
 
 const PAGE = boardPage(

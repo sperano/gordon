@@ -111,7 +111,7 @@ describe('BoardPage needs approval', () => {
 
 	it("keeps a subtask whose own plan waits in its own card, badged with its planning, not in its parent's group", async () => {
 		const plan = summary({ id: '5', title: 'Draft it', status: 'WAITING_ON_YOU', planAwaitingApproval: true });
-		const ready = { state: 'PLAN_READY' as const, reason: null, requestedAt: '2026-12-06T10:00:00Z', updatedAt: '2026-12-06T11:00:00Z' };
+		const ready = { state: 'PLAN_READY' as const, reason: null, requestedAt: '2026-12-06T10:00:00Z', updatedAt: '2026-12-06T11:00:00Z', baseRevision: 0 };
 		renderPage(boardPage(board([PROPOSED, plan], [{ task: '2', parent: EPIC }, { task: '5', parent: EPIC }], 'gordon', [], [
 			{ task: '5', planning: ready }
 		])));

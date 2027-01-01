@@ -248,10 +248,10 @@ func TestWebFirstOpenBlockers(t *testing.T) {
 // but not among the requested ids, is not answered either.
 func TestWebPlanningOf(t *testing.T) {
 	owner, web, dbURL := webStore(t)
-	storetest.Exec(t, dbURL, `INSERT INTO task_planning (task_id, request, state, reason, requested_at, updated_at)
-		VALUES (101, 'web-r1', 'planning', '', '2026-12-06T10:00:00Z', '2026-12-06T10:01:00Z'),
-			(102, 'web-r2', 'superseded', 'started', '2026-12-06T09:00:00Z', '2026-12-06T09:05:00Z'),
-			(104, 'web-r3', 'planning', '', '2026-12-06T10:00:00Z', '2026-12-06T10:01:00Z')`)
+	storetest.Exec(t, dbURL, `INSERT INTO task_planning (task_id, request, state, reason, requested_at, updated_at, base_revision)
+		VALUES (101, 'web-r1', 'planning', '', '2026-12-06T10:00:00Z', '2026-12-06T10:01:00Z', 0),
+			(102, 'web-r2', 'superseded', 'started', '2026-12-06T09:00:00Z', '2026-12-06T09:05:00Z', 2),
+			(104, 'web-r3', 'planning', '', '2026-12-06T10:00:00Z', '2026-12-06T10:01:00Z', 0)`)
 	g := func(v int64) int64 { return gordonID(t, owner, v) }
 	planning, err := web.PlanningOf(ctx, []int64{g(101), g(102), g(103)})
 	if err != nil {
@@ -260,15 +260,16 @@ func TestWebPlanningOf(t *testing.T) {
 	type row struct {
 		Task                                           int64
 		Request, State, Reason, RequestedAt, UpdatedAt string
+		BaseRevision                                   int
 	}
 	var got []row
 	for _, p := range planning {
 		got = append(got, row{p.Task, p.Request, p.State, p.Reason,
-			p.RequestedAt.UTC().Format(time.RFC3339), p.UpdatedAt.UTC().Format(time.RFC3339)})
+			p.RequestedAt.UTC().Format(time.RFC3339), p.UpdatedAt.UTC().Format(time.RFC3339), p.BaseRevision})
 	}
 	want := []row{
-		{g(101), "web-r1", "planning", "", "2026-12-06T10:00:00Z", "2026-12-06T10:01:00Z"},
-		{g(102), "web-r2", "superseded", "started", "2026-12-06T09:00:00Z", "2026-12-06T09:05:00Z"},
+		{g(101), "web-r1", "planning", "", "2026-12-06T10:00:00Z", "2026-12-06T10:01:00Z", 0},
+		{g(102), "web-r2", "superseded", "started", "2026-12-06T09:00:00Z", "2026-12-06T09:05:00Z", 2},
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("PlanningOf = %+v, want %+v", got, want)

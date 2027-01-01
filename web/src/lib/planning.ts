@@ -17,10 +17,12 @@ export interface PlanningActivity {
 	reason: string | null;
 	requestedAt: string;
 	updatedAt: string;
+	/** The plan's latest revision when the request was made, 0 without a plan: a newer revision answers this request. */
+	baseRevision: number;
 }
 
 /** The planning fields the task query and its side query read. */
-export const PLANNING_FIELDS = 'planning { state reason requestedAt updatedAt }';
+export const PLANNING_FIELDS = 'planning { state reason requestedAt updatedAt baseRevision }';
 
 /** The panel's steps, in order, while a request is open (not superseded or failed); the panel itself hides once PLAN_READY is reached, so that step shows as upcoming but is never current. */
 export const PLANNING_STEPS: readonly { state: PlanningState; label: string }[] = [
@@ -45,9 +47,14 @@ export function planningStamp(planning: PlanningActivity | null | undefined): st
 	return planning ? `${planning.state}|${planning.requestedAt}|${planning.updatedAt}` : null;
 }
 
-/** Whether the owner waits on a revised plan: the latest request is open and its revision not ready yet (planningCancellable). PlanPanel hides its actions until then; a failed or cancelled request gives them back. */
-export function planRevisionAwaited(planning: PlanningActivity | null | undefined): boolean {
-	return !!planning && planningCancellable(planning.state);
+/** Whether the owner waits on a revised plan: the latest request is open (planningCancellable) and made on the revision shown or a later one, so no revision answers it yet. PlanPanel hides its actions until then; a failed or cancelled request gives them back. */
+export function planRevisionAwaited(planning: PlanningActivity | null | undefined, shownRevision: number): boolean {
+	return !!planning && planningCancellable(planning.state) && shownRevision <= planning.baseRevision;
+}
+
+/** Whether the revision shown already answers the latest request while its turn is still open: a plan proposed before the Session finished (a first Plan Now's revision 1 while still PLANNING). PlanPanel hides its actions until the turn ends, without claiming changes were requested. */
+export function planFinishing(planning: PlanningActivity | null | undefined, shownRevision: number): boolean {
+	return !!planning && planningCancellable(planning.state) && shownRevision > planning.baseRevision;
 }
 
 /** Why a planning request fails: on its Session, session-unavailable (route.PlanningReasonUnavailable) and turn-ended (route.PlanningReasonTurnEnded); on the plan run a busy Session handed it to, run-refused, run-failed and run-gone (route.PlanningReasonRun*). */

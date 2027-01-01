@@ -3,7 +3,7 @@ import { cardActions, cardBadge, projectDefaults, resolvedChoices, resolvedSumma
 import { OPTIONS } from './newtask.fixture';
 import type { PlanningActivity } from './planning';
 
-const PLAN_AT = { requestedAt: '2026-12-06T10:00:00Z', updatedAt: '2026-12-06T10:00:00Z' };
+const PLAN_AT = { requestedAt: '2026-12-06T10:00:00Z', updatedAt: '2026-12-06T10:00:00Z', baseRevision: 0 };
 const planning = (state: PlanningActivity['state']): PlanningActivity => ({ state, reason: null, ...PLAN_AT });
 
 describe('cardBadge', () => {

@@ -104,7 +104,7 @@ describe('BoardDrawer', () => {
 	it('withholds Dispatch and warns while a plan is ready for review: never an unseen approval by drag', async () => {
 		// BACKLOG offers Dispatch on its own (unlike WAITING_ON_YOU, already
 		// STARTED): only planBlocksStart's filter can be hiding it here.
-		const planning: PlanningActivity = { state: 'PLAN_READY', reason: null, requestedAt: '2026-12-06T10:00:00Z', updatedAt: '2026-12-06T10:00:00Z' };
+		const planning: PlanningActivity = { state: 'PLAN_READY', reason: null, requestedAt: '2026-12-06T10:00:00Z', updatedAt: '2026-12-06T10:00:00Z', baseRevision: 0 };
 		renderDrawer({ task: summary({ status: 'BACKLOG' }), planning });
 		await settle();
 		expect(screen.getByText('A plan is ready for review: review it on the task page before starting.')).toBeTruthy();

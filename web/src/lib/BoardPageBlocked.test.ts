@@ -92,7 +92,7 @@ describe('BoardPage blocked lane', () => {
 	});
 
 	it("badges a blocked Backlog card with its failed planning, which wins over the blocked badge", async () => {
-		const planning = { state: 'FAILED' as const, reason: null, requestedAt: '2026-12-06T10:00:00Z', updatedAt: '2026-12-06T10:00:00Z' };
+		const planning = { state: 'FAILED' as const, reason: null, requestedAt: '2026-12-06T10:00:00Z', updatedAt: '2026-12-06T10:00:00Z', baseRevision: 0 };
 		await renderPage(boardPage(board([SNOOZED_UNBLOCKED], [], 'gordon', [], [{ task: '4', planning }])));
 		expect(within(lane('blocked')).getByRole('link', { name: 'Park it' })).toBeTruthy();
 		expect(card('Park it').querySelector('.chip')?.textContent).toBe('Planning failed');

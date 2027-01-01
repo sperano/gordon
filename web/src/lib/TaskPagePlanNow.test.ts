@@ -20,7 +20,7 @@ const POLL_MS = 5;
 const receipt = (command: string): Receipt => ({ task: '1', command, duplicate: false });
 
 function activity(over: Partial<PlanningActivity> = {}): PlanningActivity {
-	return { state: 'WAITING_FOR_SESSION', reason: null, requestedAt: '2026-12-28T00:00:00Z', updatedAt: '2026-12-28T00:00:00Z', ...over };
+	return { state: 'WAITING_FOR_SESSION', reason: null, requestedAt: '2026-12-28T00:00:00Z', updatedAt: '2026-12-28T00:00:00Z', baseRevision: 0, ...over };
 }
 
 /** A saved idea: a backlog do task never planned, unless over says otherwise. */
@@ -259,7 +259,7 @@ describe('TaskPage Plan', () => {
 		await tick(POLL_MS);
 		await fireEvent.click(planNowButton()!);
 		expect(commands.planNow).toHaveBeenCalledWith('1', 'k2', null);
-		now.side = { ...now.side, planning: activity({ requestedAt: '2026-12-28T00:05:00Z', updatedAt: '2026-12-28T00:05:00Z' }) };
+		now.side = { ...now.side, planning: activity({ requestedAt: '2026-12-28T00:05:00Z', updatedAt: '2026-12-28T00:05:00Z', baseRevision: 0 }) };
 		await tick(POLL_MS);
 		await tick(POLL_MS);
 		expect(screen.getByRole('heading', { name: 'Planning' })).not.toBeNull();

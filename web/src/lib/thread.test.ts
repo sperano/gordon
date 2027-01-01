@@ -70,7 +70,8 @@ const PLANNING: PlanningActivity = {
 	state: 'PLANNING',
 	reason: null,
 	requestedAt: '2026-12-06T11:00:00Z',
-	updatedAt: '2026-12-06T11:01:00Z'
+	updatedAt: '2026-12-06T11:01:00Z',
+	baseRevision: 0
 };
 
 function page(from: number, count: number, next: string | null) {

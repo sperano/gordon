@@ -15,7 +15,8 @@ const PLANNING: PlanningActivity = {
 	state: 'PLANNING',
 	reason: null,
 	requestedAt: '2026-12-28T00:00:00Z',
-	updatedAt: '2026-12-28T00:01:00Z'
+	updatedAt: '2026-12-28T00:01:00Z',
+	baseRevision: 0
 };
 
 const PLAN: PlanRevision = {

@@ -86,7 +86,7 @@ describe('BOARD_QUERY', () => {
 	});
 
 	it('selects the planning badge and the Queued wait reason', () => {
-		expect(BOARD_QUERY).toMatch(/\bplanning\s*\{\s*task planning \{ state reason requestedAt updatedAt \}\s*\}/);
+		expect(BOARD_QUERY).toMatch(/\bplanning\s*\{\s*task planning \{ state reason requestedAt updatedAt baseRevision \}\s*\}/);
 		expect(BOARD_QUERY).toMatch(/\bqueueBlockers\s*\{\s*task blocker \{ id title \}\s*\}/);
 	});
 });
@@ -237,7 +237,7 @@ describe('parentsByTask', () => {
 
 describe('planningByTask', () => {
 	it('maps each task to its planning activity', () => {
-		const planning = { state: 'PLANNING' as const, reason: null, requestedAt: '2026-12-06T10:00:00Z', updatedAt: '2026-12-06T10:00:00Z' };
+		const planning = { state: 'PLANNING' as const, reason: null, requestedAt: '2026-12-06T10:00:00Z', updatedAt: '2026-12-06T10:00:00Z', baseRevision: 0 };
 		const b = board([], [], 'gordon', [], [{ task: '2', planning }]);
 		expect([...planningByTask(b).entries()]).toEqual([['2', planning]]);
 	});
@@ -271,7 +271,7 @@ describe('commandMessage', () => {
 const PLANNING_NOW = [
 	{
 		task: '2',
-		planning: { state: 'PLANNING' as const, reason: null, requestedAt: '2026-12-06T10:00:00Z', updatedAt: '2026-12-06T10:00:00Z' }
+		planning: { state: 'PLANNING' as const, reason: null, requestedAt: '2026-12-06T10:00:00Z', updatedAt: '2026-12-06T10:00:00Z', baseRevision: 0 }
 	}
 ];
 

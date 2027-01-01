@@ -4795,7 +4795,10 @@ approval (`approve-plan`, `task-done`).
 
 The activity is read by the web app (`Task.planning`: `state`
 `WAITING_FOR_SESSION`, `PLANNING`, `NEEDS_YOUR_ANSWER`, `PLAN_READY`,
-`SUPERSEDED` or `FAILED`, `reason`, `requestedAt`, `updatedAt`) and the
+`SUPERSEDED` or `FAILED`, `reason`, `requestedAt`, `updatedAt`,
+`baseRevision`: the plan's latest revision when it was requested, so the
+plan panel claims changes were requested only while the revision shown is
+not newer) and the
 `/v2/` plan read (`planning`: `state`, `reason`, `requested_at`,
 `updated_at`; null for a task never planned).
 

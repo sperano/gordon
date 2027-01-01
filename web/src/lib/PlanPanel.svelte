@@ -16,8 +16,10 @@
 	// blindly. Once approved, the panel keeps the revision's content for
 	// context and hides only its actions, below which the outcome line
 	// takes their place. Once changes are requested (sent this visit, or
-	// the latest planning request still open: planRevisionAwaited), the
-	// actions hide until the revised plan is ready. It sits under the task description, so it does not
+	// the latest planning request still open on the revision shown:
+	// planRevisionAwaited), the actions hide until the revised plan is
+	// ready; while the revision shown already answers an open request
+	// (planFinishing), they hide until its turn ends. It sits under the task description, so it does not
 	// repeat the idea it plans.
 	import { onDestroy, untrack } from 'svelte';
 	import Markdown from '../run/conversation/Markdown.svelte';
@@ -37,7 +39,7 @@
 		type PlanApproval,
 		type PlanRevision
 	} from './plan';
-	import { planningStamp, planRevisionAwaited, type PlanningActivity } from './planning';
+	import { planFinishing, planningStamp, planRevisionAwaited, type PlanningActivity } from './planning';
 	import type { CoreChoice, MemoryChoice, TaskStatus } from './thread';
 
 	interface Props {
@@ -136,12 +138,15 @@
 			planningStamp(planning) === planningAtSend
 	);
 	/** Changes were requested on the revision shown (sentAwaitsRevision, or the open planning request): nothing is offered until the revised plan is ready. */
-	const awaitingRevision = $derived(plan !== null && !decided && (sentAwaitsRevision || planRevisionAwaited(planning)));
+	const awaitingRevision = $derived(plan !== null && !decided && (sentAwaitsRevision || planRevisionAwaited(planning, plan.revision)));
+	/** The revision shown already answers the open planning request, whose turn is not over (planFinishing): nothing is offered until it ends. */
+	const finishing = $derived(plan !== null && !decided && !awaitingRevision && planFinishing(planning, plan.revision));
 	const brief = $derived(plan ? parseMarkdown(plan.brief) : []);
 	const resolved = $derived(plan && plan.shape === 'TASK' ? resolveChoices(plan.task, project, coreChoices, memoryChoices) : undefined);
 	const busy = $derived(sending || archived);
 
 	const PLAN_REVISION_AWAITED_TEXT = 'Changes requested: the project Session will answer with a revised plan.';
+	const PLAN_FINISHING_TEXT = 'The project Session is finishing its plan.';
 
 	function send(kind: PlanCommandKind, revision: number, call: (key: string) => Promise<Receipt>, onsent?: () => void) {
 		if (busy) {
@@ -214,6 +219,9 @@
 			}
 			if (awaitingRevision) {
 				return { text: PLAN_REVISION_AWAITED_TEXT, tone: 'neutral' } as const;
+			}
+			if (finishing) {
+				return { text: PLAN_FINISHING_TEXT, tone: 'neutral' } as const;
 			}
 			return kept ? ({ text: PLAN_KEPT_TEXT, tone: 'neutral' } as const) : undefined;
 		}
@@ -306,7 +314,7 @@
 				{#each plan.exclusions as e (e)}<li>{e}</li>{/each}
 			</ul>
 		{/if}
-		{#if !decided && !awaitingRevision}
+		{#if !decided && !awaitingRevision && !finishing}
 			{#if composing}
 				<form
 					class="composer"

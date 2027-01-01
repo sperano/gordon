@@ -18,12 +18,12 @@ import (
 func planningStore(state, reason string) *graphtest.Store {
 	s := &graphtest.Store{Views: []store.TaskView{view(1, store.StatusBacklog, 0), view(2, store.StatusBacklog, 0)}}
 	s.Plans = map[int64]store.TaskPlan{1: {Planning: &store.PlanningRecord{Request: "web-r1", State: state,
-		Reason: reason, RequestedAt: planAt, UpdatedAt: planAt.Add(time.Minute)}}}
+		Reason: reason, RequestedAt: planAt, UpdatedAt: planAt.Add(time.Minute), BaseRevision: 2}}}
 	return s
 }
 
 // TestTaskPlanningStates: each stored state reads as its schema state,
-// with its reason (null when empty) and times.
+// with its reason (null when empty), times and base revision.
 func TestTaskPlanningStates(t *testing.T) {
 	for _, c := range []struct{ state, reason, want, wantReason string }{
 		{route.PlanningWaiting, "", "WAITING_FOR_SESSION", "null"},
@@ -35,9 +35,9 @@ func TestTaskPlanningStates(t *testing.T) {
 	} {
 		t.Run(c.state, func(t *testing.T) {
 			wantData(t, run(t, planningStore(c.state, c.reason),
-				`{ task(id: 1) { planning { state reason requestedAt updatedAt } } }`),
+				`{ task(id: 1) { planning { state reason requestedAt updatedAt baseRevision } } }`),
 				`{"task":{"planning":{"state":"`+c.want+`","reason":`+c.wantReason+`,`+
-					`"requestedAt":"2026-12-03T09:00:00Z","updatedAt":"2026-12-03T09:01:00Z"}}}`)
+					`"requestedAt":"2026-12-03T09:00:00Z","updatedAt":"2026-12-03T09:01:00Z","baseRevision":2}}}`)
 		})
 	}
 	if len(route.PlanningStates) != len(graph.AllPlanningState) {

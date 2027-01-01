@@ -252,7 +252,7 @@ describe('unlisted', () => {
 	});
 
 	it('counts the tasks being planned the board did not read', () => {
-		const planning = { state: 'WAITING_FOR_SESSION' as const, reason: null, requestedAt: '2026-12-06T10:00:00Z', updatedAt: '2026-12-06T10:00:00Z' };
+		const planning = { state: 'WAITING_FOR_SESSION' as const, reason: null, requestedAt: '2026-12-06T10:00:00Z', updatedAt: '2026-12-06T10:00:00Z', baseRevision: 0 };
 		const b = board([summary({ id: '1' })], [], 'gordon', [], [{ task: '1', planning }]);
 		b.planningLane.total = 5;
 		expect(unlisted(b, false)).toBe(4);

@@ -172,7 +172,7 @@ describe('TaskPage plan', () => {
 			withPlan({
 				description: 'Let’s use **bold** text.',
 				descriptionFormat: 'MARKDOWN',
-				planning: { state: 'PLAN_READY', reason: null, requestedAt: '2026-12-28T00:00:00Z', updatedAt: '2026-12-28T00:00:00Z' }
+				planning: { state: 'PLAN_READY', reason: null, requestedAt: '2026-12-28T00:00:00Z', updatedAt: '2026-12-28T00:00:00Z', baseRevision: 0 }
 			})
 		);
 		await settle();
