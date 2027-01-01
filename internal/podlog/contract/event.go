@@ -243,6 +243,7 @@ type Lifecycle struct {
 	ExitCode      *int           `json:"exitCode,omitempty"`
 	Detail        *string        `json:"detail,omitempty"`
 	Outputs       []Output       `json:"outputs,omitempty"`
+	Memory        *Memory        `json:"memory,omitempty"`
 }
 
 // LifecyclePhase names a session, turn or Kelos marker.
@@ -266,12 +267,33 @@ const (
 	LifecycleRunnerNotice     LifecyclePhase = "runner_notice"
 	LifecycleLimitHit         LifecyclePhase = "limit_hit"
 	LifecycleKelosOutputs     LifecyclePhase = "kelos_outputs"
+	LifecycleMemorySample     LifecyclePhase = "memory_sample"
 )
 
 // Output is one "key: value" line of the Kelos outputs block.
 type Output struct {
 	Key   string `json:"key"`
 	Value string `json:"value"`
+}
+
+// Memory is one kelos-memory sampler line: the agent container's cgroup
+// memory in bytes, as the sampler wrote it (whole MiB). MaxBytes is nil when
+// the cgroup has no limit; AnonBytes, FileBytes and ShmemBytes are nil when
+// the line did not give them.
+type Memory struct {
+	CurrentBytes int64           `json:"currentBytes"`
+	MaxBytes     *int64          `json:"maxBytes,omitempty"`
+	AnonBytes    *int64          `json:"anonBytes,omitempty"`
+	FileBytes    *int64          `json:"fileBytes,omitempty"`
+	ShmemBytes   *int64          `json:"shmemBytes,omitempty"`
+	Top          []MemoryProcess `json:"top"`
+}
+
+// MemoryProcess is one of the largest processes a memory sample lists.
+type MemoryProcess struct {
+	PID      int64  `json:"pid"`
+	Name     string `json:"name"`
+	RSSBytes int64  `json:"rssBytes"`
 }
 
 // Raw is a line, or the part of one, no adapter rendered.

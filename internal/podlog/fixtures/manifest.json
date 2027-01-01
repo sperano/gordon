@@ -52,8 +52,8 @@
       "runner": "claude-code",
       "version": "2.1.296",
       "provenance": "synthetic",
-      "scenarios": ["startup_text", "setup_markers", "session_start", "reasoning", "assistant_text", "tool_success", "edit", "usage", "cost", "kelos_outputs"],
-      "lines": { "blank": 2, "json": 11, "text": 13 },
+      "scenarios": ["startup_text", "setup_markers", "session_start", "reasoning", "assistant_text", "tool_success", "edit", "usage", "cost", "kelos_outputs", "memory_sample"],
+      "lines": { "blank": 2, "json": 11, "text": 15 },
       "notes": "One assistant line per content block, repeating the message id and usage, as stream-json does. Per-line timestamp fields are not modelled: the bundle shows user and assistant lines may carry one; verify with a capture."
     },
     {

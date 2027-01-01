@@ -1,11 +1,12 @@
 <script lang="ts">
   import type { CoverageState, Limits } from '../lib/contract';
-  import type { Conversation, Item } from '../lib/conversation';
+  import { isMemorySample, type Conversation, type Item } from '../lib/conversation';
   import { unreachable } from '../lib/unreachable';
   import EditView from './EditView.svelte';
   import ErrorNotice from './ErrorNotice.svelte';
   import GapNotice from './GapNotice.svelte';
   import LifecycleLine from './LifecycleLine.svelte';
+  import MemoryMeter from './MemoryMeter.svelte';
   import MessageView from './MessageView.svelte';
   import NoticeLine from './NoticeLine.svelte';
   import OrphanResult from './OrphanResult.svelte';
@@ -68,6 +69,8 @@
   <ErrorNotice event={item.event} {limits} />
 {:else if item.event.kind === 'lifecycle' && item.event.lifecycle.phase === 'thinking'}
   <ThinkingLine {ongoing} />
+{:else if isMemorySample(item.event)}
+  <MemoryMeter event={item.event} />
 {:else if item.event.kind === 'lifecycle' && item.event.lifecycle.phase === 'runner_notice'}
   <NoticeLine event={item.event} {limits} open={targeted || expanded} />
 {:else if item.event.kind === 'lifecycle'}

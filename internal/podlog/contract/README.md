@@ -148,7 +148,13 @@ code, `isError?` when it reports something going wrong; a kind the adapter
 does not know has only its name) from the runner; `limit_hit` for the
 `---KELOS_LIMIT_HIT---` line; `kelos_outputs` for the
 `---KELOS_OUTPUTS_START---` block, one `outputs` entry per `key: value`
-line, values as written (`response` stays base64).
+line, values as written (`response` stays base64); `memory_sample` for a
+`kelos-memory` line of the agent image's memory sampler, its `memory` the
+container's cgroup memory in bytes (`currentBytes`, `maxBytes` absent when
+the cgroup is unlimited, and `anonBytes`, `fileBytes`, `shmemBytes` when the
+line gave them) and `top`, the largest processes it listed (`pid`, `name`,
+`rssBytes`; empty for `top=none`). A `kelos-memory` line that does not read
+as a sample stays `raw` `text`.
 
 Raw reasons: `text` (not JSON: startup output, stderr), `malformed_json`
 (looks like JSON, does not parse; a cut line), `unknown_type` (JSON of a type
@@ -213,8 +219,9 @@ by `GET /api/v1/contract`; Gordon serves no such route.
 | `maxRunSourceBytes` | 16 MiB | source lines a run retains; the oldest go first |
 | `maxListedRuns` | 1 000 | runs a run list holds; the newest are kept, the others counted in `omittedRuns` |
 
-Text is cut at a UTF-8 boundary. Lifecycle `outputs` and message and tool
-result `media` hold at most 64 entries each, and `truncated` at most 8 names.
+Text is cut at a UTF-8 boundary. Lifecycle `outputs`, a memory sample's
+`top` and message and tool result `media` hold at most 64 entries each, and
+`truncated` at most 8 names.
 
 ## Deep links
 

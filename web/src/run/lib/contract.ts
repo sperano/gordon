@@ -99,6 +99,7 @@ export const LIFECYCLE_PHASES = [
   'runner_notice',
   'limit_hit',
   'kelos_outputs',
+  'memory_sample',
 ] as const;
 export type LifecyclePhase = (typeof LIFECYCLE_PHASES)[number];
 
@@ -330,6 +331,22 @@ export interface Lifecycle {
   readonly exitCode?: number;
   readonly detail?: string;
   readonly outputs?: readonly Output[];
+  readonly memory?: Memory;
+}
+
+export interface Memory {
+  readonly currentBytes: number;
+  readonly maxBytes?: number;
+  readonly anonBytes?: number;
+  readonly fileBytes?: number;
+  readonly shmemBytes?: number;
+  readonly top: readonly MemoryProcess[];
+}
+
+export interface MemoryProcess {
+  readonly pid: number;
+  readonly name: string;
+  readonly rssBytes: number;
 }
 
 export interface Raw {

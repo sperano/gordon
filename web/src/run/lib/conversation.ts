@@ -3,12 +3,13 @@
 // progress one item, everything else one item per event. Nothing is
 // dropped: an event that cannot be grouped (a result or an edit whose call
 // is not in the transcript, a second result for one call) stays an item of
-// its own.
+// its own. Memory samples are items too, which the conversation does not
+// show: its meter shows the latest (memory).
 //
 // Items are immutable: an event that joins a tool item replaces it with a
 // new one, so a live view can add events one at a time and the components
 // re-render exactly the items that changed.
-import type { EventKind, TranscriptEvent } from './contract';
+import type { EventKind, Memory, TranscriptEvent } from './contract';
 
 export type EventOf<K extends EventKind> = Extract<TranscriptEvent, { kind: K }>;
 
@@ -44,7 +45,14 @@ export interface Conversation {
   readonly itemOf: ReadonlyMap<string, number>;
   /** The tool items by callId, to name a sub-call's parent. */
   readonly calls: ReadonlyMap<string, ToolItem>;
+  /** The attempt's latest memory sample, undefined before the first. */
+  readonly memory: MemorySampleEvent | undefined;
 }
+
+/** A lifecycle event whose memory the sampler's line gave. */
+export type MemorySampleEvent = EventOf<'lifecycle'> & {
+  readonly lifecycle: { readonly phase: 'memory_sample'; readonly memory: Memory };
+};
 
 /** Builds the conversation of attempt from a run's events, in their order. */
 export function buildConversation(
@@ -62,6 +70,7 @@ export class ConversationBuilder {
   private readonly items: Item[] = [];
   private readonly itemOf = new Map<string, number>();
   private readonly calls = new Map<string, ToolItem>();
+  private memory: MemorySampleEvent | undefined;
   private current: Conversation | undefined;
 
   /** Adds the next event of the attempt. */
@@ -106,6 +115,7 @@ export class ConversationBuilder {
       items: this.items.slice(),
       itemOf: new Map(this.itemOf),
       calls: new Map(this.calls),
+      memory: this.memory,
     };
     return this.current;
   }
@@ -131,9 +141,13 @@ export class ConversationBuilder {
     this.push(created);
   }
 
-  /** A thinking event right after another joins its item, which then shows the latest. */
+  /**
+   * A thinking event right after another, memory samples between them aside,
+   * joins its item, which then shows the latest.
+   */
   private addLifecycle(event: EventOf<'lifecycle'>): void {
-    const index = this.items.length - 1;
+    if (isMemorySample(event)) this.memory = event;
+    const index = lastIndex(this.items);
     const last = this.items[index];
     if (isThinking(event) && last?.kind === 'event' && isThinking(last.event)) {
       this.items[index] = { ...last, event };
@@ -162,6 +176,20 @@ function isThinking(event: TranscriptEvent): boolean {
   return event.kind === 'lifecycle' && event.lifecycle.phase === 'thinking';
 }
 
+/** Whether event is a memory sample with its memory. */
+export function isMemorySample(event: TranscriptEvent): event is MemorySampleEvent {
+  return (
+    event.kind === 'lifecycle' &&
+    event.lifecycle.phase === 'memory_sample' &&
+    event.lifecycle.memory !== undefined
+  );
+}
+
+/** Whether item is a memory sample, which the meter shows instead. */
+export function isMemoryItem(item: Item): boolean {
+  return item.kind === 'event' && isMemorySample(item.event);
+}
+
 /** Whether item is a batch of the runner's thinking progress. */
 function isThinkingItem(item: Item): boolean {
   return item.kind === 'event' && isThinking(item.event);
@@ -178,17 +206,29 @@ export function isBlankReasoningItem(item: Item): boolean {
 }
 
 /**
- * The items a conversation shows: blank reasoning is diagnostic-only, and a
+ * The index of the last item that is not a memory sample, which the sampler
+ * logs while the item before it is still under way; -1 when there is none.
+ */
+export function lastIndex(items: readonly Item[]): number {
+  let i = items.length - 1;
+  while (i >= 0 && isMemoryItem(items[i])) i--;
+  return i;
+}
+
+/**
+ * The items a conversation shows: blank reasoning is diagnostic-only, a
+ * memory sample is the meter's, and a
  * batch of thinking progress appears only as the last item, where it says the
  * model is at work or was when the attempt stopped, or when keep (a link's, a
  * search result's) names it. Everywhere else the reasoning or reply that
  * followed says the rest.
  */
 export function shownItems(items: readonly Item[], keep?: string): readonly Item[] {
-  const last = items.length - 1;
+  const last = lastIndex(items);
   return items.filter(
     (item, i) =>
       (!isBlankReasoningItem(item) || item.id === keep) &&
+      (!isMemoryItem(item) || item.id === keep) &&
       (!isThinkingItem(item) || i === last || item.id === keep),
   );
 }

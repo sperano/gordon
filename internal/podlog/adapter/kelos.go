@@ -9,7 +9,8 @@ import (
 )
 
 // Kelos marker lines (kelos v0.60.0 */kelos_entrypoint.sh and
-// internal/capture/capture.go, hollingsworth kelos_entrypoint.sh).
+// internal/capture/capture.go, hollingsworth kelos_entrypoint.sh); the
+// memory sampler's lines are read in memory.go.
 const (
 	setupStartMarker   = "---KELOS_SETUP_COMMAND_START---"
 	setupDoneMarker    = "---KELOS_SETUP_COMMAND_DONE---"
@@ -62,7 +63,7 @@ func (n *Normalizer) kelos(out *Emitter) bool {
 			out.Emit(setupFailed(arg))
 		} else if arg, ok := markerArgument(text, limitHitMarker); ok {
 			out.Emit(withDetail(contract.LifecycleLimitHit, arg))
-		} else {
+		} else if !memorySample(text, out) {
 			return false
 		}
 	}
