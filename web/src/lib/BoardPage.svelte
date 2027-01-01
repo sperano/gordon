@@ -36,7 +36,7 @@
 
 	/** The default desktop board's status lanes, in order: the owner's
 	 * active work, after the Needs approval lane (BoardNeedsApproval,
-	 * shown unless its toggle hides it), the Planning lane (BoardPlanning)
+	 * always shown), the Planning lane (BoardPlanning)
 	 * and the Blocked lane (BoardBlocked). Done and Won't do are a
 	 * counted view (BoardClosed), not lanes here. */
 	const ACTIVE_STATUSES: TaskStatus[] = ['BACKLOG', 'QUEUED', 'RUNNING', 'WAITING_ON_YOU', 'REVIEW', 'READY_TO_MERGE'];
