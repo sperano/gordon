@@ -4302,7 +4302,8 @@ It creates and updates tasks with the task token's writes on the asked
 task: `create_subtask`, `create_subtasks`, `set_relation`, `set_flag`,
 `move_task` and `create_task`, each an agent command like a task token's (same
 refusals); its `create_task` files a backlog task related to the asked
-task, with no go to wait for, and `get_request_status` does not read
+task as `relation` says (`related`, the default; `blocked_by` or
+`blocking`), with no go to wait for, and `get_request_status` does not read
 it, as a task token's.
 It attaches images to the asked task with `attach_image` (see "Agent MCP
 server"), the one write it makes without the owner's message asking for
