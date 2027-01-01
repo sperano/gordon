@@ -207,3 +207,10 @@ var WordConditions = wordConditions
 // ExtensionRefused exposes the CREATE EXTENSION failures migrate
 // tolerates, for its table test.
 var ExtensionRefused = extensionRefused
+
+// Setting reads the server setting name on one of the store's sessions.
+func (s *Store) Setting(ctx context.Context, name string) (string, error) {
+	var v string
+	err := s.pool.QueryRow(ctx, `SELECT current_setting($1)`, name).Scan(&v)
+	return v, err
+}

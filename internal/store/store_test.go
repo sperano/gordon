@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/url"
 	"slices"
 	"strings"
 	"sync"
@@ -268,6 +269,36 @@ func TestAcceptDeduplicatesDeliveryKey(t *testing.T) {
 		it.Scope != want.Scope || it.Source != want.Source || string(it.Body) != string(want.Body) ||
 		it.Headers["X-Test"] != "1" || it.Attempts != 1 {
 		t.Fatalf("claimed %+v, want the stored k1 delivery on its first attempt", it)
+	}
+}
+
+// TestOpenTurnsJITOff: the store's sessions run without just-in-time
+// compilation, which cost the board's read about a second of compiling.
+func TestOpenTurnsJITOff(t *testing.T) {
+	s, _ := storetest.Open(t)
+	if v, err := s.Setting(ctx, "jit"); v != "off" || err != nil {
+		t.Fatalf("jit = %q, %v; want off", v, err)
+	}
+}
+
+// TestOpenKeepsTheURLsJIT: a jit parameter in the URL wins over Open's
+// default.
+func TestOpenKeepsTheURLsJIT(t *testing.T) {
+	_, dbURL := storetest.Open(t)
+	u, err := url.Parse(dbURL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	q := u.Query()
+	q.Set("jit", "on")
+	u.RawQuery = q.Encode()
+	s, err := store.Open(ctx, u.String())
+	if err != nil {
+		t.Fatalf("Open: %v", err)
+	}
+	defer s.Close()
+	if v, err := s.Setting(ctx, "jit"); v != "on" || err != nil {
+		t.Fatalf("jit = %q, %v; want on", v, err)
 	}
 }
 
