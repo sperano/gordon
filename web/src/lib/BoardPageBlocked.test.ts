@@ -54,7 +54,7 @@ describe('BoardPage blocked lane', () => {
 	it('lists the blocked tasks first, out of their columns, each saying what its blocker settling does', async () => {
 		await renderPage(PAGE);
 		const headings = screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent?.replace(/\s+/g, ' ').trim());
-		expect(headings).toEqual(['Needs approval 0', 'planning 0', 'blocked 3', 'backlog 0', 'queued 0', 'running 0', 'waiting on you 2', 'review 0', 'ready to merge 0']);
+		expect(headings).toEqual(['blocked 3', 'backlog 0', 'planning 0', 'Needs approval 0', 'waiting on you 2', 'queued 0', 'running 0', 'review 0', 'ready to merge 0']);
 		const badges = within(lane('blocked'))
 			.getAllByRole('listitem')
 			.map((li) => [li.querySelector('.title')?.textContent, li.querySelector('.chip')?.textContent]);
