@@ -3,6 +3,7 @@ package mcp
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"slices"
 	"strings"
 
@@ -13,11 +14,11 @@ import (
 // ToolCreateTask files a standalone task, related to the agent's own.
 const ToolCreateTask = "create_task"
 
-// createTaskNote tells the agent what create_task queued;
-// unrelatedTaskNote, what a workstation agent's create_task without
-// task_id queued.
+// createTaskNote tells the agent what create_task queued (its relation
+// to the agent's task in place of the %s); unrelatedTaskNote, what a
+// workstation agent's create_task without task_id queued.
 const (
-	createTaskNote = "Queued: Gordon creates the task in the project's backlog shortly, related to your task; " +
+	createTaskNote = "Queued: Gordon creates the task in the project's backlog shortly, %s; " +
 		"nothing starts it but the owner. It appears in list_relations once created."
 	unrelatedTaskNote = "Queued: Gordon creates the task in the project's backlog shortly, related to no task; " +
 		"nothing starts it but the owner."
@@ -32,7 +33,9 @@ const tasklessFiler int64 = 0
 var createTaskTool = writeTool(ToolCreateTask, "Create task", "File a standalone task (not a subtask) in a "+
 	"configured project, your task's when project is omitted: work outside your task's scope, a follow-up or a "+
 	"bug you found. Gordon relates it to your task and leaves it in the backlog: nothing starts it but the owner. "+
-	"Prefer create_subtasks for a split of your own task. "+derivedRequestIDNote, map[string]any{
+	"Prefer create_subtasks for a split of your own task. When the new task cannot start before your task is "+
+	"done (it needs your pull request merged), pass relation blocked_by: Gordon then never starts it while your "+
+	"task is open. "+derivedRequestIDNote, map[string]any{
 	"project": map[string]any{"type": "string", "maxLength": event.MaxProjectNameLength,
 		"description": "Gordon project name; omitted: your task's."},
 	"title": map[string]any{"type": "string", "maxLength": event.MaxSubtaskTitle},
@@ -42,6 +45,7 @@ var createTaskTool = writeTool(ToolCreateTask, "Create task", "File a standalone
 	"effort":           map[string]any{"type": "string", "description": "Effort; omitted: the project's and agent's."},
 	"priority":         priorityProperty,
 	"copy_attachments": copyAttachmentsProperty,
+	"relation":         createTaskRelationProperty,
 }, "title")
 
 // CreatedTask is create_task's answer: Gordon queued the task, or a
@@ -72,6 +76,9 @@ type createTaskArgs struct {
 	// CopyAttachments are the attachments (Gordon ids) the new task
 	// takes copies of.
 	CopyAttachments []int64 `json:"copy_attachments"`
+	// Relation is how the new task stands to the caller's task
+	// (createTaskRelations), "" for related.
+	Relation event.RelationKind `json:"relation"`
 }
 
 func (a createTaskArgs) check() *toolError {
@@ -81,12 +88,18 @@ func (a createTaskArgs) check() *toolError {
 	if err := checkPriority(a.Priority); err != nil {
 		return err
 	}
+	if a.Relation != "" && !slices.Contains(createTaskRelations, a.Relation) {
+		return invalid(errCreateTaskRelation, a.Relation, createTaskRelations)
+	}
 	return a.writeArgs.check()
 }
 
 // createTask queues a create-task in a configured project (the token's
-// task's by default), related to the token's task: the owner sees which
-// task filed it, and the agent reads it as a related task. It carries no
+// task's by default), related to the token's task as its relation says
+// (related by default): the owner sees which task filed it, and the agent
+// reads it among its related tasks. The relation rides in the create-task
+// itself, so the task exists blocked (blocked_by) before anything can
+// start it. It carries no
 // origin: a task an agent working on another task files is the owner's
 // kind of task (migration 0047_task_origin.sql).
 func (s *Server) createTask(ctx context.Context, task int64, raw json.RawMessage) (any, *toolError) {
@@ -105,7 +118,7 @@ func (s *Server) createTask(ctx context.Context, task int64, raw json.RawMessage
 	if err := s.checkCopies(ctx, t.ID, a.CopyAttachments); err != nil {
 		return nil, err
 	}
-	c := a.command(project, event.CommandRelation{Kind: event.RelationRelated, Other: t.Row.ID})
+	c := a.command(project, event.CommandRelation{Kind: a.relation(), Other: t.Row.ID})
 	if err := s.deriveRequestID(ctx, t, &a.writeArgs, c); err != nil {
 		return nil, err
 	}
@@ -128,6 +141,9 @@ func (s *Server) createUnrelatedTask(ctx context.Context, raw json.RawMessage) (
 	}
 	if len(a.CopyAttachments) > 0 {
 		return nil, invalid(errCopyTaskless)
+	}
+	if a.Relation != "" {
+		return nil, invalid(errRelationTaskless)
 	}
 	if err := s.configured(a.Project); err != nil {
 		return nil, err
@@ -156,9 +172,9 @@ func (s *Server) sendCreateTask(ctx context.Context, w writeArgs, c event.Comman
 		return nil, invalid("%s", strings.TrimPrefix(err.Error(), event.ErrMalformed.Error()+": "))
 	}
 	_, dup, err := s.reads.Commands.AcceptAgentFiledTask(ctx, c, filer)
-	note := createTaskNote
-	if filer == tasklessFiler {
-		note = unrelatedTaskNote
+	note := unrelatedTaskNote
+	if filer != tasklessFiler {
+		note = fmt.Sprintf(createTaskNote, createTaskRelationNotes[c.NewTask.Relations[0].Kind])
 	}
 	if err != nil {
 		return nil, s.unavailable("inbox", err)

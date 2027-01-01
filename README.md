@@ -755,6 +755,8 @@ labels, ntfy and auto-merge.
   Its `create_task` is a task token's: a backlog task in any
   configured project, related to the asked task, with no go to wait
   for.
+  Its `relation` (`related`, `blocked_by` or `blocking`) relates it to
+  the asked task as a task token's does.
   An ask token naming the Session's agent (`MintAskFor`'s) also
   reaches the ask-only tools that send the owner's commands
   (`sendForOwner`) on the asked task or any other,

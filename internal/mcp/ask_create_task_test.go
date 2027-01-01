@@ -18,8 +18,8 @@ func TestAskCreateTaskFilesABacklogTask(t *testing.T) {
 	first := createdTask(t, f.call(ToolCreateTask, `{"project":"dummy","title":"Flaky test",`+
 		`"description":"Seen in CI.","agent":"codex","effort":"high"}`))
 	second := createdTask(t, f.call(ToolCreateTask, `{"title":"Docs","mode":"do","request_id":"mine"}`))
-	if first != (CreatedTask{Project: "dummy", RequestID: "r1", Note: createTaskNote}) ||
-		second != (CreatedTask{Project: "gordon", RequestID: "mine", Note: createTaskNote}) {
+	if first != (CreatedTask{Project: "dummy", RequestID: "r1", Note: relatedTaskNote}) ||
+		second != (CreatedTask{Project: "gordon", RequestID: "mine", Note: relatedTaskNote}) {
 		t.Fatalf("answers %+v %+v", first, second)
 	}
 	related := []event.CommandRelation{{Kind: event.RelationRelated, Other: ownTask}}

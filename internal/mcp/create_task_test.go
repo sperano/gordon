@@ -46,7 +46,7 @@ func TestCreateTaskQueuesARelatedTask(t *testing.T) {
 	f, cmds := withCreateTask(t, false)
 	got := createdTask(t, f.call(ToolCreateTask, `{"title":"Flaky test","description":"Seen in CI.","mode":"do",`+
 		`"agent":"codex","effort":"high"}`))
-	if got != (CreatedTask{Project: "gordon", RequestID: "r1", Note: createTaskNote}) {
+	if got != (CreatedTask{Project: "gordon", RequestID: "r1", Note: relatedTaskNote}) {
 		t.Errorf("answer %+v", got)
 	}
 	want := []event.Command{{Key: "mcp-create_task-7-r1", Name: event.CommandCreateTask, Project: "gordon",
@@ -140,7 +140,7 @@ func TestCreateTaskOmittedModeIsDo(t *testing.T) {
 	}
 	f, cmds := withCreateTask(t, false)
 	got := createdTask(t, f.call(ToolCreateTask, `{"title":"Flaky test"}`))
-	if got != (CreatedTask{Project: "gordon", RequestID: "r1", Note: createTaskNote}) {
+	if got != (CreatedTask{Project: "gordon", RequestID: "r1", Note: relatedTaskNote}) {
 		t.Errorf("answer %+v", got)
 	}
 	if len(cmds.accepted) != 1 || cmds.accepted[0].NewTask == nil || cmds.accepted[0].NewTask.Mode != event.NewTaskDo {
@@ -157,3 +157,8 @@ func TestCreateTaskToleratesDoMode(t *testing.T) {
 		t.Fatalf("accepted %+v, want one do task", cmds.accepted)
 	}
 }
+
+// relatedTaskNote is create_task's answer note for a task related to the
+// caller's.
+const relatedTaskNote = "Queued: Gordon creates the task in the project's backlog shortly, related to your " +
+	"task; nothing starts it but the owner. It appears in list_relations once created."
