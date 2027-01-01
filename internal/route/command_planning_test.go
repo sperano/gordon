@@ -67,8 +67,9 @@ func TestPlanNowAsksTheSession(t *testing.T) {
 			if spec := askSpecOf(t, fd.Actions[0].Detail); spec != wantSpec {
 				t.Errorf("spec %+v, want %+v", spec, wantSpec)
 			}
-			if want := (&route.PlanningChange{Task: 5, Request: cmdKey}); !reflect.DeepEqual(d.Planning, want) {
-				t.Errorf("planning %+v, want %+v", d.Planning, want)
+			wantPlanning := &route.PlanningChange{Task: 5, Request: cmdKey, Text: "Keep the CLI in English."}
+			if !reflect.DeepEqual(d.Planning, wantPlanning) {
+				t.Errorf("planning %+v, want %+v", d.Planning, wantPlanning)
 			}
 			if d.StatusChange != nil {
 				t.Errorf("status %+v, want none", d.StatusChange)

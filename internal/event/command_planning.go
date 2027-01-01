@@ -25,7 +25,8 @@ const (
 
 // PlanningCommands are the planning commands: only the owner sends them
 // (the web app, the /v2/ API), and Gordon its own plan-now of a task
-// created with it (PlanNowKey); never an agent, an ask included
+// created with it (PlanNowKey) or moved by its planning Session
+// (ReplanCommand); never an agent, an ask included
 // (checkPlanningOrigin).
 var PlanningCommands = []CommandName{CommandPlanNow, CommandCancelPlanning}
 
@@ -65,15 +66,16 @@ var planningArgs = map[CommandName]string{CommandPlanNow: "only its optional tex
 
 // checkPlanningOrigin refuses a planning command from an agent's row (an
 // ask's for the owner included: planning is the owner's to ask for), and
-// Gordon's own row but its plan-now of a task created with it.
+// Gordon's own row but its plan-now of a task created with it or moved
+// by its planning Session (a re-plan).
 func checkPlanningOrigin(c Command, synthetic, agent bool) error {
 	switch {
 	case !slices.Contains(PlanningCommands, c.Name):
 		return nil
 	case agent:
 		return fmt.Errorf("%w: only the owner asks for a plan or cancels its planning", ErrMalformed)
-	case synthetic && (c.Name != CommandPlanNow || c.Key != PlanNowKey):
-		return fmt.Errorf("%w: Gordon sends only a created task's own plan-now", ErrMalformed)
+	case synthetic && (c.Name != CommandPlanNow || c.Key != PlanNowKey && !IsReplanKey(c.Key)):
+		return fmt.Errorf("%w: Gordon sends only a created or moved task's own plan-now", ErrMalformed)
 	}
 	return nil
 }

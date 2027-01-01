@@ -355,8 +355,8 @@ func TestAskTokenMovesOnlyItsTaskOrACreatedSubtask(t *testing.T) {
 	if msg := f.callError(ToolMoveTask, `{"project":"dummy","task_id":8}`); msg != "task 8 is neither your task nor a subtask you created" {
 		t.Fatalf("parent move: %q", msg)
 	}
-	if len(cmds.accepted) != 1 || cmds.accepted[0].Task != 9 {
-		t.Fatalf("commands %+v", cmds.accepted)
+	if len(cmds.accepted) != 1 || cmds.accepted[0].Task != 9 || cmds.accepted[0].PlanRequest != "" {
+		t.Fatalf("commands %+v, want the move of task 9 with no planning request", cmds.accepted)
 	}
 }
 

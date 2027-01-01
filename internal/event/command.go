@@ -326,8 +326,9 @@ type Command struct {
 	// Edit is an edit's patch of the task's fields; nil for any other
 	// command.
 	Edit *CommandEditFields `json:"edit,omitempty"`
-	// PlanRequest is a plan-run's planning request (a plan-now's key);
-	// "" for any other command.
+	// PlanRequest is a plan-run's planning request (a plan-now's key), or
+	// the request whose planning Session sends a move (Gordon re-plans the
+	// task in its new project: ReplanCommand); "" for any other command.
 	PlanRequest string `json:"plan_request,omitempty"`
 }
 

@@ -88,7 +88,9 @@ func (s *Store) PlanningOf(ctx context.Context, ids []int64) ([]TaskPlanning, er
 // recordPlanning makes a decision's planning write (route.PlanningChange)
 // in its transaction, once the decision acts: a new request replaces the
 // task's row, waiting, on its Session, its base the plan's latest
-// revision; a plan run's makes its handed request planning under it; a
+// revision, with the owner's text; a plan run's makes its handed request
+// planning under it; a planning Session's move links its request to the
+// move-task action (linkPlanningMove); a
 // supersede ends the open request (route.PlanningOpen, or c.From) for
 // its reason. A refused plan run's failure (c.Failed) is made whatever
 // the decision's outcome.
@@ -111,13 +113,15 @@ func recordPlanning(ctx context.Context, tx pgx.Tx, dec route.Decision) error {
 		return failPlanRun(ctx, tx, c.Task, c.Request, c.Reason)
 	case c.Run != "":
 		return markPlanRun(ctx, tx, c.Task, c.Request, c.Run)
+	case c.Move != "":
+		return linkPlanningMove(ctx, tx, c.Task, c.Request, c.Move)
 	case c.Request != "":
-		_, err := tx.Exec(ctx, `INSERT INTO task_planning (task_id, request, state, base_revision)
-			VALUES ($1, $2, $3, coalesce((SELECT latest FROM task_plans WHERE task_id = $1), 0))
+		_, err := tx.Exec(ctx, `INSERT INTO task_planning (task_id, request, state, base_revision, text)
+			VALUES ($1, $2, $3, coalesce((SELECT latest FROM task_plans WHERE task_id = $1), 0), $4)
 			ON CONFLICT (task_id) DO UPDATE SET request = excluded.request, state = excluded.state,
 				base_revision = excluded.base_revision, reason = '', requested_at = now(), updated_at = now(),
-				handed = false, run_name = ''`,
-			c.Task, c.Request, route.PlanningWaiting)
+				handed = false, run_name = '', text = excluded.text, move_action = ''`,
+			c.Task, c.Request, route.PlanningWaiting, c.Text)
 		if err != nil {
 			return fmt.Errorf("recording task %d's planning request: %w", c.Task, err)
 		}

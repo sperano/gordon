@@ -102,13 +102,14 @@ func TestCommandMoveAgentRunLive(t *testing.T) {
 }
 
 // TestCommandMoveReads: a move reads the task's linked pull request,
-// which an open one refuses.
+// which an open one refuses, and its planning, which a planning
+// Session's move links to.
 func TestCommandMoveReads(t *testing.T) {
 	ev, err := event.Parse(cmd(t, moveTo("dummy")))
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := route.Reads{Task: 5, OwnerRequest: true, TaskPullRequest: true}
+	want := route.Reads{Task: 5, OwnerRequest: true, TaskPullRequest: true, Planning: true}
 	if got := router().Reads(ev); got != want {
 		t.Errorf("move reads %+v, want %+v", got, want)
 	}

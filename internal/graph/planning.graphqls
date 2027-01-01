@@ -43,9 +43,9 @@ type PlanningActivity {
   "Where the request stands."
   state: PlanningState!
   """
-  Why it was superseded (cancelled, started, closed, approved, kept) or
-  failed (session-unavailable, turn-ended; a plan run's run-refused,
-  run-failed, run-gone); null otherwise.
+  Why it was superseded (cancelled, started, closed, approved, kept,
+  moved) or failed (session-unavailable, turn-ended; a plan run's
+  run-refused, run-failed, run-gone); null otherwise.
   """
   reason: String
   "When the owner asked for it."

@@ -58,9 +58,9 @@ func TestValidatePlanRun(t *testing.T) {
 		{"text over the bound", with(func(c *event.Command) { c.Text = strings.Repeat("x", event.MaxAskText+1) }),
 			"malformed delivery: text is over 16384 bytes"},
 		{"a plan request on an ask", event.Command{Key: "k", Task: 5, Name: event.CommandAsk, Text: "q",
-			PlanRequest: planRunRequest}, "malformed delivery: only plan-run takes a plan request"},
+			PlanRequest: planRunRequest}, "malformed delivery: only plan-run and move take a plan request"},
 		{"a plan request on a plan-now", event.Command{Key: "k", Task: 5, Name: event.CommandPlanNow,
-			PlanRequest: planRunRequest}, "malformed delivery: only plan-run takes a plan request"},
+			PlanRequest: planRunRequest}, "malformed delivery: only plan-run and move take a plan request"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {

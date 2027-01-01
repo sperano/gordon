@@ -65,7 +65,9 @@ func (s *Server) configured(project string) *toolError {
 
 // moveTask queues a move of the token's own task, or of a subtask its
 // agent created (its proposal's task); any other task is refused the
-// same whether or not it exists.
+// same whether or not it exists. A planning token's move carries its
+// request (planOf), so Gordon plans the task again in its new project
+// once the move is made.
 func (s *Server) moveTask(ctx context.Context, task int64, raw json.RawMessage) (any, *toolError) {
 	var a moveArgs
 	t, err := s.own(ctx, task, raw, &a)
@@ -81,8 +83,8 @@ func (s *Server) moveTask(ctx context.Context, task int64, raw json.RawMessage) 
 			return nil, err
 		}
 	}
-	return s.sendWith(ctx, ToolMoveTask, target, a.writeArgs, event.Command{Name: event.CommandMove, Project: a.Project},
-		moveNote)
+	return s.sendWith(ctx, ToolMoveTask, target, a.writeArgs,
+		event.Command{Name: event.CommandMove, Project: a.Project, PlanRequest: planOf(ctx)}, moveNote)
 }
 
 // createdSubtask is Gordon task id when it is the task of one of t's

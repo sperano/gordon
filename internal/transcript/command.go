@@ -122,8 +122,12 @@ func commandEntries(cfg profile.Config, ev event.Event, st route.State, dec rout
 
 // planNowMessage reports a plan-now carrying the owner's text (an answer
 // to the Session's questions, what to change): its entry is the owner's
-// message, as an ask's is, its detail "plan-now".
-func planNowMessage(c event.Command) bool { return c.Name == event.CommandPlanNow && c.Text != "" }
+// message, as an ask's is, its detail "plan-now". Gordon's re-plan of a
+// moved task (event.ReplanCommand) repeats the text the owner sent
+// already: its entry stays Gordon's command.
+func planNowMessage(c event.Command) bool {
+	return c.Name == event.CommandPlanNow && c.Text != "" && !event.IsReplanKey(c.Key)
+}
 
 // askRef is the ref of an ask's entry whose own ref is ref: the ask's,
 // followed by a message's ref.
@@ -202,7 +206,9 @@ func commandVerdict(ev event.Event, dec route.Decision) (verdict, reason string,
 // decision's reason (its outcome without one). A command that acted or
 // dispatched, and a delivery decided again (a redelivery, a request
 // already handled), get none; nor does Gordon's own command, which no
-// one reads back.
+// one reads back, but its re-plan of a moved task (event.ReplanCommand),
+// which stands for the owner's plan-now: its refusal says why the task
+// is not planned in its new project.
 func rowVerdict(ev event.Event, dec route.Decision) (verdict, reason string, ok bool) {
 	outcome, reason := dec.Outcome, dec.Reason
 	if len(dec.Families) > 0 {
@@ -210,7 +216,7 @@ func rowVerdict(ev event.Event, dec route.Decision) (verdict, reason string, ok 
 	}
 	verdict = VerdictRefused
 	switch key := ev.Command.Key; {
-	case ev.Ask == "" && strings.HasPrefix(key, event.SyntheticKeyPrefix):
+	case ev.Ask == "" && strings.HasPrefix(key, event.SyntheticKeyPrefix) && !event.IsReplanKey(key):
 		return "", "", false
 	case outcome == "" || outcome == route.Act || outcome == route.Dispatch || outcome == route.Retry:
 		return "", "", false
