@@ -49,9 +49,8 @@ describe('HelpPage', () => {
 		render(HelpPage);
 		const paragraph = document.querySelector('#start + p')!;
 		expect(paragraph.textContent!.replace(/\s+/g, ' ')).toContain(
-			'the backlog, queued and waiting tasks another open task blocks or that are snoozed until unblocked, each badge ' +
-				'saying what happens once the blocker settles (a queued task starts by itself, any other needs your go), ' +
-				"unless the card's planning badge takes its place."
+			'the backlog, queued and waiting tasks another open task blocks or that are snoozed until unblocked; ' +
+				"a queued card's badge says it starts by itself once the blocker settles, unless the card's planning badge takes its place."
 		);
 	});
 

@@ -88,10 +88,10 @@ describe('BoardPage needs approval', () => {
 		await settle();
 		const panel = column('Needs approval');
 		expect(within(panel).getByRole('link', { name: 'Wire it' }).getAttribute('href')).toBe('/tasks/3');
-		expect(within(panel).getByRole('link', { name: 'Review proposal' }).getAttribute('href')).toBe('/tasks/3');
+		expect(within(panel).queryByRole('link', { name: 'Review proposal' })).toBeNull();
 	});
 
-	it("keeps a subtask whose own plan waits in its own card, badged with its planning, not in its parent's group", async () => {
+	it("keeps a subtask whose own plan waits in its own card, with no badge, not in its parent's group", async () => {
 		const plan = summary({ id: '5', title: 'Draft it', status: 'WAITING_ON_YOU', planAwaitingApproval: true });
 		const ready = { state: 'PLAN_READY' as const, reason: null, requestedAt: '2026-12-06T10:00:00Z', updatedAt: '2026-12-06T11:00:00Z', baseRevision: 0 };
 		renderPage(boardPage(board([PROPOSED, plan], [{ task: '2', parent: EPIC }, { task: '5', parent: EPIC }], 'gordon', [], [
@@ -101,7 +101,7 @@ describe('BoardPage needs approval', () => {
 		const panel = column('Needs approval');
 		expect(within(panel).getByText(/1 proposed child\b/)).toBeTruthy();
 		const own = card('Draft it');
-		expect(own.querySelector('.chip')?.textContent).toBe('Plan ready');
+		expect(own.querySelector('.chip')).toBeNull();
 		expect(own.querySelector('.parent')?.textContent).toBe('subtask of Epic');
 	});
 

@@ -115,7 +115,7 @@ describe("BoardCard planning and actions", () => {
     baseRevision: 0,
   });
 
-  it("badges a planning request, never as a running pod", () => {
+  it("shows no badge for a request under way: its lane says it", () => {
     const shown = render(BoardCard, {
       task: summary({ status: "BACKLOG" }),
       parent: undefined,
@@ -128,7 +128,7 @@ describe("BoardCard planning and actions", () => {
       ondragstart: () => {},
       ondragend: () => {},
     });
-    expect(shown.container.querySelector(".chip")?.textContent).toBe("Planning · Session");
+    expect(shown.container.querySelector(".chip")?.textContent).toBeUndefined();
   });
 
   it("names a Queued task's open blocker as its badge, in full in its tooltip", () => {
@@ -221,7 +221,7 @@ describe("BoardCard planning and actions", () => {
     expect(screen.getByRole("button", { name: "Dispatch" })).toBeTruthy();
   });
 
-  it("links its one contextual action for a status with no planning request", () => {
+  it("shows no action that only opens its own task, the title link doing it", () => {
     render(BoardCard, {
       task: summary({ status: "RUNNING", title: "Build it" }),
       parent: undefined,
@@ -233,8 +233,8 @@ describe("BoardCard planning and actions", () => {
       ondragstart: () => {},
       ondragend: () => {},
     });
-    const action = screen.getByRole("link", { name: "View run" });
-    expect(action.getAttribute("href")).toBe("/tasks/1");
+    expect(screen.queryByRole("link", { name: "View run" })).toBeNull();
+    expect(document.querySelector(".actions")).toBeNull();
   });
 
   it("opens the task drawer from its task controls button", async () => {
@@ -305,8 +305,9 @@ describe("BoardCard pull request", () => {
     expect(container.querySelector(".actions")).toBeNull();
   });
 
-  it("offers Open task for a Review task with no pull request yet", () => {
-    render(BoardCard, { ...props, task: summary({ status: "REVIEW" }), pullRequests: [] });
-    expect(screen.getByRole("link", { name: "Open task" })).toBeTruthy();
+  it("offers no Open task for a Review task with no pull request yet", () => {
+    const { container } = render(BoardCard, { ...props, task: summary({ status: "REVIEW" }), pullRequests: [] });
+    expect(screen.queryByRole("link", { name: "Open task" })).toBeNull();
+    expect(container.querySelector(".actions")).toBeNull();
   });
 });
