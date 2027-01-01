@@ -1,6 +1,6 @@
 <script lang="ts">
 	// The board's lane of the open tasks awaiting the owner's go, first in
-	// the row of lanes and shown by default (BoardPage's toggle hides it):
+	// the row of lanes and always shown:
 	// an agent's do subtask, proposed until approved, has a card per
 	// parent plan, counting its proposed children once; the standalone
 	// proposals (an ask's create_task, no parent) and the tasks whose own

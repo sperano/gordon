@@ -194,7 +194,6 @@ describe('BoardPage', () => {
 		await settle();
 		expect(screen.queryByRole('region', { name: 'done' })).toBeNull();
 		expect(screen.queryByRole('region', { name: "won't do" })).toBeNull();
-		expect(screen.getByRole('button', { name: 'Needs approval · 0' })).toBeTruthy();
 		expect(screen.getByRole('button', { name: "Closed: Done / Won't do · 1" })).toBeTruthy();
 	});
 

@@ -36,7 +36,7 @@
 
 	/** The default desktop board's status lanes, in order: the owner's
 	 * active work, after the Needs approval lane (BoardNeedsApproval,
-	 * shown unless its toggle hides it), the Planning lane (BoardPlanning)
+	 * always shown), the Planning lane (BoardPlanning)
 	 * and the Blocked lane (BoardBlocked). Done and Won't do are a
 	 * counted view (BoardClosed), not lanes here. */
 	const ACTIVE_STATUSES: TaskStatus[] = ['BACKLOG', 'QUEUED', 'RUNNING', 'WAITING_ON_YOU', 'REVIEW', 'READY_TO_MERGE'];
@@ -86,7 +86,6 @@
 	let dragging = $state<TaskSummary | undefined>();
 	let sending = $state<string | undefined>();
 	let marking = $state(false);
-	let showApproval = $state(true);
 	let showClosed = $state(false);
 	let drawerTask = $state<TaskSummary | undefined>();
 	let closedOver = $state(false);
@@ -227,9 +226,6 @@
 	<ProjectMarks projects={reader.page?.projects ?? []} current={project} busy={marking} onmark={setMark} />
 	<ViewSwitch {project} current="board" />
 	<div class="toolbar">
-		<button type="button" aria-pressed={showApproval} onclick={() => (showApproval = !showApproval)}>
-			Needs approval · {reader.page?.board.needsApproval.total ?? 0}
-		</button>
 		<button
 			type="button"
 			class="closed-toggle"
@@ -266,19 +262,17 @@
 		{/if}
 		<div class="columns">
 			<div class="lanes">
-				{#if showApproval}
-					<BoardNeedsApproval
-						lane={reader.page.board.needsApproval}
-						{parents}
-						{pullRequests}
-						{planning}
-						{defaults}
-						{projectColors}
-						showProject={project === null}
-						now={reader.readAt}
-						onopen={openDrawer}
-					/>
-				{/if}
+				<BoardNeedsApproval
+					lane={reader.page.board.needsApproval}
+					{parents}
+					{pullRequests}
+					{planning}
+					{defaults}
+					{projectColors}
+					showProject={project === null}
+					now={reader.readAt}
+					onopen={openDrawer}
+				/>
 				<BoardPlanning
 					lane={reader.page.board.planningLane}
 					{parents}

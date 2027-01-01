@@ -47,11 +47,6 @@ function card(title: string) {
 	return screen.getByRole('link', { name: title }).closest('li')!;
 }
 
-async function toggleApproval() {
-	await fireEvent.click(screen.getByRole('button', { name: /Needs approval/ }));
-	await settle();
-}
-
 /** The board's lanes, in order, by their region names. */
 function laneNames(): string[] {
 	const lanes = document.querySelector('.lanes')!;
@@ -59,11 +54,10 @@ function laneNames(): string[] {
 }
 
 describe('BoardPage needs approval', () => {
-	it('shows the needs-approval lane by default, first in the row of lanes, its toggle pressed with its count', async () => {
+	it('shows the needs-approval lane by default, first in the row of lanes, with no toggle button', async () => {
 		renderPage(PAGE);
 		await settle();
-		const toggle = screen.getByRole('button', { name: 'Needs approval · 2' });
-		expect(toggle.getAttribute('aria-pressed')).toBe('true');
+		expect(screen.queryByRole('button', { name: /Needs approval/ })).toBeNull();
 		expect(laneNames()).toEqual([
 			'Needs approval',
 			'planning',
@@ -77,18 +71,6 @@ describe('BoardPage needs approval', () => {
 		]);
 		expect(within(column('backlog')).getAllByRole('link').map((a) => a.textContent)).toEqual(['Plan it']);
 		expect(within(column('queued')).queryAllByRole('listitem')).toEqual([]);
-	});
-
-	it('hides the needs-approval lane when its toggle is pressed, and shows it again on the next press', async () => {
-		renderPage(PAGE);
-		await settle();
-		await toggleApproval();
-		expect(screen.getByRole('button', { name: 'Needs approval · 2' }).getAttribute('aria-pressed')).toBe('false');
-		expect(screen.queryByRole('region', { name: 'Needs approval' })).toBeNull();
-		expect(laneNames()[0]).toBe('planning');
-		await toggleApproval();
-		expect(screen.getByRole('button', { name: 'Needs approval · 2' }).getAttribute('aria-pressed')).toBe('true');
-		expect(laneNames()[0]).toBe('Needs approval');
 	});
 
 	it('groups the tasks awaiting approval by their parent plan, in its lane', async () => {
