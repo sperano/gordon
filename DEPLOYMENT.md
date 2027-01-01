@@ -414,7 +414,7 @@ Every mode:
 
 | Variable | Default | |
 |---|---|---|
-| `GORDON_DATABASE_URL_FILE` | required (optional for `web`: without it the web API is off) | Postgres URL of the mode's role |
+| `GORDON_DATABASE_URL_FILE` | required (optional for `web`: without it the web API is off) | Postgres URL of the mode's role. Gordon's sessions run with `jit` off (its short reads are estimated far past `jit_above_cost`, and compiling cost the board about a second) unless the URL sets it, as `?jit=on` |
 | `GORDON_ADMIN_ADDR` | `:9090` | `receiver`, `worker` and `web` only (`migrate` serves nothing): `/healthz`, `/readyz`, `/metrics` and the same under `/v1/` (same handlers; not exposed by the ingress) |
 | `GORDON_LOG_LEVEL` | `info` | `debug`, `info`, `warn`, `error` |
 

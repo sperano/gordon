@@ -39,6 +39,15 @@ func Open(ctx context.Context, url string) (*Store, error) {
 	return s, nil
 }
 
+// jitSetting is the server setting for just-in-time compilation, which
+// Connect turns off on Gordon's sessions unless the URL sets it (a
+// jit query parameter, which pgx sends as a startup setting). Gordon's
+// reads are short, but their cost estimates are not: the board's
+// (Tasks) is estimated at billions, well past jit_above_cost, so the
+// server spent about a second compiling a read that runs in tens of
+// milliseconds.
+const jitSetting = "jit"
+
 // Connect is Open without the ping: it connects on the first read, so a
 // database down at start fails the reads, not the caller.
 func Connect(ctx context.Context, url string) (*Store, error) {
@@ -46,6 +55,9 @@ func Connect(ctx context.Context, url string) (*Store, error) {
 	if err != nil {
 		// pgx's message can quote the URL, password included.
 		return nil, errors.New("database url invalid")
+	}
+	if _, set := cfg.ConnConfig.RuntimeParams[jitSetting]; !set {
+		cfg.ConnConfig.RuntimeParams[jitSetting] = "off"
 	}
 	pool, err := pgxpool.NewWithConfig(ctx, cfg)
 	if err != nil {
