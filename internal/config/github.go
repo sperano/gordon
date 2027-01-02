@@ -25,8 +25,8 @@ type GitHub struct {
 	RateLimitInterval time.Duration
 }
 
-// GitHub reconciliation defaults (reconcile_merge_close.py's 24 h window,
-// poll_review_bot.py's 600 s grace).
+// GitHub reconciliation defaults: the window a pass looks back over, and
+// the grace left for a webhook to arrive first.
 const (
 	DefaultGitHubLookback = 24 * time.Hour
 	DefaultGitHubGrace    = 10 * time.Minute

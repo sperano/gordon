@@ -11,15 +11,15 @@ import (
 	"github.com/sperano/gordon/internal/event"
 )
 
-// The chain notices' opening phrases (subtask_chain.py).
+// The chain notices' opening phrases.
 const (
 	chainStartedMark = "Next up"
 	chainWaitingMark = "THE CHAIN WAITS ON YOU"
 	chainStoppedMark = "THE CHAIN STOPS HERE"
 	chainNoAgentMark = "THIS CHAIN HAS NO AGENT"
 	chainDoneMark    = "CHAIN COMPLETE"
-	// chainCycleMark is Gordon's own (subtask_chain.py had no cycle
-	// notice: its chain waited on a cycle forever).
+	// chainCycleMark opens the notice of a chain that a dependency
+	// cycle stops.
 	chainCycleMark = "THE CHAIN IS STUCK IN A CYCLE"
 )
 

@@ -8,8 +8,7 @@ import (
 	"github.com/sperano/gordon/internal/notice"
 )
 
-// The verdicts the readiness labels follow (reconcile_pr_ready.READY,
-// ROUND_LIMIT, NOT_READY).
+// The verdicts the readiness labels follow.
 type readyVerdict int
 
 const (

@@ -24,9 +24,6 @@ const (
 	// after a related change, a reconciliation): ParseTaskUpdate.
 	SourceTask   Source = "task"
 	SourceGitHub Source = "github"
-	// SourceWikiComment is the legacy Wiki.js comment poller's dispatch
-	// source. Its family is retired, never routed by Gordon.
-	SourceWikiComment Source = "wiki-comment"
 	// SourceImageBuild is the signed image-build request source: the
 	// router queues the manual build its body asks for (route's
 	// image-build-manual family).
@@ -314,7 +311,7 @@ type PullRequest struct {
 }
 
 // Conflicting reports a pull request GitHub found in conflict with its
-// base (reconcile_conflicts.py: mergeable false, mergeable_state dirty).
+// base (mergeable false, mergeable_state dirty).
 func (p PullRequest) Conflicting() bool {
 	return p.Mergeable != nil && !*p.Mergeable && p.MergeableState == MergeableDirty
 }

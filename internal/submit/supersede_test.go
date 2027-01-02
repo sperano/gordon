@@ -57,10 +57,9 @@ func supersede(name string) action.Action {
 
 // TestSupersedeDeletesOlderReviewsOfThePR: the review of a newer head
 // deletes the unfinished review Tasks of the same PR by the same
-// reviewer created before it, a legacy spawner's (no run of Gordon)
-// included, and finishes
-// Gordon's older runs; nothing newer, finished, of another reviewer or
-// of another PR.
+// reviewer created before it, another submitter's (no run of Gordon)
+// included, and finishes Gordon's older runs; nothing newer, finished, of
+// another reviewer or of another PR.
 func TestSupersedeDeletesOlderReviewsOfThePR(t *testing.T) {
 	e := newEnv(t, dispatch.Limits{})
 	seedReviews(t, e, map[string]int{olderReview: -60, ownReview: 0,

@@ -17,9 +17,6 @@ const (
 	ObservedGone     = "gone"
 )
 
-// ObservedStates lists every observation label.
-var ObservedStates = []string{ObservedActive, ObservedFinished, ObservedGone}
-
 // DefaultObserveBatch is how many runs one observation pass reads.
 const DefaultObserveBatch = 500
 

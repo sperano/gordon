@@ -33,9 +33,9 @@ func labels(t Task) []string {
 }
 
 // TestMarkedCommentDoesNotSuppress: a comment carrying the notice's
-// action marker or a legacy start marker, the owner's or the start
-// notice the legacy init container posted as Gordon's user, is no notice
-// Gordon recorded: the start notice is recorded.
+// action marker or an old start marker, the owner's or a start notice
+// posted as Gordon's user, is no notice Gordon recorded: the start notice
+// is recorded.
 func TestMarkedCommentDoesNotSuppress(t *testing.T) {
 	for _, author := range []string{"eric", gordon} {
 		f := newFake(t)
@@ -123,7 +123,7 @@ func TestRetiredKindsHaveNoWriter(t *testing.T) {
 	f.put(Task{ID: 5, ProjectID: 3})
 	ex := executor(f, nil)
 	for _, a := range []action.Action{action.New("move-bucket", action.Task(5), "Doing"),
-		action.New(action.React, action.TaskComment(9), "eyes"),
+		action.New(action.React, action.Target("task/comment/9"), "eyes"),
 		action.New("project-status", action.Task(5), string(store.StatusRunning))} {
 		if applied, err := ex.Recover(ctx, a); err != nil || applied {
 			t.Fatalf("%s: Recover = %v, %v; want not applied", a.Key, applied, err)

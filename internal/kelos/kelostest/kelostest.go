@@ -73,7 +73,7 @@ func (s *Server) FailCreates(statuses ...int) {
 	s.failCreates = append(s.failCreates, statuses...)
 }
 
-// Put stores a Task as another submitter (a legacy spawner) would.
+// Put stores a Task as another submitter would.
 func (s *Server) Put(t kelos.Task) {
 	s.mu.Lock()
 	defer s.mu.Unlock()

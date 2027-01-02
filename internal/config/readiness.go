@@ -10,8 +10,8 @@ import (
 
 // Readiness is the worker's PR readiness configuration (Gordon 08c).
 type Readiness struct {
-	// ReconcileInterval paces the readiness backstop (0: off), the legacy
-	// */5 cron scan and event waiter's polling.
+	// ReconcileInterval paces the readiness backstop (0: off), the scan
+	// that finds the heads no completed check run decided.
 	ReconcileInterval time.Duration
 	// The ntfy publisher of a ready head (prReadiness.notify): an HTTPS
 	// base URL, the topic and the bearer token.

@@ -31,7 +31,7 @@ type GordonOnlyTasks interface {
 var errNoGordonTasks = errors.New("no task store")
 
 // relationKinds maps a stored relation's kind, from the read task's side,
-// to the legacy relation kind (Task.RelatedTasks).
+// to the relation kind of Task.RelatedTasks.
 var relationKinds = map[store.RelatedKind]string{
 	store.RelatedParent: store.RelationActionParentTask, store.RelatedSubtask: store.RelationActionSubtask,
 	store.RelatedBlockedBy: store.RelationActionBlocked, store.RelatedBlocking: store.RelationActionBlocking,

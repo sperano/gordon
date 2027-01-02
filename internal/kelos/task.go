@@ -51,7 +51,7 @@ type Metadata struct {
 }
 
 // Spec is the TaskSpec Gordon submits: always spec.worker (the admission
-// policy refuses workerPoolRef and the legacy top-level fields).
+// policy refuses workerPoolRef and the top-level worker fields).
 type Spec struct {
 	Prompt                  string          `json:"prompt"`
 	Branch                  string          `json:"branch,omitempty"`

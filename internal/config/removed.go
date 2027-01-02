@@ -52,8 +52,7 @@ func (r *reader) removed(vars []string) []string {
 // Removed routing fields. image_builds is the push image-build catalogue:
 // push builds follow the image build catalogue file instead. The policy's
 // discuss_label named the label of the discuss (plan) task mode, whose
-// runs answered read-only: the mode is gone (a task is ask, do or a label
-// mode) and the label is inert. The policy's
+// runs answered read-only: the mode is gone (a task is ask, do or ops) and the label is inert. The policy's
 // in_progress_label, action_needed_label and queued_label named the
 // labels of Gordon's state the status label replaced. A routing file
 // rendered before Hollingsworth dropped them still loads. The policy's
@@ -71,6 +70,9 @@ func (r *reader) removed(vars []string) []string {
 // Gordon's web app: they link only Gordon's pages. Its vikunja_owner and
 // vikunja_service_user, and a project's vikunja_id, are the Vikunja-era
 // names of owner, service_user and id: only the current names are read.
+// Its ops_label, aws_apply_label, ansible_apply_label and their *_owner
+// keys were the retired label modes': a task names its mode and ops
+// target.
 const (
 	RemovedImageBuildsField    = "image_builds"
 	RemovedDiscussLabelField   = "policy.discuss_label"
@@ -89,6 +91,13 @@ const (
 	RemovedVikunjaOwnerField   = "policy.vikunja_owner"
 	RemovedVikunjaServiceField = "policy.vikunja_service_user"
 	RemovedVikunjaIDField      = "projects.vikunja_id"
+
+	RemovedOpsLabelField          = "policy.ops_label"
+	RemovedOpsOwnerField          = "policy.ops_owner"
+	RemovedAWSApplyLabelField     = "policy.aws_apply_label"
+	RemovedAWSApplyOwnerField     = "policy.aws_apply_owner"
+	RemovedAnsibleApplyLabelField = "policy.ansible_apply_label"
+	RemovedAnsibleApplyOwnerField = "policy.ansible_apply_owner"
 )
 
 // removedRouting lists the removed routing fields cfg sets, in a fixed
@@ -119,6 +128,12 @@ func removedRouting(cfg *profile.Config) []string {
 		{RemovedVikunjaWebURLField, &p.RemovedVikunjaWebURL},
 		{RemovedVikunjaOwnerField, &p.RemovedVikunjaOwner},
 		{RemovedVikunjaServiceField, &p.RemovedVikunjaServiceUser},
+		{RemovedOpsLabelField, &p.RemovedOpsLabel},
+		{RemovedOpsOwnerField, &p.RemovedOpsOwner},
+		{RemovedAWSApplyLabelField, &p.RemovedAWSApplyLabel},
+		{RemovedAWSApplyOwnerField, &p.RemovedAWSApplyOwner},
+		{RemovedAnsibleApplyLabelField, &p.RemovedAnsibleApplyLabel},
+		{RemovedAnsibleApplyOwnerField, &p.RemovedAnsibleApplyOwner},
 	} {
 		if *f.value != "" {
 			*f.value = ""

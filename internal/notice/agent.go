@@ -80,18 +80,6 @@ func Markdown(md string) string {
 	return strings.TrimSuffix(b.String(), "\n")
 }
 
-// AgentReplyText is the comment Gordon's user posted on the task for agent
-// (an agent user, else UnnamedAgent) with its Markdown text, before
-// Gordon recorded the replies itself: the marker naming the agent, a line
-// naming it for the reader, then the text rendered. AgentReplyBy still
-// reads those comments.
-func AgentReplyText(agent, md string) string {
-	if !agentNamePattern.MatchString(agent) {
-		agent = UnnamedAgent
-	}
-	return agentMarker + agent + agentEnd + "<p><strong>" + escape(agent) + "</strong> (agent):</p>\n" + Markdown(md)
-}
-
 // AgentReplyBy is the agent of a comment Gordon's user posted for one,
 // false for any other comment: only Gordon's user can post the marker
 // first, since an agent's own text is rendered with no raw HTML.

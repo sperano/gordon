@@ -1,6 +1,6 @@
 // Package restart restarts Gordon's runs that a subscription limit
-// stopped (limit_reaper.py), once the limit reset: a Kelos Task the limit
-// stopped has failed for good, and nothing fires when the limit resets.
+// stopped, once the limit reset: a Kelos Task the limit stopped has failed
+// for good, and nothing fires when the limit resets.
 //
 // Each pass takes the failed runs of the configured projects that it has
 // not decided about yet, reads the
@@ -38,8 +38,8 @@ import (
 	"github.com/sperano/gordon/internal/tasklabel"
 )
 
-// Defaults: limit_reaper.py's MAX_RESTARTS, RESET_GRACE_SECONDS and
-// FALLBACK_DELAY_SECONDS, and the failed runs one pass decides about.
+// Defaults: the restarts of a chain, the grace after a reset and the
+// delay when a stop names none, and the failed runs one pass decides about.
 const (
 	DefaultMaxRestarts = 3
 	DefaultGrace       = 2 * time.Minute
@@ -48,14 +48,14 @@ const (
 )
 
 // reviewRole is the role of a review Task, grouped by reviewer and pull
-// request (limit_reaper.group_key).
+// request (groupKey).
 const reviewRole = "pr-review"
 
-// modelFreeRoles are limit_reaper.MODEL_FREE_ROLES: Tasks that run no
-// model never stop at a limit and hold no group.
+// modelFreeRoles are the roles of Tasks that run no model: they
+// never stop at a limit and hold no group.
 var modelFreeRoles = []string{"conflict-reconcile", "merge-close", "pr-open", "pr-readiness"}
 
-// followUpSuffix is limit_reaper.FOLLOW_UP_SUFFIX: a follow-up's request
+// followUpSuffix matches the end of a follow-up's name: its request
 // kind and id, the legacy letter or a run.FollowUpKindCode, or a CI or
 // thread fix's run.CIKind or run.ThreadKind and short head.
 var followUpSuffix = regexp.MustCompile(`-(?:(?:[clpr]|` +
@@ -193,8 +193,8 @@ func (r *Reaper) sort(ctx context.Context, failed []store.FailedRun, tasks []kel
 	return groups, busy, errs
 }
 
-// groupKey is limit_reaper.group_key: one task, one reviewer on
-// one pull request (any head), or one pull request's follow-ups (the
+// groupKey names the runs that must not run at once: one task, one reviewer
+// on one pull request (any head), or one pull request's follow-ups (the
 // name without its comment or review id, the task-led and pr-followup-
 // forms alike).
 func groupKey(t kelos.Task) string {
@@ -251,9 +251,8 @@ func (r *Reaper) now() time.Time {
 }
 
 // newest restarts the group's newest stop once its limit reset, or gives
-// up after the last restart (limit_reaper.Reaper.handle_newest). A stop
-// whose Task tells no completion time restarts at once: nothing else
-// tells when the limit resets.
+// up after the last restart. A stop whose Task tells no completion time
+// restarts at once: nothing else tells when the limit resets.
 func (r *Reaper) newest(ctx context.Context, s stopped) error {
 	attempt := s.run.Identity.Retry + 1
 	if attempt > r.maxRestarts() {

@@ -12,7 +12,7 @@ import (
 
 // Sources are the source label values.
 var Sources = []string{string(event.SourceTask), string(event.SourceGitHub),
-	string(event.SourceWikiComment), string(event.SourceImageBuild), string(event.SourceCommand),
+	string(event.SourceImageBuild), string(event.SourceCommand),
 	string(event.SourceAlertmanager)}
 
 // Outcomes are the outcome label values.

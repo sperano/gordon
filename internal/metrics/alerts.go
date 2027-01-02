@@ -1,17 +1,9 @@
 package metrics
 
-import (
-	"github.com/prometheus/client_golang/prometheus"
-
-	"github.com/sperano/gordon/internal/alert"
-)
-
-// AlertStatuses are the status label values of AlertsReceived, and
-// AlertDropped the one of the alerts dropped by the sanitizing.
-var AlertStatuses = []string{string(alert.Firing), string(alert.Resolved), AlertDropped}
+import "github.com/prometheus/client_golang/prometheus"
 
 // AlertDropped is the AlertsReceived status of an alert that failed its
-// checks.
+// checks; the other values are the alert.Status ones.
 const AlertDropped = "dropped"
 
 // Alert pass results, the AlertTriagePasses result label.

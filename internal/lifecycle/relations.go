@@ -14,7 +14,7 @@ import (
 	"github.com/sperano/gordon/internal/store"
 )
 
-// relation is a set-relation action's target task, legacy relation kind
+// relation is a set-relation action's target task, relation kind
 // and other task, and whether it removes the relation.
 type relation struct {
 	task, other int64

@@ -10,7 +10,7 @@ import (
 const BodyDigestBytes = 16
 
 // BodyDeliveryKey is the delivery key of an unparsed source's body
-// (wiki-comment, image-build): "<source>/body/<first BodyDigestBytes of
+// (image-build): "<source>/body/<first BodyDigestBytes of
 // SHA-256(body), in hex>", so a redelivery of the same body is a
 // duplicate.
 func BodyDeliveryKey(source Source, body []byte) string {

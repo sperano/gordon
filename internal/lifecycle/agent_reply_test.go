@@ -54,7 +54,7 @@ func TestAgentReplyWithABadDetailFailsForGood(t *testing.T) {
 	f := newFake(t)
 	f.put(Task{ID: 5, ProjectID: 3})
 	a := agentReply("mcp-post_comment-1", "x")
-	a.Detail = notice.AgentReplyText("claude-opus", "x")
+	a.Detail = "<p><strong>claude-opus</strong> (agent):</p>\n<p>x</p>"
 	if err := executor(f, nil).Execute(ctx, a); !outcome.IsPermanent(err) {
 		t.Fatalf("a bad detail: %v, want permanent", err)
 	}
@@ -97,7 +97,8 @@ func TestAgentRepliesOfOneTextAreTwo(t *testing.T) {
 func TestAgentReplyIsNoNotice(t *testing.T) {
 	for name, seed := range map[string]func(*fakeThread, string){
 		"posted on Vikunja": func(th *fakeThread, md string) {
-			th.comment(5, 77, gordon, notice.AgentReplyText("claude-opus", md))
+			th.comment(5, 77, gordon, "<!-- gordon:agent-reply agent=claude-opus -->"+
+				"<p><strong>claude-opus</strong> (agent):</p>\n"+notice.Markdown(md))
 		},
 		"recorded": func(th *fakeThread, md string) { th.message(5, store.KindAgentReply, "claude-opus", md) },
 	} {

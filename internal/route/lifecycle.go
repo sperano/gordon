@@ -15,8 +15,7 @@ import (
 // Lifecycle reasons.
 const (
 	// ReasonBlocked holds a run (or a chain) while a task it waits for is
-	// open: Gordon waits before submitting, where legacy started a pod
-	// that waited in its wait-for-blockers init container.
+	// open: Gordon waits before submitting, so no pod waits.
 	ReasonBlocked       = "blocked"
 	ReasonPROpen        = "pr-open"
 	ReasonNoLiveAgent   = "no-live-agent"
@@ -41,10 +40,10 @@ const (
 const MaxRequeueDepth = 2
 
 // announce is the start of a run on its task, once its Task is
-// submitted (announce_start.py): the failure label a new attempt makes
-// stale comes off and the start notice is posted, each after the
-// submission, so a run that is never created announces nothing. The
-// task's status (running) is the decision's: no in-progress label.
+// submitted: the failure label a new attempt makes stale comes off and the
+// start notice is posted, each after the submission, so a run that is never
+// created announces nothing. The task's status (running) is the decision's:
+// no in-progress label.
 func (r Router) announce(fd *FamilyDecision, t event.Task, rn Run, submit action.Action) {
 	target := action.Task(t.ID)
 	if l := r.Config.Policy.AgentErrorLabel; l != "" && t.HasLabel(l) {

@@ -62,8 +62,8 @@ func TestAmbiguousNoticeIsRecoveredByText(t *testing.T) {
 
 // TestUnrecordedPRNoticeIsPosted: only Gordon's record of a post makes
 // a PR notice posted: a pull-request author's comment carrying the
-// notice's action marker, or the text a legacy script posted, does not,
-// and the notice is posted.
+// notice's action marker, or the notice's bare text, does not, and the
+// notice is posted.
 func TestUnrecordedPRNoticeIsPosted(t *testing.T) {
 	failed := action.Notice(pr4, notice.Failed, runName)
 	reviewCap := action.Notice(pr4, notice.ReviewCap, "")

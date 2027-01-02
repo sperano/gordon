@@ -50,8 +50,8 @@ import (
 	"strings"
 )
 
-// Family is a dispatch family: one legacy spawner family, or one group of
-// model-free actions that Gordon takes over.
+// Family is a dispatch family: one kind of agent run, or one group of
+// model-free actions.
 type Family string
 
 const (
@@ -62,40 +62,39 @@ const (
 	PROpen        Family = "pr-open"
 	MergeClose    Family = "merge-close"
 	// PRConflict resolves a confirmed merge conflict of an agent pull
-	// request, one run per base and head pair (conflictspawners.yaml).
+	// request, one run per base and head pair.
 	PRConflict Family = "pr-conflict"
-	// The task lifecycle families (Gordon 06): model-free writes, each
-	// the successor of one legacy hook or reconciler.
+	// The task lifecycle families (Gordon 06): model-free writes.
 	TaskDoneCleanup Family = "task-done-cleanup"
 	TaskChain       Family = "task-chain"
 	TaskFailure     Family = "task-failure"
 	// LimitRestart restarts Gordon's runs a subscription limit stopped
-	// (limit_reaper.py), once the limit reset.
+	// once the limit reset.
 	LimitRestart Family = "limit-restart"
 	// PRReadiness announces an agent pull request's head ready to merge
 	// or at its review round limit, labels its task, notifies and merges
-	// on request (reconcile_pr_ready.py): model-free writes.
+	// on request: model-free writes.
 	PRReadiness Family = "pr-readiness"
 	// PushTask creates the task of a push-trigger rule a push to
 	// its branch matched; PushTaskCatchUp the next one once the rule's
 	// task is done and the branch moved past its commit with a matching
-	// change: model-free writes with no legacy implementation.
+	// change: model-free writes.
 	PushTask        Family = "push-task"
 	PushTaskCatchUp Family = "push-task-catch-up"
 	// RenovateMajorTask creates a task for each major update a
 	// Renovate pull request of an opted-in repository proposes: a
-	// model-free write with no legacy implementation.
+	// model-free write.
 	RenovateMajorTask Family = "renovate-major-task"
 	// TaskCommand is a model-free command on a task (the /v2/ API's, or
 	// a one-word `/gordon` comment's): its writes directly (a start's
 	// dispatch or a chain parent's start of its chain; a cancel's stopped
-	// runs or paused chain), with no legacy implementation.
+	// runs or paused chain).
 	TaskCommand Family = "task-command"
 	// PostMergeSteps runs a task's declared post-merge steps once its pull
 	// request merged and the owner said go: one model-free runner Task
 	// per step, in order, stopping at the first failure; its model-free
 	// writes announce the steps waiting for the go, a failure and the
-	// end. No legacy implementation.
+	// end.
 	PostMergeSteps Family = "post-merge-steps"
 	// TaskSubtasks schedules the subtasks an agent created for its
 	// task (route's agent subtask scheduler): the approved ones started
@@ -182,8 +181,8 @@ type Identity struct {
 	HeadSHA     string `json:"head_sha,omitempty"`
 	HeadRef     string `json:"head_ref,omitempty"`
 	// Episode is a conflict's base and head pair
-	// (reconcile_conflicts.conflict_payload's id); for a speculative
-	// resolution, its sibling's head in place of the base.
+	// (route.Episode); for a speculative resolution, its sibling's head in
+	// place of the base.
 	Episode string `json:"episode,omitempty"`
 	// Sibling and SiblingHead mark a PRConflict run that resolves the
 	// pull request's head HeadSHA against an earlier sibling pull
@@ -192,12 +191,10 @@ type Identity struct {
 	Sibling     int    `json:"sibling,omitempty"`
 	SiblingHead string `json:"sibling_head,omitempty"`
 	SideBranch  string `json:"side_branch,omitempty"`
-	// Retry is the limit restart this run is (limit_reaper.restart_name),
-	// 0 for the original run.
+	// Retry is the limit restart this run is, 0 for the original run.
 	Retry int `json:"retry,omitempty"`
-	// Ops marks a TaskImplement run in the ops mode (the legacy
-	// vikunja-ops-* spawners): the task's implementation run, named
-	// grdn-<task>-<project>-ops-<short variant>.
+	// Ops marks a TaskImplement run in the ops mode: the task's
+	// implementation run, named grdn-<task>-<project>-ops-<short variant>.
 	Ops bool `json:"ops,omitempty"`
 	// AWSApply marks a TaskImplement run in the aws-apply mode: the
 	// task's implementation run, named
@@ -485,6 +482,6 @@ func short(sha string) string {
 
 var retrySuffix = regexp.MustCompile(`-retry[0-9]+$`)
 
-// StripRetry removes the limit reaper's -retry<n> suffix from a Task name
-// (limit_reaper.py), giving the name of the run it restarted.
+// StripRetry removes a limit restart's -retry<n> suffix from a Task name,
+// giving the name of the run it restarted.
 func StripRetry(name string) string { return retrySuffix.ReplaceAllString(name, "") }

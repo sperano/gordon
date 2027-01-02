@@ -72,10 +72,6 @@ func (k RunKey) SnapshotPath() string { return APIPrefix + "/runs/" + k.path() }
 // EventsPath is the API path of this run's SSE stream.
 func (k RunKey) EventsPath() string { return k.SnapshotPath() + "/events" }
 
-// SourcePath is the API path of the source line of one of this run's
-// events.
-func (k RunKey) SourcePath(eventID string) string { return k.SnapshotPath() + "/source/" + eventID }
-
 // AttemptKey identifies one container instance of a run: a pod, one of its
 // containers, and that container's restart count when it ran.
 type AttemptKey struct {

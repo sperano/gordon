@@ -11,8 +11,8 @@ import (
 	"github.com/sperano/gordon/internal/tasklabel"
 )
 
-// Readiness verdict reasons (reconcile_pr_ready.readiness_verdict's
-// problems, as fixed codes).
+// Readiness verdict reasons: the problems that keep a head from ready, as
+// fixed codes.
 const (
 	ReasonNotMergeable       = "not-mergeable"
 	ReasonChecksMissing      = "checks-missing"
@@ -24,17 +24,11 @@ const (
 )
 
 // CubicCheck is the Cubic reviewer's check run, ignored on a repository
-// Cubic does not review (reconcile_pr_ready.CUBIC_CHECK_NAME).
+// Cubic does not review.
 const CubicCheck = "cubic · AI code reviewer"
 
 // acceptable are the conclusions a finished expected check may have.
 var acceptable = []string{"success", "neutral", "skipped"}
-
-// Kelos Task roles the gate reads.
-const (
-	rolePROpen    = "pr-open"
-	roleReadiness = "pr-readiness"
-)
 
 // blockingRoles are the roles whose active Task on the pull request holds
 // its readiness (BLOCKING_PR_ROLES).
@@ -268,23 +262,4 @@ func (g *gate) activeTasks() []string {
 	}
 	slices.Sort(out)
 	return slices.Compact(out)
-}
-
-// announcementTasks is active_announcement_task_names for a scan: the
-// unfinished legacy pr-open Task of the pull request, or a legacy
-// readiness waiter of its head, which would announce it too.
-func announcementTasks(rd *Readiness) []string {
-	pr := rd.PullRequest
-	var out []string
-	for _, t := range rd.Tasks {
-		if finished(t.Phase) || tasklabel.Get(t.Annotations, tasklabel.Repository) != pr.Repository {
-			continue
-		}
-		role := tasklabel.Get(t.Labels, tasklabel.Role)
-		headWaiter := role == roleReadiness && tasklabel.Get(t.Annotations, tasklabel.SHA) == pr.HeadSHA
-		if (role == rolePROpen && onPR(t, pr)) || headWaiter {
-			out = append(out, t.Name)
-		}
-	}
-	return out
 }

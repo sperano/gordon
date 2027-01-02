@@ -215,7 +215,7 @@ func (r Router) commentReads(ev event.Event) Reads {
 	if !ok || requestActions[ev.Kind] != ev.Action || !gh.OnPullRequest {
 		return Reads{}
 	}
-	if isRequest(gh.Body, p.Trigger, false) {
+	if isRequest(gh.Body, p.Trigger) {
 		if ev.Actor != p.GitHubOwner {
 			return Reads{}
 		}

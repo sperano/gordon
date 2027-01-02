@@ -15,10 +15,10 @@ func TestTargetParsesTaskProviderTargets(t *testing.T) {
 		kind string
 		id   int64
 	}{
-		action.Task(5):          {targetTask, 5},
-		action.TaskProject(3):   {targetProject, 3},
-		action.TaskComment(9):   {targetComment, 9},
-		action.Target("task/7"): {targetTask, 7},
+		action.Task(5):                  {targetTask, 5},
+		action.TaskProject(3):           {targetProject, 3},
+		action.Target("task/comment/9"): {targetComment, 9},
+		action.Target("task/7"):         {targetTask, 7},
 	}
 	for tg, want := range cases {
 		kind, id, err := target(action.Action{Kind: action.PostNotice, Target: tg})

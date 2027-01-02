@@ -26,19 +26,12 @@ var OpsTargets = []OpsTarget{TargetCluster, TargetAWS, TargetAnsible}
 // Target, in one of Projects, gets a Mode run with Profile instead of its
 // implementation run. Capability is granted by Profile and to Mode runs
 // only. No project turns the target off.
-//
-// LegacyLabel and LegacyOwner are the retired label-mode keys
-// (ops_label, ops_owner, ...): routing never reads them; only the
-// one-time move of the tasks that carried the label to the ops mode does
-// (store.MoveLabelledOpsTasks).
 type OpsMode struct {
-	Target      OpsTarget
-	Mode        Mode
-	Projects    []string
-	Profile     string
-	Capability  Capability
-	LegacyLabel string
-	LegacyOwner string
+	Target     OpsTarget
+	Mode       Mode
+	Projects   []string
+	Profile    string
+	Capability Capability
 	// key is the mode's configuration key prefix (ops_projects,
 	// aws_apply_profile, ...), for messages.
 	key string
@@ -68,11 +61,11 @@ func (c Config) OpsModes() []OpsMode {
 	p := c.Policy
 	return []OpsMode{
 		{Target: TargetCluster, Mode: ModeOps, Projects: p.OpsProjects, Profile: c.OpsProfile, Capability: ClusterWrite,
-			LegacyLabel: p.OpsLabel, LegacyOwner: p.OpsOwner, key: "ops"},
+			key: "ops"},
 		{Target: TargetAWS, Mode: ModeAWSApply, Projects: p.AWSApplyProjects, Profile: c.AWSApplyProfile,
-			Capability: AWSApply, LegacyLabel: p.AWSApplyLabel, LegacyOwner: p.AWSApplyOwner, key: "aws_apply"},
+			Capability: AWSApply, key: "aws_apply"},
 		{Target: TargetAnsible, Mode: ModeAnsibleApply, Projects: p.AnsibleApplyProjects, Profile: c.AnsibleApplyProfile,
-			Capability: AnsibleApply, LegacyLabel: p.AnsibleApplyLabel, LegacyOwner: p.AnsibleApplyOwner, key: "ansible_apply"},
+			Capability: AnsibleApply, key: "ansible_apply"},
 	}
 }
 
@@ -137,8 +130,7 @@ func (om OpsMode) Covers(project string) bool { return slices.Contains(om.Projec
 // two). A target's profile, once set, is reserved to its runs whether
 // the target is on or off: another target's, the review profile and a
 // project's profile are refused. A target without projects is off, which
-// still refuses its capability in every profile but its own. The retired
-// label keys are read and never refused.
+// still refuses its capability in every profile but its own.
 func (c Config) ValidateOpsModes() error {
 	modes := c.OpsModes()
 	for i, om := range modes {

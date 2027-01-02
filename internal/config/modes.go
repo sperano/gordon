@@ -46,15 +46,14 @@ type Receiver struct {
 
 // keyVars names each source's key file variable.
 var keyVars = map[event.Source]string{
-	event.SourceGitHub:      "GORDON_GITHUB_KEY_FILE",
-	event.SourceWikiComment: "GORDON_WIKI_COMMENT_KEY_FILE",
-	event.SourceImageBuild:  "GORDON_IMAGE_BUILD_KEY_FILE",
+	event.SourceGitHub:     "GORDON_GITHUB_KEY_FILE",
+	event.SourceImageBuild: "GORDON_IMAGE_BUILD_KEY_FILE",
 	// Alertmanager's bearer token (http_config.authorization), compared
 	// rather than an HMAC key.
 	event.SourceAlertmanager: "GORDON_ALERTMANAGER_TOKEN_FILE",
 }
 
-// Receiver defaults: the legacy bounded_http caps.
+// Receiver defaults: the caps on requests in flight and their duration.
 const (
 	DefaultMaxInFlight     = 32
 	DefaultRequestDeadline = 30 * time.Second

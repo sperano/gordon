@@ -41,17 +41,6 @@ const (
 // does.
 const BlockerDone = "blocker-done"
 
-// Recorded are the notices Gordon recorded among comments, oldest first.
-func Recorded(comments []event.TaskComment) []event.TaskComment {
-	var out []event.TaskComment
-	for _, c := range comments {
-		if c.Notice {
-			out = append(out, c)
-		}
-	}
-	return out
-}
-
 // RecordedDetail is the detail of c when c is a notice of kind Gordon
 // recorded on target, read from its key (action.Notice's); false for any
 // other message.

@@ -40,11 +40,6 @@ type Completer interface {
 	Completed(ctx context.Context, buildID string, result buildqueue.Result) error
 }
 
-// Stopper queues a Task's deletion (Runner.Stop).
-type Stopper interface {
-	Stop(ctx context.Context, b store.ImageBuild, taskName string) error
-}
-
 // Observer follows the running builds through the Tasks carrying
 // buildtask.LabelBuild: a Task that ended reports its parsed result, one
 // running past its creation plus its artifact's template's deadline plus

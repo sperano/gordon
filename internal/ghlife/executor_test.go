@@ -100,27 +100,6 @@ func TestDraftLeavesADraftAlone(t *testing.T) {
 	}
 }
 
-// TestRetiredDraftLabelIsDoneWithoutAWrite: an add-label an earlier
-// release queued with its draft conversion is done without a write, and
-// the conversion waiting for it still drafts the pull request.
-func TestRetiredDraftLabelIsDoneWithoutAWrite(t *testing.T) {
-	f := newFake(t)
-	e, _ := executor(f, nil)
-	label := action.New(action.AddLabel, pr4, "kelos:follow-up")
-	draft := action.New(action.ConvertDraft, pr4, "").WaitFor(label)
-	if ok, err := e.Recover(ctx, label); !ok || err != nil {
-		t.Fatalf("recover %v %v, want applied", ok, err)
-	}
-	for _, a := range []action.Action{label, draft} {
-		if err := e.Execute(ctx, a); err != nil {
-			t.Fatal(err)
-		}
-	}
-	if got := f.wrote(); !slices.Equal(got, []string{"draft " + prNode}) || len(f.labels) != 0 {
-		t.Errorf("writes %v, labels %v; want the conversion alone", got, f.labels)
-	}
-}
-
 func TestRemoveLabel(t *testing.T) {
 	f := newFake(t)
 	f.labels = []string{"kelos:fix-suggestions", "other"}
@@ -309,10 +288,10 @@ func TestTargetsAndKindsRefused(t *testing.T) {
 	f := newFake(t)
 	e, _ := executor(f, nil)
 	for _, a := range []action.Action{
-		action.New(action.AddLabel, action.Task(4), "x"),
-		action.New(action.AddLabel, "github/sperano/vigie/pull/x", "x"),
-		action.New(action.AddLabel, "github/../vigie/pull/4", "x"),
-		action.New(action.AddLabel, action.GitHubComment("sperano/vigie", "c", 7), "x"),
+		action.New(action.RemoveLabel, action.Task(4), "x"),
+		action.New(action.RemoveLabel, "github/sperano/vigie/pull/x", "x"),
+		action.New(action.RemoveLabel, "github/../vigie/pull/4", "x"),
+		action.New(action.RemoveLabel, action.GitHubComment("sperano/vigie", "c", 7), "x"),
 		action.New(action.MarkDone, pr4, ""),
 		action.Notice(pr4, "unknown", ""),
 		action.Notice(pr4, notice.ConflictStarted, ""),

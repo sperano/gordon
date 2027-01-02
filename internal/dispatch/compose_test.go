@@ -62,8 +62,8 @@ func initEnv(t *testing.T, po *kelos.PodOverrides, name string) []json.RawMessag
 }
 
 // TestOmitIfEmptyDropsAnEmptyEffort: a variant without an effort gets
-// neither the marked env var nor the init container's copy, as the legacy
-// spawner's {{if}} leaves AGENT_EFFORT out; the unmarked sibling stays.
+// neither the marked env var nor the init container's copy, so
+// AGENT_EFFORT is absent; the unmarked sibling stays.
 func TestOmitIfEmptyDropsAnEmptyEffort(t *testing.T) {
 	po := effortTask(t, noEffortVariant)
 	if e, ok := envEntry(po.Env, "X_EFFORT"); ok {

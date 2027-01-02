@@ -6,7 +6,7 @@ import (
 	"strings"
 )
 
-// Kinds of Gordon's GitHub notices (notice_kind.py).
+// Kinds of Gordon's GitHub notices.
 const (
 	ReviewCap      = "review-cap"
 	SuggestionsCap = "suggestions-cap"
@@ -37,8 +37,7 @@ func ReviewCapDetail(ci, threads bool) string {
 }
 
 const (
-	// capPhrase and suggestionsCapPhrase open the cap notices' texts
-	// (cap_review_rounds.CAP_MARKER, SUGGESTIONS_CAP_MARKER).
+	// capPhrase and suggestionsCapPhrase open the cap notices' texts.
 	capPhrase            = "HAS REACHED ITS REVIEW-BOT ROUND LIMIT"
 	suggestionsCapPhrase = "HAS REACHED ITS FIX-SUGGESTIONS ROUND LIMIT"
 	capConfig            = "followUp.maxRoundsPerPR"
@@ -53,7 +52,7 @@ func SuggestionsCapPosted(text string) bool {
 	return strings.Contains(strings.ToUpper(text), suggestionsCapPhrase)
 }
 
-// ReviewCapText is cap_review_rounds.cap_comment; detail (ReviewCapDetail)
+// ReviewCapText is the review-round cap notice; detail (ReviewCapDetail)
 // names the CI fixes and the thread fixes among the rounds counted, when
 // one ran on the pull request.
 func ReviewCapText(bots []string, maxRounds int, trigger, detail string) string {
@@ -83,9 +82,9 @@ func ReviewCapText(bots []string, maxRounds int, trigger, detail string) string 
 		capPhrase, starters, maxRounds, plural, capConfig, trigger, trigger)
 }
 
-// SuggestionsCapText is cap_review_rounds.suggestions_cap_comment: the
-// cap stops suggestion fixes on this pull request only and leaves the
-// task's fix-suggestions flag as the owner set it.
+// SuggestionsCapText is the suggestions-round cap notice: the cap stops
+// suggestion fixes on this pull request only and leaves the task's
+// fix-suggestions flag as the owner set it.
 func SuggestionsCapText(maxRounds int, trigger string) string {
 	plural := "ES"
 	if maxRounds == 1 {

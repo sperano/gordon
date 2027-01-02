@@ -300,35 +300,6 @@ func TestCommandClose(t *testing.T) {
 	expectFamily(t, fd, run.TaskCommand, route.Ignore, route.ReasonTaskDone)
 }
 
-func TestWordCommand(t *testing.T) {
-	cases := []struct {
-		body string
-		want event.CommandName
-		ok   bool
-	}{
-		{"<p>/gordon start</p>", event.CommandStart, true},
-		{"/gordon cancel", event.CommandCancel, true},
-		{"<p> /gordon   close </p>", event.CommandClose, true},
-		{"<p>/gordon re-review</p>", event.CommandReReview, true},
-		{"<p>/gordon merge-when-green</p>", event.CommandMergeWhenGreen, true},
-		{"<p>/gordon cancel-merge-when-green</p>", event.CommandCancelMergeWhenGreen, true},
-		{"<p>/gordon merge</p>", event.CommandMerge, true},
-		{"<p>/gordon run-steps</p>", event.CommandRunSteps, true},
-		{"<p>/gordon set-relation</p>", event.CommandSetRelation, false},
-		{"<p>/gordon status</p>", "status", false},
-		{"<p>/gordon start now</p>", "", false},
-		{"<p>/gordonx start</p>", "", false},
-		{"<p>start</p>", "", false},
-		{"<p>/gordon Start</p>", "", false},
-	}
-	for _, c := range cases {
-		got, ok := route.WordCommand(c.body, "/gordon")
-		if ok != c.ok || (c.ok && got != c.want) {
-			t.Errorf("WordCommand(%q) = %q, %v; want %q, %v", c.body, got, ok, c.want, c.ok)
-		}
-	}
-}
-
 func TestCommandReads(t *testing.T) {
 	r := router()
 	cases := []struct {

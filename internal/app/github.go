@@ -19,7 +19,7 @@ import (
 )
 
 // githubKinds are the action kinds the GitHub writer performs.
-var githubKinds = []action.Kind{action.React, action.AddLabel, action.RemoveLabel, action.ConvertDraft, action.MarkReady,
+var githubKinds = []action.Kind{action.React, action.RemoveLabel, action.ConvertDraft, action.MarkReady,
 	action.SkippedChecks, action.ReviewCheck, action.PostNotice, action.MergePullRequest, action.MergeNow,
 	action.ClosePullRequest,
 	action.TrialMerge, action.UpdateBranch, action.SiblingResolve, action.SiblingReplay, action.SiblingDiscard}

@@ -9,7 +9,7 @@ import (
 )
 
 // TestNewTaskRequestRelations: a create-task's request relations reach
-// its action's detail with their legacy kinds and their projects by
+// its action's detail with their relation kinds and their projects by
 // configured id; one naming a project that is not configured refuses
 // the create-task.
 func TestNewTaskRequestRelations(t *testing.T) {

@@ -95,7 +95,7 @@ func TestSetRelationRefusesMalformedValues(t *testing.T) {
 			t.Errorf("value %q: %v, want permanent", v, err)
 		}
 	}
-	if err := ex.Execute(ctx, action.New(action.SetRelation, action.TaskComment(5), "blocked:7")); !outcome.IsPermanent(err) {
+	if err := ex.Execute(ctx, action.New(action.SetRelation, action.Target("task/comment/5"), "blocked:7")); !outcome.IsPermanent(err) {
 		t.Errorf("comment target: %v, want permanent", err)
 	}
 }

@@ -16,7 +16,7 @@ const (
 	ModeFollowUp  Mode = "followup"
 	ModeReview    Mode = "review"
 	// ModeOps is an implementation run that may change the live cluster
-	// (the legacy clusterOperator mode): its profile is the configuration's
+	// (a cluster operator): its profile is the configuration's
 	// OpsProfile, never a project's.
 	ModeOps Mode = "ops"
 	// ModeAWSApply is an implementation run that may apply AWS changes
@@ -54,7 +54,7 @@ const (
 	PostMergeStep Capability = "post-merge-step"
 )
 
-// Runner is one agent runtime (vikunjaSpawners.runners in the routing configuration).
+// Runner is one agent runtime of the routing configuration.
 type Runner struct {
 	Type             string   `json:"type"`
 	Image            string   `json:"image"`
@@ -74,9 +74,9 @@ type Runner struct {
 	DefaultAccount string            `json:"default_account,omitempty"`
 }
 
-// Variant is one assignable agent (vikunjaSpawners.variants): its name
-// is the agent user, the agent a task row or a project's default
-// names. No pull request label selects it.
+// Variant is one assignable agent: its name is the agent user, the
+// agent a task row or a project's default names. No pull request label
+// selects it.
 type Variant struct {
 	Runner string `json:"runner"`
 	Model  string `json:"model"`
@@ -127,7 +127,7 @@ type Project struct {
 	ParallelSubtasks bool `json:"parallel_subtasks,omitempty"`
 }
 
-// Reviewer is one PR reviewer (vikunjaSpawners.prReview.reviewers).
+// Reviewer is one PR reviewer.
 type Reviewer struct {
 	Name         string   `json:"name"`
 	Variant      string   `json:"variant"`
@@ -205,17 +205,9 @@ type Policy struct {
 	// cluster (clusterOperator), aws (awsApply) or ansible
 	// (ansibleApply), in one of the target's projects, gets the target's
 	// run instead of its implementation run; a target without projects
-	// is off. The *Label and *Owner keys are the retired label modes':
-	// still read, never refused, and used only to move the tasks that
-	// carried the label to the ops mode (store.MoveLabelledOpsTasks).
-	OpsLabel             string   `json:"ops_label,omitempty"`
-	OpsOwner             string   `json:"ops_owner,omitempty"`
+	// is off.
 	OpsProjects          []string `json:"ops_projects,omitempty"`
-	AWSApplyLabel        string   `json:"aws_apply_label,omitempty"`
-	AWSApplyOwner        string   `json:"aws_apply_owner,omitempty"`
 	AWSApplyProjects     []string `json:"aws_apply_projects,omitempty"`
-	AnsibleApplyLabel    string   `json:"ansible_apply_label,omitempty"`
-	AnsibleApplyOwner    string   `json:"ansible_apply_owner,omitempty"`
 	AnsibleApplyProjects []string `json:"ansible_apply_projects,omitempty"`
 	// The task lifecycle (Gordon 06): the label a failure sets and a
 	// start clears, the chain's
@@ -235,6 +227,16 @@ type Policy struct {
 	// still sets them loads, and never read.
 	RemovedVikunjaOwner       string `json:"vikunja_owner,omitempty"`
 	RemovedVikunjaServiceUser string `json:"vikunja_service_user,omitempty"`
+	// The *Label and *Owner keys of the retired label modes named the
+	// label, and its trusted creator, that gave a task an ops run: a task
+	// names its mode and ops target now. Decoded, so a routing file that
+	// still sets them loads, and never read.
+	RemovedOpsLabel          string `json:"ops_label,omitempty"`
+	RemovedOpsOwner          string `json:"ops_owner,omitempty"`
+	RemovedAWSApplyLabel     string `json:"aws_apply_label,omitempty"`
+	RemovedAWSApplyOwner     string `json:"aws_apply_owner,omitempty"`
+	RemovedAnsibleApplyLabel string `json:"ansible_apply_label,omitempty"`
+	RemovedAnsibleApplyOwner string `json:"ansible_apply_owner,omitempty"`
 	// RemovedDiscussLabel named the label of the removed discuss (plan)
 	// task mode, whose runs answered read-only: a task is do, ask or a
 	// label mode now, and the label is inert. Decoded, so a routing file
@@ -284,9 +286,9 @@ type Policy struct {
 	RemovedDoingBucket   string `json:"doing_bucket,omitempty"`
 	RemovedReviewBucket  string `json:"review_bucket,omitempty"`
 	RemovedBacklogBucket string `json:"backlog_bucket,omitempty"`
-	// The review-round caps (cap_review_rounds.py), 0 for none: the
-	// review-bot rounds a pull request may take (followUp.maxRoundsPerPR),
-	// and the pushes whose suggestions-only reviews may start an agent
+	// The review-round caps, 0 for none: the review-bot rounds a pull
+	// request may take (followUp.maxRoundsPerPR), and the pushes whose
+	// suggestions-only reviews may start an agent
 	// (followUp.fixSuggestions.maxRounds).
 	MaxRoundsPerPR       int `json:"max_rounds_per_pr,omitempty"`
 	SuggestionsMaxRounds int `json:"suggestions_max_rounds,omitempty"`
@@ -297,11 +299,10 @@ type Policy struct {
 	Readiness         Readiness `json:"readiness,omitzero"`
 }
 
-// Readiness is the PR readiness gate (vikunjaSpawners.prReadiness): what
-// a head waits for before its READY TO MERGE verdict. The reviewer checks
-// it expects are the review/<reviewer> checks of the reviewers whose
-// patterns match the pull request's files, as the review family picks
-// them.
+// Readiness is the PR readiness gate: what a head waits for before its
+// READY TO MERGE verdict. The reviewer checks it expects are the
+// review/<reviewer> checks of the reviewers whose patterns match the pull
+// request's files, as the review family picks them.
 type Readiness struct {
 	// CIChecks are each repository's required CI check names (ciChecks).
 	CIChecks map[string][]string `json:"ci_checks,omitempty"`

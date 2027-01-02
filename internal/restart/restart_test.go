@@ -322,7 +322,7 @@ func TestNewestRestartsOlderSuperseded(t *testing.T) {
 
 // TestPullRequestFollowUpsGroupByName: a pull request's follow-ups group
 // by their name without the request kind and id, the three-letter codes
-// and the legacy letters alike, restarts included, and a task-led name
+// and the one-letter ones alike, restarts included, and a task-led name
 // groups with the pr- form, and the older pr-followup- form, of the same
 // pull request.
 func TestPullRequestFollowUpsGroupByName(t *testing.T) {

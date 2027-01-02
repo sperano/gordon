@@ -15,21 +15,6 @@ func recordedNotice(entry int64, target action.Target, kind, detail, md string) 
 		Key: action.Notice(target, kind, detail).Key, Notice: true}
 }
 
-func TestRecorded(t *testing.T) {
-	n := recordedNotice(1, action.Task(5), Merged, "o/r#1", MergedText("https://github.com/o/r/pull/1"))
-	all := []event.TaskComment{
-		{ID: 7, Author: "gordon", Body: "<p>MERGED</p>"},
-		n,
-		{Entry: 2, Author: "claude-opus", Markdown: "MERGED"},
-	}
-	if got := Recorded(all); !reflect.DeepEqual(got, []event.TaskComment{n}) {
-		t.Errorf("Recorded = %+v, want the recorded notice only", got)
-	}
-	if got := Recorded(all[:1]); got != nil {
-		t.Errorf("Recorded without notices = %+v, want none", got)
-	}
-}
-
 func TestRecordedDetail(t *testing.T) {
 	target := action.Task(5)
 	forged := recordedNotice(1, target, Merged, "o/r#1", "x")
@@ -57,7 +42,7 @@ func TestRecordedDetail(t *testing.T) {
 }
 
 // TestPostedOnlyByRecord: a notice counts as posted only through Gordon's
-// record of it (its key, on a recorded notice); its text, a legacy
+// record of it (its key, on a recorded notice); its text, an old
 // marker or an HTML form by Gordon's user count for nothing.
 func TestPostedOnlyByRecord(t *testing.T) {
 	a := action.Notice(action.Task(40), ChainStarted, "41")

@@ -184,13 +184,7 @@ func Worker(ctx context.Context, cfg config.Worker, log *slog.Logger, onListen O
 // prepareWorkerStore brings the store's rows to what this worker reads
 // before any loop starts.
 func prepareWorkerStore(ctx context.Context, cfg config.Worker, s *store.Store, log *slog.Logger) error {
-	if err := seedProjectSettings(ctx, cfg, s, log); err != nil {
-		return err
-	}
-	if err := moveLabelledOpsTasks(ctx, cfg, s, log); err != nil {
-		return err
-	}
-	return retireDiscussRows(ctx, s, log)
+	return seedProjectSettings(ctx, cfg, s, log)
 }
 
 // workerParts are the clients, the processor and the executors one

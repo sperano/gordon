@@ -58,8 +58,7 @@ so that two changes granting different tables edit different lines.
   - `tasks`
   - `task_relations`
   - `project_settings` (the seed; `UPDATE` of `default_mode` and
-    `updated_at` only, the start's retirement of the removed `discuss`
-    mode: "Project settings")
+    `updated_at` only, granted though no worker statement uses it)
   - `task_pull_requests`
   - `pull_request_merges` (a merged agent pull request's merge commit)
   - `transcript_entries` (never updated: the transcript triggers on `runs`,
@@ -94,8 +93,8 @@ so that two changes granting different tables edit different lines.
   - `pull_request_drafts` (Gordon's record of a pull request it converted to
     a draft: `UPDATE` of `drafted_at` only, and `DELETE`)
   - `agent_subtasks` and `subtask_wakes` (an agent's subtasks and its wake
-    requests: "Agent subtasks"; a proposal's `mode` (the start's
-    retirement of the removed `discuss` mode: "Project settings"),
+    requests: "Agent subtasks"; a proposal's `mode`
+    (granted though no worker statement updates it),
     `state`, `subtask`, `decided_by`, `decided_at` and `failure`, a wake's
     `state`, `members`,
     `requests`, `results`, `updated_at`, `fired_at` and `tried_at` updated
@@ -460,10 +459,10 @@ default, with `img-src` additionally allowing data URLs and
 
 | Variable | Default | |
 |---|---|---|
-| `GORDON_LISTEN_ADDR` | `:8080` | `POST /webhook/{github,wiki-comment,image-build,alertmanager}` and its versioned alias `POST /v1/webhook/{github,wiki-comment,image-build,alertmanager}` (same handler; senders still configured with the unversioned URL keep working). `vikunja` is an unknown source there (404). Not `/v2/` (404 here) |
+| `GORDON_LISTEN_ADDR` | `:8080` | `POST /webhook/{github,image-build,alertmanager}` and its versioned alias `POST /v1/webhook/{github,image-build,alertmanager}` (same handler; senders still configured with the unversioned URL keep working). `vikunja` is an unknown source there (404). Not `/v2/` (404 here) |
 | `GORDON_V2_LISTEN_ADDR` | `:8081` | the `/v2/` API tree alone, behind Authentik forward-auth: see "The /v2/ listener". Only the gateway's proxies and Gordon's own pods may reach it (a NetworkPolicy): it trusts `X-authentik-username` |
 | `GORDON_GITHUB_KEY_FILE` | — | `X-Hub-Signature-256` key (GitHub webhook secret) |
-| `GORDON_WIKI_COMMENT_KEY_FILE`, `GORDON_IMAGE_BUILD_KEY_FILE` | — | `X-Kelos-Signature-256` dispatch keys |
+| `GORDON_IMAGE_BUILD_KEY_FILE` | — | `X-Kelos-Signature-256` dispatch key |
 | `GORDON_ALERTMANAGER_TOKEN_FILE` | — | Alertmanager's bearer token (`Authorization: Bearer <token>`, its receiver's `http_config.authorization.credentials_file`), compared rather than an HMAC: see "Alert triage" |
 | `GORDON_MAX_IN_FLIGHT` | `32` | requests read and stored at once; one client gets a quarter. A client is an IPv4 address or an IPv6 /64 |
 | `GORDON_MAX_IN_FLIGHT_BYTES` | `67108864` (64 MiB) | sum of the declared body lengths read and stored at once, at least the largest body cap (25 MiB, GitHub's); a request waits for its declared length under the deadline (503 `busy` past it). One client (an IPv4 address or IPv6 /64) holds at most a quarter of it, or the largest body cap when that is more (25 MiB at the default). Bodies are buffered as their bytes arrive, so the receiver's memory limit must cover this budget, not `GORDON_MAX_IN_FLIGHT` times the cap |
@@ -479,8 +478,9 @@ Secret applies without a restart. The proxy in front must append the
 client address to `X-Forwarded-For` (nginx `$proxy_add_x_forwarded_for`).
 
 Removed receiver settings: `GORDON_V2_TOKEN_FILE` (Authentik
-authenticates `/v2/`) and `GORDON_VIKUNJA_KEY_FILE` (there is no
-Vikunja webhook). A deployment may
+authenticates `/v2/`), `GORDON_VIKUNJA_KEY_FILE` (there is no
+Vikunja webhook) and `GORDON_WIKI_COMMENT_KEY_FILE` (there is no
+Wiki.js comment source). A deployment may
 still set them: they are ignored (their files are not opened) and logged
 at start (`ignoring removed settings`, `config.RemovedReceiverVars`).
 
@@ -564,7 +564,9 @@ policy's `discuss_label` (the removed discuss task mode's label, inert on a task
 `in_progress_label`, `action_needed_label`, `queued_label`,
 `cancel_reaction`, `variant_label_prefix`, `fix_suggestions_label`,
 `draft_label` (an empty one does not turn follow-up drafting off) and
-`no_review_label` (see "Reviews") are accepted, ignored and logged once at start (`ignoring removed routing fields`,
+`no_review_label` (see "Reviews"), and the retired label modes' `ops_label`,
+`ops_owner`, `aws_apply_label`, `aws_apply_owner`, `ansible_apply_label`
+and `ansible_apply_owner`, are accepted, ignored and logged once at start (`ignoring removed routing fields`,
 `config.RemovedImageBuildsField`, ...).
 
 The routing configuration reads `policy.owner`, `policy.service_user` and
@@ -610,12 +612,12 @@ failed run's built Task.
 | `common_secrets` | Secrets every profile may reference (the admission policy's `commonSecrets`: runner credentials, each runner account's Secret included (see "Subscription accounts"), the variants' Authentik identities, Gordon's own, the run-link token) |
 | `families` | per family (`task-implement`, `task-followup`, `pr-followup`, `pr-review`, `task-ops`, the ops runs' template, `task-aws-apply`, the aws-apply runs' template, `task-ansible-apply`, the ansible-apply runs' template, and `task-wake`, the wake runs' template (see "Agent subtasks"), whose `prompt` must quote `{{.wake}}` or the configuration is refused, and `alert-triage`, an alert batch's triage run (see "Alert triage"), required once the routing file has an `alert_triage` and whose `prompt` must quote `{{.alerts}}`, and `pr-conflict-sibling`, a speculative conflict resolution's `pr-conflict` run (see "Sibling pull requests"), whose `prompt` must quote `{{.side_branch}}`: without it Gordon starts no speculative resolution, and `task-plan`, a planning request's plan run (see "Plan runs"), required once a project has a `plan` profile and whose `prompt` must quote `{{.plan}}`; each is required once its mode is on, and a run of the mode without it is rejected `task-spec-no-task-template`; the removed discuss mode's families (`task-discuss`, `task-followup-answer`, `task-followup-discuss`, `task-wake-discuss`) are ignored when still configured; a family keyed by its Vikunja-era name (`vikunja-implement`, `vikunja-ops`, ...) is refused as submitting no Task): `prompt`, `labels`, `annotations`, `agent_configs` (`@project` and `@mcp` expand to the project's and the variant's; any other entry starting with `@`, the former `@vikunja` included, is refused), `ttl_seconds_after_finished`, `pod_failure_policy`, `pod` |
 | `workspaces`, `profiles`, `variants` | pod pieces per Workspace (keyed by the project's writing Workspace; they apply to its read-only copy too), per execution profile (with the `secrets` it grants and its reserved pod `labels`, which nothing else may set) and per variant (`purpose`, optional, one line of at most 200 bytes without leading or trailing whitespace on what the variant is for, which the agent MCP server's `list_agents` shows (see "Agent MCP server"), `agent_config_suffix`, `mcp_agent_config`, the variant's MCP AgentConfig (its former name `vikunja_agent_config` is refused as an unknown field), `pod`). Every routing variant and profile needs an entry, `{}` at least: a run without one is rejected (`task-spec-unknown-variant`, `task-spec-unknown-profile`) |
-| `pod` (each piece) | `labels` (profiles only), `resources`, `affinity`, `env`, `extraInitContainers`, `lastInitContainers`, `volumes`, `volumeMounts`: `resources` and `affinity` objects, each list entry an object with a `name`. Lists concatenate family, Workspace, profile, variant, then volumes repeated by `name` and volume mounts repeated by `mountPath` collapse to the first when equal and reject the Task (`task-spec-pod-invalid`) when they differ; an `env` entry, top-level or in an init container's `env`, marked `"gordonOmitIfEmpty": true` is dropped when its rendered `value` is empty and it has no `valueFrom` (a kept one loses the key), and the key is refused anywhere else; an unmarked entry whose `value` is empty stays without the `value` (the pod still gets the empty variable; the Kelos controller drops an empty `value` when it updates the Task, which the API server refuses as a spec change, so the Task never starts); every piece's `lastInitContainers` come after every piece's `extraInitContainers` (the family's `pr-opener` after the puckdb profile's `test-postgres`, as the spawners order them) |
-| `limits` | `default` and per-`variants` caps on unfinished, non-`Waiting` Tasks per variant (`task.spe.quebec/variant`, legacy Tasks and Sessions included); a Task still without a phase 15 minutes (`submit.UnstartedGrace`) after its creation was refused by the controller and is not counted, but logged and reported by `gordon_kelos_unstarted_tasks`; `0` is unbounded; a `variants` key not in `variants` is refused |
+| `pod` (each piece) | `labels` (profiles only), `resources`, `affinity`, `env`, `extraInitContainers`, `lastInitContainers`, `volumes`, `volumeMounts`: `resources` and `affinity` objects, each list entry an object with a `name`. Lists concatenate family, Workspace, profile, variant, then volumes repeated by `name` and volume mounts repeated by `mountPath` collapse to the first when equal and reject the Task (`task-spec-pod-invalid`) when they differ; an `env` entry, top-level or in an init container's `env`, marked `"gordonOmitIfEmpty": true` is dropped when its rendered `value` is empty and it has no `valueFrom` (a kept one loses the key), and the key is refused anywhere else; an unmarked entry whose `value` is empty stays without the `value` (the pod still gets the empty variable; the Kelos controller drops an empty `value` when it updates the Task, which the API server refuses as a spec change, so the Task never starts); every piece's `lastInitContainers` come after every piece's `extraInitContainers` (the family's `pr-opener` after the puckdb profile's `test-postgres`) |
+| `limits` | `default` and per-`variants` caps on unfinished, non-`Waiting` Tasks per variant (`task.spe.quebec/variant`, Tasks Gordon did not submit and Sessions included); a Task still without a phase 15 minutes (`submit.UnstartedGrace`) after its creation was refused by the controller and is not counted, but logged and reported by `gordon_kelos_unstarted_tasks`; `0` is unbounded; a `variants` key not in `variants` is refused |
 
 Prompt, label and annotation values, agent config names and pod strings
 (pod `labels` aside: they are literal, and a `{{` in one is refused)
-holding `{{` are Go templates over the legacy Kelos variables (`.task`,
+holding `{{` are Go templates over the Kelos variables (`.task`,
 `.comment`, `.message`, `.Title`, `.Body`, `.description`, `.description_format`, `.author`,
 `.Context.comments`, `.transcript` (task runs), `.Number`, `.URL`, `.Branch`, `.Event`, `.Action`,
 `.CommentURL`, `.CommentBody`, `.Payload...`) plus `.project`,
@@ -893,7 +895,7 @@ template naming it refuses that run.
 ### Task label keys
 
 The Task label and annotation keys a dispatch configuration and
-Hollingsworth's spawners share live under `task.spe.quebec/`
+Gordon share live under `task.spe.quebec/`
 (`internal/tasklabel`); they were `vikunja.spe.quebec/`. Gordon writes
 `task.spe.quebec/variant` itself (`task.spe.quebec/discuss`, the removed
 discuss mode's, stays reserved); the
@@ -1601,18 +1603,6 @@ at start (`ignoring removed routing fields`).
   ServiceAccount, or is another target's, `review_profile` or a project's
   (on or off), and a target's capability in any profile but its own, so
   no profile grants two of them.
-- **Retired label modes**: `policy.ops_label`, `policy.aws_apply_label`,
-  `policy.ansible_apply_label` and their `*_owner` keys are still read,
-  never refused, and no longer select a mode: a task carrying one of
-  those labels runs its implementation run. Each worker start moves the
-  tasks the labels routed to the ops mode first (`MoveLabelledOpsTasks`,
-  in one transaction, before anything is routed): a `do` task (or a row of
-  the retired modes `ops`, `aws-apply`, `ansible-apply`) of a project the
-  target covers, created by the key's owner, carrying the label and no other target's label covering its project,
-  becomes mode `ops` with that target and loses the label; a row of a
-  retired mode that does not qualify becomes `do`, as its start ran. A
-  moved task never carries the label again, so a later start never moves
-  it back after the owner's `set-mode`.
 - **One responder per task**: a run of a task (implementation,
   follow-ups) is submitted only while no other run of the task
   answers it: none whose Kelos Task has not finished (checked against
@@ -1642,7 +1632,7 @@ at start (`ignoring removed routing fields`).
   close: its live implementation runs are cancelled. A done
   task with no live run has nothing to close (its row's status is the
   decision's, below).
-- **Chains** (`task-chain`): `subtask_chain.py`'s rules, from the
+- **Chains** (`task-chain`): decided from the
   parent's row status, its fresh state, its fresh subtasks and comments;
   one subtask at a time. A chain steps while its row is under way
   (`queued`, `running` or `waiting_on_you`): a `start` command (below)
@@ -2083,9 +2073,6 @@ repository, a repository without an entry is refused; `cubic_repos`,
   instead: never notified nor merged. A head whose CI check failed is
   not ready (`checks-unacceptable`) and may get a CI fix (above).
   A head held by review-bot threads alone may get a thread fix (above).
-  A pr-open Task of the PR, or a
-  readiness waiter Task of the head, still active defers the
-  decision (`announcement-tasks-active`).
 - **Writes**, each found again before it is made: the PR CREATED notice
   if missing (first), READY TO MERGE / ROUND LIMIT REACHED once per head
   (the deduplication key, before the labels), CHECKS MISSING once per head
@@ -2446,10 +2433,7 @@ it later gets its own Authentik identity.
 ## Project settings
 
 Each configured project has a `project_settings` row: its default agent,
-mode (`ask` or `do`; every worker start turns a `discuss` task, agent
-subtask or default into `do`, an approved subtask not started going back
-to proposed (`RetireDiscussRows`, before anything is routed): the mode
-checks still admit the value), effort (empty: the agent's own), reviewer
+mode (`ask` or `do`), effort (empty: the agent's own), reviewer
 names, concurrency slots (0: unbounded), the fix-suggestions flag its
 new tasks take ("GitHub lifecycle") and its auto-merge setting (below).
 At start the worker seeds the

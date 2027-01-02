@@ -128,7 +128,7 @@ func TestAgentTaskNameMatchesEveryShape(t *testing.T) {
 	}
 }
 
-// recreateOnList is the Kelos API with a legacy spawner recreating a
+// recreateOnList is the Kelos API with another submitter recreating a
 // listed Task under its name right after the list.
 type recreateOnList struct {
 	Deleter

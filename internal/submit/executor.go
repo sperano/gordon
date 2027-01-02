@@ -82,13 +82,12 @@ var ErrNoTask = errors.New("run has no built Task")
 // recovery submits exactly what was decided. Before creating it, a Task
 // of that name is looked for: this generation's (its inbox annotation)
 // means the create already landed (a lost response, a crash), another
-// submitter's (a legacy spawner during the migration) means the run is
-// taken; neither is created twice. The MCP token Secrets the Task reads
-// are applied first, so its pod never waits for one. A run past its variant's concurrency
-// limit, whose branch another unfinished Task holds in the same
-// Workspace (Kelos's branch lock), or whose task another run
-// answers first (responders), stays queued instead of waiting in Kelos,
-// where a waiting Task would hold a limit slot.
+// submitter's means the run is taken; neither is created twice. The MCP
+// token Secrets the Task reads are applied first, so its pod never waits
+// for one. A run past its variant's concurrency limit, whose branch another
+// unfinished Task holds in the same Workspace (Kelos's branch lock), or
+// whose task another run answers first (responders), stays queued instead
+// of waiting in Kelos, where a waiting Task would hold a limit slot.
 type Executor struct {
 	Runs   Runs
 	Kelos  TaskAPI
@@ -295,8 +294,8 @@ func (e *Executor) existing(ctx context.Context, r store.SubmitRun) (bool, error
 		e.Log.Info("task already created by this run", "task", r.Name, "uid", t.Metadata.UID)
 		return true, e.Runs.RunSubmitted(ctx, r.Name, r.InboxID, t.Metadata.UID, t.Phase())
 	}
-	// Another submitter's Task holds the name: the run is taken, as the
-	// legacy name deduplication made it; the observer follows that Task.
+	// Another submitter's Task holds the name: the run is taken (names
+	// deduplicate runs); the observer follows that Task.
 	e.count(ResultCollision)
 	e.Log.Warn("task name taken by another submitter; not submitting", "task", r.Name,
 		"uid", t.Metadata.UID, "phase", t.Phase())

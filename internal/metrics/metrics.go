@@ -121,7 +121,8 @@ type Metrics struct {
 	ReviewRunChecks *prometheus.CounterVec
 	// LongOpenChecks is how many check runs the readiness gate last read
 	// unfinished on an open head and started longer than
-	// store.CheckOpenThreshold ago, by kind (CheckKinds).
+	// store.CheckOpenThreshold ago, by kind (CheckKindReview,
+	// CheckKindOther).
 	LongOpenChecks *prometheus.GaugeVec
 	// AskOldest is the age of the oldest ask still being tried, by
 	// kind (AskKinds); AsksStalled counts the stall notices recorded.
@@ -136,7 +137,8 @@ type Metrics struct {
 	WebStreamsOpen    *prometheus.GaugeVec
 	WebStreamsRefused *prometheus.CounterVec
 	// AlertsReceived counts the alerts of the stored Alertmanager
-	// notifications, by status (AlertStatuses); AlertCausesQueued is how
+	// notifications, by status (alert.Status or
+	// AlertDropped); AlertCausesQueued is how
 	// many causes wait for a batch; AlertTriageRuns and
 	// AlertTriageDeferrals count the batches queued and the passes held
 	// at the daily limit; AlertTriagePasses counts the alert passes by
@@ -162,9 +164,6 @@ const (
 	CheckKindReview = "review"
 	CheckKindOther  = "other"
 )
-
-// CheckKinds are the LongOpenChecks kind values.
-var CheckKinds = []string{CheckKindReview, CheckKindOther}
 
 // New registers Gordon's metrics, with the Go and process collectors, on
 // a new registry.

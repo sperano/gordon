@@ -259,7 +259,7 @@ func TestCreateTaskRefusesABadAction(t *testing.T) {
 	if err := ex.Execute(ctx, a); !outcome.IsPermanent(err) {
 		t.Fatalf("task target: %v", err)
 	}
-	a.Target = action.TaskComment(9)
+	a.Target = action.Target("task/comment/9")
 	if err := ex.Execute(ctx, a); !outcome.IsPermanent(err) {
 		t.Fatalf("comment target: %v", err)
 	}

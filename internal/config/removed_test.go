@@ -187,6 +187,37 @@ func TestWorkerIgnoresRemovedPolicyLabels(t *testing.T) {
 	}
 }
 
+// TestWorkerIgnoresRetiredLabelModeKeys: a routing file setting any of
+// the retired label modes' six keys loads, with that key cleared and
+// named alone as a removed routing field.
+func TestWorkerIgnoresRetiredLabelModeKeys(t *testing.T) {
+	for key, field := range map[string]string{
+		"ops_label":           "policy.ops_label",
+		"ops_owner":           "policy.ops_owner",
+		"aws_apply_label":     "policy.aws_apply_label",
+		"aws_apply_owner":     "policy.aws_apply_owner",
+		"ansible_apply_label": "policy.ansible_apply_label",
+		"ansible_apply_owner": "policy.ansible_apply_owner",
+	} {
+		t.Run(key, func(t *testing.T) {
+			env := workerEnv(t)
+			env["GORDON_ROUTING_CONFIG_FILE"] = fixtureRouting(t, `{"policy":{"pr_readiness":true,"`+key+`":"set"}}`)
+			c, err := LoadWorker(envOf(env))
+			if err != nil {
+				t.Fatalf("LoadWorker = %v, want %s ignored", err, key)
+			}
+			if want := []string{field}; !slices.Equal(c.RemovedRouting, want) {
+				t.Fatalf("removed routing %v, want %v", c.RemovedRouting, want)
+			}
+			p := c.Routing.Policy
+			if p.RemovedOpsLabel != "" || p.RemovedOpsOwner != "" || p.RemovedAWSApplyLabel != "" ||
+				p.RemovedAWSApplyOwner != "" || p.RemovedAnsibleApplyLabel != "" || p.RemovedAnsibleApplyOwner != "" {
+				t.Fatalf("removed policy fields kept: %+v", p)
+			}
+		})
+	}
+}
+
 // TestWorkerIgnoresVikunjaEraRoutingNames: a routing file still setting
 // the policy's vikunja_owner and vikunja_service_user, or a project's
 // vikunja_id, loads with each cleared and named as a removed routing

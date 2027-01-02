@@ -1,10 +1,9 @@
 // Package auth authenticates webhook deliveries by source, before any body
 // is parsed. Vikunja webhooks are refused as
 // an unknown source's. Each source has its own key and signature header, so a holder
-// of one key cannot sign for another source; the formats are those the
-// legacy receivers check (hollingsworth helm/kelos/scripts/
-// dispatch_signature.py, github_reactor.py), so a source can be pointed at
-// Gordon without changing how it signs.
+// of one key cannot sign for another source; the formats are GitHub's
+// X-Hub-Signature-256, X-Kelos-Signature-256 and a bearer token, so a
+// source is pointed at Gordon without changing how it signs.
 package auth
 
 import (
@@ -29,7 +28,7 @@ const (
 	bearerPrefix = "Bearer "
 )
 
-// Body limits by source, the legacy receivers' caps.
+// Body limits by source.
 const (
 	MaxGitHubBodyBytes   = 25 << 20
 	MaxDispatchBodyBytes = 10 << 20
@@ -49,9 +48,8 @@ var (
 	ErrNoKey = errors.New("signing key empty")
 )
 
-// Status is the HTTP status a receiver answers for a refusal, as the
-// legacy receivers do (401 unsigned, 403 wrong, 404 unknown source, 413
-// too large); 0 for nil.
+// Status is the HTTP status a receiver answers for a refusal (401
+// unsigned, 403 wrong, 404 unknown source, 413 too large); 0 for nil.
 func Status(err error) int {
 	switch {
 	case err == nil:
@@ -80,7 +78,6 @@ type scheme struct {
 
 var schemes = map[event.Source]scheme{
 	event.SourceGitHub:       {GitHubHeader, sha256Prefix, MaxGitHubBodyBytes, false},
-	event.SourceWikiComment:  {DispatchHeader, sha256Prefix, MaxDispatchBodyBytes, false},
 	event.SourceImageBuild:   {DispatchHeader, sha256Prefix, MaxDispatchBodyBytes, false},
 	event.SourceAlertmanager: {BearerHeader, bearerPrefix, MaxAlertmanagerBodyBytes, true},
 }
