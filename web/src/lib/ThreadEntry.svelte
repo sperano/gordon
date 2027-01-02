@@ -15,6 +15,8 @@
 		entry: Entry;
 		/** The time the entry's age is counted to. */
 		now: number;
+		/** An ask's reply still being written (drafts.ts): shown quietly, with no chip, until its entry comes. */
+		streaming?: boolean;
 		/** How far a message sent through Gordon got (commands.ts progressOf). */
 		progress?: Progress;
 		/** Takes back the queued follow-up of Gordon message id; absent, or while one is being taken back, no button. */
@@ -29,12 +31,13 @@
 		images?: ImageSource;
 	}
 
-	let { entry, now, progress, onretract, branches = [], onbranch, branchNew = false, images }: Props = $props();
+	let { entry, now, streaming = false, progress, onretract, branches = [], onbranch, branchNew = false, images }: Props = $props();
 
 	const KIND_LABELS: Record<string, string> = {
 		task_created: 'created the task',
 		owner_message: '',
-		agent_reply: 'reply',
+		// An agent's message is a reply by its place in the thread: no chip says so.
+		agent_reply: '',
 		comment: 'comment',
 		review_verdict: 'review',
 		notice: 'notice',
@@ -58,7 +61,7 @@
 </script>
 
 {#if message}
-	<article class="message {entry.kind}">
+	<article class="message {entry.kind}" class:streaming aria-busy={streaming}>
 		<span class="avatar" aria-hidden="true">{#if avatar && failedAvatar !== avatar}
 				<img src={avatar} alt="" onerror={() => (failedAvatar = avatar)} />
 			{:else}{who.slice(0, 1).toUpperCase()}{/if}</span
@@ -68,7 +71,9 @@
 				<strong>{who}</strong>
 				<time datetime={entry.at} title={formatTime(entry.at)}>{age(entry.at, now)}</time>
 				{#if label}<span class="chip">{label}</span>{/if}
-				{#if progress}
+				{#if streaming}
+					<!-- No chip: its progress is on the message it answers (commands.ts askProgress). -->
+				{:else if progress}
 					<span class="chip {progress.tone}" role="status" title={progress.title}>{progress.label}</span>
 					{#if progress.retract && onretract}
 						{@const message = progress.retract}
@@ -165,6 +170,9 @@
 	}
 	.content {
 		min-width: 0;
+	}
+	.streaming .content :global(.body) {
+		color: var(--color-muted);
 	}
 	header {
 		display: flex;

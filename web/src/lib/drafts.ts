@@ -1,7 +1,6 @@
 // The replies of asks still streaming: the task's event stream sends each
 // ask's draft (event draft) whenever its Session's turn changed its text, and
 // the thread shows it at its end until the reply's entry comes.
-import type { Progress } from './commands';
 import type { Entry } from './thread';
 
 /** An ask's reply so far, as the stream sends it: under its reply's transcript key. */
@@ -11,9 +10,6 @@ export interface Draft {
 	body: string;
 	at: string;
 }
-
-/** The chip a draft shows: its reply is still being written. */
-export const DRAFT_PROGRESS: Progress = { label: 'answering…', tone: 'info' };
 
 /** Replaces the draft of d's key in drafts, or adds it at the end. */
 export function withDraft(drafts: readonly Draft[], d: Draft): Draft[] {

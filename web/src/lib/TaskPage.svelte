@@ -35,7 +35,7 @@
 	import TaskSidebar from './TaskSidebar.svelte';
 	import TaskTabs from './TaskTabs.svelte';
 	import ThreadEntry from './ThreadEntry.svelte';
-	import { DRAFT_PROGRESS, draftEntry } from './drafts';
+	import { draftEntry } from './drafts';
 	import {
 		AGENT_SLOT,
 		commandDecided,
@@ -920,7 +920,7 @@
 					{/if}
 				{/each}
 				{#each page.drafts as d (d.key)}
-					<li><ThreadEntry entry={draftEntry(d)} now={clock} progress={DRAFT_PROGRESS} {images} /></li>
+					<li><ThreadEntry entry={draftEntry(d)} now={clock} streaming {images} /></li>
 				{/each}
 			</ol>
 			{#if commands}
