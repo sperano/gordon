@@ -1,6 +1,8 @@
 package store_test
 
 import (
+	"context"
+	"errors"
 	"slices"
 	"strings"
 	"testing"
@@ -45,5 +47,29 @@ func TestLedgerTaskPRRuns(t *testing.T) {
 	}
 	if none := led.TaskPRRuns(11); len(none) != 0 {
 		t.Fatalf("a task leading no pull-request run has %+v", none)
+	}
+}
+
+// TestLedgerTaskPRRunsKeepsTheError: a failed read leaves the error in
+// Err and answers no run; a ledger already failed answers none without a
+// query, its error kept.
+func TestLedgerTaskPRRunsKeepsTheError(t *testing.T) {
+	s, _ := storetest.Open(t)
+	review := run.Identity{Family: run.PRReview, Workspace: "vigie", Reviewer: "pr-challenger", PR: 4,
+		HeadSHA: "abc12345", GordonTaskID: 9}
+	dec := prRun(review)
+	dec.RequestKey = review.Name()
+	recorded(t, s, "k"+review.Name(), dec.RequestKey, dec)
+	cancelled, cancel := context.WithCancel(ctx)
+	cancel()
+	led := s.Ledger(cancelled)
+	if got := led.TaskPRRuns(9); got != nil || !errors.Is(led.Err, context.Canceled) {
+		t.Fatalf("TaskPRRuns = %+v, err %v; want none and the cancellation", got, led.Err)
+	}
+	failed := errors.New("an earlier read failed")
+	led = s.Ledger(ctx)
+	led.Err = failed
+	if got := led.TaskPRRuns(9); got != nil || led.Err != failed {
+		t.Fatalf("TaskPRRuns after an error = %+v, err %v; want none and %v", got, led.Err, failed)
 	}
 }

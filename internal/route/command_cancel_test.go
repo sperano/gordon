@@ -28,30 +28,39 @@ var (
 // pull-request runs its task leads, never a finished one or another
 // task's: in review (or with no agent run live) alone, under the
 // pull-request stop notice, the task keeping its status; out of review
-// with the task's agent runs, under the cancel notice, the task back in
-// the backlog. In review, an agent run stays live.
+// with the task's agent runs, or as it drops a queued start or pauses a
+// chain, under the cancel notice, the task back in the backlog. In
+// review, an agent run stays live.
 func TestCommandCancelStopsPullRequestRuns(t *testing.T) {
 	cases := []struct {
 		name   string
+		labels []string
 		led    replay.Ledger
 		reason string
 		kind   string
 		detail string
 		status string
 	}{
-		{"in review", rowStatus(route.StatusReview, liveFollowUp, liveReview, endedConflict, otherReview),
+		{"in review", nil, rowStatus(route.StatusReview, liveFollowUp, liveReview, endedConflict, otherReview),
 			route.ReasonPRRunsStopped, "pr-runs-stop", liveReview.Name + "," + liveFollowUp.Name, ""},
-		{"ready to merge, an agent run left live", rowStatus(route.StatusReadyToMerge, liveRun, liveReview),
+		{"ready to merge, an agent run left live", nil, rowStatus(route.StatusReadyToMerge, liveRun, liveReview),
 			route.ReasonPRRunsStopped, "pr-runs-stop", liveReview.Name, ""},
-		{"waiting on the owner, no agent run", rowStatus(route.StatusWaitingOnYou, liveFollowUp),
+		{"waiting on the owner, no agent run", nil, rowStatus(route.StatusWaitingOnYou, liveFollowUp),
 			route.ReasonPRRunsStopped, "pr-runs-stop", liveFollowUp.Name, ""},
-		{"running, with the agent run", rowStatus(route.StatusRunning, liveRun, liveReview), "",
+		{"running, with the agent run", nil, rowStatus(route.StatusRunning, liveRun, liveReview), "",
 			"cancel-stop", liveRun.Name + "," + liveReview.Name, route.StatusBacklog},
+		{"queued, the start dropped with them", nil, rowStatus(route.StatusQueued, liveFollowUp, otherReview),
+			route.ReasonBlocked, "cancel-stop", liveFollowUp.Name, route.StatusBacklog},
+		{"a chain under way, paused with them", []string{"chain"}, rowStatus(route.StatusRunning, liveReview),
+			route.ReasonChainPaused, "cancel-stop", liveReview.Name, route.StatusBacklog},
+		{"a chain held for the owner, paused with them", []string{"chain"},
+			rowStatus(route.StatusWaitingOnYou, liveFollowUp, endedConflict),
+			route.ReasonChainPaused, "cancel-stop", liveFollowUp.Name, route.StatusBacklog},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			d, fd := decideCmd(t, router(), event.Command{Name: event.CommandCancel},
-				route.State{Task: openTask(nil, "claude-opus")}, c.led)
+				route.State{Task: openTask(c.labels, "claude-opus")}, c.led)
 			expectFamily(t, fd, run.TaskCommand, route.Act, c.reason)
 			want := []string{"cancel-run:task/5", "post-notice:task/5:" + c.kind + ":" + c.detail}
 			if got := keys(fd.Actions); !slices.Equal(got, want) {
