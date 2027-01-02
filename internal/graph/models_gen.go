@@ -1055,10 +1055,12 @@ type Run struct {
 	// The Kelos phase once observed (Succeeded, Failed, ...); null before.
 	Phase *string `json:"phase,omitempty"`
 	// Whether its family is one a restart command submits again: a run of a model working on the task or on its pull request.
-	Restartable bool      `json:"restartable"`
-	Generation  int       `json:"generation"`
-	CreatedAt   time.Time `json:"createdAt"`
-	UpdatedAt   time.Time `json:"updatedAt"`
+	Restartable bool `json:"restartable"`
+	// Whether it is a moved run: finished, and submitted in a project other than its task's current one (the run of an agent that moved its misfiled task). A moved run of the task's work does not count as its work: the task reads as a draft and can be planned (Go's route.workRuns).
+	Moved      bool      `json:"moved"`
+	Generation int       `json:"generation"`
+	CreatedAt  time.Time `json:"createdAt"`
+	UpdatedAt  time.Time `json:"updatedAt"`
 	// How its current generation ended; null before the observer saw it finish (or when its Task was gone first).
 	End *RunEnd `json:"end,omitempty"`
 	// The name of its live (pending, running or unknown) pod while it is not finished; null without one, or when Gordon reads no pods or the read failed.

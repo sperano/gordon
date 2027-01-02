@@ -950,6 +950,8 @@ type Run {
   phase: String
   "Whether its family is one a restart command submits again: a run of a model working on the task or on its pull request."
   restartable: Boolean!
+  "Whether it is a moved run: finished, and submitted in a project other than its task's current one (the run of an agent that moved its misfiled task). A moved run of the task's work does not count as its work: the task reads as a draft and can be planned (Go's route.workRuns)."
+  moved: Boolean!
   generation: Int!
   createdAt: Time!
   updatedAt: Time!

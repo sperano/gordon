@@ -3,7 +3,7 @@
 // already reads (its status, its planning request, its plan and the
 // plan's approval, its runs and pull requests). No stage is stored: the
 // stepper is a reading of the task, and Gordon's status stays the truth.
-import { TASK_FAMILIES } from './commands';
+import { workRun, type WorkRunFacts } from './commands';
 import type { PlanApproval, PlanRevision } from './plan';
 import { planAwaitsDecision } from './plan';
 import { planKept, type PlanningActivity, type PlanningState } from './planning';
@@ -19,7 +19,7 @@ export interface StageFacts {
 	plan: Pick<PlanRevision, 'revision' | 'shape' | 'keptAt'> | null;
 	approval: Pick<PlanApproval, 'revision'> | null;
 	/** The task's runs, the most recently created first (as the side query lists them). */
-	runs: Pick<RunSummary, 'family' | 'state' | 'createdAt'>[];
+	runs: (Pick<RunSummary, 'family' | 'state' | 'createdAt'> & Partial<Pick<RunSummary, 'moved'>>)[];
 	/** How many pull requests the task has. */
 	pullRequests: number;
 }
@@ -27,9 +27,9 @@ export interface StageFacts {
 /** The planning states in which the task is at its Plan stage, as long as no run of its work was recorded: a request under way, answered, or failed (the planning panel retries it). */
 const PLANNING_STAGE: PlanningState[] = ['WAITING_FOR_SESSION', 'PLANNING', 'NEEDS_YOUR_ANSWER', 'PLAN_READY', 'FAILED'];
 
-/** The runs of the task's own work (no plan run), the most recent first. */
-export function taskRuns<T extends Pick<RunSummary, 'family'>>(runs: T[]): T[] {
-	return runs.filter((r) => TASK_FAMILIES.includes(r.family));
+/** The runs of the task's own work (no plan run, no moved run: workRun), the most recent first. */
+export function taskRuns<T extends WorkRunFacts>(runs: T[]): T[] {
+	return runs.filter(workRun);
 }
 
 /** The task's latest run of its own work that is not finished; undefined when none is live. */

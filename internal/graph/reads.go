@@ -295,8 +295,9 @@ func pullRequestOf(l store.PRLink) PullRequest {
 }
 
 // runs reads the runs of the task of Gordon id key, its pull requests'
-// runs included.
-func (r *Resolver) runs(ctx context.Context, key int64) ([]Run, error) {
+// runs included; project is the task's current project, which a moved
+// run (movedRun) was not submitted in.
+func (r *Resolver) runs(ctx context.Context, key int64, project string) ([]Run, error) {
 	views, err := r.Store.TaskRuns(ctx, key)
 	if err != nil {
 		return nil, err
@@ -304,7 +305,8 @@ func (r *Resolver) runs(ctx context.Context, key int64) ([]Run, error) {
 	out := make([]Run, len(views))
 	for i, v := range views {
 		out[i] = Run{Name: v.Name, Family: v.Family, Agent: optional(v.Variant), Account: optional(v.Account), State: v.State,
-			Phase: optional(v.Phase), Restartable: route.Restartable(v.Family), Generation: v.Generation, CreatedAt: v.CreatedAt, UpdatedAt: v.UpdatedAt,
+			Phase: optional(v.Phase), Restartable: route.Restartable(v.Family), Moved: movedRun(v, project),
+			Generation: v.Generation, CreatedAt: v.CreatedAt, UpdatedAt: v.UpdatedAt,
 			End: runEnd(v.End)}
 	}
 	r.addRunPods(ctx, out)
@@ -313,6 +315,13 @@ func (r *Resolver) runs(ctx context.Context, key int64) ([]Run, error) {
 
 // runFinished is a stored run's finished state.
 const runFinished = "finished"
+
+// movedRun reports a finished run submitted in a project other than
+// project, its task's current one, as the router's workRuns leaves it
+// out of the task's work.
+func movedRun(v store.RunView, project string) bool {
+	return route.MovedRun(route.RunRecord{Active: v.State != runFinished, Project: v.Project}, project)
+}
 
 // addRunPods sets the pod of each run not finished that has a live one;
 // without a pod reader, or when its read fails (it logs why), none.
