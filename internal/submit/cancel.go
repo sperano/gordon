@@ -26,7 +26,9 @@ type Deleter interface {
 }
 
 // Canceller stops a task's implementation, discuss and plan runs
-// (action.CancelRun, drag_cancel.py). Holding the admission lock, so no
+// (action.CancelRun, drag_cancel.py), and the pull-request runs the
+// action names (a follow-up, review or conflict run the task leads),
+// whose Tasks it reads by name. Holding the admission lock, so no
 // submission is between its check and its create, it finishes Gordon's
 // runs (a queued submission is never created) and deletes every live
 // agent Task of the task, the limit reaper's restarts and a legacy
@@ -76,17 +78,46 @@ func (c *Canceller) live(ctx context.Context, task string) ([]kelos.Metadata, er
 	return out, nil
 }
 
+// targets are the Tasks a cancel deletes: the task's live agent Tasks
+// (live) and the live Task of each run the action names, which reaches a
+// pull-request run (a follow-up, review or conflict run: it carries a
+// role), by name and in name order.
+func (c *Canceller) targets(ctx context.Context, task string, names []string) ([]kelos.Metadata, error) {
+	out, err := c.live(ctx, task)
+	if err != nil {
+		return nil, err
+	}
+	for _, name := range names {
+		if name == "" || slices.ContainsFunc(out, func(m kelos.Metadata) bool { return m.Name == name }) {
+			continue
+		}
+		t, _, err := c.Kelos.Get(ctx, name)
+		if kelos.IsNotFound(err) {
+			continue
+		}
+		if err != nil {
+			return nil, err
+		}
+		if !t.Finished() {
+			out = append(out, t.Metadata)
+		}
+	}
+	slices.SortFunc(out, func(a, b kelos.Metadata) int { return strings.Compare(a.Name, b.Name) })
+	return out, nil
+}
+
 // Execute cancels the runs the action names and deletes the live Tasks.
 func (c *Canceller) Execute(ctx context.Context, a action.Action) error {
 	task, err := c.task(a)
 	if err != nil {
 		return err
 	}
+	names := strings.Split(a.Detail, ",")
 	return c.Store.WithAdmission(ctx, func(ctx context.Context) error {
-		if _, err := c.Store.CancelRuns(ctx, strings.Split(a.Detail, ",")); err != nil {
+		if _, err := c.Store.CancelRuns(ctx, names); err != nil {
 			return err
 		}
-		live, err := c.live(ctx, task)
+		live, err := c.targets(ctx, task, names)
 		if err != nil {
 			return refusedPermanent(err)
 		}
@@ -102,8 +133,8 @@ func (c *Canceller) Execute(ctx context.Context, a action.Action) error {
 }
 
 // Recover finishes the runs the action names, as Execute does, then
-// reports the cancel applied once no live agent Task is left. Both hold
-// the admission lock: a first attempt that failed before its store
+// reports the cancel applied once no live Task it deletes is left. Both
+// hold the admission lock: a first attempt that failed before its store
 // cancellation committed would otherwise be recovered with its queued
 // submission still to create a Task.
 func (c *Canceller) Recover(ctx context.Context, a action.Action) (bool, error) {
@@ -111,12 +142,13 @@ func (c *Canceller) Recover(ctx context.Context, a action.Action) (bool, error) 
 	if err != nil {
 		return false, err
 	}
+	names := strings.Split(a.Detail, ",")
 	applied := false
 	err = c.Store.WithAdmission(ctx, func(ctx context.Context) error {
-		if _, err := c.Store.CancelRuns(ctx, strings.Split(a.Detail, ",")); err != nil {
+		if _, err := c.Store.CancelRuns(ctx, names); err != nil {
 			return err
 		}
-		live, err := c.live(ctx, task)
+		live, err := c.targets(ctx, task, names)
 		applied = err == nil && len(live) == 0
 		return err
 	})

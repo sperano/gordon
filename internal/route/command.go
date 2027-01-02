@@ -327,5 +327,17 @@ func liveRuns(t event.Task, led Ledger) []string {
 	return live
 }
 
+// livePRRuns are the live pull-request runs t leads (its follow-ups,
+// reviews and conflict runs), ordered by name.
+func livePRRuns(t event.Task, led Ledger) []string {
+	var live []string
+	for _, rec := range led.TaskPRRuns(t.ID) {
+		if rec.Active {
+			live = append(live, rec.Name)
+		}
+	}
+	return live
+}
+
 // refuse sets a refusal: Ignore with its reason.
 func refuse(fd *FamilyDecision, reason string) { fd.Outcome, fd.Reason = Ignore, reason }

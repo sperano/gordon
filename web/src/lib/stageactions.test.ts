@@ -274,6 +274,22 @@ describe('stageActions at Review, Done and Won\'t do', () => {
 		expect(view(a)).toEqual({ main: [['pullRequest', 'sperano/gordon#7', ''], ['skipToRun', 'Run again ▸', '']], more: [] });
 	});
 
+	it('offers Stop run after the links while a run of the task is live, with the cancel command, and no Run again', () => {
+		const a = stageActions(
+			facts({ stage: 'REVIEW', pullRequests: PRS.slice(0, 1), commands: specs('cancelTask', 'startTask', 'rereview') }, { status: 'REVIEW' })
+		);
+		expect(view(a)).toEqual({
+			main: [
+				['pullRequest', 'sperano/gordon#7', ''],
+				['stopRun', 'Stop run', '']
+			],
+			more: [['command', 'Re-review', '']]
+		});
+		expect(a.main[1].danger).toBe(true);
+		expect(a.main[1].command).toBe(spec('cancelTask'));
+		expect(a.main[1].hint).toBe(spec('cancelTask').hint);
+	});
+
 	it.each(['DONE', 'WONT_DO'] as const)('offers nothing at %s', (stage) => {
 		expect(stageActions(facts({ stage, commands: specs('deleteTask') }, { status: stage }))).toEqual({ main: [], more: [] });
 	});

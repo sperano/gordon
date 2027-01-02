@@ -12,6 +12,7 @@ import {
 	defaultMode,
 	DO_HINTS,
 	doHint,
+	hasLivePRRun,
 	hasLiveRun,
 	MAX_MESSAGE_BYTES,
 	MOVE_MUTATION,
@@ -276,6 +277,33 @@ describe('rowCommands', () => {
 				{ family: 'task-implement', state: 'active' }
 			])
 		).toEqual(['completeTask', 'closeTask', 'cancelTask', 'deleteTask']);
+	});
+
+	const cancels = (status: TaskStatus, runs: { family: string; state: string }[]) =>
+		rowCommands(status, [{ number: 1 }], runs).some((c) => c.command === 'cancelTask');
+
+	it('offers a cancel on a live pull-request run of the task, in review or not', () => {
+		for (const family of ['pr-followup', 'pr-review', 'pr-conflict']) {
+			expect(hasLivePRRun([{ family, state: 'active' }])).toBe(true);
+			expect(hasLivePRRun([{ family, state: 'submitting' }])).toBe(true);
+			expect(hasLivePRRun([{ family, state: 'finished' }])).toBe(false);
+			expect(cancels('REVIEW', [{ family, state: 'active' }])).toBe(true);
+			expect(cancels('READY_TO_MERGE', [{ family, state: 'submitting' }])).toBe(true);
+			expect(cancels('WAITING_ON_YOU', [{ family, state: 'active' }])).toBe(true);
+		}
+		expect(hasLivePRRun([{ family: 'task-implement', state: 'active' }])).toBe(false);
+		expect(hasLivePRRun([{ family: 'task-followup', state: 'active' }])).toBe(false);
+	});
+
+	it('offers a cancel on a live agent run out of review only, and none on a finished run or a closed task', () => {
+		expect(cancels('WAITING_ON_YOU', [{ family: 'task-implement', state: 'active' }])).toBe(true);
+		expect(cancels('BACKLOG', [{ family: 'task-implement', state: 'active' }])).toBe(true);
+		expect(cancels('REVIEW', [{ family: 'task-implement', state: 'active' }])).toBe(false);
+		expect(cancels('READY_TO_MERGE', [{ family: 'task-implement', state: 'active' }])).toBe(false);
+		expect(cancels('REVIEW', [{ family: 'pr-review', state: 'finished' }])).toBe(false);
+		expect(cancels('REVIEW', [{ family: 'task-followup', state: 'active' }])).toBe(false);
+		expect(cancels('DONE', [{ family: 'pr-review', state: 'active' }])).toBe(false);
+		expect(cancels('WONT_DO', [{ family: 'task-implement', state: 'active' }])).toBe(false);
 	});
 
 	const restarts = (status: TaskStatus, runs: { family: string; state: string; phase?: string | null; restartable: boolean }[], archived = false, deleted = false) =>

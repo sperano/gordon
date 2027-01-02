@@ -253,8 +253,13 @@ function pullRequestLinks(f: ActionFacts): StageAction[] {
 	}));
 }
 
+/** At Review, the pull request links, then Stop run while a run of the task (a follow-up, a review) is live, else Run again where a start applies. */
 function reviewStage(f: ActionFacts): StageAction[] {
 	const links = pullRequestLinks(f);
+	const cancel = has(f.commands, 'cancelTask');
+	if (cancel) {
+		return [...links, { kind: 'stopRun', label: 'Stop run', hint: cancel.hint, danger: true, command: cancel }];
+	}
 	return has(f.commands, START_SLOT) ? [...links, RUN_AGAIN] : links;
 }
 
@@ -277,8 +282,9 @@ function leftovers(commands: RowCommandSpec[], stage: Stage): StageAction[] {
  * owner's decision, each acting on the revision shown (Approve and Keep
  * disabled on an older one, which a later revision replaced), else Skip
  * to Run; at Run, Live log and Stop run
- * (Cancel start for a queued one); at Review, the pull request links;
- * at Run and Review, Run again too when the task can be started again
+ * (Cancel start for a queued one); at Review, the pull request links,
+ * and Stop run while a run of the task is live there (a follow-up, a
+ * review); at Run and Review, Run again instead when the task can be started again
  * (back in the backlog after a run); at Done or Won't do, nothing. An
  * archived or deleted task offers only its pull request links.
  */

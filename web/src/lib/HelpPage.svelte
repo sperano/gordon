@@ -101,7 +101,11 @@
 			whenever you are ready. When a planning request fails, Keep for later ends it and leaves the task in the
 			backlog as a saved idea, to plan or start later.
 		</li>
-		<li><strong>Cancel</strong> stops a running or queued agent; its work so far stays on the branch.</li>
+		<li>
+			<strong>Cancel</strong> (<strong>Stop run</strong> on the stepper) stops a running or queued agent; its work so far
+			stays on the branch. In review it stops the pull request's live follow-up, review or conflict run, and the task stays
+			in review.
+		</li>
 		<li>
 			<strong>Approve</strong>: a subtask an agent proposes waits in the board's <em>needs approval</em> lane
 			(its proposed siblings grouped under their parent plan) and the inbox's <em>waiting for approval</em>

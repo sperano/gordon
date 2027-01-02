@@ -17,10 +17,13 @@ const (
 	// ReasonBlocked holds a run (or a chain) while a task it waits for is
 	// open: Gordon waits before submitting, where legacy started a pod
 	// that waited in its wait-for-blockers init container.
-	ReasonBlocked       = "blocked"
-	ReasonPROpen        = "pr-open"
-	ReasonNoLiveAgent   = "no-live-agent"
-	ReasonChainPaused   = "chain-paused"
+	ReasonBlocked     = "blocked"
+	ReasonPROpen      = "pr-open"
+	ReasonNoLiveAgent = "no-live-agent"
+	ReasonChainPaused = "chain-paused"
+	// ReasonPRRunsStopped is a cancel that stopped only the pull-request
+	// runs its task leads: the task keeps its status.
+	ReasonPRRunsStopped = "pr-runs-stopped"
 	ReasonChainHeld     = "chain-held"
 	ReasonChainWaiting  = "subtask-in-flight"
 	ReasonChainNoTasks  = "no-subtasks"

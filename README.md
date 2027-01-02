@@ -159,7 +159,9 @@ labels, ntfy and auto-merge.
   task's status change (the row's `tasks.status`, Gordon's own: a started
   run makes it running, a start waiting for its blockers queued, a
   start command running or, waiting for its blockers, queued, a cancel
-  command backlog, a chain running, queued or waiting on you, a post-merge step running or waiting on you, an agent PR opened
+  command backlog
+  (unchanged when it stopped only the pull-request runs its task leads),
+  a chain running, queued or waiting on you, a post-merge step running or waiting on you, an agent PR opened
   review, merged done or, with post-merge steps, waiting on you, closed
   unmerged waiting on you, its readiness verdict ready to merge or back in
   review, a follow-up running (from review or ready to merge too: the run's
@@ -224,7 +226,11 @@ labels, ntfy and auto-merge.
   run, family `task-wake`; the agent subtasks' scheduling family
   `task-subtasks` starts children only, though a start makes the
   parent `running`): a start dispatches its run and a
-  cancel stops the live runs directly, from the task row (a chain parent's
+  cancel stops the live runs directly, from the task row,
+  with the live follow-up, review and conflict runs on the pull request
+  the task leads, in review too, where it leaves the task's agent run be
+  (their Tasks carry a role, so the run cancellation deletes them by name);
+  (a chain parent's
   start makes its row running and requeues it), the others are the writes of
   the existing action whose family then acts (a re-review's synthetic
   synchronize, a run-steps' first or failed post-merge step; an agent
