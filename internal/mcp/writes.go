@@ -106,6 +106,9 @@ type Accepted struct {
 	RequestID string `json:"request_id"`
 	Duplicate bool   `json:"duplicate"`
 	Note      string `json:"note"`
+	// Warning is create_subtasks' (subtasksWarning); "" for every other
+	// write.
+	Warning string `json:"warning,omitempty"`
 }
 
 // writeArgs is the request_id every write tool takes.
@@ -146,6 +149,12 @@ func (s *Server) send(ctx context.Context, tool string, t scoped, w writeArgs, c
 // sendWith is send, its answer noting note.
 func (s *Server) sendWith(ctx context.Context, tool string, t scoped, w writeArgs, c event.Command,
 	note string) (any, *toolError) {
+	return s.sendWarned(ctx, tool, t, w, c, note, "")
+}
+
+// sendWarned is sendWith, its answer carrying warning.
+func (s *Server) sendWarned(ctx context.Context, tool string, t scoped, w writeArgs, c event.Command,
+	note, warning string) (any, *toolError) {
 	id := w.RequestID
 	if id == "" {
 		id = s.newRequestID()
@@ -158,7 +167,7 @@ func (s *Server) sendWith(ctx context.Context, tool string, t scoped, w writeArg
 	if err != nil {
 		return nil, s.unavailable("inbox", err)
 	}
-	return structured(Accepted{TaskID: t.ID, RequestID: id, Duplicate: dup, Note: note}), nil
+	return structured(Accepted{TaskID: t.ID, RequestID: id, Duplicate: dup, Note: note, Warning: warning}), nil
 }
 
 // own decodes a write call's arguments into args (a pointer) and

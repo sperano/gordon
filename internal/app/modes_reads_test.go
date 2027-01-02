@@ -19,7 +19,7 @@ import (
 func TestWorkerReadsWiresEveryReader(t *testing.T) {
 	s := &store.Store{}
 	var cfg config.Worker
-	cfg.Routing.Projects = []profile.Project{{Name: "gordon"}}
+	cfg.Routing.Projects = []profile.Project{{Name: "gordon"}, {Name: "hollingsworth"}}
 	cfg.Routing.PostMergeSteps = profile.PostMergeSteps{
 		Runner:  profile.StepRunner{Type: "just-runner", Image: "example/steps:1", CredentialType: "none"},
 		Recipes: []profile.Recipe{{Name: "dns", Profile: "steps", Projects: []string{"gordon"}}},
@@ -45,6 +45,9 @@ func TestWorkerReadsWiresEveryReader(t *testing.T) {
 	if !r.Projects("gordon") || r.Projects("wiki") {
 		t.Errorf("Projects(gordon), Projects(wiki) = %v, %v, want true, false", r.Projects("gordon"), r.Projects("wiki"))
 	}
+	if !reflect.DeepEqual(r.ProjectNames, []string{"gordon", "hollingsworth"}) {
+		t.Errorf("ProjectNames = %#v, want the configured projects' names in order", r.ProjectNames)
+	}
 	if r.ImageBuilds != nil {
 		t.Errorf("ImageBuilds = %#v without a catalogue, want nil (image builds off)", r.ImageBuilds)
 	}
@@ -52,8 +55,8 @@ func TestWorkerReadsWiresEveryReader(t *testing.T) {
 		r.Roster.Cores != nil || r.Roster.Memory != nil || !reflect.DeepEqual(r.Roster.Routing, cfg.Routing) {
 		t.Errorf("Roster = %#v, want the routing, the worker's store and no dispatch configuration without Kelos", r.Roster)
 	}
-	if n := reflect.TypeOf(mcp.Reads{}).NumField(); n != len(readers)+4 {
-		t.Errorf("mcp.Reads has %d fields, the test checks %d: check the new one here", n, len(readers)+4)
+	if n := reflect.TypeOf(mcp.Reads{}).NumField(); n != len(readers)+5 {
+		t.Errorf("mcp.Reads has %d fields, the test checks %d: check the new one here", n, len(readers)+5)
 	}
 }
 

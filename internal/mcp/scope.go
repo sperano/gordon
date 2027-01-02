@@ -66,6 +66,10 @@ type Reads struct {
 	// projects the cluster triage files in (nil: its tools answer
 	// unavailable).
 	Projects func(name string) bool
+	// ProjectNames are the configured projects' names, where create_task
+	// looks for the earlier create_task a blocked_by or blocking
+	// request_id names (beside the new task's project).
+	ProjectNames []string
 	// Subtasks reads the agent's subtasks (nil: the subtask tools leave
 	// the checks to the worker, and a call without request_id is always
 	// new).

@@ -21,7 +21,7 @@ const workstationCreateTaskProject = "Gordon project name: required without task
 // workstation agent, which has no task of its own.
 const workstationCreateTaskDescription = "File a standalone task (not a subtask) in a configured project: work " +
 	"the owner asked for, a follow-up or a bug you found. With task_id, Gordon relates it to that task; without, " +
-	"to no task. It is left in the backlog: nothing starts it but the owner. " + randomRequestIDNote
+	"to no task but those blocked_by and blocking list. It is left in the backlog: nothing starts it but the owner. " + randomRequestIDNote
 
 // workstationCreateTask is create_task t for a workstation agent:
 // task_id optional, project required without it.

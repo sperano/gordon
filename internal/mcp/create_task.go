@@ -20,7 +20,8 @@ const ToolCreateTask = "create_task"
 const (
 	createTaskNote = "Queued: Gordon creates the task in the project's backlog shortly, %s; " +
 		"nothing starts it but the owner. It appears in list_relations once created."
-	unrelatedTaskNote = "Queued: Gordon creates the task in the project's backlog shortly, related to no task; " +
+	unrelatedTaskNote = "Queued: Gordon creates the task in the project's backlog shortly, related to no task " +
+		"but those blocked_by and blocking list; " +
 		"nothing starts it but the owner."
 )
 
@@ -35,7 +36,10 @@ var createTaskTool = writeTool(ToolCreateTask, "Create task", "File a standalone
 	"bug you found. Gordon relates it to your task and leaves it in the backlog: nothing starts it but the owner. "+
 	"Prefer create_subtasks for a split of your own task. When the new task cannot start before your task is "+
 	"done (it needs your pull request merged), pass relation blocked_by: Gordon then never starts it while your "+
-	"task is open. "+derivedRequestIDNote, map[string]any{
+	"task is open. When it waits for other tasks, or they wait for it, list them in blocked_by or blocking: "+
+	"Gordon task ids, or the request_id of an earlier create_task (a chain filed in one turn: pass request_id "+
+	"on each call and list the previous one's). Never leave an order in the description alone: the answer "+
+	"warns when the description reads like a dependency and no relation is set. "+derivedRequestIDNote, map[string]any{
 	"project": map[string]any{"type": "string", "maxLength": event.MaxProjectNameLength,
 		"description": "Gordon project name; omitted: your task's."},
 	"title": map[string]any{"type": "string", "maxLength": event.MaxSubtaskTitle},
@@ -46,6 +50,8 @@ var createTaskTool = writeTool(ToolCreateTask, "Create task", "File a standalone
 	"priority":         priorityProperty,
 	"copy_attachments": copyAttachmentsProperty,
 	"relation":         createTaskRelationProperty,
+	"blocked_by":       taskRefsProperty("waits for (blocked by them)"),
+	"blocking":         taskRefsProperty("blocks (they wait for it)"),
 }, "title")
 
 // CreatedTask is create_task's answer: Gordon queued the task, or a
@@ -60,6 +66,9 @@ type CreatedTask struct {
 	RequestID string `json:"request_id"`
 	Duplicate bool   `json:"duplicate"`
 	Note      string `json:"note"`
+	// Warning says the description reads like a dependency that no
+	// relation records (dependencyWarning); "" when none.
+	Warning string `json:"warning,omitempty"`
 }
 
 type createTaskArgs struct {
@@ -79,6 +88,10 @@ type createTaskArgs struct {
 	// Relation is how the new task stands to the caller's task
 	// (createTaskRelations), "" for related.
 	Relation event.RelationKind `json:"relation"`
+	// BlockedBy and Blocking are the other tasks the new task waits for
+	// and blocks: Gordon ids, or earlier create_task request ids.
+	BlockedBy []taskRef `json:"blocked_by"`
+	Blocking  []taskRef `json:"blocking"`
 }
 
 func (a createTaskArgs) check() *toolError {
@@ -90,6 +103,9 @@ func (a createTaskArgs) check() *toolError {
 	}
 	if a.Relation != "" && !slices.Contains(createTaskRelations, a.Relation) {
 		return invalid(errCreateTaskRelation, a.Relation, createTaskRelations)
+	}
+	if err := a.checkRefs(); err != nil {
+		return err
 	}
 	return a.writeArgs.check()
 }
@@ -118,16 +134,25 @@ func (s *Server) createTask(ctx context.Context, task int64, raw json.RawMessage
 	if err := s.checkCopies(ctx, t.ID, a.CopyAttachments); err != nil {
 		return nil, err
 	}
-	c := a.command(project, event.CommandRelation{Kind: a.relation(), Other: t.Row.ID})
+	d, terr := s.dependencies(ctx, &t, t.Row.ID, project, a)
+	if terr != nil {
+		return nil, terr
+	}
+	c := a.command(project, d.reqs, append([]event.CommandRelation{{Kind: a.relation(), Other: t.Row.ID}}, d.rels...)...)
 	if err := s.deriveRequestID(ctx, t, &a.writeArgs, c); err != nil {
 		return nil, err
 	}
-	return s.sendCreateTask(ctx, a.writeArgs, c, t.Row.ID)
+	if terr := s.refuseUnlessStored(ctx, d, t.Row.ID, project, a.RequestID); terr != nil {
+		return nil, terr
+	}
+	warning := s.dependencyWarning(ctx, t.ID, a.Description, a.hasDependency())
+	return s.sendCreateTask(ctx, a.writeArgs, c, t.Row.ID, warning)
 }
 
 // createUnrelatedTask queues a create-task a workstation agent files
 // without task_id: in the project it names (required: no task supplies
-// one), related to no task, under tasklessFiler.
+// one), related to no task but those its blocked_by and blocking list,
+// under tasklessFiler.
 func (s *Server) createUnrelatedTask(ctx context.Context, raw json.RawMessage) (any, *toolError) {
 	var a createTaskArgs
 	if err := decodeArgs(raw, &a); err != nil {
@@ -148,21 +173,33 @@ func (s *Server) createUnrelatedTask(ctx context.Context, raw json.RawMessage) (
 	if err := s.configured(a.Project); err != nil {
 		return nil, err
 	}
-	return s.sendCreateTask(ctx, a.writeArgs, a.command(a.Project), tasklessFiler)
+	d, terr := s.dependencies(ctx, nil, tasklessFiler, a.Project, a)
+	if terr != nil {
+		return nil, terr
+	}
+	if terr := s.refuseUnlessStored(ctx, d, tasklessFiler, a.Project, a.RequestID); terr != nil {
+		return nil, terr
+	}
+	warning := s.dependencyWarning(ctx, 0, a.Description, a.hasDependency())
+	return s.sendCreateTask(ctx, a.writeArgs, a.command(a.Project, d.reqs, d.rels...), tasklessFiler, warning)
 }
 
-// command is the create-task of a in project, related to relations: a
-// do task, the one mode an agent's task takes.
-func (a createTaskArgs) command(project string, relations ...event.CommandRelation) event.Command {
+// command is the create-task of a in project, related to relations and
+// to the tasks of the earlier create-tasks reqs names: a do task, the
+// one mode an agent's task takes.
+func (a createTaskArgs) command(project string, reqs []event.CommandRequestRelation,
+	relations ...event.CommandRelation) event.Command {
 	return event.Command{Name: event.CommandCreateTask, Project: project, NewTask: &event.CommandNewTask{
 		Title: a.Title, Description: a.Description, Mode: event.NewTaskDo, Agent: a.Agent, Effort: a.Effort,
-		Priority: a.Priority, CopyAttachments: a.CopyAttachments, Relations: relations}}
+		Priority: a.Priority, CopyAttachments: a.CopyAttachments, Relations: relations, RequestRelations: reqs}}
 }
 
 // sendCreateTask stores the create-task c the agents of task filer file
 // (tasklessFiler: a workstation agent without task_id) under the call's
-// request id (a fresh one when it has none).
-func (s *Server) sendCreateTask(ctx context.Context, w writeArgs, c event.Command, filer int64) (any, *toolError) {
+// request id (a fresh one when it has none), its answer carrying
+// warning.
+func (s *Server) sendCreateTask(ctx context.Context, w writeArgs, c event.Command, filer int64,
+	warning string) (any, *toolError) {
 	id := w.RequestID
 	if id == "" {
 		id = s.newRequestID()
@@ -179,5 +216,6 @@ func (s *Server) sendCreateTask(ctx context.Context, w writeArgs, c event.Comman
 	if err != nil {
 		return nil, s.unavailable("inbox", err)
 	}
-	return structured(CreatedTask{Project: c.Project, RequestID: id, Duplicate: dup, Note: note}), nil
+	return structured(CreatedTask{Project: c.Project, RequestID: id, Duplicate: dup, Note: note,
+		Warning: warning}), nil
 }

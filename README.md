@@ -619,6 +619,12 @@ labels, ntfy and auto-merge.
   run's queued notices still unfinished are finished as done by migration
   `202612212319_retired_queued_notice.sql`, and the executor has no text
   for them.
+  A create-task's request relations (`request_relations.go`, an agent's
+  `create_task` naming an earlier one's `request_id`) become relations
+  once the earlier create-task's task exists: until then the action is
+  deferred (limit `filed-blocker`, no failed attempt), and it fails for
+  good when that create-task made no task (refused, failed, or done
+  without one), through the executor's `Requests`.
 - `internal/asklane`: The ask lane's dispatch target: an `ask` command's
   message posted to its project's warm Kelos Session (resumed through the
   Session controller's idle-resume handshake when its idle policy scaled it
@@ -714,6 +720,18 @@ labels, ntfy and auto-merge.
   refused or unchanged with the reason, failed) from its inbox row and
   actions; not of a run's `create_task`, whose request is keyed by its
   project, not a task.
+  `create_task`'s `blocked_by` and `blocking` (`create_task_deps.go`)
+  relate the new task to Gordon ids the token may relate (an ask's or a
+  workstation call's without `task_id`: any task; a planning request's:
+  one already related to its task; any other: its task's project's or
+  related to it) and to the tasks of earlier `create_task` calls by
+  `request_id` (`Reads.ProjectNames`, the configured projects, is where
+  their rows are looked up; one refused or failed is refused at once),
+  in the create-task's `relations` and `request_relations`.
+  `create_task`'s and `create_subtasks`' answers carry a `warning`
+  (`dependency_warning.go`) when a description reads like a dependency
+  ("depends on", "blocked by", "after … is merged", a related task's or
+  another subtask's title) and no relation records it; it never refuses.
   `attach_image` stores an agent's PNG, JPEG, SVG or WebP (checked, at
   most the upload cap) into its own task's attachments at once and
   answers the Markdown reference the thread shows as the image. An
@@ -725,7 +743,8 @@ labels, ntfy and auto-merge.
   `opencode`) gets the task tools with `task_id` required in every call: the
   named task is the call's own
   (`create_task` alone takes it as optional: without it, `project` is
-  required and the task is related to no task),
+  required and the task is related to no task but those its
+  `blocked_by` and `blocking` list),
   and its replies and edits are attributed to
   `workstation-<agent>` (`edit_task`, like `move_task`, on any task it
   names); it also gets the ask's lifecycle tools

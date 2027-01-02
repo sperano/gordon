@@ -83,8 +83,9 @@ var subtaskItemSchema = map[string]any{"type": "object", "additionalProperties":
 var subtaskTools = []tool{
 	writeTool(ToolCreateSubtasks, "Create subtasks", "Create subtasks of your task in its project (never "+
 		"elsewhere; a subtask creates none of its own). With wake_when_done, end your run after the call: "+
-		"Gordon starts your task's next run once they are all settled. Without request_id, an identical "+
-		"call is done once.", map[string]any{
+		"Gordon starts your task's next run once they are all settled. Give each subtask that waits for an "+
+		"earlier one blocked_by: the answer warns when a description reads like a dependency and no "+
+		"blocked_by records it. Without request_id, an identical call is done once.", map[string]any{
 		"subtasks": map[string]any{"type": "array", "minItems": 1, "maxItems": event.MaxSubtasksPerCommand,
 			"items": subtaskItemSchema},
 		"wake_when_done": map[string]any{"type": "boolean"},
@@ -145,7 +146,8 @@ func (s *Server) createSubtask(ctx context.Context, task int64, raw json.RawMess
 }
 
 // sendSubtasks refuses a create on a nested task, then sends c under the
-// call's request id, or one derived from c.
+// call's request id, or one derived from c, its answer warning of a
+// dependency left in a description (subtasksWarning).
 func (s *Server) sendSubtasks(ctx context.Context, tool string, t scoped, w writeArgs,
 	c event.Command) (any, *toolError) {
 	if err := s.checkSubtaskRoom(ctx, t); err != nil {
@@ -154,7 +156,7 @@ func (s *Server) sendSubtasks(ctx context.Context, tool string, t scoped, w writ
 	if err := s.deriveRequestID(ctx, t, &w, c); err != nil {
 		return nil, err
 	}
-	return s.sendWith(ctx, tool, t, w, c, subtasksNote)
+	return s.sendWarned(ctx, tool, t, w, c, subtasksNote, s.subtasksWarning(ctx, t.ID, c.Subtasks.Items))
 }
 
 // deriveRequestID gives a call without a request id one derived from

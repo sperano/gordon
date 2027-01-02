@@ -49,7 +49,7 @@ func TestWorkstationCreateTaskSchema(t *testing.T) {
 	}
 	if !strings.Contains(tl.Description, "File a standalone task (not a subtask) in a configured project: work "+
 		"the owner asked for, a follow-up or a bug you found. With task_id, Gordon relates it to that task; "+
-		"without, to no task. It is left in the backlog: nothing starts it but the owner.") {
+		"without, to no task but those blocked_by and blocking list. It is left in the backlog: nothing starts it but the owner.") {
 		t.Errorf("description %q", tl.Description)
 	}
 	var init struct {
@@ -57,7 +57,7 @@ func TestWorkstationCreateTaskSchema(t *testing.T) {
 	}
 	if err := json.Unmarshal(f.rpc("initialize", `{}`).Result, &init); err != nil ||
 		!strings.Contains(init.Instructions, "create_task alone takes it as optional: without task_id it files the "+
-			"task in the project it names, related to no task.") {
+			"task in the project it names, related to no task but those its blocked_by and blocking list.") {
 		t.Errorf("instructions %q, %v", init.Instructions, err)
 	}
 	// The task token's create_task keeps project optional.
