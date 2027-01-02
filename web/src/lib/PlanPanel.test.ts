@@ -105,6 +105,23 @@ describe('PlanPanel', () => {
 		expect(screen.getByText('CLI output stays English.')).toBeTruthy();
 	});
 
+	it('shows the outcome and scope under their headings, and no heading for a blank one', () => {
+		const { unmount } = render(PlanPanel, base());
+		expect(screen.getByRole('heading', { name: 'Outcome' })).toBeTruthy();
+		expect(screen.getByText('Users can read the app in Italian.')).toBeTruthy();
+		expect(screen.getByRole('heading', { name: 'Scope' })).toBeTruthy();
+		expect(screen.getByText('The web app only.')).toBeTruthy();
+		unmount();
+		render(PlanPanel, base({ plan: taskPlan({ outcome: '', scope: '  ' }) }));
+		expect(screen.queryByRole('heading', { name: 'Outcome' })).toBeNull();
+		expect(screen.queryByRole('heading', { name: 'Scope' })).toBeNull();
+	});
+
+	it('lists an open question asked twice twice', () => {
+		render(PlanPanel, base({ plan: taskPlan({ openQuestions: ['Which dialect?', 'Which dialect?'] }) }));
+		expect(screen.getAllByText('Which dialect?')).toHaveLength(2);
+	});
+
 	it('resolves a one-task plan’s null choices instead of showing "Default"', () => {
 		render(PlanPanel, base());
 		expect(screen.getByText('the default agent')).toBeTruthy();

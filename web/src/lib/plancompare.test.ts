@@ -98,11 +98,112 @@ describe('comparePlans', () => {
 			after: [
 				{ text: '2 subtasks', state: 'added' },
 				{ text: 'A · Composer', state: 'added' },
-				{ text: 'B · New-task dialog (after A)', state: 'added' }
+				{ text: 'A runs with agent claude-opus · effort default · cores default · memory default', state: 'added' },
+				{ text: 'B · New-task dialog (after A)', state: 'added' },
+				{ text: 'B runs with agent claude-opus · effort default · cores default · memory default', state: 'added' }
 			],
 			changed: true
 		});
 		expect(d.find((f) => f.label === 'Runs with')!.after).toEqual([]);
+	});
+
+	it('marks a subtask whose brief or run choices alone changed', () => {
+		const child = { position: 0, title: 'Composer', brief: 'Draw it.', choices: V1.task!, blockedBy: [] };
+		const before: PlanRevision = { ...V1, shape: 'CHILDREN', task: null, children: [child] };
+		const after: PlanRevision = {
+			...before,
+			revision: 2,
+			children: [{ ...child, brief: 'Draw it\n  twice.', choices: { ...V1.task!, agent: 'codex' } }]
+		};
+		expect(comparePlans(before, after).find((f) => f.label === 'Shape')).toEqual({
+			label: 'Shape',
+			before: [
+				{ text: '1 subtask', state: 'same' },
+				{ text: 'A · Composer', state: 'same' },
+				{ text: 'A brief · Draw it.', state: 'removed' },
+				{ text: 'A runs with agent claude-opus · effort default · cores default · memory default', state: 'removed' }
+			],
+			after: [
+				{ text: '1 subtask', state: 'same' },
+				{ text: 'A · Composer', state: 'same' },
+				{ text: 'A brief · Draw it twice.', state: 'added' },
+				{ text: 'A runs with agent codex · effort default · cores default · memory default', state: 'added' }
+			],
+			changed: true
+		});
+	});
+
+	it('shows the outcome, scope, brief and exclusions changing', () => {
+		const after: PlanRevision = {
+			...V1,
+			revision: 2,
+			outcome: 'Every transient failure recovers.',
+			scope: 'The client and its tests.',
+			brief: 'Retry a failed call.\n\nKeep it tiny.',
+			exclusions: ['The proxy.']
+		};
+		const d = comparePlans(V1, after);
+		const field = (label: string) => d.find((f) => f.label === label);
+		expect(field('Outcome')).toEqual({
+			label: 'Outcome',
+			before: [{ text: 'Transient failures recover.', state: 'removed' }],
+			after: [{ text: 'Every transient failure recovers.', state: 'added' }],
+			changed: true
+		});
+		expect(field('Scope')).toEqual({
+			label: 'Scope',
+			before: [{ text: 'The client.', state: 'removed' }],
+			after: [{ text: 'The client and its tests.', state: 'added' }],
+			changed: true
+		});
+		expect(field('Brief')).toEqual({
+			label: 'Brief',
+			before: [
+				{ text: 'Retry a failed call.', state: 'same' },
+				{ text: 'Keep it small.', state: 'removed' }
+			],
+			after: [
+				{ text: 'Retry a failed call.', state: 'same' },
+				{ text: 'Keep it tiny.', state: 'added' }
+			],
+			changed: true
+		});
+		expect(field('Exclusions')).toEqual({
+			label: 'Exclusions',
+			before: [{ text: 'The server.', state: 'removed' }],
+			after: [{ text: 'The proxy.', state: 'added' }],
+			changed: true
+		});
+	});
+
+	it('compares the brief in order: a moved line is removed and added', () => {
+		const after: PlanRevision = { ...V1, revision: 2, brief: 'Keep it small.\n\nRetry a failed call.' };
+		expect(comparePlans(V1, after).find((f) => f.label === 'Brief')).toEqual({
+			label: 'Brief',
+			before: [
+				{ text: 'Retry a failed call.', state: 'removed' },
+				{ text: 'Keep it small.', state: 'same' }
+			],
+			after: [
+				{ text: 'Keep it small.', state: 'same' },
+				{ text: 'Retry a failed call.', state: 'added' }
+			],
+			changed: true
+		});
+	});
+
+	it('counts a repeated list item each time', () => {
+		const before: PlanRevision = { ...V1, acceptanceCriteria: ['Logged once.', 'Logged once.'] };
+		const after: PlanRevision = { ...V1, revision: 2, acceptanceCriteria: ['Logged once.'] };
+		expect(comparePlans(before, after).find((f) => f.label === 'Acceptance')).toEqual({
+			label: 'Acceptance',
+			before: [
+				{ text: 'Logged once.', state: 'same' },
+				{ text: 'Logged once.', state: 'removed' }
+			],
+			after: [{ text: 'Logged once.', state: 'same' }],
+			changed: true
+		});
 	});
 
 	it('names a single subtask in the singular', () => {

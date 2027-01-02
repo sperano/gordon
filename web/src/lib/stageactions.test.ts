@@ -181,9 +181,10 @@ describe('stageActions at Plan', () => {
 		expect(a.more.find((x) => x.kind === 'compare')?.hint).toBe('Compare revision 2 of the plan with the one before it');
 	});
 
-	it('has nothing to compare for a first revision shown under a later one', () => {
+	it('has nothing to compare for a first revision shown under a later one, and says a later one has', () => {
 		const a = stageActions(facts({ stage: 'PLAN', planning: ANSWERED, plan: PLAN_TASK, shown: 1 }, { status: 'WAITING_ON_YOU' }));
-		expect(view(a).more.find((r) => r[0] === 'compare')).toEqual(['compare', 'Compare revisions', COMPARE_REASONS.single]);
+		expect(view(a).more.find((r) => r[0] === 'compare')).toEqual(['compare', 'Compare revisions', COMPARE_REASONS.first]);
+		expect(COMPARE_REASONS.first).toBe('The first revision has nothing before it: compare a later one from its tab.');
 	});
 
 	it('offers only Skip to Run while a request revises the plan', () => {

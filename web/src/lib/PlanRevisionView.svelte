@@ -55,7 +55,7 @@
 	{#if items.length > 0}
 		<h5>{heading}</h5>
 		<ul>
-			{#each items as item (item)}<li>{item}</li>{/each}
+			{#each items as item, i (i)}<li>{item}</li>{/each}
 		</ul>
 	{/if}
 {/snippet}

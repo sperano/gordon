@@ -1369,7 +1369,9 @@ labels, ntfy and auto-merge.
   actions (`stageactions.ts`): Plan this task (disabled with its reason
   for an ops task or a project without an ask lane) and Skip to Run at
   Draft; Approve & run, and in More Keep plan for later, Compare
-  revisions (disabled until the plan pane), Run without the plan and
+  vN-1 ↔ vN (`PlanCompare.svelte`, `plancompare.ts`: the revision
+  shown beside the one before it, field by field; disabled, with its
+  reason, for a first revision), Run without the plan and
   Discard plan (`cancelPlanning`) at Plan; Live log and Stop run
   (`cancelTask`) at Run; the pull request links at Review; Run again
   at Run and Review for a task back in the backlog after a run; restart,

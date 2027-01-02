@@ -81,7 +81,8 @@ export const PLAN_REASONS = {
 
 /** Why Compare revisions is disabled. */
 export const COMPARE_REASONS = {
-	single: 'Only one revision so far.'
+	single: 'Only one revision so far.',
+	first: 'The first revision has nothing before it: compare a later one from its tab.'
 } as const;
 
 /** Why Approve or Keep is disabled on an older revision shown: a later one replaced it, and Gordon would refuse it (plan-changed). */
@@ -174,13 +175,21 @@ function decidable(f: ActionFacts): boolean {
 	return planAwaitsDecision(f.plan, f.approval) && !(f.planning && planningCancellable(f.planning.state));
 }
 
+/** Why Compare is disabled for the revision shown, when the latest is latest; undefined when it has one before it. */
+function compareReason(shown: number, latest: number): string | undefined {
+	if (shown > 1) {
+		return undefined;
+	}
+	return latest > 1 ? COMPARE_REASONS.first : COMPARE_REASONS.single;
+}
+
 /** The Compare item for the revision shown: it with the one before it. */
-function compareAction(shown: number): StageAction {
+function compareAction(shown: number, latest: number): StageAction {
 	return {
 		kind: 'compare',
 		label: shown > 1 ? `Compare v${shown - 1} ↔ v${shown}` : 'Compare revisions',
 		hint: `Compare revision ${shown} of the plan with the one before it`,
-		disabled: shown > 1 ? undefined : COMPARE_REASONS.single
+		disabled: compareReason(shown, latest)
 	};
 }
 
@@ -208,7 +217,7 @@ function planStage(f: ActionFacts): StageActions {
 			disabled: stale
 		});
 	}
-	more.push(compareAction(shown));
+	more.push(compareAction(shown, plan.revision));
 	if (start) {
 		more.push(RUN_WITHOUT_PLAN);
 	}

@@ -195,6 +195,36 @@ describe('TaskPage plan tabs', () => {
 		});
 	});
 
+	it('keeps the plan tab once the revision approved from it is delivered', async () => {
+		const { commands, emit, loadSide, side } = setup(planned([V1, V2]));
+		await settle();
+		await fireEvent.click(screen.getByRole('button', { name: 'Approve and dispatch' }));
+		await settle();
+		expect(commands.approvePlan).toHaveBeenCalledWith('1', 'k1', 2, {
+			agent: null,
+			effort: null,
+			cores: null,
+			memory: null
+		});
+		loadSide.mockResolvedValueOnce({
+			...side,
+			task: { ...side.task, status: 'QUEUED' },
+			planning: null,
+			planApproval: APPROVAL
+		});
+		await emit('plan', {
+			latest: 2,
+			approved: 2,
+			applied: true,
+			planningState: null,
+			planningAt: null
+		});
+		await settle();
+		expect(loadSide).toHaveBeenCalled();
+		expect(screen.queryByRole('button', { name: 'Approve and dispatch' })).toBeNull();
+		expect(tabs().find((t) => t[1])).toEqual(['Plan v2', true]);
+	});
+
 	it('says an older revision was the approved one', async () => {
 		setup(planned([V1, V2], { planApproval: { ...APPROVAL, revision: 1 } }));
 		await settle();
