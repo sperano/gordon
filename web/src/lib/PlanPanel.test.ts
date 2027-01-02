@@ -281,6 +281,23 @@ describe('PlanPanel', () => {
 			expect(effort.options[0].disabled).toBe(true);
 		});
 
+		it('shows an agent no longer offered in a disabled option of its own', () => {
+			render(PlanPanel, gordon({ plan: taskPlan({ task: { agent: 'retired-agent', effort: null, cores: null, memory: null } }) }));
+			const agent = select('Agent');
+			expect(agent.value).toBe('retired-agent');
+			expect(agent.options[0].value).toBe('retired-agent');
+			expect(agent.options[0].textContent).toBe('retired-agent');
+			expect(agent.options[0].disabled).toBe(true);
+		});
+
+		it('approves a memory pick that differs from the revision', async () => {
+			const approvePlan = vi.fn(async () => receipt('approve-plan'));
+			const plan = taskPlan({ task: { agent: null, effort: null, cores: null, memory: 'memory:4' } });
+			render(PlanPanel, gordon({ plan, approvePlan, picks: { ...NO_PICKS, memory: 'memory:16' } }));
+			await fireEvent.click(screen.getByRole('button', { name: 'Approve and dispatch' }));
+			expect(approvePlan).toHaveBeenCalledWith('1', 'key-1', 1, { ...NO_PICKS, memory: 'memory:16' });
+		});
+
 		it('approves with the picks that differ from the revision', async () => {
 			const approvePlan = vi.fn(async () => receipt('approve-plan'));
 			const plan = taskPlan({ task: { agent: 'claude-opus', effort: 'high', cores: null, memory: null } });

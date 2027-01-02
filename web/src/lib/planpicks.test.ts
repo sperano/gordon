@@ -99,6 +99,14 @@ describe('approvalChoices', () => {
 		expect(approvalChoices(REVISION, picks)).toEqual({ agent: null, effort: 'low', cores: 'cores:8', memory: null });
 	});
 
+	it('sends a memory pick that differs from the revision’s', () => {
+		expect(approvalChoices(REVISION, choices({ memory: 'memory:8' }))).toEqual(choices({ memory: 'memory:8' }));
+	});
+
+	it('sends no memory pick equal to the revision’s', () => {
+		expect(approvalChoices(REVISION, choices({ memory: 'memory:4' }))).toEqual(NO_PICKS);
+	});
+
 	it('sends nothing without picks', () => {
 		expect(approvalChoices(REVISION, NO_PICKS)).toEqual(NO_PICKS);
 	});

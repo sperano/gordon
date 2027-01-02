@@ -143,7 +143,7 @@ describe('TaskPage plan', () => {
 
 	it('drops the picks once a later revision replaces the one they were made on', async () => {
 		const t = withPlan();
-		const { emit, loadSide } = setup(t, fakeApi().api);
+		const { commands, emit, loadSide } = setup(t, fakeApi().api);
 		await settle();
 		await fireEvent.change(screen.getByLabelText('Agent'), { target: { value: 'gpt-sol' } });
 		await settle();
@@ -154,6 +154,8 @@ describe('TaskPage plan', () => {
 		await emit('plan', { latest: 2, approved: 0, applied: false, planningState: 'plan_ready', planningAt: null });
 		await settle();
 		expect(screen.getByLabelText<HTMLSelectElement>('Agent').value).toBe('claude-opus');
+		await fireEvent.click(screen.getByRole('button', { name: 'Approve and dispatch' }));
+		expect(commands.approvePlan).toHaveBeenCalledWith('1', 'k1', 2, { agent: null, effort: null, cores: null, memory: null });
 	});
 
 	it('keeps the plan for later with the task’s id and a fresh key', async () => {
