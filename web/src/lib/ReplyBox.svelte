@@ -5,7 +5,7 @@
 	// read-only chat lane, an answer in seconds) always, plus the stage's
 	// primary verb when the page gives one (verb: Revise, a plan proposed;
 	// Send to agent, a started task, a do). Ctrl+Enter sends the primary
-	// verb, else Chat; the hint line says what the focused or hovered
+	// verb, else Chat (nothing without a chat lane); the hint line says what the focused or hovered
 	// button does, else the primary one. Without a choice (the global and
 	// project chats, which only ask), one Send button sends every message
 	// to the default mode.
@@ -115,6 +115,12 @@
 	const shortcut = $derived<ComposerAction | undefined>(choose ? shortcutAction(primary, modes) : defaultMode(modes));
 	/** The button under the pointer or with the focus: the hint line speaks of it. */
 	let pointed = $state<ComposerAction | undefined>();
+	// A button removed under the pointer or the focus (Revise, once its revision is awaited) fires no leave or blur.
+	$effect(() => {
+		if (pointed && !offered(pointed)) {
+			pointed = undefined;
+		}
+	});
 	/** The action the hint line describes: the pointed button, else the primary one, else Chat, else Note. */
 	const described = $derived<ComposerAction | undefined>(
 		pointed ?? primary ?? (modes.includes('ASK') ? 'ASK' : modes.includes('NOTE') ? 'NOTE' : undefined)

@@ -67,7 +67,7 @@ describe('HelpPage', () => {
 			'Shown on a started task: its agent runs on the message after the run answering the task, continuing the work (amending the open pull request). A task not started takes none: the stage\'s actions start it.'
 		);
 		expect(modes.nextElementSibling?.textContent?.replace(/\s+/g, ' ').trim()).toBe(
-			'Ctrl+Enter sends with Revise or Send to agent when the box shows one, else with Chat. Paste, drop or attach files to attach them to the task.'
+			'Ctrl+Enter sends with Revise or Send to agent when the box shows one, else with Chat (in a project with a chat lane). Paste, drop or attach files to attach them to the task.'
 		);
 		expect(document.body.textContent).not.toMatch(/\*plan|plan mode|read-only in the thread/);
 	});

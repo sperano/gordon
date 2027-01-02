@@ -1246,7 +1246,8 @@ labels, ntfy and auto-merge.
   token refused), Shift+Enter dispatching and Tab opening the
   full form prefilled (a *chat token listed as not carried: the form
   makes code and ops tasks only); the form (`src/lib/NewTaskForm.svelte`, also the page
-  `/new`): project and one idea field, no separate title (its provisional
+  `/new`): project, a Priority select (normal unless changed) and one
+  idea field, no separate title (its provisional
   title the first non-blank line, `newtask.ts`'s `noticeTitle`, folded from a
   quick-add line's own title, `foldTitle`), relations picked by title or id
   (`src/lib/RelationPicker.svelte`), attachments, and a collapsible
@@ -1357,7 +1358,8 @@ labels, ntfy and auto-merge.
   The thread page ends with
   the reply box (`ReplyBox.svelte`, `composer.ts`: Note and Chat always,
   plus the stage's verb, Revise on a plan proposed or Send to agent on a
-  started task; Ctrl+Enter sends the verb, else Chat) and
+  started task; Ctrl+Enter sends the verb, else Chat, and nothing when
+  the project has no chat lane and there is no verb) and
   the list of the commands sent (`CommandRow.svelte`, its results alone);
   the commands themselves sit in the header. A stage stepper under the
   title (`StageStepper.svelte`, `stage.ts`: Draft, Plan with the plan's

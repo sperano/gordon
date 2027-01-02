@@ -79,9 +79,22 @@ describe('ReplyBox', () => {
 		expect(onsend.mock.calls).toEqual([['DO', 'wrap the call']]);
 	});
 
-	it('shows no Send to agent where the task takes no do, whatever the page says', () => {
-		const { buttons } = setup({ modes: ['ASK', 'NOTE'], verb: 'DO' });
+	it('shows no Send to agent where the task takes no do, whatever the page says, and Ctrl+Enter sends Chat', async () => {
+		const { onsend, box, buttons } = setup({ modes: ['ASK', 'NOTE'], verb: 'DO' });
 		expect(buttons().map((b) => b.textContent?.trim())).toEqual(['Note', 'Chat']);
+		await fireEvent.input(box(), { target: { value: 'why?' } });
+		await fireEvent.keyDown(box(), { key: 'Enter', ctrlKey: true });
+		expect(onsend.mock.calls).toEqual([['ASK', 'why?']]);
+	});
+
+	it('describes the primary verb again once the focused Revise is no longer offered', async () => {
+		const props = { project: 'gordon', modes: ['ASK', 'NOTE'] as MessageMode[], pending: [], onsend: vi.fn(), onretry: vi.fn(), ondiscard: vi.fn() };
+		const { rerender } = render(ReplyBox, { ...props, verb: 'REVISE', reviseHint: REVISE_HINT });
+		await fireEvent.focus(screen.getByRole('button', { name: 'Revise' }));
+		expect(document.querySelector('.hint')?.textContent?.trim()).toBe(REVISE_HINT);
+		await rerender({ ...props, verb: undefined, reviseHint: REVISE_HINT });
+		expect(screen.queryByRole('button', { name: 'Revise' })).toBeNull();
+		expect(document.querySelector('.hint')?.textContent?.trim()).toBe(CHAT_HINT);
 	});
 
 	it('adds Revise as the primary verb on a plan proposed, with its hint, and sends it as REVISE', async () => {

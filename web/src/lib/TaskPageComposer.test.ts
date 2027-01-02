@@ -113,6 +113,17 @@ describe('TaskPage composer by stage', () => {
 		expect(loadSide.mock.calls.length).toBe(reads + 1);
 	});
 
+	it('offers no second Revise while the first one waits for the worker', async () => {
+		const { commands } = setup(planProposed());
+		await settle();
+		await ctrlEnter('split it in two');
+		expect(labels()).toEqual(['Note', 'Chat']);
+		expect(hint()).toBe(CHAT_HINT);
+		await ctrlEnter('and add a test');
+		expect(commands.planNow).toHaveBeenCalledTimes(1);
+		expect(commands.sendMessage).toHaveBeenCalledWith('1', 'k2', 'ASK', 'and add a test');
+	});
+
 	it('offers no Revise while the revision shown is being revised', async () => {
 		setup(planProposed({ task: { ...thread().task, status: 'BACKLOG' }, planning: planning('PLANNING', 1) }));
 		await settle();
@@ -132,7 +143,8 @@ describe('TaskPage composer by stage', () => {
 		};
 		setup(planProposed({ task: { ...thread().task, status: 'BACKLOG' }, planApproval: approval, planning: planning('SUPERSEDED', 0) }));
 		await settle();
-		expect(screen.queryByRole('button', { name: 'Revise' })).toBeNull();
+		expect(labels()).toEqual(['Note', 'Chat']);
+		expect(hint()).toBe(CHAT_HINT);
 	});
 
 	it('offers Send to agent on a started task, and Ctrl+Enter sends it as a do', async () => {

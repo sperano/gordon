@@ -142,7 +142,7 @@
 		</dd>
 	</dl>
 	<p>
-		<kbd>Ctrl</kbd>+<kbd>Enter</kbd> sends with Revise or Send to agent when the box shows one, else with Chat. Paste,
+		<kbd>Ctrl</kbd>+<kbd>Enter</kbd> sends with Revise or Send to agent when the box shows one, else with Chat (in a project with a chat lane). Paste,
 		drop or attach files to attach them to the task.
 	</p>
 	<p>
