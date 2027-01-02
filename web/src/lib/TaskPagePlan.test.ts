@@ -111,7 +111,49 @@ describe('TaskPage plan', () => {
 		const { commands } = setup(withPlan());
 		await settle();
 		await fireEvent.click(screen.getByRole('button', { name: 'Approve and dispatch' }));
-		expect(commands.approvePlan).toHaveBeenCalledWith('1', 'k1', 1);
+		expect(commands.approvePlan).toHaveBeenCalledWith('1', 'k1', 1, { agent: null, effort: null, cores: null, memory: null });
+	});
+
+	it('keeps the agent picked in the plan panel and approves with it', async () => {
+		const { commands } = setup(withPlan(), fakeApi().api);
+		await settle();
+		const agent = screen.getByLabelText<HTMLSelectElement>('Agent');
+		expect(agent.value).toBe('claude-opus');
+		await fireEvent.change(agent, { target: { value: 'gpt-sol' } });
+		await settle();
+		expect(screen.getByLabelText<HTMLSelectElement>('Agent').value).toBe('gpt-sol');
+		await fireEvent.click(screen.getByRole('button', { name: 'Approve and dispatch' }));
+		expect(commands.approvePlan).toHaveBeenCalledWith('1', 'k1', 1, { agent: 'gpt-sol', effort: null, cores: null, memory: null });
+		expect(commands.setAgent).not.toHaveBeenCalled();
+	});
+
+	it('approves from the stage stepper with the picks made in the plan panel', async () => {
+		const at = '2026-12-28T00:00:00Z';
+		const planning = { state: 'PLAN_READY' as const, reason: null, requestedAt: at, updatedAt: at, baseRevision: 0 };
+		const t = withPlan({ task: { ...thread().task, status: 'WAITING_ON_YOU' }, runs: [], planning });
+		const { commands } = setup(t, fakeApi().api);
+		await settle();
+		await fireEvent.change(screen.getByLabelText('Agent'), { target: { value: 'gpt-sol' } });
+		await fireEvent.change(screen.getByLabelText('Effort'), { target: { value: 'xhigh' } });
+		await settle();
+		await fireEvent.click(screen.getByRole('button', { name: 'Approve & run' }));
+		await settle();
+		expect(commands.approvePlan).toHaveBeenCalledWith('1', 'k1', 1, { agent: 'gpt-sol', effort: 'xhigh', cores: null, memory: null });
+	});
+
+	it('drops the picks once a later revision replaces the one they were made on', async () => {
+		const t = withPlan();
+		const { emit, loadSide } = setup(t, fakeApi().api);
+		await settle();
+		await fireEvent.change(screen.getByLabelText('Agent'), { target: { value: 'gpt-sol' } });
+		await settle();
+		const { entries, truncated, ...side } = t;
+		void entries;
+		void truncated;
+		loadSide.mockResolvedValueOnce({ ...side, plan: { ...PLAN, revision: 2 } });
+		await emit('plan', { latest: 2, approved: 0, applied: false, planningState: 'plan_ready', planningAt: null });
+		await settle();
+		expect(screen.getByLabelText<HTMLSelectElement>('Agent').value).toBe('claude-opus');
 	});
 
 	it('keeps the plan for later with the task’s id and a fresh key', async () => {

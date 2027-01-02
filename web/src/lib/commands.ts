@@ -9,6 +9,7 @@ import { askHold } from './askhold';
 import { dropCommand } from './board';
 import { DISPATCH, type OpsTarget, type TaskMode } from './inbox';
 import type { PlanningActivity, PlanningState } from './planning';
+import type { PlanChoices } from './plan';
 import type { AccountChoice, CoreChoice, Entry, MemoryChoice, PullRequest, RunSummary, TaskStatus, TaskSummary } from './thread';
 
 export type MessageMode = 'ASK' | 'DO' | 'NOTE';
@@ -47,8 +48,8 @@ export const MOVE_MUTATION = `mutation MoveTask($id: ID!, $key: String!, $projec
   moveTask(id: $id, key: $key, project: $project) { task command duplicate }
 }`;
 
-export const APPROVE_PLAN_MUTATION = `mutation ApprovePlan($id: ID!, $key: String!, $revision: Int!) {
-  approvePlan(id: $id, key: $key, revision: $revision) { task command duplicate }
+export const APPROVE_PLAN_MUTATION = `mutation ApprovePlan($id: ID!, $key: String!, $revision: Int!, $agent: String, $effort: String, $cores: String, $memory: String) {
+  approvePlan(id: $id, key: $key, revision: $revision, agent: $agent, effort: $effort, cores: $cores, memory: $memory) { task command duplicate }
 }`;
 
 export const KEEP_PLAN_MUTATION = `mutation KeepPlan($id: ID!, $key: String!, $revision: Int!) {
@@ -133,8 +134,9 @@ export interface CommandsApi {
 	moveTask: (id: string, key: string, project: string) => Promise<Receipt>;
 	/** Sets the task's mode: DO, or OPS with opsTarget (taskmode.ts modeTargets). */
 	setMode: (id: string, key: string, mode: 'DO' | 'OPS', opsTarget: OpsTarget | null) => Promise<Receipt>;
-	/** Approves revision of the task's plan: starts the task (a one-task plan) or queues its children (a children plan). */
-	approvePlan: (id: string, key: string, revision: number) => Promise<Receipt>;
+	/** Approves revision of the task's plan: starts the task (a one-task plan) or queues its children (a children plan).
+	 * choices replaces a one-task plan's own, each where not null; omitted, the revision's stand. */
+	approvePlan: (id: string, key: string, revision: number, choices?: PlanChoices) => Promise<Receipt>;
 	/** Keeps revision of the task's plan as an unapproved draft. */
 	keepPlan: (id: string, key: string, revision: number) => Promise<Receipt>;
 	/** Asks the project's Session for the task's plan, with text when given (an answer, or what to change). */
@@ -164,8 +166,18 @@ export function commandsApi(fetchFn: Fetch): CommandsApi {
 			(await graphql<{ moveTask: Receipt }>(fetchFn, MOVE_MUTATION, { id, key, project })).moveTask,
 		setMode: async (id, key, mode, opsTarget) =>
 			(await graphql<{ setMode: Receipt }>(fetchFn, SET_MODE_MUTATION, { id, key, mode, opsTarget })).setMode,
-		approvePlan: async (id, key, revision) =>
-			(await graphql<{ approvePlan: Receipt }>(fetchFn, APPROVE_PLAN_MUTATION, { id, key, revision })).approvePlan,
+		approvePlan: async (id, key, revision, choices) =>
+			(
+				await graphql<{ approvePlan: Receipt }>(fetchFn, APPROVE_PLAN_MUTATION, {
+					id,
+					key,
+					revision,
+					agent: choices?.agent ?? null,
+					effort: choices?.effort ?? null,
+					cores: choices?.cores ?? null,
+					memory: choices?.memory ?? null
+				})
+			).approvePlan,
 		keepPlan: async (id, key, revision) =>
 			(await graphql<{ keepPlan: Receipt }>(fetchFn, KEEP_PLAN_MUTATION, { id, key, revision })).keepPlan,
 		planNow: async (id, key, text) =>
