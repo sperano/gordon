@@ -19,7 +19,8 @@ const ToolCreateTask = "create_task"
 // workstation agent's create_task without task_id queued.
 const (
 	createTaskNote = "Queued: Gordon creates the task in the project's backlog shortly, %s; " +
-		"nothing starts it but the owner. It appears in list_relations once created."
+		"it starts only when the owner starts it or asks for its start (start_task). It appears in " +
+		"list_relations once created."
 	unrelatedTaskNote = "Queued: Gordon creates the task in the project's backlog shortly, related to no task " +
 		"but those blocked_by and blocking list; " +
 		"nothing starts it but the owner."
@@ -33,7 +34,8 @@ const tasklessFiler int64 = 0
 // createTaskTool is create_task for an agent with a task of its own.
 var createTaskTool = writeTool(ToolCreateTask, "Create task", "File a standalone task (not a subtask) in a "+
 	"configured project, your task's when project is omitted: work outside your task's scope, a follow-up or a "+
-	"bug you found. Gordon relates it to your task and leaves it in the backlog: nothing starts it but the owner. "+
+	"bug you found. Gordon relates it to your task and leaves it in the backlog: it starts only when the owner "+
+	"starts it, or you do with start_task because the owner's message asks for that start. "+
 	"Prefer create_subtasks for a split of your own task. When the new task cannot start before your task is "+
 	"done (it needs your pull request merged), pass relation blocked_by: Gordon then never starts it while your "+
 	"task is open. When it waits for other tasks, or they wait for it, list them in blocked_by or blocking: "+

@@ -86,7 +86,9 @@ const instructions = "Gordon's task tools. Without task_id a tool reads your own
 	"fields you give); get_task and list_subtasks read the priority, and create_task, create_subtask and " +
 	"create_subtasks take one. " +
 	"create_task files a standalone task, in any configured project, related to yours and left in its " +
-	"backlog for the owner; when it must wait for your task (your pull request merged), pass relation " +
+	"backlog for the owner; start_task starts it (or a subtask of yours; never your own task, its parent or its blockers) only when " +
+	"the owner's message asks for that start, recorded under your agent's name, and Gordon decides it as the " +
+	"owner's Start (an agent's subtask the owner has not approved is refused). When it must wait for your task (your pull request merged), pass relation " +
 	"blocked_by so Gordon never starts it before; when it waits for other tasks, list them in blocked_by (Gordon " +
 	"ids, or an earlier create_task's request_id for a chain filed in one turn) instead of the description. A do " +
 	"subtask you " +
@@ -366,7 +368,7 @@ func (s *Server) dispatch(ctx context.Context, who Principal, req request) (any,
 		case who.Ask, who.Plan != "":
 			return map[string]any{"tools": askToolList}, nil
 		}
-		return map[string]any{"tools": toolList}, nil
+		return map[string]any{"tools": runToolList}, nil
 	case "tools/call":
 		switch {
 		case who.Identity == IdentityClusterTriage:
@@ -381,7 +383,7 @@ func (s *Server) dispatch(ctx context.Context, who Principal, req request) (any,
 		case who.Ask:
 			return s.callTool(withAnyTask(withAsker(ctx, who.Agent)), who.Task, s.askRunners(), req.Params)
 		}
-		return s.callTool(ctx, who.Task, s.runners(), req.Params)
+		return s.callTool(ctx, who.Task, s.runRunners(), req.Params)
 	default:
 		return nil, &rpcError{codeMethodNotFound, "method not found: " + req.Method}
 	}

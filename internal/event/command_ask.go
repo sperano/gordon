@@ -8,10 +8,12 @@ import (
 
 // AskOwnerCommands are the owner's commands an ask Session sends on the
 // owner's behalf through Gordon's MCP server, with an ask token naming
-// its agent: only on an ask's row (AskCommandHeader), never a run's,
-// a reviewer's or the triage's. A workstation agent's identity sends the
-// lifecycle ones (start, cancel, restart, close, complete, delete) on an ask's
-// row too, its agent the identity. The owner's go
+// its agent: only on an ask's row (AskCommandHeader), never a run's
+// other writes, a reviewer's or the triage's. A workstation agent's
+// identity sends the lifecycle ones (start, cancel, restart, close,
+// complete, delete) on an ask's row too, its agent the identity, and a
+// run's task token the start alone (start_task, at the owner's request),
+// its agent the task's. The owner's go
 // and no-go on proposals (OwnerSubtaskCommands) are among them: an ask
 // sends them only at the owner's explicit request, and no other agent's
 // row carries them. The owner's do message is too: its text is the

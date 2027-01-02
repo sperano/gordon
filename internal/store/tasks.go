@@ -172,6 +172,17 @@ func (s *Store) TaskByID(ctx context.Context, id int64) (TaskRow, error) {
 	return r, err
 }
 
+// TaskCreateKey is the create key of Gordon task id (tasks.create_key;
+// "" for a task that has none); ErrNoTask when there is no such task.
+func (s *Store) TaskCreateKey(ctx context.Context, id int64) (string, error) {
+	var key string
+	err := s.pool.QueryRow(ctx, `SELECT coalesce(create_key, '') FROM tasks WHERE id = $1`, id).Scan(&key)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "", ErrNoTask
+	}
+	return key, err
+}
+
 // RelatedKind is how a related task stands to the task whose relations
 // are read: its parent, its subtask, a task it is blocked by, a task it
 // blocks, or a related one.

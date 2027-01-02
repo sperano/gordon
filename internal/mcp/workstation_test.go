@@ -404,7 +404,8 @@ func TestWorkstationLifecycleToolsWithoutInbox(t *testing.T) {
 }
 
 // TestLifecycleToolsStayOffOtherIdentities: a task token, the cluster
-// triage and the global chat neither list nor run the lifecycle tools.
+// triage and the global chat neither list nor run the lifecycle tools,
+// but a task token's own start_task (run_start_test.go).
 func TestLifecycleToolsStayOffOtherIdentities(t *testing.T) {
 	taskToken, taskCmds := withCommands(t)
 	triage, triageCmds := triageFixture(t)
@@ -417,6 +418,9 @@ func TestLifecycleToolsStayOffOtherIdentities(t *testing.T) {
 			t.Fatal(err)
 		}
 		for _, c := range lifecycleCases {
+			if name == "task token" && c.tool == ToolStartTask {
+				continue // a task token's own start_task: run_start_test.go
+			}
 			if slices.ContainsFunc(list.Tools, func(tl tool) bool { return tl.Name == c.tool }) {
 				t.Errorf("%s lists %s", name, c.tool)
 			}
