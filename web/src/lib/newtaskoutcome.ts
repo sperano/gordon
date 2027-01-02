@@ -23,11 +23,13 @@ export type Watched = Outcome | { state: 'unknown' };
 /**
  * Asks read every pollMs until the outcome is decided (not waiting), and
  * gives each decided one, or unknown once limitMs passed, to onoutcome;
- * a failed read is asked again at the next tick. Returns what stops it.
+ * a failed read is asked again at the next tick, and a tick while a read
+ * is unanswered asks nothing. Returns what stops it.
  */
 export function watchCreate(read: () => Promise<Outcome>, onoutcome: (o: Watched) => void, pollMs = CREATE_POLL_MS, limitMs = CREATE_POLL_LIMIT_MS): () => void {
 	const until = Date.now() + limitMs;
 	let stopped = false;
+	let asking = false;
 	const stop = () => {
 		stopped = true;
 		clearInterval(timer);
@@ -38,14 +40,20 @@ export function watchCreate(read: () => Promise<Outcome>, onoutcome: (o: Watched
 			onoutcome({ state: 'unknown' });
 			return;
 		}
+		if (asking) {
+			return;
+		}
+		asking = true;
 		read().then(
 			(o) => {
+				asking = false;
 				if (!stopped && o.state !== 'waiting') {
 					stop();
 					onoutcome(o);
 				}
 			},
 			() => {
+				asking = false;
 				// Asked again at the next tick.
 			}
 		);
@@ -59,13 +67,34 @@ export function fades(o: Watched): boolean {
 	return o.state === 'recorded';
 }
 
-/** A stored task as its notice tells it. */
+/** The Gordon id of the task an outcome says was created; null while it names none. */
+export function createdTask(o: Watched): string | null {
+	return o.state === 'recorded' && o.task !== undefined ? o.task : null;
+}
+
+/** What a form does once the outcome o of the task it stored is known: open the task's page, or
+ * keep its draft on screen (clear: false) or clear it. A form that opens the page kept the draft
+ * while it waited: it clears it once the task is or may be created (no id, or Gordon did not say),
+ * since saving it again would create it twice, and keeps it to edit once it was not. A form that
+ * does not open the page cleared it when it stored the task. */
+export type AfterOutcome = { open: string } | { clear: boolean };
+
+export function afterOutcome(opens: boolean, o: Watched): AfterOutcome {
+	const id = createdTask(o);
+	if (opens && id !== null) {
+		return { open: id };
+	}
+	return { clear: opens && (o.state === 'recorded' || o.state === 'unknown') };
+}
+
+/** A stored task as its notice tells it; opens: its page opens once Gordon created it. */
 export interface StoredTask {
 	title: string;
 	project: string;
 	send: Send;
 	duplicate: boolean;
 	outcome: Watched;
+	opens?: boolean;
 }
 
 /** What the notice of a stored task says, and whether it says it was not created. */
@@ -74,7 +103,9 @@ export function storedNotice(s: StoredTask): { text: string; notCreated: boolean
 	const o = s.outcome;
 	switch (o.state) {
 		case 'waiting':
-			return { text: createdMessage(s.title, s.project, s.send, s.duplicate), notCreated: false };
+			return s.opens && !s.duplicate
+				? { text: `Creating “${s.title}” in ${s.project}…`, notCreated: false }
+				: { text: createdMessage(s.title, s.project, s.send, s.duplicate), notCreated: false };
 		case 'recorded':
 			return s.duplicate
 				? { text: `Gordon already had “${s.title}” from an earlier attempt, and created it in ${s.project}.`, notCreated: false }

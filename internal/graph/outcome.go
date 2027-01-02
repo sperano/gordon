@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"github.com/sperano/gordon/internal/event"
+	"github.com/sperano/gordon/internal/lifecycle"
 	"github.com/sperano/gordon/internal/store"
 	"github.com/sperano/gordon/internal/transcript"
 )
@@ -44,15 +45,32 @@ func (r *Resolver) commandOutcome(ctx context.Context, id ID, key string) (*Comm
 
 // createTaskOutcome is what the row of the createTask stored in project
 // under key says of it: RECORDED once its task is created (the note its
-// action leaves), WAITING before.
+// action leaves), with the created task's Gordon id, WAITING before.
 func (r *Resolver) createTaskOutcome(ctx context.Context, project, key string) (*CommandOutcome, error) {
 	if err := checkKey(key); err != nil {
 		return nil, err
 	}
-	if _, ok := r.Routing.ProjectNamed(project); !ok {
+	proj, ok := r.Routing.ProjectNamed(project)
+	if !ok {
 		return nil, ErrUnknownProject
 	}
-	return r.storedOutcome(ctx, event.ProjectCommandKey(project, event.WebKeyPrefix+key), CommandStateWaiting)
+	o, err := r.storedOutcome(ctx, event.ProjectCommandKey(project, event.WebKeyPrefix+key), CommandStateWaiting)
+	if err != nil || o.State != CommandStateRecorded {
+		return o, err
+	}
+	return r.withCreatedTask(ctx, o, lifecycle.NewTaskCreateKey(proj.ID, event.WebKeyPrefix+key))
+}
+
+// withCreatedTask is o with the Gordon id of the task createKey made;
+// o unchanged while the store holds none under it.
+func (r *Resolver) withCreatedTask(ctx context.Context, o *CommandOutcome, createKey string) (*CommandOutcome, error) {
+	id, ok, err := r.Store.GordonTaskByCreateKey(ctx, createKey)
+	if err != nil || !ok {
+		return o, err
+	}
+	task := ID(id)
+	o.Task = &task
+	return o, nil
 }
 
 // storedOutcome is what the inbox row stored under the delivery key says

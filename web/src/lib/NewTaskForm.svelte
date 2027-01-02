@@ -32,6 +32,7 @@
 	} from './newtask';
 	import {
 		afterFailure,
+		afterOutcome,
 		confirmText,
 		CREATED_NOTICE_MS,
 		fades,
@@ -61,11 +62,14 @@
 		newKey: () => string;
 		/** The task was stored: under which key, and whether as a branch of a message. */
 		oncreated?: (project: string, stored: { key: string; title: string; branch: boolean }) => void;
+		/** Gordon created the stored task, of Gordon id id: its page opens. With it (and outcome), the
+		 * draft stays on screen until then, and no second save is taken meanwhile. */
+		onopen?: (id: string) => void;
 		/** What became of a stored task (createTaskOutcome); without it the notice says only that it is stored. */
 		outcome?: (project: string, key: string) => Promise<Outcome>;
 	}
 
-	let { options, initial, notCarried = [], create, upload, loadTasks, loadTask, newKey, oncreated, outcome }: Props = $props();
+	let { options, initial, notCarried = [], create, upload, loadTasks, loadTask, newKey, oncreated, onopen, outcome }: Props = $props();
 
 	const uid = $props.id();
 	// The form owns its draft from here, settled so each select has its
@@ -92,6 +96,17 @@
 	/** A save waiting for the owner: an earlier attempt may be stored in project from. */
 	let confirming = $state<{ from: string; send: Send } | undefined>();
 	let busy = $state(false);
+	/** Whether a stored task's page opens once it is created (the draft stays until then). */
+	const opens = $derived(onopen !== undefined && outcome !== undefined);
+	/** A stored task whose page opens is being created: nothing is saved meanwhile. */
+	const creating = $derived(notice?.opens === true && notice.outcome.state === 'waiting');
+	const locked = $derived(busy || creating);
+	/** The draft takes no edit or attachment: its task is being created, or, when its page opens,
+	 * being stored. An edit made then would be dropped when the page opens, or kept past a no-answer
+	 * clear to be saved again under a new key. */
+	const frozen = $derived(creating || (opens && busy));
+	/** Whether the draft on screen is still the one the notice's task was sent with. */
+	const sentDraft = $derived(notice !== undefined && sameDraft($state.snapshot(draft), notice.draft));
 	/** The task's idempotency key, kept until it is stored, bound to the project it was sent for. */
 	let held: HeldKey | undefined;
 	let stopWatch: (() => void) | undefined;
@@ -143,7 +158,7 @@
 	function attach(files: Iterable<File>, pasteAt?: number) {
 		let at = pasteAt ?? 0;
 		const store = upload;
-		if (!store) {
+		if (!store || frozen) {
 			return;
 		}
 		uploadErrors = [];
@@ -233,7 +248,7 @@
 	 * another project only once the owner confirmed (confirmed), when the
 	 * earlier attempt may be stored. */
 	async function submit(send: Send, confirmed = false) {
-		if (busy) {
+		if (locked) {
 			return;
 		}
 		confirming = undefined;
@@ -272,17 +287,29 @@
 		}
 	}
 
+	/** Whether drafts a and b are the same. */
+	function sameDraft(a: Draft, b: Draft): boolean {
+		return JSON.stringify(a) === JSON.stringify(b);
+	}
+
+	/** Starts a new draft, unless the draft was edited since snapshot was sent: those edits stay. */
+	function clearDraft(snapshot: Draft) {
+		if (sameDraft($state.snapshot(draft), snapshot)) {
+			draft = emptyDraft(options, snapshot.project);
+		}
+	}
+
 	/** The draft snapshot was stored under key: say so, follow what becomes of it, and start a new
-	 * one, unless the draft was edited while it was sent: those edits stay. */
+	 * one (clearDraft), at once unless its page opens (opens), else as afterOutcome says. */
 	function stored(snapshot: Draft, key: string, send: Send, duplicate: boolean) {
 		const project = snapshot.project;
 		const title = noticeTitle(snapshot);
 		stopWatch?.();
-		notice = { title, project, send, duplicate, outcome: { state: 'waiting' }, draft: snapshot, key };
+		notice = { title, project, send, duplicate, outcome: { state: 'waiting' }, draft: snapshot, key, opens };
 		error = undefined;
 		oncreated?.(project, { key, title, branch: isBranch(snapshot) });
-		if (JSON.stringify($state.snapshot(draft)) === JSON.stringify(snapshot)) {
-			draft = emptyDraft(options, project);
+		if (!opens) {
+			clearDraft(snapshot);
 		}
 		const read = outcome;
 		if (read) {
@@ -291,6 +318,14 @@
 				(o) => {
 					if (notice?.key === key) {
 						notice = { ...notice, outcome: o };
+						const next = afterOutcome(notice.opens === true, o);
+						if ('open' in next) {
+							onopen?.(next.open);
+							return;
+						}
+						if (next.clear) {
+							clearDraft(snapshot);
+						}
 						if (fades(o)) {
 							clearTimeout(fade);
 							fade = setTimeout(() => {
@@ -353,98 +388,101 @@
 			</ul>
 		</div>
 	{/if}
-	<div class="field">
-		<label for={`${uid}-project`}>Project</label>
-		<select id={`${uid}-project`} bind:value={draft.project} onchange={projectChanged}>
-			{#each options as o (o.project)}
-				<option value={o.project}>{o.project}</option>
-			{/each}
-		</select>
-	</div>
-	<div class="field">
-		<label for={`${uid}-description`}>Idea</label>
-		<textarea
-			bind:this={idea}
-			id={`${uid}-description`}
-			rows="8"
-			bind:value={draft.description}
-			aria-describedby={`${uid}-description-hint`}
-			onpaste={paste}
-		></textarea>
-		<p class="muted" id={`${uid}-description-hint`}>
-			One idea, no separate title: its provisional title is "{ideaTitle || '…'}", the first non-blank line.
-			Markdown, saved as written: no token is read here.{upload
-				? ' Paste screenshots to attach them and show them in the description, or drop files to attach them.'
-				: ''}
-		</p>
-	</div>
-	{#if upload}
-		<fieldset class="attachments">
-			<legend>Attachments</legend>
-			{#if draft.attachments.length > 0 || uploading.length > 0}
-				<ul>
-					{#each draft.attachments as a (a.id)}
-						<li>
-							{#if previews[a.id]}<img class="preview" src={previews[a.id]} alt={a.fileName} />{/if}
-							{a.fileName} <span class="muted">{formatBytes(a.size)}</span>
-							<button type="button" aria-label={`Remove ${a.fileName}`} onclick={() => detach(a.id)}>×</button>
-						</li>
-					{/each}
-					{#each uploading as u (u.id)}
-						<li>{u.name} <span class="muted">uploading…</span></li>
-					{/each}
-				</ul>
-			{/if}
-			<label class="option">
-				Attach files
-				<input
-					type="file"
-					multiple
-					onchange={(e) => {
-						attach([...(e.currentTarget.files ?? [])]);
-						e.currentTarget.value = '';
-					}}
+	<!-- While the task is stored and created, its draft is what its page replaces: it takes no edit. -->
+	<fieldset class="draft" disabled={frozen}>
+		<div class="field">
+			<label for={`${uid}-project`}>Project</label>
+			<select id={`${uid}-project`} bind:value={draft.project} onchange={projectChanged}>
+				{#each options as o (o.project)}
+					<option value={o.project}>{o.project}</option>
+				{/each}
+			</select>
+		</div>
+		<div class="field">
+			<label for={`${uid}-description`}>Idea</label>
+			<textarea
+				bind:this={idea}
+				id={`${uid}-description`}
+				rows="8"
+				bind:value={draft.description}
+				aria-describedby={`${uid}-description-hint`}
+				onpaste={paste}
+			></textarea>
+			<p class="muted" id={`${uid}-description-hint`}>
+				One idea, no separate title: its provisional title is "{ideaTitle || '…'}", the first non-blank line.
+				Markdown, saved as written: no token is read here.{upload
+					? ' Paste screenshots to attach them and show them in the description, or drop files to attach them.'
+					: ''}
+			</p>
+		</div>
+		{#if upload}
+			<fieldset class="attachments">
+				<legend>Attachments</legend>
+				{#if draft.attachments.length > 0 || uploading.length > 0}
+					<ul>
+						{#each draft.attachments as a (a.id)}
+							<li>
+								{#if previews[a.id]}<img class="preview" src={previews[a.id]} alt={a.fileName} />{/if}
+								{a.fileName} <span class="muted">{formatBytes(a.size)}</span>
+								<button type="button" aria-label={`Remove ${a.fileName}`} onclick={() => detach(a.id)}>×</button>
+							</li>
+						{/each}
+						{#each uploading as u (u.id)}
+							<li>{u.name} <span class="muted">uploading…</span></li>
+						{/each}
+					</ul>
+				{/if}
+				<label class="option">
+					Attach files
+					<input
+						type="file"
+						multiple
+						onchange={(e) => {
+							attach([...(e.currentTarget.files ?? [])]);
+							e.currentTarget.value = '';
+						}}
+					/>
+				</label>
+				{#each uploadErrors as problem, i (i)}
+					<p class="error" role="alert">{problem}</p>
+				{/each}
+			</fieldset>
+		{/if}
+		<fieldset class="relations">
+			<legend>Relations</legend>
+			{#each RELATION_KINDS as kind (kind)}
+				<RelationPicker
+					label={RELATION_LABELS[kind]}
+					chosen={draft.relations.filter((r) => r.kind === kind)}
+					full={draft.relations.length >= MAX_RELATIONS}
+					{search}
+					onadd={(task) => relate(kind, task)}
+					onremove={unrelate}
 				/>
-			</label>
-			{#each uploadErrors as problem, i (i)}
-				<p class="error" role="alert">{problem}</p>
 			{/each}
 		</fieldset>
-	{/if}
-	<fieldset class="relations">
-		<legend>Relations</legend>
-		{#each RELATION_KINDS as kind (kind)}
-			<RelationPicker
-				label={RELATION_LABELS[kind]}
-				chosen={draft.relations.filter((r) => r.kind === kind)}
-				full={draft.relations.length >= MAX_RELATIONS}
-				{search}
-				onadd={(task) => relate(kind, task)}
-				onremove={unrelate}
-			/>
-		{/each}
+		{#if draft.branchedFrom && !isBranch(draft)}
+			<p class="muted" role="note">
+				The message's task is no longer this task's one parent: it will be created without a link from the message.
+			</p>
+		{/if}
+		<details class="settings" open>
+			<summary>Execution settings: {settingsSummary}</summary>
+			<NewTaskExecutionSettings {options} bind:draft />
+			<fieldset class="flags">
+				<legend>Flags</legend>
+				<label class="option"><input type="checkbox" bind:checked={draft.local} /> Local</label>
+				<label class="option"><input type="checkbox" bind:checked={draft.autoMerge} /> Auto merge</label>
+				{#if draft.manualSteps}
+					<!-- The agent sets this flag with its pull request; only a quick-add *manual-steps token puts it in a draft, so it is shown and can be cleared, never offered. -->
+					<p class="muted" role="note">
+						Manual steps after merge, from <code>*manual-steps</code>.
+						<button type="button" onclick={() => (draft.manualSteps = false)}>Clear</button>
+					</p>
+				{/if}
+			</fieldset>
+		</details>
 	</fieldset>
-	{#if draft.branchedFrom && !isBranch(draft)}
-		<p class="muted" role="note">
-			The message's task is no longer this task's one parent: it will be created without a link from the message.
-		</p>
-	{/if}
-	<details class="settings" open>
-		<summary>Execution settings: {settingsSummary}</summary>
-		<NewTaskExecutionSettings {options} bind:draft />
-		<fieldset class="flags">
-			<legend>Flags</legend>
-			<label class="option"><input type="checkbox" bind:checked={draft.local} /> Local</label>
-			<label class="option"><input type="checkbox" bind:checked={draft.autoMerge} /> Auto merge</label>
-			{#if draft.manualSteps}
-				<!-- The agent sets this flag with its pull request; only a quick-add *manual-steps token puts it in a draft, so it is shown and can be cleared, never offered. -->
-				<p class="muted" role="note">
-					Manual steps after merge, from <code>*manual-steps</code>.
-					<button type="button" onclick={() => (draft.manualSteps = false)}>Clear</button>
-				</p>
-			{/if}
-		</fieldset>
-	</details>
 	{#if error}
 		<p class="error" role="alert">{error}</p>
 	{/if}
@@ -457,7 +495,8 @@
 	{/if}
 	{#if notice && shown?.notCreated}
 		<p class="error" role="alert">
-			{shown.text} <button type="button" onclick={editAgain}>Edit it again</button>
+			{shown.text}
+			{#if !sentDraft}<button type="button" onclick={editAgain}>Edit it again</button>{/if}
 		</p>
 	{:else if notice && shown}
 		<p class="notice" role="status" out:noticeOutro>
@@ -467,7 +506,7 @@
 	<div class="actions">
 		<p class="muted">{sendHint}</p>
 		<div class="action">
-			<button type="submit" disabled={busy || uploading.length > 0 || saveProblem !== ''}>Save for later</button>
+			<button type="submit" disabled={locked || uploading.length > 0 || saveProblem !== ''}>Save for later</button>
 			{#if saveProblem !== '' && saveProblem !== BLANK_IDEA}
 				<p class="problem">{saveProblem}</p>
 			{/if}
@@ -476,7 +515,7 @@
 			<button
 				type="button"
 				class="primary"
-				disabled={busy || uploading.length > 0 || planNowProblem !== ''}
+				disabled={locked || uploading.length > 0 || planNowProblem !== ''}
 				aria-keyshortcuts="Control+Enter Meta+Enter"
 				onclick={() => submit(PLAN_NOW)}
 			>
@@ -487,7 +526,7 @@
 			{/if}
 		</div>
 		<div class="action">
-			<button type="button" disabled={busy || uploading.length > 0 || startProblem !== ''} onclick={() => submit(true)}
+			<button type="button" disabled={locked || uploading.length > 0 || startProblem !== ''} onclick={() => submit(true)}
 				>{DISPATCH}</button
 			>
 			{#if startProblem !== '' && startProblem !== BLANK_IDEA}
@@ -519,6 +558,9 @@
 		margin: 0;
 		padding: 0;
 		border: none;
+	}
+	.draft {
+		display: contents;
 	}
 	.relations {
 		display: flex;

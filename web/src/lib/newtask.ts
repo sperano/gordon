@@ -386,7 +386,7 @@ export async function createTask(
 }
 
 export const CREATE_OUTCOME_QUERY = `query CreateTaskOutcome($project: String!, $key: String!) {
-  createTaskOutcome(project: $project, key: $key) { state unchanged reason }
+  createTaskOutcome(project: $project, key: $key) { state unchanged reason task }
 }`;
 
 /** What became of the createTask stored in project under key: recorded once the task is created. */

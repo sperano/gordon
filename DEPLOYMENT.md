@@ -2863,8 +2863,12 @@ server do not change.
   `project` under `key` became, from its inbox row: `WAITING` until its
   task is created, then `RECORDED`, or `REFUSED` with the decision's
   reason, or `FAILED` when the command or its `create-task` action was
-  dead-lettered; the new-task form and the quick-add line ask it until
-  the task is created or said not to be) and `projects`. The worker notes
+  dead-lettered;
+  a `RECORDED` one carries the created task's Gordon id in `task`, read
+  by its create key, null while no task is stored under it;
+  the new-task form and the quick-add line ask it until
+  the task is created or said not to be, and the new-task dialog and
+  `/new` then open the created task's page) and `projects`. The worker notes
   a command's outcome on its inbox row's `last_error` once done: the
   verdict of an owner's or an agent's command that did nothing
   (`refused <reason>`, `unchanged <reason>`), and a `create-task` action's `created` or

@@ -79,6 +79,9 @@ type Store interface {
 	// CommandStatus is how far the command stored under a delivery key
 	// got (its inbox row); ok is false when none is stored.
 	CommandStatus(ctx context.Context, deliveryKey string) (st store.CommandStatus, ok bool, err error)
+	// GordonTaskByCreateKey is the Gordon id of the task a create key
+	// made; ok is false while there is none.
+	GordonTaskByCreateKey(ctx context.Context, createKey string) (id int64, ok bool, err error)
 	// ProjectSettings are a project's defaults, which a new task takes;
 	// store.ErrNoProjectSettings for a project without a row.
 	ProjectSettings(ctx context.Context, project string) (store.ProjectSettings, error)

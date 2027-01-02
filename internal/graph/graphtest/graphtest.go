@@ -79,7 +79,9 @@ type Store struct {
 	Now time.Time
 	// Statuses are the stored commands' rows, by delivery key.
 	Statuses map[string]store.CommandStatus
-	Err      error
+	// Created are the Gordon ids of the tasks made, by create key.
+	Created map[string]int64
+	Err     error
 	// Fail, by method name, fails that method's reads only.
 	Fail map[string]error
 	// Activity is the accounts' activity AccountActivitySince answers,

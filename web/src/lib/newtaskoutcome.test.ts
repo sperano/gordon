@@ -4,9 +4,11 @@ import type { Outcome } from './commands';
 import { PLAN_NOW } from './newtask';
 import {
 	afterFailure,
+	afterOutcome,
 	confirmText,
 	CREATE_POLL_LIMIT_MS,
 	CREATE_POLL_MS,
+	createdTask,
 	fades,
 	keyFor,
 	storedNotice,
@@ -118,10 +120,42 @@ describe('storedNotice', () => {
 		});
 	});
 
+	it('says the task is being created when its page opens once it is', () => {
+		expect(storedNotice(task({ state: 'waiting' }, { opens: true }))).toEqual({ text: 'Creating “Fix it” in gordon…', notCreated: false });
+		expect(storedNotice(task({ state: 'waiting' }, { opens: true, duplicate: true })).text).toBe(
+			'Gordon already had “Fix it” from an earlier attempt: anything changed since was not sent.'
+		);
+	});
+
 	it('says when Gordon did not answer in time', () => {
 		expect(storedNotice(task({ state: 'unknown' })).text).toBe(
 			'“Fix it” is on its way to gordon, but Gordon has not said yet whether it created it: look on the board.'
 		);
+	});
+});
+
+describe('createdTask', () => {
+	it.each<[Watched, string | null]>([
+		[{ state: 'recorded', task: '42' }, '42'],
+		[{ state: 'recorded' }, null],
+		[{ state: 'waiting' }, null],
+		[{ state: 'unknown' }, null]
+	])('names the task %o created: %s', (o, want) => {
+		expect(createdTask(o)).toBe(want);
+	});
+});
+
+describe('afterOutcome', () => {
+	it.each<[boolean, Watched, ReturnType<typeof afterOutcome>]>([
+		[true, { state: 'recorded', task: '42' }, { open: '42' }],
+		[true, { state: 'recorded' }, { clear: true }],
+		[true, { state: 'unknown' }, { clear: true }],
+		[true, { state: 'refused', unchanged: false, reason: 'unknown-agent' }, { clear: false }],
+		[true, { state: 'failed', reason: 'no agent user' }, { clear: false }],
+		[false, { state: 'recorded', task: '42' }, { clear: false }],
+		[false, { state: 'unknown' }, { clear: false }]
+	])('with opens %s, after %o: %o', (opens, o, want) => {
+		expect(afterOutcome(opens, o)).toEqual(want);
 	});
 });
 
@@ -158,6 +192,27 @@ describe('watchCreate', () => {
 		expect(seen).toEqual([{ state: 'refused', unchanged: false, reason: 'x' }]);
 		await vi.advanceTimersByTimeAsync(CREATE_POLL_MS * 3);
 		expect(read).toHaveBeenCalledTimes(3);
+	});
+
+	it('asks nothing while a read is unanswered, and asks again once it is', async () => {
+		vi.useFakeTimers();
+		let answer: (o: Outcome) => void = () => {};
+		const read = vi.fn(
+			() =>
+				new Promise<Outcome>((resolve) => {
+					answer = resolve;
+				})
+		);
+		const seen: Watched[] = [];
+		watchCreate(read, (o) => seen.push(o));
+		await vi.advanceTimersByTimeAsync(CREATE_POLL_MS * 3);
+		expect(read).toHaveBeenCalledTimes(1);
+		answer({ state: 'waiting' });
+		await vi.advanceTimersByTimeAsync(CREATE_POLL_MS);
+		expect(read).toHaveBeenCalledTimes(2);
+		answer({ state: 'recorded', task: '7' });
+		await vi.advanceTimersByTimeAsync(0);
+		expect(seen).toEqual([{ state: 'recorded', task: '7' }]);
 	});
 
 	it('gives up as unknown past its limit, and asks nothing once stopped', async () => {

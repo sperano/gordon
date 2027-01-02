@@ -26,9 +26,11 @@
 		onview?: (view: 'line' | 'form') => void;
 		/** A task was stored for creation in project. */
 		oncreated?: (project: string) => void;
+		/** Gordon created the stored task, of Gordon id id: the caller opens its page. */
+		onopen?: (id: string) => void;
 	}
 
-	let { api, start, project = null, newKey = () => crypto.randomUUID(), storage = localStore(), onview, oncreated }: Props = $props();
+	let { api, start, project = null, newKey = () => crypto.randomUUID(), storage = localStore(), onview, oncreated, onopen }: Props = $props();
 
 	let options = $state<NewTaskProject[] | undefined>();
 	let error = $state<string | undefined>();
@@ -84,6 +86,7 @@
 		{newKey}
 		onform={openForm}
 		oncreated={stored}
+		{onopen}
 	/>
 {:else}
 	<NewTaskForm
@@ -97,6 +100,7 @@
 		loadTask={api.task}
 		{newKey}
 		oncreated={stored}
+		{onopen}
 	/>
 {/if}
 
