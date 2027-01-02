@@ -1772,8 +1772,8 @@ omitted, for none; `values-hollingsworth.yaml` sets `50` and `4`).
 - **PR follow-ups** (`pr-followup`): an owner request gets 👀 (GraphQL
   `addReaction`), any request the conversion of its pull request to a
   draft (a draft is left alone); no start notice is posted on the pull
-  request. No draft label is added, and an add-label action on a pull
-  request is done without a write, its draft conversion still made.
+  request. No draft label is added: nothing queues an add-label action
+  on a pull request, and the GitHub writer has no handler for one.
   `policy.draft_label`
   is still accepted: decoded into a removed field, logged once at start
   (`ignoring removed routing fields`) and otherwise ignored. Drafting is
