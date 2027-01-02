@@ -195,9 +195,10 @@
 	</p>
 
 	<p>
-		Then, on the task's plan, approve and dispatch it (<strong>Approve and dispatch</strong>), ask for changes
-		(<strong>Request changes</strong>), or keep it for later.
-		Once you request changes, these actions hide until the revised plan is ready, and come back if the request is refused, fails or is cancelled.
+		Then, from the task page's stage stepper, approve the plan (<strong>Approve &amp; run</strong>, or
+		<strong>Approve &amp; queue subtasks</strong> for a plan split into subtasks) or keep it for later
+		(<strong>Keep for later</strong>); to ask for changes, write them in the composer and send them with
+		<strong>Revise</strong>. Once you request changes, these actions hide until the revised plan is ready, and come back if the request is refused, fails or is cancelled.
 	</p>
 
 	<h2 id="pull-requests">{SECTIONS[5].title}</h2>
@@ -238,7 +239,7 @@
 			An agent may split its task into subtasks. Every subtask is a proposal the owner approves: it waits on the
 			parent's Subtasks page for <strong>Approve subtask</strong> or Reject. <strong>Approve all and start</strong>
 			approves the ones waiting and starts the parent's chain in one go, so they run in their blocked-by order. It is
-			not offered while the task's own plan waits for its decision: <strong>Approve and dispatch</strong> approves
+			not offered while the task's own plan waits for its decision: the stage stepper's <strong>Approve</strong> approves
 			the plan, and no subtask button does.
 		</li>
 		<li>

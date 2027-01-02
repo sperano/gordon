@@ -81,7 +81,7 @@ describe('HelpPage', () => {
 		expect(subtasks).toBe(
 			"An agent may split its task into subtasks. Every subtask is a proposal the owner approves: it waits on the parent's Subtasks page for Approve subtask or Reject. " +
 				"Approve all and start approves the ones waiting and starts the parent's chain in one go, so they run in " +
-				"their blocked-by order. It is not offered while the task's own plan waits for its decision: Approve and dispatch approves the plan, and no subtask button does."
+				"their blocked-by order. It is not offered while the task's own plan waits for its decision: the stage stepper's Approve approves the plan, and no subtask button does."
 		);
 		const asked = document.querySelectorAll('#subtasks ~ ul > li')[1].textContent?.replace(/\s+/g, ' ').trim();
 		expect(asked).toBe(
@@ -101,7 +101,8 @@ describe('HelpPage', () => {
 				'On the quick-add line, Enter saves the task for later instead and Shift+Enter dispatches it.'
 		);
 		expect(then).toBe(
-			"Then, on the task's plan, approve and dispatch it (Approve and dispatch), ask for changes (Request changes), or keep it for later. Once you request changes, these actions hide until the revised plan is ready, and come back if the request is refused, fails or is cancelled."
+			"Then, from the task page's stage stepper, approve the plan (Approve & run, or Approve & queue subtasks for a plan split into subtasks) or keep it for later (Keep for later); " +
+				'to ask for changes, write them in the composer and send them with Revise. Once you request changes, these actions hide until the revised plan is ready, and come back if the request is refused, fails or is cancelled.'
 		);
 	});
 

@@ -34,7 +34,7 @@
 		}
 	});
 
-	const reasons = $derived(actions.main.filter((a) => a.disabled).map((a) => a.disabled as string));
+	const reasons = $derived([...new Set(actions.main.filter((a) => a.disabled).map((a) => a.disabled as string))]);
 
 	function choose(action: StageAction) {
 		if (action.disabled) {

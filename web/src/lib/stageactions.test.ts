@@ -108,7 +108,7 @@ describe('stageActions at Draft', () => {
 const ANSWERED = { state: 'PLAN_READY' as const };
 
 describe('stageActions at Plan', () => {
-	it('approves a proposed one-task plan, the rest in More', () => {
+	it('approves a proposed one-task plan or keeps it for later, the rest in More', () => {
 		const a = stageActions(
 			facts(
 				{ stage: 'PLAN', planning: ANSWERED, plan: PLAN_TASK, commands: specs('startTask', 'mergeWhenGreen', ...CLOSES) },
@@ -116,25 +116,31 @@ describe('stageActions at Plan', () => {
 			)
 		);
 		expect(view(a)).toEqual({
-			main: [['approve', 'Approve & run', '']],
+			main: [
+				['approve', 'Approve & run', ''],
+				['keepPlan', 'Keep for later', '']
+			],
 			more: [
-				['keepPlan', 'Keep plan for later', ''],
 				['compare', 'Compare v1 ↔ v2', ''],
 				['runWithoutPlan', 'Run without the plan', ''],
 				['discardPlan', 'Discard plan', '']
 			]
 		});
 		expect(a.main[0].primary).toBe(true);
-		expect(a.more[3].danger).toBe(true);
+		expect(a.main[1].primary).toBeUndefined();
+		expect(a.more[2].danger).toBe(true);
 		expect(a.main[0].hint).toBe('Approve revision 2 of the plan');
+		expect(a.main[1].hint).toBe('Keep revision 2 undecided: the task goes back to the backlog');
 	});
 
 	it('names a children plan approval, and a first revision has nothing to compare', () => {
 		const a = stageActions(facts({ stage: 'PLAN', planning: ANSWERED, plan: PLAN_CHILDREN }, { status: 'WAITING_ON_YOU' }));
 		expect(view(a)).toEqual({
-			main: [['approve', 'Approve & queue subtasks', '']],
+			main: [
+				['approve', 'Approve & queue subtasks', ''],
+				['keepPlan', 'Keep for later', '']
+			],
 			more: [
-				['keepPlan', 'Keep plan for later', ''],
 				['compare', 'Compare revisions', COMPARE_REASONS.single],
 				['discardPlan', 'Discard plan', '']
 			]
@@ -144,6 +150,7 @@ describe('stageActions at Plan', () => {
 	it('offers no Keep for a plan kept already', () => {
 		const kept = { ...PLAN_TASK, keptAt: '2027-01-02T09:00:00Z' };
 		const a = stageActions(facts({ stage: 'PLAN', planning: ANSWERED, plan: kept }, { status: 'WAITING_ON_YOU' }));
+		expect(view(a).main.map((r) => r[0])).toEqual(['approve']);
 		expect(view(a).more.map((r) => r[0])).toEqual(['compare', 'discardPlan']);
 	});
 
@@ -165,9 +172,11 @@ describe('stageActions at Plan', () => {
 		const changed = 'Plan changed: v3 replaced this revision. Open the Plan v3 tab to decide it.';
 		expect(planChangedReason(3)).toBe(changed);
 		expect(view(a)).toEqual({
-			main: [['approve', 'Approve & run', changed]],
+			main: [
+				['approve', 'Approve & run', changed],
+				['keepPlan', 'Keep for later', changed]
+			],
 			more: [
-				['keepPlan', 'Keep plan for later', changed],
 				['compare', 'Compare v1 ↔ v2', ''],
 				['discardPlan', 'Discard plan', '']
 			]
@@ -177,7 +186,10 @@ describe('stageActions at Plan', () => {
 
 	it('acts on the latest revision when it is the one shown', () => {
 		const a = stageActions(facts({ stage: 'PLAN', planning: ANSWERED, plan: PLAN_TASK, shown: 2 }, { status: 'WAITING_ON_YOU' }));
-		expect(view(a).main).toEqual([['approve', 'Approve & run', '']]);
+		expect(view(a).main).toEqual([
+			['approve', 'Approve & run', ''],
+			['keepPlan', 'Keep for later', '']
+		]);
 		expect(a.more.find((x) => x.kind === 'compare')?.hint).toBe('Compare revision 2 of the plan with the one before it');
 	});
 

@@ -104,7 +104,7 @@ describe('ProposalsPanel', () => {
 		expect(screen.queryByRole('button', { name: 'Approve all and start' })).toBeNull();
 		expect(screen.getAllByRole('button', { name: /all/ }).map((b) => b.textContent)).toEqual(['Approve all 2', 'Reject all 2']);
 		expect(document.querySelector('p.hint:not(.batched)')?.textContent?.replace(/\s+/g, ' ').trim()).toMatch(
-			/^This task's plan waits for your decision above: only Approve and dispatch approves it\. The buttons here decide these proposals, never the plan\. /
+			/^This task's plan waits for your decision above: only the stage stepper's Approve approves it\. The buttons here decide these proposals, never the plan\. /
 		);
 	});
 

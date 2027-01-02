@@ -208,23 +208,23 @@ function planStage(f: ActionFacts): StageActions {
 		primary: true,
 		disabled: stale
 	};
-	const more: StageAction[] = [];
+	const main: StageAction[] = [approve];
 	if (answered(f) && plan.keptAt === null) {
-		more.push({
+		main.push({
 			kind: 'keepPlan',
-			label: 'Keep plan for later',
+			label: 'Keep for later',
 			hint: `Keep revision ${shown} undecided: the task goes back to the backlog`,
 			disabled: stale
 		});
 	}
-	more.push(compareAction(shown, plan.revision));
+	const more: StageAction[] = [compareAction(shown, plan.revision)];
 	if (start) {
 		more.push(RUN_WITHOUT_PLAN);
 	}
 	if (answered(f)) {
 		more.push(DISCARD_PLAN);
 	}
-	return { main: [approve], more };
+	return { main, more };
 }
 
 function runStage(f: ActionFacts): StageAction[] {
@@ -272,8 +272,8 @@ function leftovers(commands: RowCommandSpec[], stage: Stage): StageAction[] {
 /**
  * The stepper's actions at the task's stage: at Draft, Plan this task
  * (disabled with its reason where Gordon would refuse it) and Skip to
- * Run; at Plan, Approve with Keep for later, Compare revisions, Run
- * without the plan and Discard in More while the plan awaits the
+ * Run; at Plan, Approve and Keep for later, with Compare revisions, Run
+ * without the plan and Discard in More, while the plan awaits the
  * owner's decision, each acting on the revision shown (Approve and Keep
  * disabled on an older one, which a later revision replaced), else Skip
  * to Run; at Run, Live log and Stop run

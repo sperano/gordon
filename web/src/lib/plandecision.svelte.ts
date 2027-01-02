@@ -1,37 +1,26 @@
-// What became of a plan command (approve-plan, keep-plan, plan-now) once
-// sent: the mutation only queues it, so the panel asks what its stored
-// command became of it (commandOutcome), the same way a subtask decision
-// does (decision.svelte.ts), under its own revision-keyed shape.
+// What became of a command a panel sent (a planning command: plan-now,
+// cancel-planning): the mutation only queues it, so the panel asks what
+// its stored command became of it (commandOutcome), the same way a
+// subtask decision does (decision.svelte.ts).
 import { pollOutcomes } from './outbox.svelte';
 import type { Outcome } from './commands';
-
-export type PlanCommandKind = 'approve' | 'keep' | 'request-changes';
-
-/** A plan command Gordon stored. */
-export interface SentPlanCommand {
-	kind: PlanCommandKind;
-	revision: number;
-	key: string;
-	/** Whether Gordon already held the key. */
-	duplicate: boolean;
-}
 
 /** Reads what became of the command stored under key (commandOutcome). */
 export type ReadPlanOutcome = (key: string) => Promise<Outcome>;
 
-/** What one sent command of a kind, under a key, needs to be tracked (a plan command's own revision, a planning command's none). */
+/** What one sent command of a kind, under a key, needs to be tracked. */
 export interface SentCommand {
 	kind: string;
 	key: string;
+	/** Whether Gordon already held the key. */
 	duplicate: boolean;
 }
 
 /**
  * The last command of its kind a panel sent and what it was read to say
  * (commandOutcome, polled through ReadPlanOutcome), generic over what the
- * caller's sent shape carries beyond a key and a kind: a plan command's
- * revision (PlanCommandTracker), a planning command's nothing more
- * (PlanningCommandTracker).
+ * caller's sent shape carries beyond a key and a kind (a planning
+ * command's: PlanningCommandTracker).
  */
 export class CommandTracker<TSent extends SentCommand> {
 	sent: TSent | undefined = $state.raw();
@@ -85,6 +74,3 @@ export class CommandTracker<TSent extends SentCommand> {
 		this.clear();
 	}
 }
-
-/** The plan commands' tracker (approve, keep, request changes). */
-export class PlanCommandTracker extends CommandTracker<SentPlanCommand> {}

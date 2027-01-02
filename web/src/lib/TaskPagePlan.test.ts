@@ -1,10 +1,12 @@
-// The plan review panel, end to end on the task page: it shows the
-// task's latest plan, sends approvePlan/keepPlan/planNow with the real
-// task id and a fresh key, and reads what became of a sent one back from
-// the transcript (commandOutcome's fallback, the same the other commands take).
+// The plan on the task page, end to end: the plan panel shows the task's
+// latest plan and its picks, the stage stepper sends approvePlan/keepPlan
+// with the real task id and a fresh key, and the page reads what became
+// of a sent one back (commandOutcome's fallback, the same the other
+// commands take) to stop following a run an approval never started.
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/svelte';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { CommandsApi, Outcome, Receipt } from './commands';
+import { UNKNOWN_OUTCOME_TEXT, type CommandsApi, type Outcome, type Receipt } from './commands';
+import { STORED_OUTCOME_POLL_LIMIT_MS } from './outbox.svelte';
 import { fakeApi } from './newtask.fixture';
 import type { NewTaskApi } from './newtask';
 import TaskPage from './TaskPage.svelte';
@@ -37,16 +39,23 @@ const PLAN: PlanRevision = {
 /** The plan tab's button that opens the run choices' selects. */
 const EDIT = '✎ change before approving';
 
+const READY_AT = '2026-12-28T00:00:00Z';
+
+/** A task whose plan-now answered with PLAN: waiting on the owner, no run yet, so the stepper offers Approve and Keep for later. */
 function withPlan(over: Partial<Thread> = {}): Thread {
-	return thread({ plan: PLAN, ...over });
+	return thread({
+		plan: PLAN,
+		task: { ...thread().task, status: 'WAITING_ON_YOU' },
+		runs: [],
+		planning: { state: 'PLAN_READY', reason: null, requestedAt: READY_AT, updatedAt: READY_AT, baseRevision: 0 },
+		...over
+	});
 }
 
-/** The plan panel's poll, short enough to step through with fake timers. */
+/** The stored-outcome poll, short enough to step through with fake timers. */
 const POLL_MS = 1_000;
-/** PlanPanel's default poll limit, after which an unanswered command reads unknown. */
-const PLAN_POLL_LIMIT_MS = 5 * 60_000;
 
-function setup(t: Thread, tasks?: NewTaskApi, relationPollMs?: number) {
+function setup(t: Thread, tasks?: NewTaskApi, outcomePollMs?: number) {
 	const sources: FakeSource[] = [];
 	const commands: CommandsApi = {
 		sendMessage: vi.fn(async () => receipt('do')),
@@ -82,7 +91,7 @@ function setup(t: Thread, tasks?: NewTaskApi, relationPollMs?: number) {
 		commands,
 		tasks,
 		newKey: () => `k${++n}`,
-		...(relationPollMs === undefined ? {} : { relationPollMs })
+		...(outcomePollMs === undefined ? {} : { outcomePollMs })
 	});
 	const emit = (type: string, value: unknown) => act(() => sources[sources.length - 1].emit(type, value));
 	return { commands, emit, loadSide };
@@ -129,11 +138,11 @@ describe('TaskPage plan', () => {
 	it('approves the plan with the task’s id and a fresh key', async () => {
 		const { commands } = setup(withPlan());
 		await settle();
-		await fireEvent.click(screen.getByRole('button', { name: 'Approve and dispatch' }));
+		await fireEvent.click(screen.getByRole('button', { name: 'Approve & run' }));
 		expect(commands.approvePlan).toHaveBeenCalledWith('1', 'k1', 1, { agent: null, effort: null, cores: null, memory: null });
 	});
 
-	it('keeps the agent picked in the plan panel and approves with it', async () => {
+	it('keeps the agent picked in the plan panel and approves with it from the stepper', async () => {
 		const { commands } = setup(withPlan(), fakeApi().api);
 		await settle();
 		await fireEvent.click(screen.getByRole('button', { name: EDIT }));
@@ -142,16 +151,13 @@ describe('TaskPage plan', () => {
 		await fireEvent.change(agent, { target: { value: 'gpt-sol' } });
 		await settle();
 		expect(screen.getByLabelText<HTMLSelectElement>('Agent').value).toBe('gpt-sol');
-		await fireEvent.click(screen.getByRole('button', { name: 'Approve and dispatch' }));
+		await fireEvent.click(screen.getByRole('button', { name: 'Approve & run' }));
 		expect(commands.approvePlan).toHaveBeenCalledWith('1', 'k1', 1, { agent: 'gpt-sol', effort: null, cores: null, memory: null });
 		expect(commands.setAgent).not.toHaveBeenCalled();
 	});
 
 	it('approves from the stage stepper with the picks made in the plan panel', async () => {
-		const at = '2026-12-28T00:00:00Z';
-		const planning = { state: 'PLAN_READY' as const, reason: null, requestedAt: at, updatedAt: at, baseRevision: 0 };
-		const t = withPlan({ task: { ...thread().task, status: 'WAITING_ON_YOU' }, runs: [], planning });
-		const { commands } = setup(t, fakeApi().api);
+		const { commands } = setup(withPlan(), fakeApi().api);
 		await settle();
 		await fireEvent.click(screen.getByRole('button', { name: EDIT }));
 		await fireEvent.change(screen.getByLabelText('Agent'), { target: { value: 'gpt-sol' } });
@@ -177,7 +183,7 @@ describe('TaskPage plan', () => {
 		await settle();
 		await fireEvent.click(screen.getByRole('button', { name: EDIT }));
 		expect(screen.getByLabelText<HTMLSelectElement>('Agent').value).toBe('claude-opus');
-		await fireEvent.click(screen.getByRole('button', { name: 'Approve and dispatch' }));
+		await fireEvent.click(screen.getByRole('button', { name: 'Approve & run' }));
 		expect(commands.approvePlan).toHaveBeenCalledWith('1', 'k1', 2, { agent: null, effort: null, cores: null, memory: null });
 	});
 
@@ -191,7 +197,7 @@ describe('TaskPage plan', () => {
 	it('shows nothing without a plan', async () => {
 		setup(thread());
 		await settle();
-		expect(screen.queryByRole('button', { name: 'Approve and dispatch' })).toBeNull();
+		expect(screen.queryByRole('button', { name: 'Approve & run' })).toBeNull();
 	});
 
 	it('shows no action once the revision is already approved', async () => {
@@ -206,7 +212,7 @@ describe('TaskPage plan', () => {
 		};
 		setup(withPlan({ planApproval: approval }));
 		await settle();
-		expect(screen.queryByRole('button', { name: 'Approve and dispatch' })).toBeNull();
+		expect(screen.queryByRole('button', { name: 'Approve & run' })).toBeNull();
 	});
 
 	it('offers the subtasks no start while the plan waits, and offers it again once the plan is approved', async () => {
@@ -216,7 +222,7 @@ describe('TaskPage plan', () => {
 		};
 		setup(withPlan({ agentSubtasks }));
 		await settle();
-		expect(screen.getByRole('button', { name: 'Approve and dispatch' })).toBeTruthy();
+		expect(screen.getByRole('button', { name: 'Approve & run' })).toBeTruthy();
 		expect(screen.getByRole('button', { name: 'Approve subtask' })).toBeTruthy();
 		expect(screen.queryByRole('button', { name: 'Approve all and start' })).toBeNull();
 		cleanup();
@@ -319,12 +325,12 @@ describe('TaskPage plan, approve and start', () => {
 
 	const runItem = (uid: string) => screen.getByRole('region', { name: `Run ${uid}` }).closest('li');
 
-	/** Approves and starts, lets the panel poll for waitMs, runs check, then shows a new run, all under fake timers. */
+	/** Approves and starts from the stepper, lets the page poll the stored outcome for waitMs, runs check, then shows a new run, all under fake timers. */
 	async function approveUnderFakeTimers(waitMs: number, emit: (type: string, value: unknown) => Promise<void>, check: () => void = () => {}) {
 		vi.useFakeTimers();
 		try {
 			await settleFake();
-			await fireEvent.click(screen.getByRole('button', { name: 'Approve and dispatch' }));
+			await fireEvent.click(screen.getByRole('button', { name: 'Approve & run' }));
 			await settleFake();
 			await act(() => vi.advanceTimersByTimeAsync(waitMs));
 			check();
@@ -353,7 +359,7 @@ describe('TaskPage plan, approve and start', () => {
 			const { emit } = setup(withPlan());
 			await settle();
 			await emit('run', stream('aa', { runName: 'run-a' }));
-			await fireEvent.click(screen.getByRole('button', { name: 'Approve and dispatch' }));
+			await fireEvent.click(screen.getByRole('button', { name: 'Approve & run' }));
 			await settle();
 			await emit('run', stream('bb', { runName: 'run-b', createdAt: '2026-12-06T12:02:00Z' }));
 			await settle();
@@ -379,7 +385,7 @@ describe('TaskPage plan, approve and start', () => {
 		const scrolled = await scrolls(async () => {
 			const { emit } = setup(withPlan({ plan: { ...PLAN, shape: 'CHILDREN' } }));
 			await settle();
-			await fireEvent.click(screen.getByRole('button', { name: 'Approve and dispatch' }));
+			await fireEvent.click(screen.getByRole('button', { name: 'Approve & queue subtasks' }));
 			await settle();
 			await emit('run', stream('bb', { runName: 'run-b' }));
 			await settle();
@@ -394,9 +400,9 @@ describe('TaskPage plan, approve and start', () => {
 			const { commands, emit } = setup(withPlan());
 			vi.mocked(commands.approvePlan).mockRejectedValueOnce(new Error('offline'));
 			await settle();
-			await fireEvent.click(screen.getByRole('button', { name: 'Approve and dispatch' }));
+			await fireEvent.click(screen.getByRole('button', { name: 'Approve & run' }));
 			await settle();
-			expect(screen.getByRole('alert').textContent).toBe('Could not send the plan command: offline');
+			expect(screen.getByRole('alert').textContent).toBe('not sent: offline');
 			await emit('run', stream('bb', { runName: 'run-b' }));
 			await settle();
 		});
@@ -455,13 +461,36 @@ describe('TaskPage plan, approve and start', () => {
 	it('stops following once Gordon never says what became of the approval', async () => {
 		const scrolled = await scrolls(async () => {
 			const { emit } = setup(withPlan(), undefined, POLL_MS);
-			await approveUnderFakeTimers(PLAN_POLL_LIMIT_MS, emit, () => {
-				expect(screen.getByText('Sent, but Gordon has not said what became of it: look at the task.')).toBeTruthy();
+			await approveUnderFakeTimers(STORED_OUTCOME_POLL_LIMIT_MS, emit, () => {
+				expect(screen.getByText(UNKNOWN_OUTCOME_TEXT)).toBeTruthy();
 			});
 		});
 		await openThread();
 		expect(screen.getByRole('region', { name: 'Run run-b' })).toBeTruthy();
 		expect(scrolled).toEqual([]);
+	});
+
+	it('follows a start from the run settings made after Gordon refused the approval', async () => {
+		const scrolled = await scrolls(async () => {
+			const { commands, emit } = setup(withPlan(), undefined, POLL_MS);
+			vi.mocked(commands.outcome).mockResolvedValue({ state: 'refused', unchanged: false, reason: 'plan-changed' });
+			vi.useFakeTimers();
+			try {
+				await settleFake();
+				await fireEvent.click(screen.getByRole('button', { name: 'Approve & run' }));
+				await act(() => vi.advanceTimersByTimeAsync(POLL_MS));
+				await fireEvent.click(screen.getByRole('button', { name: 'More ▾' }));
+				await fireEvent.click(screen.getByRole('menuitem', { name: 'Run without the plan' }));
+				await fireEvent.click(screen.getByRole('button', { name: 'Start' }));
+				await act(() => vi.advanceTimersByTimeAsync(POLL_MS));
+				expect(commands.command).toHaveBeenCalledWith('startTask', '1', 'k2');
+				await emit('run', stream('bb', { runName: 'run-b' }));
+				await settleFake();
+			} finally {
+				vi.useRealTimers();
+			}
+		});
+		expect(scrolled).toEqual([runItem('run-b')]);
 	});
 
 	it('keeps following once Gordon recorded the approval', async () => {
