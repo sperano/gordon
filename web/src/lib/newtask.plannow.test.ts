@@ -21,7 +21,7 @@ describe('planning now', () => {
 	it('takes a description without a title, and says why a draft cannot be planned now', () => {
 		expect(draftProblem(DRAFT, OPTIONS, PLAN_NOW)).toBe('');
 		expect(draftProblem({ ...DRAFT, mode: 'OPS', opsTarget: 'CLUSTER' }, OPTIONS, PLAN_NOW)).toBe(
-			'Plan makes a code task: clear the ops target.'
+			'Plan makes a code task: make it a code change.'
 		);
 		expect(draftProblem({ ...DRAFT, description: ' \n ' }, OPTIONS, PLAN_NOW)).toBe('Write the idea.');
 		expect(draftProblem({ ...DRAFT, project: 'wiki' }, OPTIONS, PLAN_NOW)).toBe('wiki has no chat lane: Plan needs one.');

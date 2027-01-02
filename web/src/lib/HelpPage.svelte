@@ -79,12 +79,16 @@
 			which shows the run settings (kind, agent, effort, cores, memory, account, Local, Auto merge) to confirm with
 			<strong>Start</strong>. Dragging a card into the
 			<em>running</em> lane opens its drawer on its resolved settings instead of starting it at once, so a plan
-			ready for review is never approved sight unseen by a drag. In the new-task form, <kbd>Ctrl</kbd>+<kbd>Enter</kbd>
-			is Plan, which has the project's session weigh the idea without starting anything; <kbd>Enter</kbd> only
-			adds a line to the idea field, and starting at once takes an explicit click on the form's
-			<strong>Dispatch</strong>, with no shortcut. The form has no mode to pick: Plan and Dispatch make a code
-			task, or an ops task once its <strong>Ops target</strong> names a target (Plan then waits for the target to be
-			cleared); a chat task comes from the quick-add line's <code>*chat</code>.
+			ready for review is never approved sight unseen by a drag. In the new-task form, <strong>Start at</strong>
+			picks where the task starts: <strong>Draft</strong> (saved to the backlog, nothing starts),
+			<strong>Plan</strong> (the project's session drafts a plan you approve; disabled, with its reason, for an ops task
+			or a project without an ask session) or <strong>Run</strong> (the agent starts now). The button reads
+			<strong>Create</strong>, <strong>Create &amp; plan</strong> or <strong>Create &amp; run</strong>, and
+			<kbd>Ctrl</kbd>+<kbd>Enter</kbd> presses it; <kbd>Enter</kbd> only adds a line to the idea field. Its
+			<strong>Run settings</strong> line (kind, agent, effort, cores, memory, account), used by Run or as the plan's
+			defaults, opens the run settings with <strong>Change</strong>; Local and Auto merge are toggles beside it. The
+			form makes a code task, or an ops task once its kind is ops; a chat task comes from the quick-add line's
+			<code>*chat</code>.
 		</li>
 		<li>
 			<strong>Plan</strong>: a saved idea (a do task in the backlog, not archived, deleted or awaiting approval,
@@ -190,8 +194,8 @@
 	<h2 id="plan-now">{SECTIONS[4].title}</h2>
 	<p>
 		Not sure what a task takes yet? Write it as free text ("let's translate gordon to italian") and press
-		<kbd>Ctrl</kbd>+<kbd>Enter</kbd> on the quick-add line or in the new-task form (<strong>Plan</strong>, only in a
-		project with a chat lane). Gordon saves a do task in the backlog, the text as its description (its first line the
+		<kbd>Ctrl</kbd>+<kbd>Enter</kbd> on the quick-add line, or create it at <strong>Plan</strong> in the new-task form
+		(only in a project with a chat lane). Gordon saves a do task in the backlog, the text as its description (its first line the
 		title when you gave none), and asks the project's session for a plan: nothing starts. On the quick-add line,
 		<kbd>Enter</kbd> saves the task for later instead and <kbd>Shift</kbd>+<kbd>Enter</kbd> dispatches it.
 	</p>

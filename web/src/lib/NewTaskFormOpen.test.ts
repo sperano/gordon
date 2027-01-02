@@ -4,9 +4,8 @@ import { act, fireEvent, render, screen, within } from '@testing-library/svelte'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Outcome } from './commands';
 import NewTaskForm from './NewTaskForm.svelte';
-import { DISPATCH } from './inbox';
-import { emptyDraft, PLAN_NOW } from './newtask';
-import { fakeApi, keys, OPTIONS } from './newtask.fixture';
+import { emptyDraft } from './newtask';
+import { createAt, fakeApi, keys, OPTIONS } from './newtask.fixture';
 import { CREATE_POLL_LIMIT_MS, CREATE_POLL_MS } from './newtaskoutcome';
 
 beforeEach(() => {
@@ -51,18 +50,21 @@ function button(name: string): HTMLButtonElement {
 	return screen.getByRole<HTMLButtonElement>('button', { name });
 }
 
-/** Every kind of draft control: the idea, the project, attachments, a relation, an execution
- * setting and a flag. */
+/** Every kind of draft control: the idea, the project, attachments, a relation, a Start at
+ * card, the run settings' button and a flag. */
 function fields(): HTMLElement[] {
-	return ['Idea', 'Project', 'Attach files', 'Parent', 'Agent', 'Local'].map((l) => screen.getByLabelText(l));
+	return [
+		...['Idea', 'Project', 'Attach files', 'Parent', 'Run', 'Local'].map((l) => screen.getByLabelText(l)),
+		button('Change')
+	];
 }
 
-const ALL_LOCKED = [true, true, true, true, true, true];
+const ALL_LOCKED = [true, true, true, true, true, true, true];
 const NONE_LOCKED = ALL_LOCKED.map(() => false);
 
 async function save(text: string) {
 	await fireEvent.input(idea(), { target: { value: text } });
-	await fireEvent.click(button('Save for later'));
+	await createAt('draft');
 	await settle();
 }
 
@@ -83,7 +85,7 @@ describe('NewTaskForm opening the created task', () => {
 	it('takes no second save, by button or Ctrl+Enter, while the task is created', async () => {
 		const { api } = mount({ state: 'waiting' });
 		await save('Fix it');
-		expect(['Save for later', 'Plan', DISPATCH].map((n) => button(n).disabled)).toEqual([true, true, true]);
+		expect(button('Create').disabled).toBe(true);
 		await fireEvent.keyDown(idea(), { key: 'Enter', ctrlKey: true });
 		await settle();
 		expect(api.create).toHaveBeenCalledTimes(1);
@@ -142,7 +144,7 @@ describe('NewTaskForm opening the created task', () => {
 		await settle();
 		expect(api.create.mock.calls.map((c) => [c[1], c[2]])).toEqual([
 			['k1', false],
-			['k2', PLAN_NOW]
+			['k2', false]
 		]);
 	});
 
@@ -170,8 +172,8 @@ describe('NewTaskForm opening the created task', () => {
 		await settle(CREATE_POLL_LIMIT_MS + CREATE_POLL_MS);
 		expect(opened).toEqual([]);
 		expect(idea().value).toBe('');
-		expect(button('Save for later').disabled).toBe(true);
+		expect(button('Create').disabled).toBe(true);
 		await fireEvent.input(idea(), { target: { value: 'Fix that' } });
-		expect(button('Save for later').disabled).toBe(false);
+		expect(button('Create').disabled).toBe(false);
 	});
 });
