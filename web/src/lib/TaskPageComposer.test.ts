@@ -5,6 +5,7 @@ import { act, cleanup, fireEvent, render, screen, within } from '@testing-librar
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { DO_HINTS, type CommandsApi, type Receipt } from './commands';
 import { CHAT_HINT } from './composer';
+import { REVISE_SENT_REASON } from './stageactions';
 import type { PlanRevision } from './plan';
 import type { PlanningActivity } from './planning';
 import TaskPage from './TaskPage.svelte';
@@ -187,6 +188,102 @@ describe('TaskPage composer by stage', () => {
 		} finally {
 			vi.useRealTimers();
 		}
+	});
+
+	const approveButton = () => screen.getByRole<HTMLButtonElement>('button', { name: 'Approve & run' });
+	const keepButton = () => screen.getByRole<HTMLButtonElement>('button', { name: 'Keep for later' });
+
+	it('holds Approve and Keep, saying why, while a Revise sent waits for the worker', async () => {
+		setup(planProposed());
+		await settle();
+		expect(approveButton().disabled).toBe(false);
+		await ctrlShiftEnter('split it in two');
+		expect(approveButton().disabled).toBe(true);
+		expect(keepButton().disabled).toBe(true);
+		expect(approveButton().title).toBe(REVISE_SENT_REASON);
+		expect(document.querySelector('.stage .reasons')?.textContent).toBe(REVISE_SENT_REASON);
+	});
+
+	it('holds Approve and Keep while the Revise sent is still on its way to Gordon', async () => {
+		setup(planProposed(), { planNow: vi.fn(() => new Promise<Receipt>(() => {})) });
+		await settle();
+		await ctrlShiftEnter('split it in two');
+		expect(approveButton().disabled).toBe(true);
+		expect(keepButton().disabled).toBe(true);
+		expect(approveButton().title).toBe(REVISE_SENT_REASON);
+	});
+
+	it('gives Approve and Keep back once the Revise sent failed to reach Gordon', async () => {
+		setup(planProposed(), { planNow: vi.fn(async () => Promise.reject(new Error('HTTP 503'))) });
+		await settle();
+		await ctrlShiftEnter('split it in two');
+		expect(approveButton().disabled).toBe(false);
+		expect(keepButton().disabled).toBe(false);
+	});
+
+	it("holds Approve and Keep again for a second Revise once the first one's request moved on", async () => {
+		vi.useFakeTimers();
+		try {
+			const t = planProposed();
+			const outcome = vi.fn(async () => ({ state: 'recorded' as const }));
+			const { loadSide } = setup(t, { outcome }, { outcomePollMs: OUTCOME_POLL_MS });
+			await vi.advanceTimersByTimeAsync(0);
+			const { entries, truncated, ...side } = t;
+			void entries;
+			void truncated;
+			const moved = { ...planning('PLAN_READY', 0), updatedAt: '2026-12-28T00:05:00Z' };
+			loadSide.mockResolvedValue({ ...side, planning: moved });
+			for (const text of ['split it in two', 'and add a test']) {
+				await fireEvent.input(box(), { target: { value: text } });
+				await fireEvent.keyDown(box(), { key: 'Enter', ctrlKey: true, shiftKey: true });
+				await vi.advanceTimersByTimeAsync(0);
+				expect(approveButton().disabled).toBe(text === 'and add a test');
+				expect(keepButton().disabled).toBe(text === 'and add a test');
+				await vi.advanceTimersByTimeAsync(OUTCOME_POLL_MS);
+				expect(labels()).toEqual(['Note', 'Chat', 'Revise']);
+			}
+			expect(outcome).toHaveBeenCalledWith('1', 'k2');
+			expect(approveButton().disabled).toBe(true);
+			expect(keepButton().disabled).toBe(true);
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
+	it.each<[string, { state: 'recorded' } | { state: 'failed'; reason: string }, boolean]>([
+		['holds them once the worker recorded it, the planning request not yet moved on', { state: 'recorded' }, true],
+		['gives them back once the worker settles it as failed', { state: 'failed', reason: 'dead-lettered' }, false]
+	])('after a Revise, %s', async (_name, settled, held) => {
+		vi.useFakeTimers();
+		try {
+			const outcome = vi.fn(async () => settled);
+			setup(planProposed(), { outcome }, { outcomePollMs: OUTCOME_POLL_MS });
+			await vi.advanceTimersByTimeAsync(0);
+			await fireEvent.input(box(), { target: { value: 'split it in two' } });
+			await fireEvent.keyDown(box(), { key: 'Enter', ctrlKey: true, shiftKey: true });
+			await vi.advanceTimersByTimeAsync(OUTCOME_POLL_MS);
+			expect(outcome).toHaveBeenCalledWith('1', 'k1');
+			expect(approveButton().disabled).toBe(held);
+			expect(keepButton().disabled).toBe(held);
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
+	it('gives Approve and Keep back once the planning request moves on without revising the plan', async () => {
+		const t = planProposed();
+		const { loadSide } = setup(t);
+		await settle();
+		const { entries, truncated, ...side } = t;
+		void entries;
+		void truncated;
+		const moved = { ...planning('PLAN_READY', 0), updatedAt: '2026-12-28T00:05:00Z' };
+		// The side read again once the Revise is stored shows the request moved on.
+		loadSide.mockResolvedValue({ ...side, planning: moved });
+		await ctrlShiftEnter('split it in two');
+		expect(loadSide).toHaveBeenLastCalledWith('1');
+		expect(approveButton().disabled).toBe(false);
+		expect(approveButton().title).toBe('Approve revision 1 of the plan');
 	});
 
 	it('offers no Revise while the revision shown is being revised', async () => {

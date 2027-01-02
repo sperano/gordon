@@ -33,7 +33,6 @@
 		type StageAction
 	} from './stageactions';
 	import { kindOptions, sendSettings, taskLocks, taskSettings, type RunSettings, type RunSettingsOptions } from './runsettings';
-	import { lastRunKey } from './followrun';
 	import GlobalChatHeader from './GlobalChatHeader.svelte';
 	import ProjectChatHeader from './ProjectChatHeader.svelte';
 	import { SWITCH_POLL_MS, type GlobalChatApi } from './globalchat';
@@ -93,7 +92,7 @@
 		type RowCommandSpec
 	} from './commands';
 	import { APP_TITLE, CLOCK_MS } from './inbox';
-	import { planNowOffered } from './planning';
+	import { planNowOffered, planningStamp } from './planning';
 	import { MODE_SLOT, type ModeChoice } from './taskmode';
 	import { askFirstOffered, effortsOf, projectOptions, type NewTaskApi, type NewTaskProject, type RelationTask } from './newtask';
 	import { CREATED_NOTICE_MS } from './newtaskoutcome';
@@ -130,7 +129,7 @@
 		WAITING_POD_POLL_LIMIT_MS,
 		WAITING_POD_POLL_MS
 	} from './placeruns';
-	import { firstNewRun, itemKey, runKeys } from './followrun';
+	import { approvalEnded, firstNewRun, itemKey, lastRunKey, runKeys } from './followrun';
 	import { isChat, isGlobalChat, type Entry, type RunEventPage, type TaskSummary, type Thread, type ThreadSide } from './thread';
 	import { withoutRedundantCreationAsk } from './creationask';
 	import { withoutRedundantPlanNow } from './planningentries';
@@ -138,7 +137,7 @@
 	import { ThreadState, type Defer } from './threadstate.svelte';
 	import { loadHidePRNotices, saveHidePRNotices, shownItems } from './threadprefs';
 	import { localStore } from './theme';
-	import { planAwaitsDecision } from './plan';
+	import { planAwaitsDecision, type PlanRevision } from './plan';
 
 	interface Props {
 		id: string;
@@ -346,6 +345,17 @@
 			(i) => i.label === REVISE_LABEL && (i.state === 'sending' || (i.state === 'stored' && i.outcome.state === 'waiting'))
 		)
 	);
+	/** The planning request as it stood when the last Revise was sent: until it moves on, that Revise is not reflected yet. */
+	let planningAtRevise = $state<string | null>(null);
+	/** Whether the last Revise sent is on its way, waiting or recorded, and the planning request not yet seen to move on: Approve and Keep wait. */
+	const reviseAwaited = $derived.by(() => {
+		const last = tracked.filter((i) => i.slot === MESSAGE_SLOT && i.label === REVISE_LABEL).at(-1);
+		const live =
+			last !== undefined &&
+			(last.state === 'sending' ||
+				(last.state === 'stored' && (last.outcome.state === 'waiting' || last.outcome.state === 'recorded')));
+		return live && planningStamp(page?.side.planning) === planningAtRevise;
+	});
 	/** The stored commands nothing has decided yet, as a string: the poll restarts only when they change. */
 	const undecidedKeys = $derived(page ? outbox.undecided(page.entries).join('\n') : '');
 	const doHintText = $derived(page ? doHint(page.task.archived) : undefined);
@@ -496,6 +506,7 @@
 					pullRequests: page.side.pullRequests,
 					live: liveRun,
 					sent: startRecorded(sentCommands) || planNowRecorded(sentCommands),
+					revising: reviseAwaited,
 					openBlockers: page.task.openBlockers ?? 0
 				})
 			: { main: [], more: [] }
@@ -554,6 +565,7 @@
 	function sendMessage(api: CommandsApi, action: ComposerAction, text: string) {
 		if (action === 'REVISE') {
 			// The planning request it opens is read again, so Revise gives way to the revision awaited.
+			planningAtRevise = planningStamp(page?.side.planning);
 			void outbox
 				.send(MESSAGE_SLOT, REVISE_LABEL, text, (key) => api.planNow(id, key, text))
 				.then((stored) => {
@@ -635,6 +647,25 @@
 		}
 	}
 
+	/** Approves the revision shown with the picks made on it; a one-task plan's approval follows the run it starts, until the approval ends without one. */
+	function approve(api: CommandsApi, plan: PlanRevision) {
+		const follow = plan.shape === 'TASK';
+		if (follow) {
+			followNextRun(true);
+		}
+		// A start from the run settings meanwhile replaces this follow: it is not this approval's to end.
+		const mine = followFrom;
+		void outbox
+			.send(APPROVE_PLAN_SLOT, `Approve plan v${plan.revision}`, '', (key) =>
+				api.approvePlan(id, key, plan.revision, planApprovalChoices(plan, picksFor(planPicks, plan.revision)))
+			)
+			.then((sent) => {
+				if (follow && !sent && followFrom === mine) {
+					followFrom = null;
+				}
+			});
+	}
+
 	/** Does what a stepper action says: sends its command, or opens the run settings or the live run. */
 	function stageAction(api: CommandsApi, action: StageAction) {
 		const plan = shownPlan;
@@ -648,12 +679,7 @@
 				return;
 			case 'approve':
 				if (plan) {
-					if (plan.shape === 'TASK') {
-						followNextRun();
-					}
-					void outbox.send(APPROVE_PLAN_SLOT, `Approve plan v${plan.revision}`, '', (key) =>
-						api.approvePlan(id, key, plan.revision, planApprovalChoices(plan, picksFor(planPicks, plan.revision)))
-					);
+					approve(api, plan);
 				}
 				return;
 			case 'keepPlan':
@@ -894,10 +920,25 @@
 	/** The run blocks the thread held when the owner approved and started a one-task plan; null while not following. */
 	let followFrom = $state.raw<Set<string> | null>(null);
 
-	/** Follows the run the owner just started: the first new run block is scrolled into view. */
-	function followNextRun() {
+	/** Whether the follow under way is an approval's: it ends once the approval does without a run (approvalEnded). */
+	let followingApproval = $state(false);
+
+	/** Follows the run the owner just started (by approving a one-task plan, when approval): the first new run block is scrolled into view. */
+	function followNextRun(approval = false) {
 		followFrom = runKeys(items);
+		followingApproval = approval;
 	}
+
+	// An approval Gordon refused, failed or never answered starts no run to follow.
+	$effect(() => {
+		if (!followFrom || !followingApproval) {
+			return;
+		}
+		const sent = tracked.filter((i) => i.slot === APPROVE_PLAN_SLOT).at(-1);
+		if (sent?.state === 'stored' && approvalEnded(sent.outcome)) {
+			followFrom = null;
+		}
+	});
 
 	$effect(() => {
 		const from = followFrom;
@@ -1106,7 +1147,6 @@
 				{#snippet latest()}
 					{#if page}
 					<PlanPanel
-						{id}
 						status={page.task.status}
 						openBlockers={page.task.openBlockers ?? 0}
 						archived={page.task.archived}
@@ -1116,15 +1156,6 @@
 						coreChoices={page.side.coreChoices}
 						memoryChoices={page.side.memoryChoices}
 						project={planProject}
-						approvePlan={commands?.approvePlan}
-						keepPlan={commands?.keepPlan}
-						planNow={commands?.planNow}
-						onstart={followNextRun}
-						onstartended={() => (followFrom = null)}
-						outcome={commands ? (key) => commands.outcome(id, key) : undefined}
-						{newKey}
-						ondecided={() => page && void refreshSide(page)}
-						pollMs={relationPollMs}
 						inherited={{
 							agent: page.task.agent,
 							effort: page.task.effort,
