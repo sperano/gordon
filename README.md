@@ -1360,18 +1360,25 @@ labels, ntfy and auto-merge.
   The thread page ends with
   the reply box (`ReplyBox.svelte`, `composer.ts`: Note and Chat always,
   plus the stage's verb, Revise on a plan proposed or Send to agent on a
-  started task; Ctrl+Enter sends the verb, else Chat, and nothing when
-  the project has no chat lane and there is no verb) and
+  started task; Ctrl+Enter sends Chat, else the verb, and nothing when
+  the project has no chat lane and there is no verb; Ctrl+Shift+Enter
+  sends the verb) and
   the list of the commands sent (`CommandRow.svelte`, its results alone);
   the commands themselves sit in the header. A stage stepper under the
   title (`StageStepper.svelte`, `stage.ts`: Draft, Plan with the plan's
   `vN`, Run with `Run N · elapsed` while one is live, Review, then Done
   or Won't do, read from the task's status, planning, plan, approval,
-  runs and pull requests, nothing stored) carries the next step's
+  runs and pull requests, nothing stored; a reached Draft or Plan step
+  is a button opening, read only, the draft the plan replaced
+  (`DraftView.svelte`, `draft.ts`: the approval's original title and
+  description, else the task's own) or the approved revision's tab)
+  carries the next step's
   actions (`stageactions.ts`): Plan this task (disabled with its reason
   for an ops task or a project without an ask lane) and Skip to Run at
   Draft; Approve & run, and in More Keep plan for later, Compare
-  revisions (disabled until the plan pane), Run without the plan and
+  vN-1 ↔ vN (`PlanCompare.svelte`, `plancompare.ts`: the revision
+  shown beside the one before it, field by field; disabled, with its
+  reason, for a first revision), Run without the plan and
   Discard plan (`cancelPlanning`) at Plan; Live log and Stop run
   (`cancelTask`) at Run; the pull request links at Review; Run again
   at Run and Review for a task back in the backlog after a run; restart,

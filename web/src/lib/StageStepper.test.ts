@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from '@testing-library/svelte';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/svelte';
 import { describe, expect, it, vi } from 'vitest';
 import { ROW_COMMANDS, type RowCommandSpec } from './commands';
 import StageStepper from './StageStepper.svelte';
@@ -143,5 +143,34 @@ describe('StageStepper', () => {
 		expect(re.getAttribute('title')).toBe('Sending…');
 		await fireEvent.click(re);
 		expect(onaction).not.toHaveBeenCalled();
+	});
+
+	it('opens a reached Draft or Plan step, and no other step', async () => {
+		const steps: Step[] = [
+			{ stage: 'DRAFT', label: 'Draft', state: 'done', detail: '', tone: 'accent' },
+			{ stage: 'PLAN', label: 'Plan · v1 ✓', state: 'done', detail: '', tone: 'accent' },
+			{ stage: 'RUN', label: 'Run 1', state: 'current', detail: '', tone: 'accent' },
+			{ stage: 'REVIEW', label: 'Review', state: 'upcoming', detail: '', tone: 'accent' },
+			{ stage: 'DONE', label: 'Done', state: 'upcoming', detail: '', tone: 'accent' }
+		];
+		const onstep = vi.fn();
+		render(StageStepper, { steps, actions: { main: [], more: [] }, onaction: vi.fn(), onstep });
+		const list = screen.getByRole('list', { name: 'Stages' });
+		expect(within(list).getAllByRole('button').map((b) => b.textContent?.trim())).toEqual(['Draft', 'Plan · v1 ✓']);
+		const plan = within(list).getByRole('button', { name: 'Plan · v1 ✓' });
+		expect(plan.getAttribute('title')).toBe('Read it (read only)');
+		await fireEvent.click(plan);
+		await fireEvent.click(within(list).getByRole('button', { name: 'Draft' }));
+		expect(onstep.mock.calls).toEqual([['PLAN'], ['DRAFT']]);
+	});
+
+	it('leaves a skipped Plan step, and every step without onstep, as text', () => {
+		const onstep = vi.fn();
+		render(StageStepper, { steps: STEPS, actions: { main: [], more: [] }, onaction: vi.fn(), onstep });
+		const list = screen.getByRole('list', { name: 'Stages' });
+		expect(within(list).getAllByRole('button').map((b) => b.textContent?.trim())).toEqual(['Draft']);
+		cleanup();
+		setup({ main: [], more: [] });
+		expect(within(screen.getByRole('list', { name: 'Stages' })).queryAllByRole('button')).toEqual([]);
 	});
 });

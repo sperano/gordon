@@ -143,8 +143,9 @@
 		</dd>
 	</dl>
 	<p>
-		<kbd>Ctrl</kbd>+<kbd>Enter</kbd> sends with Revise or Send to agent when the box shows one, else with Chat (in a project with a chat lane). Paste,
-		drop or attach files to attach them to the task.
+		<kbd>Ctrl</kbd>+<kbd>Enter</kbd> sends with Chat (the filled button), or, in a project without a chat lane, with Revise
+		or Send to agent when the box shows one. <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Enter</kbd> sends with Revise or Send
+		to agent; <kbd>Shift</kbd>+<kbd>Enter</kbd> alone is a new line. Paste, drop or attach files to attach them to the task.
 	</p>
 	<p>
 		A message still waiting for its run can be taken back. Typing <code>#</code> at the start of a word opens the
@@ -271,6 +272,7 @@
 				<td>Move along the rows of the inbox and the list; <kbd>Enter</kbd> opens one</td>
 			</tr>
 			<tr><td><kbd>Ctrl</kbd>/<kbd>Cmd</kbd>+<kbd>Enter</kbd></td><td>Send a reply, a chat message or a description</td></tr>
+			<tr><td><kbd>Ctrl</kbd>/<kbd>Cmd</kbd>+<kbd>Shift</kbd>+<kbd>Enter</kbd></td><td>Send the reply box's Revise or Send to agent</td></tr>
 			<tr><td><kbd>Escape</kbd></td><td>Close a dialog</td></tr>
 		</tbody>
 	</table>

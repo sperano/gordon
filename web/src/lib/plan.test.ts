@@ -160,6 +160,19 @@ describe('planRefusalText', () => {
 		expect(planRefusalText(o)).toBe('Plan changed; review the latest version.');
 	});
 
+	it('reads plan-approved and in-progress as their own sentences', () => {
+		expect(planRefusalText({ state: 'refused', unchanged: true, reason: 'plan-approved' })).toBe(
+			'Already approved: this revision of the plan was approved before.'
+		);
+		expect(planRefusalText({ state: 'refused', unchanged: false, reason: 'in-progress' })).toBe(
+			'In progress: the task has started, so its plan can no longer be approved.'
+		);
+	});
+
+	it('reads a reason named like an object property as the generic refusal text', () => {
+		expect(planRefusalText({ state: 'refused', unchanged: false, reason: 'toString' })).toBe('refused: toString');
+	});
+
 	it('reads any other refusal as the generic refusal text', () => {
 		const o: Outcome = { state: 'refused', unchanged: false, reason: 'task-done' };
 		expect(planRefusalText(o)).toBe('refused: task-done');

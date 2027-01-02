@@ -2,7 +2,8 @@
 	// The commands no model answers, one click each: only those that apply
 	// to the task as shown. A command hard to undo asks first; Dispatch sends
 	// at once. Each one's result shows in the row for a while: sent, done,
-	// or why Gordon refused it. Plan (a saved idea's, before Dispatch) asks
+	// or why Gordon refused it (a plan command's refusal in its own words:
+	// planRefusalText). Plan (a saved idea's, before Dispatch) asks
 	// for a plan, starting nothing. Dispatch, highlighted, sends what the
 	// board's drag to running would. The agent select changes the agent (the
 	// model) the task's next runs take, the mode select between do and an
@@ -27,6 +28,8 @@
 		type RowCommandSpec
 	} from './commands';
 	import type { Tracked } from './outbox.svelte';
+	import { planRefusalText } from './plan';
+	import { PLAN_SLOTS } from './stageactions';
 	import ResourceSelects from './ResourceSelects.svelte';
 	import AccountSelect from './AccountSelect.svelte';
 
@@ -297,7 +300,7 @@
 							<span class="chip" role="status">{UNKNOWN_OUTCOME_TEXT}</span>
 						{:else}
 							<span class="chip {item.outcome.state === 'refused' && item.outcome.unchanged ? '' : 'danger'}" role="alert"
-								>{notDoneText(item.outcome)}</span
+								>{PLAN_SLOTS.includes(item.slot) ? planRefusalText(item.outcome) : notDoneText(item.outcome)}</span
 							>
 						{/if}
 					</li>

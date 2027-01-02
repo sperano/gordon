@@ -1,6 +1,17 @@
 import { describe, expect, it } from 'vitest';
 import type { PlanningState } from './planning';
-import { elapsedLabel, firstOpenBlocker, liveTaskRun, stageOf, stageSteps, taskRuns, type StageFacts } from './stage';
+import {
+	elapsedLabel,
+	firstOpenBlocker,
+	liveTaskRun,
+	stageOf,
+	stageSteps,
+	stepViewable,
+	taskRuns,
+	type Stage,
+	type StageFacts,
+	type StepState
+} from './stage';
 import type { TaskStatus } from './thread';
 
 const NOW = Date.parse('2027-01-02T10:12:00Z');
@@ -245,5 +256,17 @@ describe('firstOpenBlocker', () => {
 	it('is undefined when every blocker is settled, or there is none', () => {
 		expect(firstOpenBlocker([task('3', 'DONE')])).toBeUndefined();
 		expect(firstOpenBlocker([])).toBeUndefined();
+	});
+});
+
+describe('stepViewable', () => {
+	const STAGES: Stage[] = ['DRAFT', 'PLAN', 'RUN', 'REVIEW', 'DONE', 'WONT_DO'];
+	const STATES: StepState[] = ['done', 'skipped', 'current', 'upcoming'];
+
+	it('opens only a Draft or Plan step that happened', () => {
+		const viewable = STAGES.flatMap((stage) =>
+			STATES.filter((state) => stepViewable({ stage, state })).map((state) => `${stage}:${state}`)
+		);
+		expect(viewable).toEqual(['DRAFT:done', 'PLAN:done']);
 	});
 });

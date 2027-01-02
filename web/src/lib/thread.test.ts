@@ -54,6 +54,8 @@ const PLAN: PlanRevision = {
 	keptAt: null
 };
 
+const PLAN_V2: PlanRevision = { ...PLAN, revision: 2, title: 'Second take' };
+
 const PLAN_APPROVAL: PlanApproval = {
 	revision: 1,
 	approvedAt: '2026-12-06T12:05:00Z',
@@ -142,7 +144,8 @@ describe('loadThread', () => {
 				proposals: [{ id: '5', title: 'P5', mode: 'DO', state: 'PROPOSED', task: null, blockedBy: [], outcome: null }],
 				wake: { id: '6', members: ['5'] }
 			},
-			plan: PLAN,
+			plan: PLAN_V2,
+			planRevisions: [PLAN, PLAN_V2],
 			planApproval: PLAN_APPROVAL,
 			planning: PLANNING
 		});
@@ -168,6 +171,7 @@ describe('loadThread', () => {
 			expect(q).toContain('accountChoices { name default }');
 			expect(q).toContain('runs { name family agent account state phase restartable');
 			expect(q).toContain(PLANNING_FIELDS);
+			expect(q).toContain('planRevisions {\n      revision title brief');
 		}
 		for (const q of [TASK_QUERY, TRANSCRIPT_QUERY]) {
 			expect(q).toContain('entries { id at source kind author reviewer detail ref body key }');
@@ -236,7 +240,8 @@ describe('loadSide', () => {
 		const coreChoices = [{ name: 'cores-2', cores: 2, default: false }];
 		const memoryChoices = [{ name: '8Gi', memory: '8Gi', default: true }];
 		const accountChoices = [{ name: 'primary', default: true }, { name: 'secondary', default: false }];
-		const plan = PLAN;
+		const plan = PLAN_V2;
+		const planRevisions = [PLAN, PLAN_V2];
 		const planApproval = PLAN_APPROVAL;
 		const planning = PLANNING;
 		const side = {
@@ -254,6 +259,7 @@ describe('loadSide', () => {
 			memoryChoices,
 			accountChoices,
 			plan,
+			planRevisions,
 			planApproval,
 			planning
 		};

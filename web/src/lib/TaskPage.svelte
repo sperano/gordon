@@ -14,14 +14,14 @@
 	// everything else a project's task has (a project chat keeps the
 	// proposals its asks filed, for the owner's go), and opens scrolled to
 	// its end: the latest message and the reply box.
-	import { onMount, tick } from 'svelte';
+	import { onMount, tick, untrack } from 'svelte';
 	import BranchDialog from './BranchDialog.svelte';
 	import { branchesOf, branchKey, type SentBranch } from './branch';
 	import CommandRow from './CommandRow.svelte';
 	import RunSettingsPanel from './RunSettingsPanel.svelte';
 	import StageStepper from './StageStepper.svelte';
 	import TaskMenu from './TaskMenu.svelte';
-	import { firstOpenBlocker, liveTaskRun, stageOf, stageSteps, type StageFacts } from './stage';
+	import { firstOpenBlocker, liveTaskRun, stageOf, stageSteps, type Stage, type StageFacts } from './stage';
 	import { composerVerb, reviseHint, revisable, type ComposerAction } from './composer';
 	import {
 		APPROVE_PLAN_SLOT,
@@ -45,7 +45,11 @@
 	import RunBlock from './RunBlock.svelte';
 	import WaitingRun from './WaitingRun.svelte';
 	import TaskHeader from './TaskHeader.svelte';
+	import PlanPane from './PlanPane.svelte';
 	import PlanPanel from './PlanPanel.svelte';
+	import { defaultView, settlePane, shownRevision, stepView, THREAD_VIEW, type PaneState, type PaneView } from './plantabs';
+	import { draftOf } from './draft';
+	import DraftView from './DraftView.svelte';
 	import { NO_PICKS, picksFor, planApprovalChoices, type RevisionPicks } from './planpicks';
 	import PlanningPanel from './PlanningPanel.svelte';
 	import TaskProposals from './TaskProposals.svelte';
@@ -406,6 +410,38 @@
 	/** The owner's picks over the plan's choices, made in its panel: sent with either approve (PlanPanel's, the stepper's). */
 	let planPicks = $state<RevisionPicks | null>(null);
 	const currentPlanPicks = $derived(page?.side.plan ? picksFor(planPicks, page.side.plan.revision) : NO_PICKS);
+	/** The plan's revisions the pane's tabs name: the side's, or the latest alone should none be listed. */
+	const planRevisions = $derived(
+		page ? (page.side.planRevisions.length > 0 ? page.side.planRevisions : page.side.plan ? [page.side.plan] : []) : []
+	);
+	/** The main pane's view as last settled (plantabs.ts): the owner's choice of tab while the latest revision stays. */
+	let paneStored = $state<PaneState | null>(null);
+	const pane = $derived(
+		page
+			? settlePane(paneStored, planRevisions, defaultView(page.side.plan, page.side.planApproval, page.task.archived))
+			: { latest: 0, view: THREAD_VIEW }
+	);
+	$effect(() => {
+		// Settle the default once per latest revision, so a decision made in its tab does not take the tab away.
+		const settled = pane;
+		if (untrack(() => paneStored) !== settled) {
+			paneStored = settled;
+		}
+	});
+	/** The plan revision the pane shows, which the stepper's plan actions act on: the latest under the thread tab. */
+	const shownPlan = $derived(planRevisions.find((r) => r.revision === shownRevision(pane)) ?? page?.side.plan ?? null);
+
+	function showPane(view: PaneView) {
+		paneStored = { latest: pane.latest, view };
+	}
+
+	/** Opens a reached Draft or Plan step to read, in the main pane. */
+	function openStep(stage: Stage) {
+		const view = page && stepView(stage, planRevisions, page.side.planApproval);
+		if (view) {
+			showPane(view);
+		}
+	}
 	const moveChoices = $derived(
 		page ? moveTargets(page.task.status, page.task.archived, page.side.moveProjects, page.side.runs) : []
 	);
@@ -452,6 +488,7 @@
 					planning: page.side.planning,
 					plan: page.side.plan,
 					approval: page.side.planApproval,
+					shown: shownPlan?.revision,
 					commands: applicable,
 					askLane: planOptions ? askFirstOffered(planProject) : undefined,
 					pullRequests: page.side.pullRequests,
@@ -598,7 +635,7 @@
 
 	/** Does what a stepper action says: sends its command, or opens the run settings or the live run. */
 	function stageAction(api: CommandsApi, action: StageAction) {
-		const plan = page?.side.plan;
+		const plan = shownPlan;
 		switch (action.kind) {
 			case 'plan':
 				void sendCommand(api, PLAN_NOW_COMMAND);
@@ -613,13 +650,18 @@
 						followNextRun();
 					}
 					void outbox.send(APPROVE_PLAN_SLOT, `Approve plan v${plan.revision}`, '', (key) =>
-						api.approvePlan(id, key, plan.revision, planApprovalChoices(plan, currentPlanPicks))
+						api.approvePlan(id, key, plan.revision, planApprovalChoices(plan, picksFor(planPicks, plan.revision)))
 					);
 				}
 				return;
 			case 'keepPlan':
 				if (plan) {
 					void outbox.send(KEEP_PLAN_SLOT, 'Keep plan for later', '', (key) => api.keepPlan(id, key, plan.revision));
+				}
+				return;
+			case 'compare':
+				if (plan) {
+					showPane({ kind: 'compare', revision: plan.revision });
 				}
 				return;
 			case 'discardPlan':
@@ -867,8 +909,9 @@
 		}
 	});
 
-	/** Scrolls the thread's item under key into view once it is drawn. */
+	/** Scrolls the thread's item under key into view once it is drawn, opening the Thread tab first. */
 	async function scrollToItem(key: string) {
+		untrack(() => pane.view.kind !== 'thread' && showPane(THREAD_VIEW));
 		await tick();
 		const li = [...(entriesList?.children ?? [])].find((el) => el instanceof HTMLElement && el.dataset.item === key);
 		li?.scrollIntoView({ block: 'start' });
@@ -931,6 +974,7 @@
 			actions={commands ? actions : { main: [], more: [] }}
 			busy={actionsBusy}
 			onaction={(action) => commands && stageAction(commands, action)}
+			onstep={openStep}
 		/>
 		{#if commands && nextRunEditable && !settingsFor}
 			<button type="button" class="link-button" onclick={() => openSettings('next')}>Edit next run</button>
@@ -1048,35 +1092,59 @@
 				ondecided={() => page && void refreshSide(page)}
 				pollMs={relationPollMs}
 			/>
-			<PlanPanel
-				{id}
-				status={page.task.status}
-				openBlockers={page.task.openBlockers ?? 0}
-				archived={page.task.archived}
-				plan={page.side.plan}
+			<PlanPane
+				revisions={planRevisions}
 				approval={page.side.planApproval}
-				planning={page.side.planning}
+				view={pane.view}
+				onview={showPane}
 				coreChoices={page.side.coreChoices}
 				memoryChoices={page.side.memoryChoices}
 				project={planProject}
-				approvePlan={commands?.approvePlan}
-				keepPlan={commands?.keepPlan}
-				planNow={commands?.planNow}
-				onstart={followNextRun}
-				onstartended={() => (followFrom = null)}
-				outcome={commands ? (key) => commands.outcome(id, key) : undefined}
-				{newKey}
-				ondecided={() => page && void refreshSide(page)}
-				pollMs={relationPollMs}
-				inherited={{
-					agent: page.task.agent,
-					effort: page.task.effort,
-					cores: page.task.cores ?? null,
-					memory: page.task.memory ?? null
-				}}
-				picks={currentPlanPicks}
-				onpick={(choices) => page?.side.plan && (planPicks = { revision: page.side.plan.revision, choices })}
-			/>
+			>
+				{#snippet latest()}
+					{#if page}
+					<PlanPanel
+						{id}
+						status={page.task.status}
+						openBlockers={page.task.openBlockers ?? 0}
+						archived={page.task.archived}
+						plan={page.side.plan}
+						approval={page.side.planApproval}
+						planning={page.side.planning}
+						coreChoices={page.side.coreChoices}
+						memoryChoices={page.side.memoryChoices}
+						project={planProject}
+						approvePlan={commands?.approvePlan}
+						keepPlan={commands?.keepPlan}
+						planNow={commands?.planNow}
+						onstart={followNextRun}
+						onstartended={() => (followFrom = null)}
+						outcome={commands ? (key) => commands.outcome(id, key) : undefined}
+						{newKey}
+						ondecided={() => page && void refreshSide(page)}
+						pollMs={relationPollMs}
+						inherited={{
+							agent: page.task.agent,
+							effort: page.task.effort,
+							cores: page.task.cores ?? null,
+							memory: page.task.memory ?? null
+						}}
+						picks={currentPlanPicks}
+						onpick={(choices) => page?.side.plan && (planPicks = { revision: page.side.plan.revision, choices })}
+					/>
+					{/if}
+				{/snippet}
+			</PlanPane>
+			{#if pane.view.kind === 'draft'}
+				<DraftView
+					draft={draftOf(
+						{ title: page.task.title, description: page.side.description, format: page.side.descriptionFormat },
+						page.side.planApproval
+					)}
+					attachments={page.side.attachments}
+					onclose={() => showPane(THREAD_VIEW)}
+				/>
+			{/if}
 			<TaskProposals
 				{id}
 				ownProposal={page.side.ownProposal}
@@ -1115,6 +1183,7 @@
 			{#if page.truncated}
 				<p class="notice" role="note">The transcript is longer than this page reads: its oldest entries are shown.</p>
 			{/if}
+			<div class="thread-pane" hidden={pane.view.kind !== 'thread'}>
 			<label class="filter">
 				<input
 					type="checkbox"
@@ -1158,6 +1227,7 @@
 					<li><ThreadEntry entry={draftEntry(d)} now={clock} streaming {images} /></li>
 				{/each}
 			</ol>
+			</div>
 			{#if commands}
 				{@const api = commands}
 				<ReplyBox

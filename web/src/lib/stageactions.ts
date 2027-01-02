@@ -54,6 +54,8 @@ export interface ActionFacts {
 	planning: Pick<PlanningActivity, 'state'> | null | undefined;
 	plan: Pick<PlanRevision, 'revision' | 'shape' | 'keptAt'> | null;
 	approval: Pick<PlanApproval, 'revision'> | null;
+	/** The plan revision the page shows (plantabs.ts shownRevision), which Approve, Keep and Compare act on; undefined: the latest (plan's). */
+	shown?: number;
 	/** The page's row commands (commands.ts pageCommands): what Gordon would accept now. */
 	commands: RowCommandSpec[];
 	/** Whether the project has an ask lane; undefined while its options are not read. */
@@ -83,8 +85,13 @@ export const PLAN_REASONS = {
 /** Why Compare revisions is disabled. */
 export const COMPARE_REASONS = {
 	single: 'Only one revision so far.',
-	later: 'Comparing revisions side by side comes with the plan pane.'
+	first: 'The first revision has nothing before it: compare a later one from its tab.'
 } as const;
+
+/** Why Approve or Keep is disabled on an older revision shown: a later one replaced it, and Gordon would refuse it (plan-changed). */
+export function planChangedReason(latest: number): string {
+	return `Plan changed: v${latest} replaced this revision. Open the Plan v${latest} tab to decide it.`;
+}
 
 /** The row commands the stepper's own buttons or the Task menu send; the others that apply go in the stage's More menu. */
 const PLACED: RowCommand[] = [START_SLOT, PLAN_NOW_SLOT, 'cancelTask', 'completeTask', 'closeTask', 'deleteTask'];
@@ -183,28 +190,49 @@ function decidable(f: ActionFacts): boolean {
 	return planAwaitsDecision(f.plan, f.approval) && !(f.planning && planningCancellable(f.planning.state));
 }
 
+/** Why Compare is disabled for the revision shown, when the latest is latest; undefined when it has one before it. */
+function compareReason(shown: number, latest: number): string | undefined {
+	if (shown > 1) {
+		return undefined;
+	}
+	return latest > 1 ? COMPARE_REASONS.first : COMPARE_REASONS.single;
+}
+
+/** The Compare item for the revision shown: it with the one before it. */
+function compareAction(shown: number, latest: number): StageAction {
+	return {
+		kind: 'compare',
+		label: shown > 1 ? `Compare v${shown - 1} ↔ v${shown}` : 'Compare revisions',
+		hint: `Compare revision ${shown} of the plan with the one before it`,
+		disabled: compareReason(shown, latest)
+	};
+}
+
 function planStage(f: ActionFacts): StageActions {
 	const start = !!has(f.commands, START_SLOT);
 	if (!f.plan || !decidable(f)) {
 		return { main: start ? [startAction(f, SKIP_TO_RUN)] : [], more: answered(f) ? [DISCARD_PLAN] : [] };
 	}
 	const plan = f.plan;
+	const shown = f.shown ?? plan.revision;
+	const stale = shown !== plan.revision ? planChangedReason(plan.revision) : undefined;
 	const approve: StageAction = {
 		kind: 'approve',
 		label: plan.shape === 'CHILDREN' ? 'Approve & queue subtasks' : 'Approve & run',
-		hint: `Approve revision ${plan.revision} of the plan`,
-		primary: true
+		hint: `Approve revision ${shown} of the plan`,
+		primary: true,
+		disabled: stale
 	};
 	const more: StageAction[] = [];
 	if (answered(f) && plan.keptAt === null) {
-		more.push({ kind: 'keepPlan', label: 'Keep plan for later', hint: 'Keep the plan undecided: the task goes back to the backlog' });
+		more.push({
+			kind: 'keepPlan',
+			label: 'Keep plan for later',
+			hint: `Keep revision ${shown} undecided: the task goes back to the backlog`,
+			disabled: stale
+		});
 	}
-	more.push({
-		kind: 'compare',
-		label: plan.revision > 1 ? `Compare v${plan.revision - 1} ↔ v${plan.revision}` : 'Compare revisions',
-		hint: 'Compare the plan with its previous revision',
-		disabled: plan.revision > 1 ? COMPARE_REASONS.later : COMPARE_REASONS.single
-	});
+	more.push(compareAction(shown, plan.revision));
 	if (start) {
 		more.push(RUN_WITHOUT_PLAN);
 	}
@@ -261,7 +289,9 @@ function leftovers(commands: RowCommandSpec[], stage: Stage): StageAction[] {
  * (disabled with its reason where Gordon would refuse it) and Skip to
  * Run; at Plan, Approve with Keep for later, Compare revisions, Run
  * without the plan and Discard in More while the plan awaits the
- * owner's decision, else Skip to Run; at Run, Live log and Stop run
+ * owner's decision, each acting on the revision shown (Approve and Keep
+ * disabled on an older one, which a later revision replaced), else Skip
+ * to Run; at Run, Live log and Stop run
  * (Cancel start for a queued one); at Review, the pull request links;
  * at Run and Review, Run again too when the task can be started again
  * (back in the backlog after a run), each a Start when unblocked while an
@@ -298,6 +328,9 @@ export function stageActions(f: ActionFacts): StageActions {
 export const APPROVE_PLAN_SLOT = 'approvePlan';
 export const KEEP_PLAN_SLOT = 'keepPlan';
 export const DISCARD_PLAN_SLOT = 'cancelPlanning';
+
+/** The slots whose refusals read as a plan command's (plan.ts planRefusalText): plan changed, already approved, in progress. */
+export const PLAN_SLOTS: readonly string[] = [APPROVE_PLAN_SLOT, KEEP_PLAN_SLOT];
 
 /** The outbox slot an action's command is sent under, so its button waits while it is on its way; undefined for one that sends nothing (a link, Live log, Skip to Run, which opens the run settings). */
 export function actionSlot(a: StageAction): string | undefined {
