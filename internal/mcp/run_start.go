@@ -12,18 +12,19 @@ import (
 )
 
 // runStartTaskIDProperty is a run's start_task task_id: required, a task
-// directly related to the token's own task (the tasks it filed among
-// them), never the own task itself.
+// the token's own task filed (create_task) or a subtask of it
+// (runStartable), never the own task itself.
 var runStartTaskIDProperty = map[string]any{"type": "integer", "minimum": 1,
-	"description": "Gordon id of the task to start: one directly related to your task (a task you filed with " +
-		"create_task, a subtask of yours the owner approved), never your own task."}
+	"description": "Gordon id of the task to start: a task your task's runs filed with create_task, or a " +
+		"subtask of your task, never your own task."}
 
 // runStartTool is a task token's start_task: the owner's Start command,
 // sent by the run when the owner's message asks it to start a task.
 var runStartTool = writeTool(ToolStartTask, "Start task", "Start a task the owner's message asks you to "+
-	"start, typically one you just filed (create_task) or a subtask of yours the owner approved: send it only "+
-	"when the owner asks for that start, never on your own initiative. task_id must name a task directly "+
-	"related to yours, never your own task. agent is assigned when the task has none. Gordon decides it as the "+
+	"start, one you filed (create_task) or a subtask of yours the owner approved: send it only "+
+	"when the owner asks for that start, never on your own initiative. task_id must name a task your task's "+
+	"runs filed with create_task or a subtask of your task: its parent, the tasks it blocks or is blocked by "+
+	"and any other related task are refused, and so is your own task. agent is assigned when the task has none. Gordon decides it as the "+
 	"owner's Start from the task's fresh state, with the same refusals and limits: a done task (task-done), one "+
 	"already started (in-progress), one whose project's start rules refuse it, and an agent's subtask the "+
 	"owner has not approved (proposal-not-approved: only the owner's go approves a proposal) are refused; one "+
@@ -40,6 +41,12 @@ var runToolList = append(slices.Clone(toolList), runStartTool)
 // running already.
 const errStartOwnTask = "start_task starts another task, never your own: yours is already running"
 
+// errStartUnfiled refuses a run's start of a related task its task
+// neither filed nor has as a subtask: its parent, a blocker, a task it
+// blocks, a task someone else filed.
+const errStartUnfiled = "task %d is neither a task your task filed (create_task) nor a subtask of it: " +
+	"start_task starts only those"
+
 // runRunners are a task token's tools: runners and start_task.
 func (s *Server) runRunners() map[string]runner {
 	all := s.runners()
@@ -48,8 +55,8 @@ func (s *Server) runRunners() map[string]runner {
 }
 
 // runStartTask sends the owner's Start command on the task task_id
-// names, in the token's scope (directly related to its own task, never
-// the own task), as an ask's row attributed to the run's agent
+// names, one the token's own task filed or a subtask of it
+// (runStartable), never the own task, as an ask's row attributed to the run's agent
 // (runAgent), so Gordon decides it as the owner's Start and its
 // transcript names the run, not the owner.
 func (s *Server) runStartTask(ctx context.Context, own int64, raw json.RawMessage) (any, *toolError) {
@@ -74,8 +81,31 @@ func (s *Server) runStartTask(ctx context.Context, own int64, raw json.RawMessag
 	if terr != nil {
 		return nil, terr
 	}
+	if terr := s.runStartable(ctx, own, t); terr != nil {
+		return nil, terr
+	}
 	return s.sendForOwnerTo(withAsker(ctx, agent), ToolStartTask, t, a.writeArgs,
 		event.Command{Name: event.CommandStart, Agent: a.Agent})
+}
+
+// runStartable refuses t, a task related to task own, unless it is a
+// subtask of own or a task own's agents filed (create_task): a run
+// starts only the work it split off or filed, never its parent, its
+// blockers or another related task on its own say.
+func (s *Server) runStartable(ctx context.Context, own int64, t scoped) *toolError {
+	if t.Kind == store.RelatedSubtask {
+		return nil
+	}
+	key, err := s.reads.Store.TaskCreateKey(ctx, t.ID)
+	switch {
+	case errors.Is(err, store.ErrNoTask):
+		return fail(ResultNotFound, errTaskNotFound, t.ID)
+	case err != nil:
+		return s.unavailable("task row", err)
+	case store.FiledByAgentsOf(key, ToolCreateTask, own):
+		return nil
+	}
+	return fail(ResultRefused, errStartUnfiled, t.ID)
 }
 
 // runAgent is the agent a run of task own is recorded as: the task's

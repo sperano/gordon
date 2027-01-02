@@ -277,8 +277,8 @@ func TestTaskTokenInitializeGivesItsInstructions(t *testing.T) {
 		"title, description, agent, effort or priority (only the fields you give); get_task and " +
 		"list_subtasks read the priority, and create_task, create_subtask and create_subtasks take one. " +
 		"create_task files a standalone task, in any configured project, related to " +
-		"yours and left in its backlog for the owner; start_task starts it (or another task related to yours, never " +
-		"your own) only when the owner's message asks for that start, recorded under your agent's name, and Gordon " +
+		"yours and left in its backlog for the owner; start_task starts it (or a subtask of yours; never your " +
+		"own task, its parent or its blockers) only when the owner's message asks for that start, recorded under your agent's name, and Gordon " +
 		"decides it as the owner's Start (an agent's subtask the owner has not approved is refused). When it must " +
 		"wait for your task (your pull request merged), " +
 		"pass relation blocked_by so Gordon never starts it before; when it waits for other tasks, list them in " +

@@ -721,9 +721,10 @@ labels, ntfy and auto-merge.
   actions; not of a run's `create_task`, whose request is keyed by its
   project, not a task.
   A task token also gets `start_task` (`run_start.go`): the owner's
-  Start on a task directly related to its own (one its run filed, an
-  approved subtask), never its own, sent only when the owner's message
-  asks for that start. It is stored as an ask's row attributed to the
+  Start on a task its own task's runs filed with `create_task` (its
+  create key names the task, `store.FiledByAgentsOf`) or a subtask of
+  its own, never its own, its parent, its blockers or another related
+  task, sent only when the owner's message asks for that start. It is stored as an ask's row attributed to the
   task's agent, so Gordon decides it as the owner's Start (same
   refusals, limits and deferrals) and the transcript names the agent.
   `create_task`'s `blocked_by` and `blocking` (`create_task_deps.go`)

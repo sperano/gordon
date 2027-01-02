@@ -2,7 +2,9 @@ package mcp
 
 import (
 	"errors"
+	"fmt"
 	"reflect"
+	"strings"
 	"testing"
 
 	"github.com/sperano/gordon/internal/event"
@@ -14,15 +16,92 @@ import (
 var filedRow = store.TaskRow{ID: 13, Project: "gordon", Title: "Follow-up", Status: store.StatusBacklog,
 	Mode: store.ModeDo}
 
+// filedKey is the create key of a task the agents of task filer filed
+// with create_task under request id r1, in project 3.
+func filedKey(filer int64) string {
+	return store.CreateKey(store.CreateTask, "3/"+store.AgentFiledTaskKey(ToolCreateTask, filer, "r1"))
+}
+
 // runStartFixture is the fixture with an inbox, its task token a run's,
-// and task 13 filed by that run.
+// and task 13 filed by that run; task 9 is the own task's subtask and 8
+// its parent (newFixture).
 func runStartFixture(t *testing.T) (*fixture, *fakeCommands) {
 	t.Helper()
 	f, cmds := withCommands(t)
 	f.store.rows[13] = filedRow
 	f.store.relations[ownTask] = append(f.store.relations[ownTask],
 		store.RelatedTask{Kind: store.RelatedRelated, ID: 13, Row: filedRow})
+	f.store.createKeys = map[int64]string{13: filedKey(ownTask)}
 	return f, cmds
+}
+
+// relate adds task id, with create key key, to the own task's
+// relations as kind.
+func relate(f *fixture, id int64, kind store.RelatedKind, key string) {
+	row := filedRow
+	row.ID = id
+	f.store.rows[id] = row
+	f.store.relations[ownTask] = append(f.store.relations[ownTask], store.RelatedTask{Kind: kind, ID: id, Row: row})
+	f.store.createKeys[id] = key
+}
+
+// TestRunStartToolDescription: the run's start_task tells the model to
+// start only on the owner's ask, and which tasks it may start.
+func TestRunStartToolDescription(t *testing.T) {
+	d := toolNamed(runToolList, ToolStartTask).Description
+	for _, want := range []string{
+		"send it only when the owner asks for that start, never on your own initiative",
+		"task_id must name a task your task's runs filed with create_task or a subtask of your task",
+		archivedNote,
+	} {
+		if !strings.Contains(d, want) {
+			t.Errorf("description %q lacks %q", d, want)
+		}
+	}
+}
+
+// TestRunStartTaskStartsAnyTaskItFiled: a task the own task filed is
+// started whatever its relation (here one it blocks).
+func TestRunStartTaskStartsAnyTaskItFiled(t *testing.T) {
+	f, cmds := runStartFixture(t)
+	relate(f, 14, store.RelatedBlocking, filedKey(ownTask))
+	accepted(t, f.call(ToolStartTask, `{"task_id":14,"request_id":"b"}`))
+	want := []event.Command{{Key: "mcp-ask-start_task-b", Task: 14, Name: event.CommandStart}}
+	if !reflect.DeepEqual(cmds.accepted, want) {
+		t.Errorf("commands %+v, want %+v", cmds.accepted, want)
+	}
+}
+
+// TestRunStartTaskRefusesWhatItDidNotFile: a related task the own task
+// neither filed nor has as a subtask (its parent, a blocker, a task
+// another task filed, one without a create key) is refused, and so is
+// one whose row is gone; a failed create key read is unavailable. None
+// stores anything.
+func TestRunStartTaskRefusesWhatItDidNotFile(t *testing.T) {
+	f, cmds := runStartFixture(t)
+	relate(f, 14, store.RelatedBlockedBy, "")
+	relate(f, 15, store.RelatedRelated, filedKey(ownTask+10))
+	relate(f, 16, store.RelatedRelated, "subtask:7/mcp-create_task-7-r1")
+	relate(f, 17, store.RelatedRelated, filedKey(ownTask))
+	delete(f.store.rows, 17)
+	for args, want := range map[string]string{
+		`{"task_id":8}`:  fmt.Sprintf(errStartUnfiled, 8),
+		`{"task_id":14}`: fmt.Sprintf(errStartUnfiled, 14),
+		`{"task_id":15}`: fmt.Sprintf(errStartUnfiled, 15),
+		`{"task_id":16}`: fmt.Sprintf(errStartUnfiled, 16),
+		`{"task_id":17}`: "task 17 not found",
+	} {
+		if got := f.callError(ToolStartTask, args); got != want {
+			t.Errorf("%s: %q, want %q", args, got, want)
+		}
+	}
+	f.store.createKeyErr = errors.New("boom")
+	if got, want := f.callError(ToolStartTask, `{"task_id":13}`), "task row unavailable, retry later"; got != want {
+		t.Errorf("failed read: %q, want %q", got, want)
+	}
+	if len(cmds.accepted) != 0 {
+		t.Errorf("commands %+v, want none", cmds.accepted)
+	}
 }
 
 // TestRunStartTaskStartsATaskItFiled: a run's start_task stores the
@@ -45,16 +124,19 @@ func TestRunStartTaskStartsATaskItFiled(t *testing.T) {
 	}
 }
 
-// TestRunStartTaskNamesAnUnnamedAgent: a run whose task names no agent
-// is recorded as notice.UnnamedAgent, never as the owner.
+// TestRunStartTaskNamesAnUnnamedAgent: a run whose task names no agent,
+// or one that is no valid agent name, is recorded as
+// notice.UnnamedAgent, never as the owner.
 func TestRunStartTaskNamesAnUnnamedAgent(t *testing.T) {
-	f, cmds := runStartFixture(t)
-	own := ownRow
-	own.Agent = ""
-	f.store.rows[ownTask] = own
-	accepted(t, f.call(ToolStartTask, `{"task_id":13}`))
-	if !reflect.DeepEqual(cmds.askers, []string{"agent"}) {
-		t.Errorf("askers %v, want [agent]", cmds.askers)
+	for _, name := range []string{"", "claude opus"} {
+		f, cmds := runStartFixture(t)
+		own := ownRow
+		own.Agent = name
+		f.store.rows[ownTask] = own
+		accepted(t, f.call(ToolStartTask, `{"task_id":13}`))
+		if !reflect.DeepEqual(cmds.askers, []string{"agent"}) {
+			t.Errorf("agent %q: askers %v, want [agent]", name, cmds.askers)
+		}
 	}
 }
 

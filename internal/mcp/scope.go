@@ -13,6 +13,10 @@ type Store interface {
 	// there is none.
 	TaskByID(ctx context.Context, id int64) (store.TaskRow, error)
 	TaskRelationsOf(ctx context.Context, id int64) ([]store.RelatedTask, error)
+	// TaskCreateKey is the create key of a Gordon task id ("" for none;
+	// store.ErrNoTask when there is no such task): a run's start_task
+	// reads whether its task filed it.
+	TaskCreateKey(ctx context.Context, id int64) (string, error)
 	// TaskPriorities are the priorities of the Gordon task ids that
 	// have one.
 	TaskPriorities(ctx context.Context, ids []int64) (map[int64]store.TaskPriority, error)
@@ -104,6 +108,9 @@ type scoped struct {
 	// own task, all of whose relations are in scope, and for any task an
 	// ask names (it reads every task).
 	Scope map[int64]bool
+	// Kind is how a related task stands to the token's own task; "" for
+	// the own task and for any task an ask names.
+	Kind store.RelatedKind
 }
 
 // within reports whether the token reads Gordon task id, a task related
@@ -161,7 +168,7 @@ func (s *Server) target(ctx context.Context, own, taskID int64) (scoped, *toolEr
 	}
 	for _, r := range related {
 		if r.ID == taskID {
-			return scoped{ID: r.ID, Row: r.Row, Scope: scope}, nil
+			return scoped{ID: r.ID, Row: r.Row, Scope: scope, Kind: r.Kind}, nil
 		}
 	}
 	return scoped{}, fail(ResultRefused, "task %d is neither your task nor directly related to it", taskID)
