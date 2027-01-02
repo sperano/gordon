@@ -33,7 +33,7 @@ const (
 	ModeOps TaskMode = "ops"
 	// ModeAWSApply and ModeAnsibleApply are retired: an ops task names
 	// its target (TaskRow.OpsTarget) instead. Only a row an older
-	// release wrote holds them, until MoveLabelledOpsTasks moves it.
+	// release wrote holds them.
 	ModeAWSApply     TaskMode = "aws-apply"
 	ModeAnsibleApply TaskMode = "ansible-apply"
 )

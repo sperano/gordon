@@ -26,16 +26,16 @@ var agentRunFamilies = append(slices.Clone(run.AgentFamilies), followUps...)
 var prRunFamilies = []run.Family{run.PRFollowUp, run.PRConflict}
 
 // Failures is the observer's hook for Gordon's own runs. On a
-// task (report_failures.py), a Failed run gets the failed notice and the
-// agent-error label; the run's end leaves the task waiting on the owner
-// (submit.RunStatus), which its status label shows. A Failed PR follow-up or conflict run gets a
-// failure notice on its pull request; a Succeeded follow-up, the
-// mark-ready of its pull request. A review run that ended either way gets
-// the completion of the review check it may have left unfinished, which
-// the GitHub writer decides from the check's fresh state. A Task the subscription limit
-// stopped is the limit restarts' (limit_reaper.py), never reported as
-// failed; a stopped review's check is completed there once no restart
-// follows it (restart.Reaper).
+// task, a Failed run gets the failed notice and the agent-error label; the
+// run's end leaves the task waiting on the owner (submit.RunStatus), which
+// its status label shows. A Failed PR follow-up or conflict run gets a
+// failure notice on its pull request; a Succeeded follow-up, the mark-ready
+// of its pull request. A review run that ended either way gets the
+// completion of the review check it may have left unfinished, which the
+// GitHub writer decides from the check's fresh state. A Task the
+// subscription limit stopped is the limit restarts' (restart.Reaper), never
+// reported as failed; a stopped review's check is completed there once no
+// restart follows it.
 type Failures struct {
 	Store  FailureStore
 	Policy profile.Policy

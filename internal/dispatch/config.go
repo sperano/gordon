@@ -1,16 +1,16 @@
 // Package dispatch builds the Kelos Task a run submits from trusted
 // configuration only: the run's resolved profile (internal/profile) picks
 // the agent, model, effort, ServiceAccount and Workspace, and this
-// package's Config supplies the rest of the legacy TaskSpawner
-// taskTemplate (prompt, labels, annotations, agent configs, pod pieces),
-// keyed by family, Workspace, profile and variant. A new model, effort or
-// variant is one more Config entry, never one more TaskSpawner.
+// package's Config supplies the rest of the taskTemplate (prompt, labels,
+// annotations, agent configs, pod pieces), keyed by family, Workspace,
+// profile and variant. A new model, effort or variant is one more Config
+// entry.
 //
 // Prompt, label and annotation values, agent config names and every pod
 // string containing "{{" are Go text/templates over the run's Data
-// (Data's doc comment), which mirrors the Kelos template variables the
-// legacy spawners use, so Hollingsworth can render this Config from the
-// same templates. A missing variable is an error, never an empty string.
+// (Data's doc comment), which mirrors the Kelos template variables, so
+// Hollingsworth can render this Config from Kelos templates. A missing
+// variable is an error, never an empty string.
 package dispatch
 
 import (
@@ -31,8 +31,8 @@ const (
 	// stays reserved so no template reuses it with another meaning.
 	DiscussLabel = tasklabel.Prefix + tasklabel.Discuss
 	// VariantLabel is the run's variant: the per-variant concurrency
-	// limit counts the Tasks carrying it, the legacy spawners' and
-	// sessions' included.
+	// limit counts the Tasks carrying it, other submitters' and sessions'
+	// included.
 	VariantLabel = tasklabel.Prefix + tasklabel.Variant
 	// AccountLabel is the subscription account a run's credential Secret
 	// is (profile.Resolved.Account), on a run of a runner with accounts
@@ -69,9 +69,9 @@ const (
 	agentConfigExpansion = "@"
 )
 
-// OpsFamily is the Families key of the ops runs' taskTemplate (the legacy
-// vikunja-ops-* spawners): ops runs belong to run.TaskImplement, but
-// their prompt and PR-opener Task pattern are the ops spawners'.
+// OpsFamily is the Families key of the ops runs' taskTemplate: ops runs
+// belong to run.TaskImplement, but have their own prompt and PR-opener
+// Task pattern.
 const OpsFamily run.Family = "task-ops"
 
 // AWSApplyFamily is the Families key of the aws-apply runs' taskTemplate:
@@ -214,13 +214,12 @@ type VariantSpec struct {
 // resources or affinity wins. Only a profile's piece may set labels.
 // Init containers start in order: every piece's ExtraInitContainers
 // come first, then every piece's LastInitContainers, so a family's
-// pr-opener still starts after a profile's test-postgres, as in the
-// legacy spawners. Volumes repeated by name and volume mounts repeated by
-// mountPath collapse to the first when equal (a profile's sidecar may
-// declare what a family also declares) and refuse the Task when not. An
-// env entry (top-level or in an init container) carrying OmitIfEmptyKey
-// is dropped when its rendered value is empty and it has no valueFrom,
-// as a spawner's {{if}} leaves it out.
+// pr-opener still starts after a profile's test-postgres. Volumes repeated
+// by name and volume mounts repeated by mountPath collapse to the first
+// when equal (a profile's sidecar may declare what a family also declares)
+// and refuse the Task when not. An env entry (top-level or in an init
+// container) carrying OmitIfEmptyKey is dropped when its rendered value is
+// empty and it has no valueFrom.
 type Pod struct {
 	Labels              map[string]string `json:"labels,omitempty"`
 	Resources           json.RawMessage   `json:"resources,omitempty"`
@@ -232,9 +231,8 @@ type Pod struct {
 	VolumeMounts        []json.RawMessage `json:"volumeMounts,omitempty"`
 }
 
-// Limits bound the Tasks Gordon lets run at once per variant (the legacy
-// spawners' maxConcurrency, without the fan-out): a run past its
-// variant's limit stays queued in the outbox until a Task finishes.
+// Limits bound the Tasks Gordon lets run at once per variant: a run past
+// its variant's limit stays queued in the outbox until a Task finishes.
 type Limits struct {
 	// Default applies to a variant not in Variants; <= 0 is unbounded.
 	Default  int            `json:"default"`

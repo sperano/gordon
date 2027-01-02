@@ -40,7 +40,7 @@ func (l kelosTasks) Tasks(ctx context.Context, selector string) ([]route.KelosTa
 // sends Gordon recorded, the read-only GitHub reader's listings and the
 // record of the check runs read unfinished. A
 // reader missing (no App, no Kelos) leaves its field nil, which fails the
-// readiness reads (config refuses a non-legacy readiness rule then).
+// readiness reads (config refuses a worker without them).
 func readinessReaders(cfg config.Worker, k *kelos.Client, app *githubapp.App, sends worker.NtfyReader,
 	github upstream.GitHub, checks worker.CheckRecorder) worker.Readiness {
 	rd := worker.Readiness{Ntfy: sends, Open: github, Checks: checks}

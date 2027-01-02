@@ -40,7 +40,8 @@ const ActionSiblingResolve = "gordon-sibling-resolve"
 // readiness family routes.
 const ActionCompleted = "completed"
 
-// Legacy follow-up Task-name letters by comment kind.
+// Comment kinds, as one-letter codes (run.FollowUpKindCode gives the code
+// a Task name carries).
 const (
 	CommentKindIssue  byte = 'c'
 	CommentKindInline byte = 'l'

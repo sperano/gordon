@@ -42,8 +42,8 @@ func (e *Executor) pullState(ctx context.Context, t Target) (pullState, error) {
 
 // mergeApplied reports nothing left to merge: the pull request merged
 // (by this merge or anyone), closed, or on another head than the one the
-// verdict pinned (a new head gets its own verdict; legacy's pinned merge
-// was refused and reported instead).
+// verdict pinned (a new head gets its own verdict, so nothing is
+// reported).
 func (e *Executor) mergeApplied(ctx context.Context, a action.Action, t Target) (bool, error) {
 	if err := pullTarget(a, t); err != nil {
 		return false, err

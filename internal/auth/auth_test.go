@@ -12,18 +12,18 @@ import (
 // Each source has its own key; the expected signatures are HMAC-SHA256 of
 // "body" under that key, computed with Python's hmac.
 const (
-	hmacKBody      = "c6d811ef3aeb02437cd423f1abe13209041864630bdc4e2c04def5c7b0031a23" // key "k"
-	vikunjaSig     = "6a21795cb8c9f4307ac5863a97a6e3b881ea70ef49044028e160f9305dda41aa" // key "kv"
-	githubSig      = "35ca91d60e991570647459012a8da80bd8d7c4e38049bcef4828cc9c05aa8d08" // key "kg"
-	wikiCommentSig = "0bd56dde042823f5e551884765e5b398bda4d8ff30ce175dcbc79c2b2393817a" // key "kw"
-	imageBuildSig  = "4a7b245131ac3811479ea35f20dc4634ce4e2b9b32cf5af61ecdb4a8313a73d6" // key "ki"
-	githubKey      = "kg"
-	imageBuildKey  = "ki"
+	hmacKBody     = "c6d811ef3aeb02437cd423f1abe13209041864630bdc4e2c04def5c7b0031a23" // key "k"
+	vikunjaSig    = "6a21795cb8c9f4307ac5863a97a6e3b881ea70ef49044028e160f9305dda41aa" // key "kv"
+	githubSig     = "35ca91d60e991570647459012a8da80bd8d7c4e38049bcef4828cc9c05aa8d08" // key "kg"
+	otherKeySig   = "0bd56dde042823f5e551884765e5b398bda4d8ff30ce175dcbc79c2b2393817a" // key "kw", no source's
+	imageBuildSig = "4a7b245131ac3811479ea35f20dc4634ce4e2b9b32cf5af61ecdb4a8313a73d6" // key "ki"
+	githubKey     = "kg"
+	imageBuildKey = "ki"
 )
 
 var keys = Keys{
 	event.SourceTask: []byte("kv"), event.SourceGitHub: []byte(githubKey),
-	event.SourceWikiComment: []byte("kw"), event.SourceImageBuild: []byte(imageBuildKey),
+	event.SourceImageBuild: []byte(imageBuildKey),
 }
 
 func delivery(source event.Source, header, value string) event.Delivery {
@@ -33,7 +33,6 @@ func delivery(source event.Source, header, value string) event.Delivery {
 func TestVerifyAcceptsEachSourceFormat(t *testing.T) {
 	cases := []event.Delivery{
 		delivery(event.SourceGitHub, GitHubHeader, "sha256="+githubSig),
-		delivery(event.SourceWikiComment, DispatchHeader, "sha256="+wikiCommentSig),
 		delivery(event.SourceImageBuild, DispatchHeader, "sha256="+imageBuildSig),
 	}
 	for _, d := range cases {
@@ -52,12 +51,13 @@ func TestVerifyRefusals(t *testing.T) {
 		"unsigned":                         {keys, delivery(event.SourceGitHub, "X-Other", "x"), ErrUnsigned},
 		"wrong digest":                     {keys, delivery(event.SourceGitHub, GitHubHeader, "sha256="+strings.Repeat("0", 64)), ErrBadSignature},
 		"github no prefix":                 {keys, delivery(event.SourceGitHub, GitHubHeader, githubSig), ErrBadSignature},
-		"no key for source":                {Keys{event.SourceWikiComment: []byte("kw")}, delivery(event.SourceGitHub, GitHubHeader, "sha256="+githubSig), ErrBadSignature},
+		"no key for source":                {Keys{event.SourceImageBuild: []byte(imageBuildKey)}, delivery(event.SourceGitHub, GitHubHeader, "sha256="+githubSig), ErrBadSignature},
 		"wrong key for source":             {Keys{event.SourceGitHub: []byte("kv")}, delivery(event.SourceGitHub, GitHubHeader, "sha256="+githubSig), ErrBadSignature},
 		"vikunja is an unknown source":     {keys, delivery(event.Source("vikunja"), "X-Gordon-Signature", vikunjaSig), ErrUnknownSource},
 		"task is an unknown source":        {keys, delivery(event.SourceTask, "X-Gordon-Signature", vikunjaSig), ErrUnknownSource},
-		"wiki-comment key on image-build":  {keys, delivery(event.SourceImageBuild, DispatchHeader, "sha256="+wikiCommentSig), ErrBadSignature},
-		"github header on dispatch source": {keys, delivery(event.SourceWikiComment, GitHubHeader, "sha256="+wikiCommentSig), ErrUnsigned},
+		"github header on dispatch source": {keys, delivery(event.SourceImageBuild, GitHubHeader, "sha256="+imageBuildSig), ErrUnsigned},
+		"retired wiki-comment source":      {keys, delivery(event.Source("wiki-comment"), DispatchHeader, "sha256="+imageBuildSig), ErrUnknownSource},
+		"wrong key on image-build":         {keys, delivery(event.SourceImageBuild, DispatchHeader, "sha256="+otherKeySig), ErrBadSignature},
 		"unknown source":                   {keys, delivery("cluster-triage", DispatchHeader, "sha256="+imageBuildSig), ErrUnknownSource},
 	}
 	for name, c := range cases {
@@ -79,11 +79,10 @@ func TestVerifyBodyCapsPerSource(t *testing.T) {
 		d    event.Delivery
 		want error
 	}{
-		"github at its cap":                  {sized(event.SourceGitHub, GitHubHeader, sha256Prefix, githubKey, MaxGitHubBodyBytes), nil},
-		"github over its cap":                {sized(event.SourceGitHub, GitHubHeader, sha256Prefix, githubKey, MaxGitHubBodyBytes+1), ErrTooLarge},
-		"image-build at its cap":             {sized(event.SourceImageBuild, DispatchHeader, sha256Prefix, imageBuildKey, MaxDispatchBodyBytes), nil},
-		"image-build over its cap":           {sized(event.SourceImageBuild, DispatchHeader, sha256Prefix, imageBuildKey, MaxDispatchBodyBytes+1), ErrTooLarge},
-		"wiki-comment over the dispatch cap": {sized(event.SourceWikiComment, DispatchHeader, sha256Prefix, "kw", MaxDispatchBodyBytes+1), ErrTooLarge},
+		"github at its cap":        {sized(event.SourceGitHub, GitHubHeader, sha256Prefix, githubKey, MaxGitHubBodyBytes), nil},
+		"github over its cap":      {sized(event.SourceGitHub, GitHubHeader, sha256Prefix, githubKey, MaxGitHubBodyBytes+1), ErrTooLarge},
+		"image-build at its cap":   {sized(event.SourceImageBuild, DispatchHeader, sha256Prefix, imageBuildKey, MaxDispatchBodyBytes), nil},
+		"image-build over its cap": {sized(event.SourceImageBuild, DispatchHeader, sha256Prefix, imageBuildKey, MaxDispatchBodyBytes+1), ErrTooLarge},
 	}
 	for name, c := range cases {
 		if err := keys.Verify(c.d); !errors.Is(err, c.want) {
@@ -123,8 +122,8 @@ func TestSign(t *testing.T) {
 
 func TestMaxBodyBytes(t *testing.T) {
 	cases := map[event.Source]int{
-		event.SourceGitHub:      MaxGitHubBodyBytes,
-		event.SourceWikiComment: MaxDispatchBodyBytes, event.SourceImageBuild: MaxDispatchBodyBytes,
+		event.SourceGitHub:     MaxGitHubBodyBytes,
+		event.SourceImageBuild: MaxDispatchBodyBytes,
 	}
 	for src, want := range cases {
 		if got, ok := MaxBodyBytes(src); !ok || got != want {

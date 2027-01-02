@@ -17,7 +17,7 @@ var key = []byte("route-test-key")
 
 func router() route.Router {
 	return route.Router{Config: profiletest.Defaults(), Keys: auth.Keys{
-		event.SourceGitHub: key, event.SourceWikiComment: key, event.SourceImageBuild: key}}
+		event.SourceGitHub: key, event.SourceImageBuild: key}}
 }
 
 func signed(t *testing.T, source event.Source, headers map[string]string, body any) event.Delivery {

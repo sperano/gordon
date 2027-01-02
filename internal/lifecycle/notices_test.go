@@ -15,8 +15,8 @@ import (
 )
 
 // TestPullRequestNotices: the router's pr-open and merged notices post
-// the legacy texts once; a legacy script's notice of the same PR on
-// Vikunja, which Gordon never recorded, does not count.
+// their texts once; a notice of the same PR on Vikunja, which Gordon never
+// recorded, does not count.
 func TestPullRequestNotices(t *testing.T) {
 	const url = "https://github.com/sperano/vigie/pull/4"
 	cases := []struct {
@@ -104,8 +104,8 @@ func TestFailedNoticeLinksTheTaskPage(t *testing.T) {
 // TestRestartNotices: a restart's notice names the Task it restarts (the
 // run's previous attempt) with its limit, the restart's number of the
 // configured maximum and its task's page; the gave-up notice names the
-// stopped Task. Each is posted once; the legacy reaper's, on Vikunja,
-// does not count.
+// stopped Task. Each is posted once; one on Vikunja that Gordon never
+// recorded does not count.
 func TestRestartNotices(t *testing.T) {
 	const restarted = "grdn-5-gordon-impl-opus-retry2"
 	id := run.Identity{Family: run.TaskImplement, Project: "gordon", Variant: "claude-opus", TaskID: 5, GordonTaskID: 5, Retry: 2}

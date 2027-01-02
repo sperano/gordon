@@ -65,17 +65,6 @@ type Schedule struct {
 	Nodes    []ScheduleNode `json:"nodes"`
 }
 
-// Starting are the nodes the decision starts, in schedule order.
-func (s Schedule) Starting() []int64 {
-	var out []int64
-	for _, n := range s.Nodes {
-		if n.State == NodeStarting {
-			out = append(out, n.TaskID)
-		}
-	}
-	return out
-}
-
 // scheduleOrder is the order a schedule starts its nodes in: their
 // index (the chain order), then the id. Deterministic, so two decisions
 // of one parent from the same state pick the same nodes.

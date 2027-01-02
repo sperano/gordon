@@ -224,10 +224,6 @@ func TestParseGitHubClosedPullRequestMerged(t *testing.T) {
 }
 
 func TestParseBySource(t *testing.T) {
-	if _, err := Parse(Delivery{Source: SourceWikiComment, Body: []byte(`{}`)}); !errors.Is(err, ErrUnsupported) ||
-		!strings.Contains(err.Error(), `"wiki-comment"`) {
-		t.Fatalf("Parse(wiki-comment) = %v, want unsupported naming the source", err)
-	}
 	if _, err := Parse(Delivery{Source: "vikunja", Body: []byte(`{"event_name":"task.updated","data":{"task":{"id":1}}}`)}); !errors.Is(err, ErrUnsupported) ||
 		!strings.Contains(err.Error(), `"vikunja"`) {
 		t.Fatalf("Parse(vikunja) = %v, want unsupported naming the source", err)

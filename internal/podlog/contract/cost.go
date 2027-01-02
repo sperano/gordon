@@ -1,8 +1,5 @@
 package contract
 
-// CostPath is the API path suffix of a run's RunCost, after its run path.
-const CostPath = "/cost"
-
 // MaxCostItems bounds each list of a RunCost: its categories, its
 // assumptions and an estimate's notes.
 const MaxCostItems = 32

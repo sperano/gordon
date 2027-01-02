@@ -27,13 +27,12 @@ type ReadinessInbox interface {
 	Enqueue(ctx context.Context, ds []store.Delivery) (int, error)
 }
 
-// ReadinessReconciler is the readiness backstop (the legacy */5 cron
-// TaskSpawner): each pass lists the open pull requests of every
-// configured repository, and queues one synthetic delivery per readiness candidate, which the router
-// decides from the fresh state. Its delivery key names the head and the
-// pass's interval window, so one window queues a head once. Completed
-// check runs decide their heads between passes; the legacy event waiter's
-// polling (WAIT_SECONDS, POLL_SECONDS) is the pass's interval.
+// ReadinessReconciler is the readiness backstop: each pass lists the open
+// pull requests of every configured repository, and queues one synthetic
+// delivery per readiness candidate, which the router decides from the fresh
+// state. Its delivery key names the head and the pass's interval window, so
+// one window queues a head once. Completed check runs decide their heads
+// between passes.
 type ReadinessReconciler struct {
 	GitHub OpenPullRequests
 	Inbox  ReadinessInbox

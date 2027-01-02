@@ -206,8 +206,7 @@ func (g GitHub) OpenPullRequests(ctx context.Context, repo string) ([]ListedPR, 
 }
 
 // ClosedPullRequests lists the pull requests closed since, newest update
-// first (reconcile_merge_close.py): pages stop once a whole page was
-// updated before since.
+// first: pages stop once a whole page was updated before since.
 func (g GitHub) ClosedPullRequests(ctx context.Context, repo string, since time.Time) ([]ListedPR, error) {
 	prs, err := g.pulls(ctx, repo, url.Values{"state": {"closed"}, "sort": {"updated"}, "direction": {"desc"}},
 		func(batch []githubListedPRJSON) bool { return !batch[len(batch)-1].UpdatedAt.Before(since) })

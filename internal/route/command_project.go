@@ -58,7 +58,7 @@ type ProjectDefaults struct {
 	OffAccounts []string `json:"off_accounts,omitempty"`
 }
 
-// NewTaskRelation is a relation of a created task: the legacy relation
+// NewTaskRelation is a relation of a created task: the relation
 // kind and the other task's Gordon id.
 type NewTaskRelation struct {
 	Kind  string `json:"kind"`
@@ -66,9 +66,8 @@ type NewTaskRelation struct {
 }
 
 // NewTaskRequestRelation is a created task's relation to the task an
-// earlier create-task makes: the legacy relation kind, and that
-// command's project (its configured id) and key, which name its task's
-// create key.
+// earlier create-task makes: the relation kind, and that command's project
+// (its configured id) and key, which name its task's create key.
 type NewTaskRequestRelation struct {
 	Kind    string `json:"kind"`
 	Project int64  `json:"project"`

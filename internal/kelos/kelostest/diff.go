@@ -14,14 +14,14 @@ import (
 // maxDiffPaths caps the differing paths Diff reports.
 const maxDiffPaths = 50
 
-// kelosLabelPrefix marks labels Kelos itself adds to a spawner's Task.
+// kelosLabelPrefix marks labels Kelos itself adds to a Task.
 const kelosLabelPrefix = "kelos.dev/"
 
 // Diff lists, for tests comparing a built Task with the one submitted, the paths where got (a Task as the API returns it) differs
 // from want, over the metadata labels and annotations and the whole spec.
-// Labels under kelos.dev/ (Kelos adds them to a spawner's Task) and the
-// ignored metadata keys are left out on both sides. Paths are sorted, at most maxDiffPaths of them,
-// followed by a "…" entry when more were cut.
+// Labels under kelos.dev/ (Kelos adds them) and the ignored metadata keys
+// are left out on both sides. Paths are sorted, at most maxDiffPaths of
+// them, followed by a "…" entry when more were cut.
 func Diff(want kelos.Task, got json.RawMessage, ignore ...string) ([]string, error) {
 	w, err := taskMap(want)
 	if err != nil {
@@ -156,8 +156,8 @@ func walk(path string, a, b any, out *[]string) {
 	}
 }
 
-// Kelos round-trips spawner Tasks through Kubernetes typed structs. These
-// zero values acquire JSON fields even when the spawner and Gordon omit them.
+// Kelos round-trips Tasks through Kubernetes typed structs. These
+// zero values acquire JSON fields even when Gordon omits them.
 func equivalentKelosDefault(path string, a, b any) bool {
 	if field(path) == "status" && strings.Contains(path, ".onPodConditions[") {
 		return absentOrEmptyString(a) && absentOrEmptyString(b)

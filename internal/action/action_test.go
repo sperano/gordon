@@ -8,11 +8,11 @@ import (
 func TestKeysAreStableAndDistinct(t *testing.T) {
 	cases := map[string]Action{
 		"submit-task:kelos/kelos-agents/grdn-12-vigie-impl-sol": New(SubmitTask, KelosTask("kelos-agents", "grdn-12-vigie-impl-sol"), ""),
-		"react:task/comment/9:eyes":                             New(React, TaskComment(9), "eyes"),
+		"react:task/comment/9:eyes":                             New(React, Target("task/comment/9"), "eyes"),
 		"add-label:github/sperano/vigie/pull/4:kelos:follow-up": New(AddLabel, PullRequest("sperano/vigie", 4), "kelos:follow-up"),
 		"react:github/sperano/vigie/l/7:eyes":                   New(React, GitHubComment("sperano/vigie", "l", 7), "eyes"),
 		"post-notice:task/12:merged:sperano/vigie#4":            Notice(Task(12), "merged", "sperano/vigie#4"),
-		"post-notice:task/comment/9:discuss-start":              Notice(TaskComment(9), "discuss-start", ""),
+		"post-notice:task/comment/9:discuss-start":              Notice(Target("task/comment/9"), "discuss-start", ""),
 		"create-push-task:task/project/3:rule":                  New(CreatePushTask, TaskProject(3), "rule"),
 	}
 	for want, a := range cases {
@@ -20,11 +20,11 @@ func TestKeysAreStableAndDistinct(t *testing.T) {
 			t.Errorf("key %q, want %q", a.Key, want)
 		}
 	}
-	n := Notice(TaskComment(9), "unanswered", "task-done")
+	n := Notice(Target("task/comment/9"), "unanswered", "task-done")
 	if n.Kind != PostNotice || n.Value != "unanswered" || n.Detail != "task-done" {
 		t.Errorf("notice %+v", n)
 	}
-	if Notice(TaskComment(9), "unanswered", "task-done").Key == Notice(TaskComment(9), "unanswered", "no-agent-label").Key {
+	if Notice(Target("task/comment/9"), "unanswered", "task-done").Key == Notice(Target("task/comment/9"), "unanswered", "no-agent-label").Key {
 		t.Error("two notice reasons share a key")
 	}
 }

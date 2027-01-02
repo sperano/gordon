@@ -85,7 +85,7 @@ func TestExecutorsRouteGitHubKindsToTheApp(t *testing.T) {
 	lifecycleExecutors(out, cfg, nil, &kelos.Client{}, app, nil)
 	both := []string{upstream.ProviderGitHub, upstream.ProviderTask}
 	for kind, want := range map[action.Kind][]string{
-		action.React: {upstream.ProviderGitHub}, action.AddLabel: both, action.RemoveLabel: both, action.PostNotice: both,
+		action.React: {upstream.ProviderGitHub}, action.AddLabel: {upstream.ProviderTask}, action.RemoveLabel: both, action.PostNotice: both,
 		action.ConvertDraft: {upstream.ProviderGitHub}, action.SkippedChecks: {upstream.ProviderGitHub},
 		action.ClosePullRequest: {upstream.ProviderGitHub},
 		action.SiblingResolve:   {upstream.ProviderGitHub}, action.SiblingReplay: {upstream.ProviderGitHub},

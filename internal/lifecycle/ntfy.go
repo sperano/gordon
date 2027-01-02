@@ -34,8 +34,7 @@ const DeliveredWriteAttempts = 3
 var errNtfySend = errors.New("ntfy: request failed")
 
 // MaxUnconfirmedSends bounds the sends whose outcome could not be
-// recorded. Legacy (pr_ready_notify.MAX_UNCONFIRMED_ATTEMPTS) allowed 3;
-// Gordon allows 1: a reservation without an outcome may be a send that
+// recorded. It is 1: a reservation without an outcome may be a send that
 // succeeded, and a later decision of the head must not send it again.
 const MaxUnconfirmedSends = 1
 

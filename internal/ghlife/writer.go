@@ -51,15 +51,15 @@ type ErrStatus struct {
 	Status       int
 	Message      string
 	// Body is the start of the answer's body, whitespace collapsed
-	// (reconcile_conflicts.error_body).
+	// (errorBody).
 	Body string
 }
 
-// errorBodyLimit is the characters of an answer's body ErrStatus keeps
-// (reconcile_conflicts.ERROR_BODY_LIMIT).
+// errorBodyLimit is the characters of an answer's body ErrStatus keeps.
 const errorBodyLimit = 300
 
-// errorBody is reconcile_conflicts.error_body.
+// errorBody is the start of an answer's body, whitespace collapsed, at
+// most errorBodyLimit characters.
 func errorBody(data []byte) string {
 	b := []rune(strings.Join(strings.Fields(string(data)), " "))
 	if len(b) > errorBodyLimit {

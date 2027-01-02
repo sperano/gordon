@@ -2,6 +2,7 @@ package config
 
 import (
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
@@ -93,5 +94,24 @@ func TestReceiverIgnoresRemovedV2Token(t *testing.T) {
 	}
 	if c, err := LoadReceiver(envOf(receiverEnv(t))); err != nil || c.Deprecated != nil {
 		t.Fatalf("deprecated without it = %v, %v; want none", c.Deprecated, err)
+	}
+}
+
+// TestReceiverIgnoresRemovedWikiCommentKey: GORDON_WIKI_COMMENT_KEY_FILE is
+// listed as deprecated, its file not opened and no key file configured.
+func TestReceiverIgnoresRemovedWikiCommentKey(t *testing.T) {
+	env := receiverEnv(t)
+	env["GORDON_WIKI_COMMENT_KEY_FILE"] = "/nonexistent"
+	c, err := LoadReceiver(envOf(env))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := []string{"GORDON_WIKI_COMMENT_KEY_FILE"}; !slices.Equal(c.Deprecated, want) {
+		t.Fatalf("deprecated %v, want %v", c.Deprecated, want)
+	}
+	for source, path := range c.KeyFiles {
+		if path == "/nonexistent" {
+			t.Fatalf("key file configured for %s", source)
+		}
 	}
 }

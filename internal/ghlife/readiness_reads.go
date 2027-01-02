@@ -13,8 +13,7 @@ import (
 	"github.com/sperano/gordon/internal/upstream"
 )
 
-// The read scopes of the readiness reads, one permission each
-// (reconcile_pr_ready.GITHUB_PERMISSIONS).
+// The read scopes of the readiness reads, one permission each.
 var (
 	checksRead   = map[string]string{"checks": "read"}
 	contentsRead = map[string]string{"contents": "read"}
@@ -61,8 +60,7 @@ type checkRunJSON struct {
 	HTMLURL     string    `json:"html_url"`
 }
 
-// CheckRuns lists the check runs of commit, every page
-// (reconcile_pr_ready.GitHub.check_runs).
+// CheckRuns lists the check runs of commit, every page.
 func (r Reads) CheckRuns(ctx context.Context, repo, commit string) ([]event.CheckRun, error) {
 	rp, err := headOf(repo, commit)
 	if err != nil {

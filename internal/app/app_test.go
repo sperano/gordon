@@ -194,7 +194,7 @@ func startService(t *testing.T, edits ...func(*config.Worker)) *service {
 }
 
 // post sends the GitHub delivery of a pull request to the receiver's
-// legacy route.
+// unversioned route.
 func (svc *service) post(t *testing.T) int {
 	t.Helper()
 	return svc.postPath(t, "/webhook/github", event.SourceGitHub, pullRequestBody)
@@ -297,7 +297,7 @@ func TestServiceEndToEnd(t *testing.T) {
 }
 
 // TestServiceWebhookVersionedPath checks that the receiver accepts a
-// delivery on the versioned route (intake.PathV1), not only the legacy
+// delivery on the versioned route (intake.PathV1), not only the unversioned
 // one (intake.Path) that existing senders are still configured with.
 func TestServiceWebhookVersionedPath(t *testing.T) {
 	svc := startService(t)

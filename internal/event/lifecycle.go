@@ -1,7 +1,6 @@
 package event
 
 import (
-	"slices"
 	"time"
 )
 
@@ -65,13 +64,6 @@ type TaskComment struct {
 	// messages that count as Gordon's notices, whoever their author.
 	Notice  bool      `json:"notice,omitempty"`
 	Created time.Time `json:"created,omitzero"`
-	// Reactions maps a reaction value to the usernames who left it.
-	Reactions map[string][]string `json:"reactions,omitempty"`
-}
-
-// ReactedBy reports whether user left the reaction value.
-func (c TaskComment) ReactedBy(value, user string) bool {
-	return value != "" && slices.Contains(c.Reactions[value], user)
 }
 
 // Synthetic marks a task update Gordon queued itself: Requeue names

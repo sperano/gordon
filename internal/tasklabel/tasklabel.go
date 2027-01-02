@@ -1,7 +1,6 @@
 // Package tasklabel names the Kelos Task label and annotation keys that
-// Hollingsworth's dispatch configuration, its spawners and Gordon share
-// (the task, role, Workspace, pull request, variant and the rest), all
-// under one prefix.
+// Hollingsworth's dispatch configuration and Gordon share (the task, role,
+// Workspace, pull request, variant and the rest), all under one prefix.
 package tasklabel
 
 // Prefix starts every key.

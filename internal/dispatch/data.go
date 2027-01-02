@@ -31,7 +31,7 @@ type Input struct {
 }
 
 // Data is the template data of a run, a map so that templates read the
-// legacy Kelos variable names:
+// Kelos variable names:
 //
 //   - every run: name, family, project, project_title, workspace,
 //     repository, variant, short_variant (run.ShortVariant: the variant
@@ -216,7 +216,7 @@ func wakeData(d Data, in Input) error {
 }
 
 // conflictData are the conflict dispatch's fields
-// (reconcile_conflicts.conflict_payload), from the fresh pull request.
+// (see Data), from the fresh pull request.
 func conflictData(d Data, in Input) {
 	pr := in.Event.GitHub.PullRequest
 	if in.State.PullRequest != nil {
@@ -294,8 +294,8 @@ func githubData(d Data, in Input) {
 	d["Payload"] = map[string]any{
 		"Comment": comment, "Review": review,
 		"PullRequest": map[string]any{
-			// GetSHA is go-github's accessor, which the legacy review
-			// Task name slices.
+			// GetSHA carries go-github's accessor name, for templates
+			// that slice the head SHA through it.
 			"Head": map[string]any{"SHA": pr.HeadSHA, "GetSHA": pr.HeadSHA, "Ref": pr.HeadRef},
 			"Base": map[string]any{"Ref": pr.BaseRef},
 		},

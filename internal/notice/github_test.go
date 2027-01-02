@@ -6,9 +6,7 @@ import (
 	"testing"
 )
 
-// githubTexts are the exact GitHub notice texts, first printed by the
-// scripts Gordon replaced (hollingsworth bf043be, helm/kelos/scripts:
-// cap_review_rounds.py).
+// githubTexts are the exact GitHub notice texts.
 func githubTexts(t *testing.T) map[string]string {
 	t.Helper()
 	b, err := os.ReadFile("testdata/github_texts.json")

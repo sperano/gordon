@@ -12,7 +12,7 @@ import (
 	"github.com/sperano/gordon/internal/event"
 )
 
-// The PR readiness notice kinds (notice_kind.py).
+// The PR readiness notice kinds.
 const (
 	Ready         = "ready"
 	RoundLimit    = "round-limit"
@@ -89,7 +89,7 @@ const (
 	mergeNowRefusedHeading = "MERGE REFUSED"
 )
 
-// ReadyText is reconcile_pr_ready.ready_comment.
+// ReadyText is the notice of a head that is ready to merge.
 func ReadyText(h Head) string {
 	return h.opening(readyHeading) + "CHECKS AND AUTOMATED REVIEW FOLLOW-UPS ARE FINISHED."
 }

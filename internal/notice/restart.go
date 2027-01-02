@@ -38,7 +38,7 @@ func limitText(kind string) string {
 	return " (" + code(kind) + ")"
 }
 
-// RestartText is limit_reaper.restarted_comment.
+// RestartText is the notice of a restart after a limit stop.
 func RestartText(r RestartInfo) string {
 	watch := ""
 	if r.TaskURL != "" {
@@ -49,7 +49,7 @@ func RestartText(r RestartInfo) string {
 		code(r.Stopped), limitText(r.LimitType), code(r.Restart), r.Attempt, r.Max), watch)
 }
 
-// GaveUpText is limit_reaper.gave_up_comment.
+// GaveUpText is the notice that automatic restarts stop.
 func GaveUpText(stopped, limitType string, maxRestarts int) string {
 	return fmt.Sprintf("KELOS TASK %s STOPPED AT THE AGENT'S SUBSCRIPTION LIMIT%s AGAIN AFTER %d RESTARTS. "+
 		"AUTOMATIC RESTARTS STOP HERE. IT DOESN'T GET ANY BLUER. RETRY BY HAND: SEE %s, SECTION %s.",

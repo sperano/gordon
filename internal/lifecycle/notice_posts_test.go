@@ -48,7 +48,7 @@ func TestNoticeIsRecordedOnTheThread(t *testing.T) {
 
 // TestUnrecordedNoticeIsRecorded: only Gordon's record of the notice
 // (an entry of its key) makes it posted: a comment by Gordon's user on
-// Vikunja, with the notice's text, its action marker, a legacy kind
+// Vikunja, with the notice's text, its action marker, an old kind
 // marker or its HTML form, or a notice Gordon recorded under no key,
 // counts for nothing, and the notice is recorded.
 func TestUnrecordedNoticeIsRecorded(t *testing.T) {

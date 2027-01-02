@@ -22,8 +22,7 @@ import (
 // ConflictRequeue is how long one queued observation of a conflict
 // stands: within it the same episode is queued once; after it, an
 // episode whose run is gone (its Task's TTL, or deleted) and that is
-// still in conflict is queued again, as the legacy Task name's TTL
-// re-armed it.
+// still in conflict is queued again.
 const ConflictRequeue = time.Hour
 
 // ConflictLister lists a repository's open pull requests and reads one
@@ -55,17 +54,16 @@ type ConflictStore interface {
 	ResolutionPending(ctx context.Context, repo string, number int, head string) (bool, error)
 }
 
-// ConflictReconciler is reconcile_conflicts.py, a pass: for each
-// Workspace of a project where the pr-conflict family is not legacy's, it
-// lists the repository's open pull requests, picks the agent PRs based
-// on the Workspace's ref or stacked on another such PR, reads each fresh
-// and, for each GitHub confirms in conflict (mergeable false, dirty)
-// whose episode has no run taken (not running and its Task gone),
-// queues a synthetic delivery the router
-// decides from the fresh state. A PR whose mergeability GitHub has not
-// computed yet is left to the next pass (the read asks GitHub for it).
-// Besides the periodic pass, a push to a Workspace's ref starts a scan of
-// its repository (Kick, Run), as legacy also scanned on events.
+// ConflictReconciler finds conflicting agent PRs, in passes: for each
+// Workspace of a project, it lists the repository's open pull requests,
+// picks the agent PRs based on the Workspace's ref or stacked on another
+// such PR, reads each fresh and, for each GitHub confirms in conflict
+// (mergeable false, dirty) whose episode has no run taken (not running and
+// its Task gone), queues a synthetic delivery the router decides from the
+// fresh state. A PR whose mergeability GitHub has not computed yet is left
+// to the next pass (the read asks GitHub for it). Besides the periodic
+// pass, a push to a Workspace's ref starts a scan of its repository (Kick,
+// Run), so a conflict does not wait for the next period.
 type ConflictReconciler struct {
 	GitHub ConflictLister
 	Store  ConflictStore
@@ -102,7 +100,7 @@ type workspaceScope struct {
 	project               string
 	repo, workspace, base string
 	// others are the refs of the repository's other Workspaces: never a
-	// stack head here (reconcile_conflicts.Config.other_base_refs).
+	// stack head here.
 	others []string
 }
 
@@ -297,8 +295,8 @@ func countReplay(replaying bool) int {
 }
 
 // bases are the Workspace's ref and the heads of the open agent PRs
-// stacked on it (reconcile_conflicts.agent_head_refs): a PR stacked on
-// one of them conflicts with that branch as a PR on the ref does.
+// stacked on it: a PR stacked on one of them conflicts with that branch as
+// a PR on the ref does.
 func (c *ConflictReconciler) bases(s workspaceScope, prs []upstream.ListedPR) []string {
 	reachable := []string{s.base}
 	for pending := []string{s.base}; len(pending) > 0; {
@@ -317,15 +315,15 @@ func (c *ConflictReconciler) bases(s workspaceScope, prs []upstream.ListedPR) []
 	return reachable
 }
 
-// agentPR is reconcile_conflicts.origin_problem's none: a pull-request
-// author's PR from a branch of the repository itself.
+// agentPR reports a pull-request author's PR from a branch of the
+// repository itself.
 func (c *ConflictReconciler) agentPR(pr event.PullRequest, s workspaceScope) bool {
 	return slices.Contains(c.Config.Policy.PullRequestAuthors, pr.Author) && pr.HeadRepo == s.repo
 }
 
-// eligible is reconcile_conflicts.candidate_route: an open, non-draft
-// agent PR on one of the bases, linked to a task (the router's
-// ConflictVariant: one linked to none is no agent's to fix).
+// eligible reports a conflict candidate: an open, non-draft agent PR on one
+// of the bases, linked to a task (the router's ConflictVariant: one linked
+// to none is no agent's to fix).
 func (c *ConflictReconciler) eligible(pr event.PullRequest, s workspaceScope, bases []string) bool {
 	if pr.State != event.PullRequestOpen || pr.Draft || !slices.Contains(bases, pr.BaseRef) || !c.agentPR(pr, s) {
 		return false
@@ -383,7 +381,8 @@ func (c *ConflictReconciler) conflict(ctx context.Context, s workspaceScope, pr 
 }
 
 // untaken are the conflicts' deliveries whose run is not taken: running,
-// or its Task still present (the legacy name's deduplication).
+// or its Task still present (a run's name is taken while its Task
+// exists).
 func (c *ConflictReconciler) untaken(ctx context.Context, cs []conflict) ([]store.Delivery, error) {
 	if len(cs) == 0 {
 		return nil, nil

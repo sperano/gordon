@@ -47,10 +47,10 @@ labels, ntfy and auto-merge.
   `AdmitClientCommand`, which refuses another channel's commands and key
   prefixes before `Validate`. A
   *delivery key* names one transport delivery (GitHub's `X-GitHub-Delivery`;
-  a task update's data digest, as the legacy `$.data` cache). A *request key* names the owner request behind it, so a
+  a task update's data digest). A *request key* names the owner request behind it, so a
   resend of the same comment is the same request and a new `/gordon` comment
   is a new one.
-- `internal/auth`: Per-source signature checks in the legacy formats
+- `internal/auth`: Per-source signature checks
   (`X-Hub-Signature-256`, `X-Kelos-Signature-256`) and Alertmanager's
   bearer token, body caps and the
   401/403/404/413 answers; a former Vikunja webhook is an unknown source's (404).
@@ -107,9 +107,7 @@ labels, ntfy and auto-merge.
   Ansible apply operator, mode ansible-apply) gets its target's
   configured profile and nothing else does, and only it gets its target's
   capability (`cluster-write`, `aws-apply`, `ansible-apply`), in the
-  projects its target covers. The retired label keys (`ops_label`, ...)
-  are read for the worker's one-time move of the labelled tasks
-  (`store.MoveLabelledOpsTasks`) and select nothing.
+  projects its target covers.
   Every mode decodes its routing file onto an empty configuration and
   refuses one that lacks a key Gordon cannot run without, or names a
   runner, variant or profile it does not define (`ValidateRequired`):
@@ -304,7 +302,7 @@ labels, ntfy and auto-merge.
   (top-level or in an init container) is dropped when its value renders
   empty and it has no `valueFrom`; a Task referencing a Secret its profile
   does not grant is refused when built, as Kelos admission would refuse it.
-  A new model or effort is one more entry, never one more TaskSpawner. A
+  A new model or effort is one more entry. A
   model-free post-merge step run has no variant (no variant piece or label)
   and no `mcp_token` or `session_id`; its step's fields come from the task's
   bound steps. A task run's prompt can quote the end of its task's

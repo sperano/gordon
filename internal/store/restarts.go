@@ -13,8 +13,8 @@ import (
 )
 
 // What the limit restart pass decided about a failed run
-// (runs.limit_restart): limit_reaper.py's SKIPPED reasons, the restart,
-// and LimitNone for a run that failed on anything but a limit.
+// (runs.limit_restart): why it was skipped, the restart, and LimitNone for
+// a run that failed on anything but a limit.
 const (
 	LimitRestarted   = "restarted"
 	LimitSuperseded  = "superseded"

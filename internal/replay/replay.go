@@ -189,7 +189,7 @@ func Load(dir string) ([]Fixture, error) {
 // key for every source.
 func (f Fixture) Router() route.Router {
 	keys := auth.Keys{}
-	for _, s := range []event.Source{event.SourceGitHub, event.SourceWikiComment, event.SourceImageBuild} {
+	for _, s := range []event.Source{event.SourceGitHub, event.SourceImageBuild} {
 		keys[s] = FixtureKey
 	}
 	cfg := profiletest.Defaults()

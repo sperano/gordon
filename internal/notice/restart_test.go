@@ -7,9 +7,7 @@ import (
 )
 
 // restart_texts.json holds the exact restart notice texts for these
-// inputs, first printed by the script Gordon replaced
-// (limit_reaper.restarted_comment and gave_up_comment, Hollingsworth
-// helm/kelos/scripts at e60c284).
+// inputs.
 func TestRestartTextsGolden(t *testing.T) {
 	b, err := os.ReadFile("testdata/restart_texts.json")
 	if err != nil {

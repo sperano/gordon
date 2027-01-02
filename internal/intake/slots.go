@@ -8,8 +8,7 @@ import (
 )
 
 // PeerShares is how many clients (ClientKey) it takes to fill the slots:
-// one holds at most total/PeerShares (at least one), as the
-// legacy bounded_http.Slots.
+// one holds at most total/PeerShares (at least one).
 const PeerShares = 4
 
 // Slots bounds the requests being read and stored at once: their number,

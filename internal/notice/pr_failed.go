@@ -32,9 +32,8 @@ type PRFailedInfo struct {
 const leftDraft = "THE PULL REQUEST IS LEFT A DRAFT: THE NEXT FOLLOW-UP THAT SUCCEEDS MARKS IT READY, OR YOU DO."
 
 // PRFailedText is a failed PR follow-up's or conflict run's notice on its
-// pull request, in Markdown. Legacy reported neither (report_failures.py
-// reports Tasks of a task only); the wording follows the task
-// failure notice's.
+// pull request, in Markdown; the wording follows the task failure
+// notice's.
 func PRFailedText(f PRFailedInfo) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "KELOS TASK %s FAILED.", mdCode(f.Task))

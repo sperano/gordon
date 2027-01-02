@@ -338,8 +338,8 @@ func closesCycle(t event.Task, rel event.CommandRelation, st State) bool {
 		st.RelationCycle != nil && *st.RelationCycle
 }
 
-// RelationValue is a set-relation action's value: the legacy relation
-// kind and the other task, "<kind>:<other>".
+// RelationValue is a set-relation action's value: the relation kind and the
+// other task, "<kind>:<other>".
 func RelationValue(kind string, other int64) string {
 	return kind + ":" + strconv.FormatInt(other, 10)
 }

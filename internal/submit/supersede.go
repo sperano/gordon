@@ -15,8 +15,7 @@ import (
 	"github.com/sperano/gordon/internal/tasklabel"
 )
 
-// The role of a review Task (reviewspawners.yaml, supersede_reviews.py)
-// and the restart annotation it reads.
+// The role of a review Task and the restart annotation it reads.
 const (
 	ReviewRole = "pr-review"
 	// RestartOf marks a limit-reaper restart: newer than every Task of
@@ -32,14 +31,13 @@ type SupersedeStore interface {
 }
 
 // Superseder stops the reviews a newer push to the same pull request
-// supersedes (action.SupersedeReviews, supersede_reviews.py), once the
-// new review's Task exists. Holding the admission lock, it finishes
-// Gordon's older queued or running review runs of the pull request by
-// the same reviewer (a queued submission is never created) and lists
-// every unfinished review Task of the pull request by that reviewer
-// created before the new one, a legacy spawner's included, which it
-// deletes after releasing the lock. Finished
-// Tasks stay: their logs may matter, and Kelos's TTL removes them.
+// supersedes (action.SupersedeReviews), once the new review's Task exists.
+// Holding the admission lock, it finishes Gordon's older queued or running
+// review runs of the pull request by the same reviewer (a queued submission
+// is never created) and lists every unfinished review Task of the pull
+// request by that reviewer created before the new one, other submitters'
+// included, which it deletes after releasing the lock. Finished Tasks stay:
+// their logs may matter, and Kelos's TTL removes them.
 type Superseder struct {
 	Store SupersedeStore
 	Kelos Deleter

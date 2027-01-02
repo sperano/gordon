@@ -9,8 +9,6 @@ import (
 // The ops mode of values-hollingsworth.yaml (clusterOperator and
 // executionProfiles.system.ops), written out.
 const (
-	opsLabel          = "ops"
-	opsOwner          = "eric"
 	opsProfile        = "cluster-operator"
 	opsServiceAccount = "kelos-cluster-operator"
 	opsProject        = "hollingsworth"
@@ -124,30 +122,6 @@ func TestOpsTargetMode(t *testing.T) {
 	}
 	if got := TargetOf(ModeImplement); got != "" {
 		t.Fatalf("TargetOf(implement) = %q, want none", got)
-	}
-}
-
-// TestValidateOpsModesToleratesLegacyLabels: the retired label keys are
-// read (OpsMode.LegacyLabel, LegacyOwner) but never refused, whatever
-// they hold.
-func TestValidateOpsModesToleratesLegacyLabels(t *testing.T) {
-	c := allModesConfig()
-	c.Policy.OpsLabel, c.Policy.OpsOwner = c.Policy.NoAgentLabel, ""
-	c.Policy.AWSApplyLabel, c.Policy.AnsibleApplyLabel = c.Policy.NoAgentLabel, c.Policy.NoAgentLabel
-	if err := c.ValidateOpsModes(); err != nil {
-		t.Fatalf("legacy labels: %v", err)
-	}
-	om, _ := c.OpsTargetMode(TargetCluster)
-	if om.LegacyLabel != c.Policy.NoAgentLabel || om.LegacyOwner != "" {
-		t.Fatalf("legacy keys read %+v", om)
-	}
-	lone := Defaults()
-	lone.Policy.OpsLabel, lone.Policy.OpsOwner = opsLabel, opsOwner
-	if err := lone.ValidateOpsModes(); err != nil {
-		t.Fatalf("a legacy label without projects or a profile: %v", err)
-	}
-	if om, _ := lone.OpsTargetMode(TargetCluster); om.On() {
-		t.Fatal("a legacy label turns its target on")
 	}
 }
 
@@ -378,8 +352,8 @@ func TestValidateAWSApply(t *testing.T) {
 // conflict.
 func TestRemovedDiscussLabelCollidesWithNothing(t *testing.T) {
 	c := bothConfig()
-	c.Policy.RemovedDiscussLabel = c.Policy.AWSApplyLabel
+	c.Policy.RemovedDiscussLabel = c.Policy.NoAgentLabel
 	if err := c.ValidateOpsModes(); err != nil {
-		t.Fatalf("aws_apply_label equal to the removed discuss_label: %v", err)
+		t.Fatalf("no_agent_label equal to the removed discuss_label: %v", err)
 	}
 }

@@ -48,7 +48,6 @@ func opsRouter() route.Router {
 	c.Policy.OpsProjects = []string{"hollingsworth"}
 	c.Policy.AWSApplyProjects = []string{"hollingsworth"}
 	c.Policy.AnsibleApplyProjects = []string{"hollingsworth"}
-	c.Policy.OpsLabel, c.Policy.OpsOwner = opsLabel, opsOwner
 	return r
 }
 
@@ -243,8 +242,6 @@ func TestOpsStartRefusals(t *testing.T) {
 // a retired label mode's label runs its implementation run.
 func TestOldLabelNoLongerSelectsAMode(t *testing.T) {
 	r := opsRouter()
-	r.Config.Policy.AWSApplyLabel, r.Config.Policy.AWSApplyOwner = "aws-apply", opsOwner
-	r.Config.Policy.AnsibleApplyLabel, r.Config.Policy.AnsibleApplyOwner = "ansible-apply", opsOwner
 	for _, label := range []string{opsLabel, "aws-apply", "ansible-apply"} {
 		t.Run(label, func(t *testing.T) {
 			tk := waitingStart(fresh(opsTask, hollingsworthID, []string{label}, "claude-opus"))
@@ -302,10 +299,9 @@ func TestOpsRunDeduplicates(t *testing.T) {
 	expectFamily(t, fd, run.TaskImplement, route.Duplicate, route.ReasonRunActive)
 }
 
-// TestOpsFollowUpRunsWithTheUsualProfile pins the legacy comment
-// spawners' behaviour: a do message on a started ops task is an ordinary
-// follow-up, on the task's branch, with the project's profile and no
-// cluster write.
+// TestOpsFollowUpRunsWithTheUsualProfile: a do message on a started ops
+// task is an ordinary follow-up, on the task's branch, with the project's
+// profile and no cluster write.
 func TestOpsFollowUpRunsWithTheUsualProfile(t *testing.T) {
 	_, fd := decideDo(t, opsRouter(), messageID, opsFresh(hollingsworthID, profile.TargetCluster),
 		replay.Ledger{Tasks: []replay.TaskStatus{{TaskID: opsTask, Status: route.StatusRunning}}})
