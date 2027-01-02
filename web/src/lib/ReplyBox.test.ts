@@ -309,7 +309,7 @@ describe('ReplyBox', () => {
 		expect(box().value).toBe('something new');
 	});
 
-	it('lists no mode without a choice and sends to the default one, with one Send button', async () => {
+	it('lists no mode without a choice and sends to the default one, with one Send button, Ctrl+Enter or Ctrl+Shift+Enter', async () => {
 		const onsend = vi.fn();
 		render(ReplyBox, { project: 'global', modes: ['ASK'], pending: [], onsend, onretry: vi.fn(), ondiscard: vi.fn(), choose: false, verb: 'REVISE' });
 		expect(screen.queryByRole('group', { name: 'Send' })).toBeNull();
@@ -320,9 +320,12 @@ describe('ReplyBox', () => {
 		await fireEvent.click(screen.getByRole('button', { name: 'Send' }));
 		await fireEvent.input(box, { target: { value: 'and now?' } });
 		await fireEvent.keyDown(box, { key: 'Enter', ctrlKey: true });
+		await fireEvent.input(box, { target: { value: 'and then?' } });
+		await fireEvent.keyDown(box, { key: 'Enter', ctrlKey: true, shiftKey: true });
 		expect(onsend.mock.calls).toEqual([
 			['ASK', 'what changed?'],
-			['ASK', 'and now?']
+			['ASK', 'and now?'],
+			['ASK', 'and then?']
 		]);
 	});
 });
