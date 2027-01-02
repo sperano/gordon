@@ -60,23 +60,28 @@ function radios(group: string) {
 		.map((r) => [r.textContent, r.getAttribute('aria-checked')]);
 }
 
+function effortOptions() {
+	const select = combo('Effort');
+	return [...select.options].map((o) => [o.value, o.textContent, o.selected]);
+}
+
 function combo(name: string) {
 	return screen.getByRole('combobox', { name: new RegExp(`^${name}`) }) as HTMLSelectElement;
 }
 
 describe('RunSettingsPanel', () => {
-	it('shows the settings it starts from, each kind and effort a segment', () => {
+	it('shows the settings it starts from, each kind a segment and each effort an option', () => {
 		setup({ note: 'Applies from the next run.' });
 		expect(screen.getByText('Applies from the next run.')).toBeTruthy();
 		expect(radios('Kind')).toEqual([
 			['code change', 'true'],
 			['ops · cluster', 'false']
 		]);
-		expect(radios('Effort')).toEqual([
-			['default', 'false'],
-			['low', 'false'],
-			['medium', 'false'],
-			['high', 'true']
+		expect(effortOptions()).toEqual([
+			['', 'default', false],
+			['low', 'low', false],
+			['medium', 'medium', false],
+			['high', 'high', true]
 		]);
 		expect(combo('Agent').value).toBe('claude-opus');
 		expect([...combo('Agent').options].map((o) => o.textContent)).toEqual(['claude-opus', 'claude-sonnet']);
@@ -99,7 +104,7 @@ describe('RunSettingsPanel', () => {
 	it('hands the whole edited settings to its submit', async () => {
 		const { onsubmit } = setup();
 		await fireEvent.click(screen.getByRole('radio', { name: 'ops · cluster' }));
-		await fireEvent.click(screen.getByRole('radio', { name: 'medium' }));
+		await fireEvent.change(combo('Effort'), { target: { value: 'medium' } });
 		await fireEvent.change(combo('Cores'), { target: { value: 'large' } });
 		await fireEvent.change(combo('Memory'), { target: { value: 'm16' } });
 		await fireEvent.change(combo('Account'), { target: { value: 'team' } });
@@ -129,25 +134,25 @@ describe('RunSettingsPanel', () => {
 	it("resets an effort the new agent does not take, and keeps one it does", async () => {
 		const { onsubmit } = setup();
 		await fireEvent.change(combo('Agent'), { target: { value: 'claude-sonnet' } });
-		expect(radios('Effort')).toEqual([
-			['default', 'true'],
-			['low', 'false']
+		expect(effortOptions()).toEqual([
+			['', 'default', true],
+			['low', 'low', false]
 		]);
-		await fireEvent.click(screen.getByRole('radio', { name: 'low' }));
+		await fireEvent.change(combo('Effort'), { target: { value: 'low' } });
 		await fireEvent.change(combo('Agent'), { target: { value: 'claude-opus' } });
-		expect(radios('Effort').find((r) => r[1] === 'true')).toEqual(['low', 'true']);
+		expect(effortOptions().find((o) => o[2])).toEqual(['low', 'low', true]);
 		await fireEvent.click(screen.getByRole('button', { name: 'Start' }));
 		expect(onsubmit).toHaveBeenCalledWith({ ...INITIAL, agent: 'claude-opus', effort: 'low' });
 	});
 
 	it("lists the task's own effort when its agent does not", () => {
 		setup({ initial: { effort: 'max' } });
-		expect(radios('Effort')).toEqual([
-			['default', 'false'],
-			['max', 'true'],
-			['low', 'false'],
-			['medium', 'false'],
-			['high', 'false']
+		expect(effortOptions()).toEqual([
+			['', 'default', false],
+			['max', 'max', true],
+			['low', 'low', false],
+			['medium', 'medium', false],
+			['high', 'high', false]
 		]);
 	});
 
@@ -158,9 +163,9 @@ describe('RunSettingsPanel', () => {
 			['claude-opus', 'claude-opus'],
 			['claude-sonnet', 'claude-sonnet']
 		]);
-		expect(radios('Effort')).toEqual([
-			['default', 'true'],
-			['medium', 'false']
+		expect(effortOptions()).toEqual([
+			['', 'default', true],
+			['medium', 'medium', false]
 		]);
 	});
 
@@ -196,8 +201,7 @@ describe('RunSettingsPanel', () => {
 	it('shows a locked field read-only, with its reason', async () => {
 		const reason = 'Set when the task is created.';
 		const { onsubmit } = setup({ options: { locked: { effort: reason, local: reason, agent: 'Fixed while live.', kind: 'Kind fixed.' } } });
-		const efforts = within(screen.getByRole('radiogroup', { name: 'Effort' })).getAllByRole('radio') as HTMLButtonElement[];
-		expect(efforts.every((b) => b.disabled)).toBe(true);
+		expect(combo('Effort').disabled).toBe(true);
 		const kinds = within(screen.getByRole('radiogroup', { name: 'Kind' })).getAllByRole('radio') as HTMLButtonElement[];
 		expect(kinds.every((b) => b.disabled)).toBe(true);
 		expect(screen.getAllByText(reason)).toHaveLength(2);
@@ -222,7 +226,7 @@ describe('RunSettingsPanel', () => {
 
 	it('shows no cores, memory or account select when none is configured', () => {
 		setup({ options: { cores: [], memory: [], accounts: [] } });
-		expect(screen.getAllByRole('combobox').map((c) => c.closest('label')?.querySelector('.name')?.textContent)).toEqual(['Agent']);
+		expect(screen.getAllByRole('combobox').map((c) => c.closest('label')?.querySelector('.name')?.textContent)).toEqual(['Agent', 'Effort']);
 	});
 
 	it('cancels without sending, and offers no Cancel without its handler', async () => {

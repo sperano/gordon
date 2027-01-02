@@ -2,7 +2,7 @@
 	// A run's settings, confirmed inline before a start (the task page's
 	// Skip to Run and Run without the plan) or saved for the next run (the
 	// task page's Edit next run): the kind as a
-	// segmented control, the agent, the effort (segmented), cores, memory,
+	// segmented control, the agent, the effort, cores, memory,
 	// account, and Local and Auto merge as toggles. It edits a copy of
 	// initial and hands the whole of it to onsubmit; the host sends what
 	// changed (runsettings.ts changedFields). A field its host cannot
@@ -77,7 +77,7 @@
 	}
 </script>
 
-{#snippet segmented(label: string, field: 'kind' | 'effort', items: { value: string; label: string }[])}
+{#snippet segmented(label: string, field: 'kind', items: { value: string; label: string }[])}
 	<div class="field">
 		<span class="name" aria-hidden="true">{label}</span>
 		<div class="segments" role="radiogroup" aria-label={label}>
@@ -116,7 +116,19 @@
 			</label>
 			{@render lockNote('agent')}
 		</div>
-		{@render segmented('Effort', 'effort', effortItems)}
+		<div class="field">
+			<label class="field">
+				<span class="name">Effort</span>
+				<select
+					value={settings.effort}
+					disabled={!!locked('effort')}
+					onchange={(e) => (settings = { ...settings, effort: e.currentTarget.value })}
+				>
+					{#each effortItems as o (o.value)}<option value={o.value}>{o.label}</option>{/each}
+				</select>
+			</label>
+			{@render lockNote('effort')}
+		</div>
 		{#if options.cores.length > 0}
 			<div class="field">
 				<label class="field">
