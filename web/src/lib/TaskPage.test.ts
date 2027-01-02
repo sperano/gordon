@@ -520,7 +520,7 @@ describe('TaskPage', () => {
 		);
 	});
 
-	it('keeps a run that ends open, and reads the events the stream did not bring', async () => {
+	it('collapses a run that ends, and reads the events the stream did not bring on Expand', async () => {
 		const { last, loadEvents } = setup({
 			thread: thread({ runStreams: [stream('aa')] }),
 			pages: [{ events: [{ pos: '2', event: JSON.stringify(runMessage(2, 'last words')) }], next: null }]
@@ -532,6 +532,10 @@ describe('TaskPage', () => {
 		await settle();
 		const run = screen.getByRole('region', { name: 'Run vik-1001-impl' });
 		expect(within(run).getByText('Task deleted')).toBeTruthy();
+		expect(within(run).queryByText('working')).toBeNull();
+		expect(loadEvents).not.toHaveBeenCalled();
+		await fireEvent.click(within(run).getByRole('button', { name: 'Expand' }));
+		await settle();
 		expect(within(run).getByRole('button', { name: 'Collapse' })).toBeTruthy();
 		expect(loadEvents.mock.calls).toEqual([['aa', 1]]);
 		expect(within(run).getByText('last words')).toBeTruthy();

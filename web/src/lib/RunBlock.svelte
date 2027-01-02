@@ -1,6 +1,6 @@
 <script lang="ts">
 	// A run's stored output where it started in the thread: open while the
-	// run is followed, collapsed once it ended; opening an ended run reads
+	// run is followed, collapsed once it ends; opening an ended run reads
 	// the events the page does not hold yet.
 	import { untrack } from 'svelte';
 	import RunOutput from '../run/RunOutput.svelte';
@@ -25,10 +25,21 @@
 
 	const header = $derived(view.header);
 	const live = $derived(header.ended === '');
-	// A run followed when the page opened shows open, and stays so when it ends.
+	// A run followed when the page opened shows open; when it ends it
+	// collapses, whatever the reader chose while it was live.
 	let toggled: boolean | undefined = $state();
-	const openAtFirst = untrack(() => view.header.ended === '');
+	let wasLive = untrack(() => view.header.ended === '');
+	let openAtFirst = $state(untrack(() => wasLive));
 	const open = $derived(toggled ?? openAtFirst);
+
+	// The run ended while the page showed it: collapse and drop the reader's choice.
+	$effect.pre(() => {
+		if (wasLive && !live) {
+			wasLive = false;
+			openAtFirst = false;
+			toggled = undefined;
+		}
+	});
 
 	// An open run that ended may miss events the stream did not bring: read them.
 	$effect(() => {
