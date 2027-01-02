@@ -18,6 +18,21 @@
 	import BranchDialog from './BranchDialog.svelte';
 	import { branchesOf, branchKey, type SentBranch } from './branch';
 	import CommandRow from './CommandRow.svelte';
+	import RunSettingsPanel from './RunSettingsPanel.svelte';
+	import StageStepper from './StageStepper.svelte';
+	import TaskMenu from './TaskMenu.svelte';
+	import { liveTaskRun, stageOf, stageSteps, type StageFacts } from './stage';
+	import {
+		APPROVE_PLAN_SLOT,
+		busyActions,
+		DISCARD_PLAN_SLOT,
+		KEEP_PLAN_SLOT,
+		stageActions,
+		TASK_MENU_COMMANDS,
+		type StageAction
+	} from './stageactions';
+	import { kindOptions, sendSettings, taskLocks, taskSettings, type RunSettings, type RunSettingsOptions } from './runsettings';
+	import { lastRunKey } from './followrun';
 	import GlobalChatHeader from './GlobalChatHeader.svelte';
 	import ProjectChatHeader from './ProjectChatHeader.svelte';
 	import { SWITCH_POLL_MS, type GlobalChatApi } from './globalchat';
@@ -58,7 +73,13 @@
 		pageCommands,
 		planningHeldStart,
 		PLAN_NOW_SLOT,
+		PLAN_NOW_COMMAND,
+		ROW_COMMANDS,
+		START_SLOT,
+		AUTO_MERGE_ON,
 		rowCommands,
+		planNowRecorded,
+		startRecorded,
 		sentThroughGordon,
 		type AutoMergeSend,
 		type CommandsApi,
@@ -68,8 +89,8 @@
 	} from './commands';
 	import { APP_TITLE, CLOCK_MS } from './inbox';
 	import { planNowOffered } from './planning';
-	import { MODE_SLOT, modeTargets, type ModeChoice } from './taskmode';
-	import { askFirstOffered, projectOptions, type NewTaskApi, type NewTaskProject, type RelationTask } from './newtask';
+	import { MODE_SLOT, type ModeChoice } from './taskmode';
+	import { askFirstOffered, effortsOf, projectOptions, type NewTaskApi, type NewTaskProject, type RelationTask } from './newtask';
 	import { CREATED_NOTICE_MS } from './newtaskoutcome';
 	import type { AttachApi } from './attachments';
 	import { attachmentSources } from './descriptionimages';
@@ -277,7 +298,7 @@
 	);
 	$effect(() => {
 		const project = page?.task.project;
-		if (project && (page?.side.plan || planNowIfAskLane) && tasks && planOptionsProject !== project) {
+		if (project && (page?.side.plan || planNowIfAskLane || settingsFor || draftDo) && tasks && planOptionsProject !== project) {
 			planOptionsProject = project;
 			void tasks
 				.options()
@@ -387,23 +408,67 @@
 				}
 			: undefined
 	);
-	const accountOptions = $derived(
-		page && resourcesChangeable(page.task.status, page.task.archived)
+	const moveChoices = $derived(
+		page ? moveTargets(page.task.status, page.task.archived, page.side.moveProjects, page.side.runs) : []
+	);
+	/** What the stage stepper reads of the task. */
+	const stageFacts = $derived<StageFacts | undefined>(
+		page
 			? {
-					choices: page.side.accountChoices,
-					current: page.task.account ?? '',
-					live: hasLiveRun(page.side.runs)
+					status: page.task.status,
+					planning: page.side.planning,
+					plan: page.side.plan,
+					approval: page.side.planApproval,
+					runs: page.side.runs,
+					pullRequests: page.side.pullRequests.length
 				}
 			: undefined
 	);
-	const modeChoices = $derived(
-		page
-			? modeTargets(page.task.status, page.task.archived, page.task.mode, page.task.opsTarget ?? null,
-					page.side.opsTargets, page.side.runs)
-			: []
+	const stage = $derived(stageFacts ? stageOf(stageFacts) : undefined);
+	const steps = $derived(stageFacts ? stageSteps(stageFacts, clock) : []);
+	const liveRun = $derived(page ? liveTaskRun(page.side.runs) !== undefined : false);
+	/** A do task at its Draft stage: Plan's reason needs the project's lanes. */
+	const draftDo = $derived(stage === 'DRAFT' && page?.task.mode === 'DO');
+	const actions = $derived(
+		page && stage
+			? stageActions({
+					stage,
+					task: page.task,
+					planning: page.side.planning,
+					plan: page.side.plan,
+					approval: page.side.planApproval,
+					commands: applicable,
+					askLane: planOptions ? askFirstOffered(planProject) : undefined,
+					pullRequests: page.side.pullRequests,
+					live: liveRun,
+					sent: startRecorded(sentCommands) || planNowRecorded(sentCommands)
+				})
+			: { main: [], more: [] }
 	);
-	const moveChoices = $derived(
-		page ? moveTargets(page.task.status, page.task.archived, page.side.moveProjects, page.side.runs) : []
+	const actionsBusy = $derived(busyActions(actions, busy));
+	/** Edit next run: on an open task past its start (Run, Review), a live run's or not, where no Skip to Run opens the settings. */
+	const nextRunEditable = $derived(
+		!!page && (stage === 'RUN' || stage === 'REVIEW') && resourcesChangeable(page.task.status, page.task.archived)
+	);
+	const menuCommands = $derived(applicable.filter((c) => TASK_MENU_COMMANDS.includes(c.command)));
+	/** Whether the header's relation picker is open. */
+	let relating = $state(false);
+	/** The run settings panel: confirming a start, or the settings of the next run while one is live; undefined while closed. */
+	let settingsFor = $state<'start' | 'next' | undefined>();
+	let settingsSending = $state(false);
+	const settingsInitial = $derived<RunSettings | undefined>(page ? taskSettings(page.task, autoMerge) : undefined);
+	const settingsOptions = $derived<RunSettingsOptions | undefined>(
+		page
+			? {
+					kinds: kindOptions(page.side.opsTargets),
+					agents: page.side.agents,
+					efforts: (agent: string) => effortsOf(planProject, agent),
+					cores: page.side.coreChoices,
+					memory: page.side.memoryChoices,
+					accounts: page.side.accountChoices,
+					locked: taskLocks(page.task.mode, liveRun)
+				}
+			: undefined
 	);
 	const progress = $derived.by(() => {
 		const entries = page?.entries ?? [];
@@ -421,8 +486,8 @@
 		void outbox.send(MESSAGE_SLOT, MODE_LABELS[mode], text, (key) => api.sendMessage(id, key, mode, text));
 	}
 
-	function sendCommand(api: CommandsApi, spec: RowCommandSpec) {
-		void outbox.send(spec.command, spec.sent ?? spec.label, '', (key) => {
+	function sendCommand(api: CommandsApi, spec: RowCommandSpec): Promise<void> {
+		return outbox.send(spec.command, spec.sent ?? spec.label, '', (key) => {
 			const toggle = spec.command === MERGE_WHEN_GREEN || spec.command === CANCEL_MERGE_WHEN_GREEN;
 			if (toggle && !autoMergeSends.some((s) => s.key === key)) {
 				autoMergeSends = [...autoMergeSends, { key, on: spec.command === MERGE_WHEN_GREEN }];
@@ -431,8 +496,8 @@
 		});
 	}
 
-	function setAgent(api: CommandsApi, agent: string) {
-		void outbox.send(AGENT_SLOT, `Agent: ${agent}`, '', (key) => api.setAgent(id, key, agent));
+	function setAgent(api: CommandsApi, agent: string): Promise<void> {
+		return outbox.send(AGENT_SLOT, `Agent: ${agent}`, '', (key) => api.setAgent(id, key, agent));
 	}
 
 	/** Writes the edited description and shows what the API stored; a failure is the editor's to show. */
@@ -444,16 +509,90 @@
 		}
 	}
 
-	function setResources(api: CommandsApi, choice: ResourceChoice) {
-		void outbox.send(RESOURCES_SLOT, resourcesLabel(choice), '', (key) => api.setResources(id, key, choice));
+	function setResources(api: CommandsApi, choice: ResourceChoice): Promise<void> {
+		return outbox.send(RESOURCES_SLOT, resourcesLabel(choice), '', (key) => api.setResources(id, key, choice));
 	}
 
-	function setAccount(api: CommandsApi, account: string) {
-		void outbox.send(ACCOUNT_SLOT, accountChangeLabel(account), '', (key) => api.setAccount(id, key, account));
+	function setAccount(api: CommandsApi, account: string): Promise<void> {
+		return outbox.send(ACCOUNT_SLOT, accountChangeLabel(account), '', (key) => api.setAccount(id, key, account));
 	}
 
-	function setMode(api: CommandsApi, choice: ModeChoice) {
-		void outbox.send(MODE_SLOT, `Mode: ${choice.label}`, '', (key) => api.setMode(id, key, choice.mode, choice.opsTarget));
+	function setMode(api: CommandsApi, choice: Pick<ModeChoice, 'label' | 'mode' | 'opsTarget'>): Promise<void> {
+		return outbox.send(MODE_SLOT, `Mode: ${choice.label}`, '', (key) => api.setMode(id, key, choice.mode, choice.opsTarget));
+	}
+
+	/** The auto-merge toggle's command: on, or off. */
+	function autoMergeSpec(on: boolean): RowCommandSpec {
+		const spec = ROW_COMMANDS.find((c) => c.command === MERGE_WHEN_GREEN) as RowCommandSpec;
+		return on ? spec : { ...spec, ...AUTO_MERGE_ON };
+	}
+
+	/** Sends the run settings the panel changed, then, for a start, the start itself. */
+	async function applySettings(api: CommandsApi, before: RunSettings, after: RunSettings, start: boolean) {
+		if (!page) {
+			return;
+		}
+		settingsSending = true;
+		try {
+			await sendSettings(before, after, kindOptions(page.side.opsTargets), {
+				kind: (k) => setMode(api, k),
+				agent: (a) => setAgent(api, a),
+				resources: (cores, memory) => setResources(api, { cores, memory }),
+				account: (a) => setAccount(api, a),
+				autoMerge: (on) => sendCommand(api, autoMergeSpec(on))
+			});
+			if (start) {
+				const spec = ROW_COMMANDS.find((c) => c.command === START_SLOT) as RowCommandSpec;
+				followNextRun();
+				await sendCommand(api, spec);
+			}
+		} finally {
+			settingsSending = false;
+			settingsFor = undefined;
+		}
+	}
+
+	/** Does what a stepper action says: sends its command, or opens the run settings or the live run. */
+	function stageAction(api: CommandsApi, action: StageAction) {
+		const plan = page?.side.plan;
+		switch (action.kind) {
+			case 'plan':
+				void sendCommand(api, PLAN_NOW_COMMAND);
+				return;
+			case 'skipToRun':
+			case 'runWithoutPlan':
+				settingsFor = 'start';
+				return;
+			case 'approve':
+				if (plan) {
+					if (plan.shape === 'TASK') {
+						followNextRun();
+					}
+					void outbox.send(APPROVE_PLAN_SLOT, `Approve plan v${plan.revision}`, '', (key) => api.approvePlan(id, key, plan.revision));
+				}
+				return;
+			case 'keepPlan':
+				if (plan) {
+					void outbox.send(KEEP_PLAN_SLOT, 'Keep plan for later', '', (key) => api.keepPlan(id, key, plan.revision));
+				}
+				return;
+			case 'discardPlan':
+				void outbox.send(DISCARD_PLAN_SLOT, 'Discard plan', '', (key) => api.cancelPlanning(id, key));
+				return;
+			case 'liveLog': {
+				const key = lastRunKey(items);
+				if (key !== undefined) {
+					void scrollToItem(key);
+				}
+				return;
+			}
+			case 'stopRun':
+			case 'command':
+				if (action.command) {
+					void sendCommand(api, action.command);
+				}
+				return;
+		}
 	}
 
 	function moveTask(api: CommandsApi, project: string) {
@@ -739,6 +878,35 @@
 	});
 </script>
 
+{#snippet stagePanel()}
+	{#if page}
+		<StageStepper
+			{steps}
+			actions={commands ? actions : { main: [], more: [] }}
+			busy={actionsBusy}
+			onaction={(action) => commands && stageAction(commands, action)}
+		/>
+		{#if commands && nextRunEditable && !settingsFor}
+			<button type="button" class="link-button" onclick={() => (settingsFor = 'next')}>Edit next run</button>
+		{/if}
+		{#if commands && settingsFor && settingsInitial && settingsOptions}
+			{@const api = commands}
+			{@const before = settingsInitial}
+			{@const start = settingsFor === 'start'}
+			<RunSettingsPanel
+				title={start ? 'Run settings' : 'Next run settings'}
+				note={start || !liveRun ? undefined : 'The live run keeps what it started with: these apply from the next run.'}
+				options={settingsOptions}
+				initial={before}
+				submitLabel={start ? 'Start' : 'Save for next run'}
+				busy={settingsSending}
+				onsubmit={(after) => void applySettings(api, before, after, start)}
+				oncancel={() => (settingsFor = undefined)}
+			/>
+		{/if}
+	{/if}
+{/snippet}
+
 {#if missing}
 	<section class="surface">
 		<h2>No such task</h2>
@@ -782,6 +950,7 @@
 				title={titles}
 				ontitle={written}
 				now={clock}
+				bind:relating
 				edits={relations && search
 					? {
 							changes: relationChanges.filter((c) => c.state !== 'shown'),
@@ -791,7 +960,24 @@
 							ondismiss: (key) => outbox.dismiss(key)
 						}
 					: undefined}
-			/>
+			>
+				{#snippet menu()}
+					{#if commands}
+						{@const api = commands}
+						<TaskMenu
+							projects={moveChoices}
+							commands={menuCommands}
+							onrelate={relations && search ? () => (relating = true) : undefined}
+							{busy}
+							onmove={(project) => moveTask(api, project)}
+							onsend={(spec) => void sendCommand(api, spec)}
+						/>
+					{/if}
+				{/snippet}
+				{#snippet stage()}
+					{@render stagePanel()}
+				{/snippet}
+			</TaskHeader>
 			<TaskDescription
 				description={page.side.description}
 				format={page.side.descriptionFormat}
@@ -947,24 +1133,8 @@
 						: undefined}
 				/>
 				{#if !chat}
-				<CommandRow
-					commands={applicable}
-					agents={agentChoices}
-					agent={page.task.agent}
-					modes={modeChoices}
-					projects={moveChoices}
-					resources={resourceOptions}
-					accounts={accountOptions}
-					sent={sentCommands}
-					{busy}
-					onsend={(spec) => sendCommand(api, spec)}
-					onagent={(agent) => setAgent(api, agent)}
-					onmode={(choice) => setMode(api, choice)}
-					onmove={(project) => moveTask(api, project)}
-					onresources={(choice) => setResources(api, choice)}
-					onaccount={(account) => setAccount(api, account)}
-					onretry={(key) => void outbox.retry(key)}
-				/>
+					<!-- The stepper and the Task menu send the commands: this lists what became of each. -->
+					<CommandRow commands={[]} sent={sentCommands} {busy} onsend={(spec) => void sendCommand(api, spec)} onretry={(key) => void outbox.retry(key)} />
 				{/if}
 			{/if}
 		</section>
@@ -1029,6 +1199,15 @@
 		display: flex;
 		flex-direction: column;
 		gap: var(--space-4);
+	}
+	.link-button {
+		align-self: flex-start;
+		padding: 0;
+		border: 0;
+		background: none;
+		color: var(--color-link);
+		text-decoration: underline;
+		font-size: var(--font-size-sm);
 	}
 	.filter {
 		display: flex;

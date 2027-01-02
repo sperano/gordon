@@ -115,7 +115,7 @@ describe('HelpPage', () => {
 		const items = [...document.querySelectorAll('#start ~ ul > li')].map((li) => li.textContent?.replace(/\s+/g, ' ').trim());
 		const dispatch = items.find((i) => i?.startsWith('Dispatch:'));
 		expect(dispatch).toContain(
-			"Dispatch: the task page's or the drawer's Dispatch button, or a saved idea's Dispatch button on its card (sends at once: there is no plan to miss). Dragging a card into the running lane opens its drawer on its resolved settings instead of starting it at once"
+			"Dispatch: the drawer's Dispatch button, or a saved idea's Dispatch button on its card (sends at once: there is no plan to miss); on the task page, the stage stepper's Skip to Run ▸, which shows the run settings (kind, agent, effort, cores, memory, account, Local, Auto merge) to confirm with Start. Dragging a card into the running lane opens its drawer on its resolved settings instead of starting it at once"
 		);
 	});
 
@@ -123,7 +123,7 @@ describe('HelpPage', () => {
 		render(HelpPage);
 		const items = [...document.querySelectorAll('#start ~ ul > li')].map((li) => li.textContent?.replace(/\s+/g, ' ').trim());
 		expect(items).toContain(
-			"Plan: a saved idea (a do task in the backlog, not archived, deleted or awaiting approval, never planned or with its last planning request cancelled, no plan approved and no run recorded) offers it beside Dispatch on its board card and beside Dispatch in its task page's command row, when its project has an ask session; it asks that session for a plan without starting anything. Plan goes once a plan is requested or a start is; while the request is under way the board card offers neither, but the task page keeps Dispatch until a start is requested, its plan answered or not (a start then supersedes the request)."
+			"Plan: a saved idea (a do task in the backlog, not archived, deleted or awaiting approval, never planned or with its last planning request cancelled, no plan approved and no run recorded) offers it beside Dispatch on its board card and as Plan this task in its task page's stage stepper (disabled there, with its reason, for an ops task or a project without an ask session), when its project has an ask session; it asks that session for a plan without starting anything. Plan goes once a plan is requested or a start is; while the request is under way the board card offers neither, but the task page keeps Skip to Run until a start is requested, its plan answered or not (a start then supersedes the request)."
 		);
 	});
 

@@ -1348,25 +1348,30 @@ labels, ntfy and auto-merge.
   output, input and diff (`src/run/lib/expand.ts`, the choice kept in
   `localStorage`, `gordon.run.expandAll`).
   The thread page ends with
-  the reply box (`ReplyBox.svelte`: ask by default, do; Ctrl+Enter sends)
-  and the one-click commands (`CommandRow.svelte`: start, highlighted, on an
-  open task not running, what the board's drawer (opened by a drag to
-  running) sends (`startTask`; none for an archived task), restart
-  (`restartTask`, on an open task neither archived nor deleted whose
-  latest model run failed, while none of its agent runs is live),
-  re-review, auto merge
-  (`mergeWhenGreen`; pressed while it is on, when a click turns it off:
-  `cancelMergeWhenGreen`),
-  merge (`mergePullRequest`, on a task ready to merge with a pull
-  request, neither archived nor deleted, while its auto merge is off),
-  close as done, close as won't do, cancel, delete
-  (`deleteTask`, on any task neither archived nor deleted); start, both
-  closes, cancel, merge and delete ask first) and a *Change agent* select offering
-  the task's other agents (`agentTargets`: `setAgent`, the model its next
-  runs take; none for an archived or closed task, or while it runs) and a
-  *Move to…* select offering every other configured project (`moveTargets`:
-  `moveTask`, sent as soon as a project is picked; none for an archived or closed task, while it
-  runs or while it is in review or ready to merge), sent through
+  the reply box (`ReplyBox.svelte`: ask by default, do; Ctrl+Enter sends) and
+  the list of the commands sent (`CommandRow.svelte`, its results alone);
+  the commands themselves sit in the header. A stage stepper under the
+  title (`StageStepper.svelte`, `stage.ts`: Draft, Plan with the plan's
+  `vN`, Run with `Run N · elapsed` while one is live, Review, then Done
+  or Won't do, read from the task's status, planning, plan, approval,
+  runs and pull requests, nothing stored) carries the next step's
+  actions (`stageactions.ts`): Plan this task (disabled with its reason
+  for an ops task or a project without an ask lane) and Skip to Run at
+  Draft; Approve & run, and in More Keep plan for later, Compare
+  revisions (disabled until the plan pane), Run without the plan and
+  Discard plan (`cancelPlanning`) at Plan; Live log and Stop run
+  (`cancelTask`) at Run; the pull request links at Review; restart,
+  re-review, merge and auto merge, where they apply (`rowCommands`), in
+  More. Skip to Run and Run without the plan open the run settings
+  (`RunSettingsPanel.svelte`, `runsettings.ts`: kind, agent, effort,
+  cores, memory, account, Local and Auto merge; effort and Local
+  read-only on an existing task, which no command changes), whose Start
+  sends each changed setting (`setMode`, `setAgent`, `setResources`,
+  `setAccount`, `mergeWhenGreen`), each stored before the next, then
+  `startTask`; Edit next run opens them on a started task. The Task ▾
+  menu (`TaskMenu.svelte`) holds Move to project… (`moveTargets`),
+  Relate a task… (the header's picker), both closes and Delete; a
+  command hard to undo asks first. All are sent through
   `commands.ts` and tracked by `outbox.svelte.ts` until the transcript holds
   their entry or their refusal, or `commandOutcome` says from the command's
   row that it was refused or failed; the reply box says what a do does on

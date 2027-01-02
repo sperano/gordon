@@ -1,15 +1,16 @@
-// The task page's Plan, beside Dispatch in the command row as on the
-// board card of a saved idea: offered where planNowOffered says, sent
-// with planNow (no text), then no longer offered while Dispatch stays until
-// a start is requested (the worker's start supersedes the request); the
-// planning panel shows the new request, never a stale outcome from an
-// earlier one.
+// The task page's Plan this task, beside Skip to Run in the stage
+// stepper at the Draft stage: enabled where planNowOffered says, else
+// disabled with its reason; sent with planNow (no text), then gone with
+// the Draft stage while Skip to Run stays until a start is requested (the
+// worker's start supersedes the request); the planning panel shows the
+// new request, never a stale outcome from an earlier one.
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/svelte';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { fakeApi } from './newtask.fixture';
 import { CREATED_NOTICE_MS } from './newtaskoutcome';
 import type { CommandsApi, Outcome, Receipt } from './commands';
 import type { PlanningActivity } from './planning';
+import { PLAN_REASONS } from './stageactions';
 import TaskPage from './TaskPage.svelte';
 import { FakeSource } from './taskstream.fake';
 import type { RunSummary, Thread, ThreadSide } from './thread';
@@ -67,8 +68,17 @@ function setup(t: Thread, outcomes: Record<string, Outcome> = {}, tasks = fakeAp
 }
 
 const tick = (ms = 0) => act(() => vi.advanceTimersByTimeAsync(ms));
-const planNowButton = () => screen.queryByRole('button', { name: 'Plan' });
-const startButton = () => screen.queryByRole('button', { name: 'Dispatch' });
+const planNowButton = () => screen.queryByRole('button', { name: 'Plan this task' }) as HTMLButtonElement | null;
+const startButton = () => screen.queryByRole('button', { name: 'Skip to Run ▸' });
+/** The reasons the stepper gives for its disabled actions. */
+const reasons = () => screen.getByRole('region', { name: 'Stage' }).querySelector('.reasons')?.textContent ?? '';
+
+/** Starts the task from Skip to Run, its run settings left as they are. */
+async function skipToRun() {
+	await fireEvent.click(startButton()!);
+	await fireEvent.click(screen.getByRole('button', { name: 'Start' }));
+	await tick();
+}
 const sentList = () => screen.queryByRole('list', { name: 'Commands sent' });
 
 function runOf(state: string): RunSummary {
@@ -92,29 +102,41 @@ describe('TaskPage Plan', () => {
 		vi.useRealTimers();
 	});
 
-	it('offers Plan before Dispatch on a saved idea, as the board card does', async () => {
+	it('offers Plan this task before Skip to Run on a saved idea, as the board card does', async () => {
 		vi.useFakeTimers();
 		setup(idea());
 		await tick();
 		const plan = planNowButton()!;
 		const start = startButton()!;
+		expect(plan.disabled).toBe(false);
 		expect(plan.parentElement).toBe(start.parentElement);
 		expect(plan.nextElementSibling).toBe(start);
+		expect(reasons()).toBe('');
 	});
 
 	it('offers Plan again once the last request was superseded', async () => {
 		vi.useFakeTimers();
 		setup(idea({ planning: activity({ state: 'SUPERSEDED', reason: 'cancelled' }) }));
 		await tick();
-		expect(planNowButton()).not.toBeNull();
+		expect(planNowButton()!.disabled).toBe(false);
 	});
 
-	it.each<[string, Thread]>([
-		['an ops task', idea({}, { mode: 'OPS' })],
-		['a task of a project with no ask lane', idea({}, { project: 'wiki' })],
-		['a task with a recorded run', idea({ runs: [runOf('failed')] })],
-		[
-			'a task whose plan is approved',
+	it.each<[string, Thread, string]>([
+		['an ops task', idea({}, { mode: 'OPS' }), PLAN_REASONS.ops],
+		['a task of a project with no ask lane', idea({}, { project: 'wiki' }), PLAN_REASONS.noAskLane]
+	])('disables Plan on %s, saying why', async (_name, t, reason) => {
+		vi.useFakeTimers();
+		setup(t);
+		await tick();
+		expect(planNowButton()!.disabled).toBe(true);
+		expect(planNowButton()!.title).toBe(reason);
+		expect(reasons()).toBe(reason);
+		expect(startButton()).not.toBeNull();
+	});
+
+	it('disables Plan on a task whose plan is approved', async () => {
+		vi.useFakeTimers();
+		setup(
 			idea({
 				planApproval: {
 					revision: 1,
@@ -126,24 +148,31 @@ describe('TaskPage Plan', () => {
 					originalDescriptionFormat: null
 				}
 			})
-		],
+		);
+		await tick();
+		expect(planNowButton()!.disabled).toBe(true);
+	});
+
+	it.each<[string, Thread]>([
+		['a task with a recorded run', idea({ runs: [runOf('failed')] })],
 		['a task whose request failed', idea({ planning: activity({ state: 'FAILED', reason: 'turn-ended' }) })],
 		['a running task', thread()]
-	])('offers no Plan on %s', async (_name, t) => {
+	])('offers no Plan on %s: it is past the Draft stage', async (_name, t) => {
 		vi.useFakeTimers();
 		setup(t);
 		await tick();
 		expect(planNowButton()).toBeNull();
 	});
 
-	it('offers no Plan while the project options cannot be read, Dispatch still', async () => {
+	it('disables Plan while the project options cannot be read, Skip to Run still', async () => {
 		vi.useFakeTimers();
 		const tasks = fakeApi().api;
 		tasks.options.mockRejectedValue(new Error('boom'));
 		setup(idea(), {}, tasks);
 		await tick();
 		expect(tasks.options).toHaveBeenCalledTimes(1);
-		expect(planNowButton()).toBeNull();
+		expect(planNowButton()!.disabled).toBe(true);
+		expect(reasons()).toBe(PLAN_REASONS.reading);
 		expect(startButton()).not.toBeNull();
 	});
 
@@ -156,7 +185,7 @@ describe('TaskPage Plan', () => {
 	});
 
 	it.each<PlanningActivity['state']>(['WAITING_FOR_SESSION', 'PLANNING'])(
-		'offers Dispatch but no Plan while a request is %s',
+		'offers Skip to Run but no Plan while a request is %s',
 		async (state) => {
 			vi.useFakeTimers();
 			setup(idea({ planning: activity({ state }) }));
@@ -168,7 +197,7 @@ describe('TaskPage Plan', () => {
 	);
 
 	it.each<PlanningActivity['state']>(['NEEDS_YOUR_ANSWER', 'PLAN_READY'])(
-		'offers Dispatch but no Plan on a task its %s request holds waiting on you',
+		'offers Skip to Run but no Plan on a task its %s request holds waiting on you',
 		async (state) => {
 			vi.useFakeTimers();
 			setup(idea({ planning: activity({ state }) }, { status: 'WAITING_ON_YOU' }));
@@ -178,41 +207,45 @@ describe('TaskPage Plan', () => {
 		}
 	);
 
-	it('offers no Dispatch on a task waiting on you whose work has a recorded run', async () => {
+	it('offers no start on a task waiting on you whose work has a recorded run', async () => {
 		vi.useFakeTimers();
 		setup(idea({ planning: activity({ state: 'PLAN_READY' }), runs: [runOf('finished')] }, { status: 'WAITING_ON_YOU' }));
 		await tick();
 		expect(startButton()).toBeNull();
+		expect(screen.queryByRole('button', { name: 'Approve & run' })).toBeNull();
 	});
 
-	it('offers no Dispatch on a task waiting on you with no answered request', async () => {
+	it('offers no Skip to Run on a task waiting on you with no answered request', async () => {
 		vi.useFakeTimers();
 		setup(idea({}, { status: 'WAITING_ON_YOU' }));
 		await tick();
 		expect(startButton()).toBeNull();
 	});
 
-	it('offers no Dispatch on an archived task its answered request holds waiting on you', async () => {
+	it('offers no action on an archived task its answered request holds waiting on you', async () => {
 		vi.useFakeTimers();
 		setup(idea({ planning: activity({ state: 'PLAN_READY' }) }, { status: 'WAITING_ON_YOU', archived: true }));
 		await tick();
 		expect(startButton()).toBeNull();
+		expect(screen.queryByRole('group', { name: 'Next step' })).toBeNull();
 	});
 
-	it('sends startTask from the Dispatch kept after Plan, then offers neither', async () => {
+	it('sends startTask from the Skip to Run kept after Plan, then offers neither', async () => {
 		vi.useFakeTimers();
 		const { commands } = setup(idea(), { k1: { state: 'recorded' }, k2: { state: 'recorded' } });
 		await tick();
 		await fireEvent.click(planNowButton()!);
 		await tick(POLL_MS);
-		await fireEvent.click(startButton()!);
+		await skipToRun();
+		expect(commands.command).toHaveBeenCalledTimes(1);
 		expect(commands.command).toHaveBeenCalledWith('startTask', '1', 'k2');
 		await tick(POLL_MS);
-		expect(planNowButton()).toBeNull();
+		expect(planNowButton()!.disabled).toBe(true);
+		expect(reasons()).toBe(PLAN_REASONS.sent);
 		expect(startButton()).toBeNull();
 	});
 
-	it('sends planNow with no text, then shows the request under way offering Dispatch alone', async () => {
+	it('sends planNow with no text, then shows the request under way offering Skip to Run alone', async () => {
 		vi.useFakeTimers();
 		const { commands, now } = setup(idea(), { k1: { state: 'recorded' } });
 		await tick();
@@ -241,11 +274,11 @@ describe('TaskPage Plan', () => {
 		await fireEvent.click(planNowButton()!);
 		await tick(POLL_MS);
 		expect(within(sentList()!).getByRole('alert').textContent).toBe('refused: ask-off');
-		expect(planNowButton()).not.toBeNull();
+		expect(planNowButton()!.disabled).toBe(false);
 		expect(startButton()).not.toBeNull();
 	});
 
-	it('shows a new request from the row fresh, not trailed by the panel’s earlier cancel', async () => {
+	it('shows a new request from the stepper fresh, not trailed by the panel’s earlier cancel', async () => {
 		vi.useFakeTimers();
 		const { commands, now } = setup(idea({ planning: activity() }), {
 			k1: { state: 'recorded' },
