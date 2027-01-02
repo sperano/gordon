@@ -1368,7 +1368,9 @@ labels, ntfy and auto-merge.
   runs and pull requests, nothing stored) carries the next step's
   actions (`stageactions.ts`): Plan this task (disabled with its reason
   for an ops task or a project without an ask lane) and Skip to Run at
-  Draft; Approve & run, and in More Keep plan for later, Compare
+  Draft; Approve & run and Keep for later beside it (both disabled,
+  with their reason, on an older revision shown or while a Revise sent
+  is not yet reflected), and in More Compare
   vN-1 ↔ vN (`PlanCompare.svelte`, `plancompare.ts`: the revision
   shown beside the one before it, field by field; disabled, with its
   reason, for a first revision), Run without the plan and

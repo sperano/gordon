@@ -89,7 +89,7 @@
 		type RowCommandSpec
 	} from './commands';
 	import { APP_TITLE, CLOCK_MS } from './inbox';
-	import { planNowOffered } from './planning';
+	import { planNowOffered, planningStamp } from './planning';
 	import { MODE_SLOT, type ModeChoice } from './taskmode';
 	import { askFirstOffered, effortsOf, projectOptions, type NewTaskApi, type NewTaskProject, type RelationTask } from './newtask';
 	import { CREATED_NOTICE_MS } from './newtaskoutcome';
@@ -341,6 +341,17 @@
 			(i) => i.label === REVISE_LABEL && (i.state === 'sending' || (i.state === 'stored' && i.outcome.state === 'waiting'))
 		)
 	);
+	/** The planning request as it stood when the last Revise was sent: until it moves on, that Revise is not reflected yet. */
+	let planningAtRevise = $state<string | null>(null);
+	/** Whether the last Revise sent is on its way, waiting or recorded, and the planning request not yet seen to move on: Approve and Keep wait. */
+	const reviseAwaited = $derived.by(() => {
+		const last = tracked.filter((i) => i.slot === MESSAGE_SLOT && i.label === REVISE_LABEL).at(-1);
+		const live =
+			last !== undefined &&
+			(last.state === 'sending' ||
+				(last.state === 'stored' && (last.outcome.state === 'waiting' || last.outcome.state === 'recorded')));
+		return live && planningStamp(page?.side.planning) === planningAtRevise;
+	});
 	/** The stored commands nothing has decided yet, as a string: the poll restarts only when they change. */
 	const undecidedKeys = $derived(page ? outbox.undecided(page.entries).join('\n') : '');
 	const doHintText = $derived(page ? doHint(page.task.archived) : undefined);
@@ -481,7 +492,8 @@
 					askLane: planOptions ? askFirstOffered(planProject) : undefined,
 					pullRequests: page.side.pullRequests,
 					live: liveRun,
-					sent: startRecorded(sentCommands) || planNowRecorded(sentCommands)
+					sent: startRecorded(sentCommands) || planNowRecorded(sentCommands),
+					revising: reviseAwaited
 				})
 			: { main: [], more: [] }
 	);
@@ -539,6 +551,7 @@
 	function sendMessage(api: CommandsApi, action: ComposerAction, text: string) {
 		if (action === 'REVISE') {
 			// The planning request it opens is read again, so Revise gives way to the revision awaited.
+			planningAtRevise = planningStamp(page?.side.planning);
 			void outbox
 				.send(MESSAGE_SLOT, REVISE_LABEL, text, (key) => api.planNow(id, key, text))
 				.then((stored) => {
@@ -626,12 +639,14 @@
 		if (follow) {
 			followNextRun(true);
 		}
+		// A start from the run settings meanwhile replaces this follow: it is not this approval's to end.
+		const mine = followFrom;
 		void outbox
 			.send(APPROVE_PLAN_SLOT, `Approve plan v${plan.revision}`, '', (key) =>
 				api.approvePlan(id, key, plan.revision, planApprovalChoices(plan, picksFor(planPicks, plan.revision)))
 			)
 			.then((sent) => {
-				if (follow && !sent) {
+				if (follow && !sent && followFrom === mine) {
 					followFrom = null;
 				}
 			});
