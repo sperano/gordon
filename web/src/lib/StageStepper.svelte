@@ -4,9 +4,10 @@
 	// step's actions (stageactions.ts), with the stage's other commands in
 	// More ▾. An action whose command asks first (Stop run) shows its
 	// question inline before it is sent; a disabled one says why beside
-	// the buttons.
+	// the buttons. A reached Draft or Plan step is a button that opens it
+	// to read (onstep); the other steps only show.
 	import MenuButton, { type MenuItem } from './MenuButton.svelte';
-	import type { Step } from './stage';
+	import { stepViewable, type Stage, type Step } from './stage';
 	import type { StageAction, StageActions } from './stageactions';
 
 	interface Props {
@@ -15,9 +16,11 @@
 		/** The actions whose command is on its way, by StageAction label: their buttons wait. */
 		busy?: ReadonlySet<string>;
 		onaction: (action: StageAction) => void;
+		/** Opens a reached Draft or Plan step to read; without it no step is a button. */
+		onstep?: (stage: Stage) => void;
 	}
 
-	let { steps, actions, busy = new Set(), onaction }: Props = $props();
+	let { steps, actions, busy = new Set(), onaction, onstep }: Props = $props();
 
 	let confirming = $state<StageAction | undefined>();
 
@@ -71,10 +74,17 @@
 	<ol class="steps" aria-label="Stages">
 		{#each steps as step (step.stage)}
 			<li class="step {step.state} tone-{step.tone}" aria-current={step.state === 'current' ? 'step' : undefined}>
-				<span class="mark" aria-hidden="true"></span>
-				<span class="label">{step.label}</span>
-				{#if step.detail}<span class="detail">· {step.detail}</span>{/if}
-				{#if step.state === 'skipped'}<span class="visually-hidden">(skipped)</span>{/if}
+				{#if onstep && stepViewable(step)}
+					<button type="button" class="open" title="Read it (read only)" onclick={() => onstep(step.stage)}>
+						<span class="mark" aria-hidden="true"></span>
+						<span class="label">{step.label}</span>
+					</button>
+				{:else}
+					<span class="mark" aria-hidden="true"></span>
+					<span class="label">{step.label}</span>
+					{#if step.detail}<span class="detail">· {step.detail}</span>{/if}
+					{#if step.state === 'skipped'}<span class="visually-hidden">(skipped)</span>{/if}
+				{/if}
 			</li>
 		{/each}
 	</ol>
@@ -148,6 +158,22 @@
 	}
 	.step.done + .step::before {
 		border-top-color: var(--color-success);
+	}
+	.open {
+		display: flex;
+		align-items: center;
+		gap: var(--space-2);
+		padding: 0;
+		border: none;
+		background: none;
+		color: inherit;
+		font: inherit;
+		cursor: pointer;
+	}
+	.open:hover .label,
+	.open:focus-visible .label {
+		color: var(--color-link);
+		text-decoration: underline;
 	}
 	.mark {
 		flex: none;
