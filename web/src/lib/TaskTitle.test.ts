@@ -108,7 +108,9 @@ describe("TaskTitle", () => {
     expect(field().value).toBe("New");
     expect(onchange).not.toHaveBeenCalled();
   });
-  it("draws the field in its sizer, which mirrors the text as it is typed", async () => {
+  // jsdom does no layout: this checks the sizer's data-value binding,
+  // which its ::after rule draws to set the field's width, not the width.
+  it("binds the sizer's data-value to the text as it is typed", async () => {
     render(TaskTitle, { task: task(), api: { edit: vi.fn() } });
     await fireEvent.click(screen.getByRole("button", { name: "Old title" }));
     expect(field().className).toContain("title-field");

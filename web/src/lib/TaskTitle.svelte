@@ -160,7 +160,9 @@
 		border-color: var(--color-control-border);
 		outline-offset: 0;
 	}
-	/* Under the field, over what follows: the header keeps its height. */
+	/* Under the field, over what follows: the header keeps its height.
+	   As wide as its text, up to a cap, then it wraps: a long message
+	   stays inside the page. */
 	.problem {
 		position: absolute;
 		top: 100%;
@@ -171,6 +173,8 @@
 		border-radius: var(--radius-sm);
 		background: var(--color-surface);
 		color: var(--color-danger);
-		white-space: nowrap;
+		width: max-content;
+		max-width: var(--title-problem-width);
+		overflow-wrap: anywhere;
 	}
 </style>
