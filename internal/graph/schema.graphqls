@@ -31,7 +31,7 @@ type Query {
   the worker read them (or with its reads off).
   """
   githubRateLimits: [GitHubRateLimit!]!
-  "The board page: the tasks of one project (every project's but the archived ones' when project is null; an empty project is refused), in one column per status, the open tasks awaiting the owner's approval in needsApproval, and the Backlog, Queued and Waiting on you tasks waiting on another task in blocked."
+  "The board page: the tasks of one project (every project's but the archived ones' when project is null; an empty project is refused), in one column per status, the open tasks awaiting the owner's approval in needsApproval, and the Queued tasks waiting on another task, which start by themselves once it is done, in blocked (a blocked Backlog or Waiting on you task stays in its column)."
   board(project: String): Board!
   "The parent page: a task, its subtasks with their last message and the blocked-by edges between them; null when there is no such task."
   taskGraph(id: ID!): TaskGraph
