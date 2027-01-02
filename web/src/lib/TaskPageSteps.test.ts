@@ -192,4 +192,19 @@ describe('TaskPage stepper steps', () => {
 		await fireEvent.click(within(stages()).getByRole('button', { name: 'Draft' }));
 		expect(within(screen.getByRole('region', { name: 'Draft' })).getByText('No description.')).toBeTruthy();
 	});
+
+	it('says a draft whose description is only whitespace has none', async () => {
+		setup(
+			thread({
+				task: { ...thread().task, status: 'RUNNING' },
+				description: '   ',
+				descriptionFormat: 'MARKDOWN'
+			})
+		);
+		await settle();
+		await fireEvent.click(within(stages()).getByRole('button', { name: 'Draft' }));
+		const draft = screen.getByRole('region', { name: 'Draft' });
+		expect(within(draft).getByText('No description.')).toBeTruthy();
+		expect(draft.querySelector('.body')).toBeNull();
+	});
 });
