@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { Fetch } from './api';
 import {
 	ARCHIVE_MUTATION,
+	CANCEL_MUTATION,
 	blockerByTask,
 	BOARD_QUERY,
 	boardHref,
@@ -165,6 +166,13 @@ describe('sendCommand', () => {
 		expect(await sendCommand(answering({ planNow: receipt }, bodies), 'planNow', '5', 'k2')).toEqual(receipt);
 		expect(bodies).toEqual([{ query: PLAN_NOW_MUTATION, variables: { id: '5', key: 'k2', text: null } }]);
 	});
+
+	it('sends a cancel as cancelTask with its id and key', async () => {
+		const bodies: unknown[] = [];
+		const receipt = { task: '3', command: 'cancel', duplicate: false };
+		expect(await sendCommand(answering({ cancelTask: receipt }, bodies), 'cancel', '3', 'k3')).toEqual(receipt);
+		expect(bodies).toEqual([{ query: CANCEL_MUTATION, variables: { id: '3', key: 'k3' } }]);
+	});
 });
 
 describe('dropCommand', () => {
@@ -322,9 +330,9 @@ describe('statusOf', () => {
 	});
 
 	it('gives the status of a blocked task', () => {
-		const b = board([summary({ id: '1', status: 'WAITING_ON_YOU', openBlockers: 2 })]);
+		const b = board([summary({ id: '1', status: 'QUEUED', openBlockers: 2 })]);
 		expect(b.blocked.tasks.map((t) => t.id)).toEqual(['1']);
-		expect(statusOf(b, '1')).toBe('WAITING_ON_YOU');
+		expect(statusOf(b, '1')).toBe('QUEUED');
 	});
 });
 

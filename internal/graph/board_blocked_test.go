@@ -21,11 +21,13 @@ func blockedView(id int64, status store.TaskStatus, minutes int) store.TaskView 
 }
 
 // laneStore holds one task of each case the board's lanes tell apart:
-// 1 waiting on the owner, 2 waiting and blocked, 3 Queued and blocked,
-// 4 in the backlog snoozed until unblocked, 5 Running and blocked (its
-// work under way: it keeps its column), 6 waiting and snoozed until
-// snoozeEnd, 7 a blocked proposal and 8 a blocked task whose plan waits
-// (approval wins), 9 waiting with a done blocker only.
+// 1 waiting on the owner, 2 waiting and blocked (only the owner starts
+// it: it keeps its column), 3 Queued and blocked, 4 in the backlog
+// snoozed until unblocked (kept in its column too), 5 Running and
+// blocked (its work under way: it keeps its column), 6 waiting and
+// snoozed until snoozeEnd, 7 a blocked proposal and 8 a blocked task
+// whose plan waits (approval wins), 9 waiting with a done blocker only,
+// 10 Queued and snoozed until unblocked.
 func laneStore() *graphtest.Store {
 	snoozed := blockedView(4, store.StatusBacklog, 4)
 	snoozed.Snooze.ForBlockers = true
@@ -36,25 +38,30 @@ func laneStore() *graphtest.Store {
 	proposal.OpenBlockers = 1
 	plan := planWaits(8, store.StatusWaitingOnYou, 8)
 	plan.OpenBlockers = 1
+	queuedSnoozed := view(10, store.StatusQueued, 10)
+	queuedSnoozed.Snooze.ForBlockers = true
 	return &graphtest.Store{Now: snoozeNow, Views: []store.TaskView{view(1, store.StatusWaitingOnYou, 1),
 		blockedView(2, store.StatusWaitingOnYou, 2), blockedView(3, store.StatusQueued, 3), snoozed,
-		blockedView(5, store.StatusRunning, 5), timed, proposal, plan, view(9, store.StatusWaitingOnYou, 9)}}
+		blockedView(5, store.StatusRunning, 5), timed, proposal, plan, view(9, store.StatusWaitingOnYou, 9),
+		queuedSnoozed}}
 }
 
+// TestBoardHasALaneOfBlockedTasks: the blocked lane holds only the Queued
+// tasks waiting on another (they start by themselves); a blocked Backlog
+// or Waiting on you task stays in its column, as only the owner starts it.
 func TestBoardHasALaneOfBlockedTasks(t *testing.T) {
 	wantData(t, run(t, laneStore(), `{ board(project: "gordon") {
 		columns { status total tasks { id } }
 		needsApproval { total tasks { id } }
 		blocked { total tasks { id status openBlockers snoozedUntilUnblocked } } } }`),
-		`{"board":{"columns":[{"status":"BACKLOG","total":0,"tasks":[]},{"status":"QUEUED","total":0,"tasks":[]},
+		`{"board":{"columns":[{"status":"BACKLOG","total":1,"tasks":[{"id":"4"}]},{"status":"QUEUED","total":0,"tasks":[]},
 		{"status":"RUNNING","total":1,"tasks":[{"id":"5"}]},
-		{"status":"WAITING_ON_YOU","total":3,"tasks":[{"id":"9"},{"id":"6"},{"id":"1"}]},
+		{"status":"WAITING_ON_YOU","total":4,"tasks":[{"id":"9"},{"id":"6"},{"id":"2"},{"id":"1"}]},
 		{"status":"REVIEW","total":0,"tasks":[]},{"status":"READY_TO_MERGE","total":0,"tasks":[]},
 		{"status":"DONE","total":0,"tasks":[]},{"status":"WONT_DO","total":0,"tasks":[]}],
 		"needsApproval":{"total":2,"tasks":[{"id":"8"},{"id":"7"}]},
-		"blocked":{"total":3,"tasks":[{"id":"4","status":"BACKLOG","openBlockers":1,"snoozedUntilUnblocked":true},
-		{"id":"3","status":"QUEUED","openBlockers":1,"snoozedUntilUnblocked":false},
-		{"id":"2","status":"WAITING_ON_YOU","openBlockers":1,"snoozedUntilUnblocked":false}]}}}`)
+		"blocked":{"total":2,"tasks":[{"id":"10","status":"QUEUED","openBlockers":0,"snoozedUntilUnblocked":true},
+		{"id":"3","status":"QUEUED","openBlockers":1,"snoozedUntilUnblocked":false}]}}}`)
 }
 
 // TestBoardWaitingOnYouIsTheInboxsButTheTimedSnoozes: the board's
@@ -89,8 +96,13 @@ func TestBoardWaitingOnYouIsTheInboxsButTheTimedSnoozes(t *testing.T) {
 			}
 		}
 	}
-	if want := []string{"9", "1"}; !slices.Equal(inbox, want) || !slices.Equal(board, want) {
-		t.Fatalf("inbox waiting on you %v, board's without a timed snooze %v; want both %v", inbox, board, want)
+	// Task 2, blocked, is in the board's column; the inbox leaves it out
+	// while its blocker is open (store.TaskQuery.Actionable).
+	if want := []string{"9", "1"}; !slices.Equal(inbox, want) {
+		t.Fatalf("inbox waiting on you %v, want %v", inbox, want)
+	}
+	if want := []string{"9", "2", "1"}; !slices.Equal(board, want) {
+		t.Fatalf("board's waiting on you without a timed snooze %v, want %v", board, want)
 	}
 }
 
@@ -106,7 +118,7 @@ func TestBoardWithoutBlockedTasksHasAnEmptyLane(t *testing.T) {
 func TestBoardBlockedLaneHoldsTheMostRecent(t *testing.T) {
 	s := &graphtest.Store{}
 	for i := range graph.BoardColumnLimit {
-		s.Views = append(s.Views, blockedView(int64(i+1), store.StatusWaitingOnYou, 2*i))
+		s.Views = append(s.Views, blockedView(int64(i+1), store.StatusQueued, 2*i))
 	}
 	s.Views = append(s.Views, blockedView(graph.BoardColumnLimit+1, store.StatusQueued, 1))
 	var got struct {

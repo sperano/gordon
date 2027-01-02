@@ -45,12 +45,23 @@ describe('HelpPage', () => {
 		]);
 	});
 
-	it('describes the blocked lane, its snoozed tasks and its badges', () => {
+	it('describes the starts-after-blockers lane, its snoozed tasks, its cards and the blocked tasks left in their lanes', () => {
 		render(HelpPage);
 		const paragraph = document.querySelector('#start + p')!;
 		expect(paragraph.textContent!.replace(/\s+/g, ' ')).toContain(
-			'the backlog, queued and waiting tasks another open task blocks or that are snoozed until unblocked; ' +
-				"a queued card's badge says it starts by itself once the blocker settles, unless the card's planning badge takes its place."
+			'starts after blockers, the queued tasks another open task blocks or that are snoozed until unblocked: ' +
+				"each starts by itself once its blockers are done, its card naming the one it waits for, with Don't start to cancel the queued start. " +
+				'A backlog or waiting task another open task blocks stays in its own lane, its card saying what blocks it: nothing starts it but you.'
+		);
+	});
+
+	it('says what Start when unblocked does, and what happens to a blocked task never started', () => {
+		render(HelpPage);
+		const item = [...document.querySelectorAll('li')].find((li) => li.textContent?.includes('A task waits for every task blocking it'));
+		expect(item?.textContent?.replace(/\s+/g, ' ').trim()).toBe(
+			'A task waits for every task blocking it. On a blocked task, Dispatch reads Start when unblocked: it queues the task, ' +
+				'which starts by itself once they are done. A blocked task you never started stays where it is when its last ' +
+				'blocker is done, and Gordon posts a notice inviting you to start it.'
 		);
 	});
 

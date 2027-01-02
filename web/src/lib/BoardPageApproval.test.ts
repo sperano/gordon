@@ -59,7 +59,7 @@ describe('BoardPage needs approval', () => {
 		await settle();
 		expect(screen.queryByRole('button', { name: /Needs approval/ })).toBeNull();
 		expect(laneNames()).toEqual([
-			'blocked',
+			'starts after blockers',
 			'backlog',
 			'planning',
 			'Needs approval',

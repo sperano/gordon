@@ -70,7 +70,7 @@ describe('BoardPage planning lane', () => {
 		await renderPage(PAGE);
 		const headings = screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent?.replace(/\s+/g, ' ').trim());
 		expect(headings).toEqual([
-			'blocked 0',
+			'starts after blockers 0',
 			'backlog 2',
 			'planning 3',
 			'Needs approval 0',

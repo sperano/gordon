@@ -46,8 +46,9 @@ var BoardRows = 2 * BoardColumnLimit * (len(AllTaskStatus) + BoardLanes)
 var BoardPullRequestRows = BoardColumnLimit * (len(AllTaskStatus) + BoardLanes)
 
 // BoardQueueBlockerRows weighs the board's queueBlockers: at most one row
-// per task of its Queued column and of its blocked lane.
-const BoardQueueBlockerRows = 2 * BoardColumnLimit
+// per task of its Queued column, of its Backlog and Waiting on you columns
+// (boardPlanningColumns) and of its blocked lane.
+var BoardQueueBlockerRows = BoardColumnLimit + len(boardPlanningColumns)*BoardColumnLimit + BoardColumnLimit
 
 // BoardPlanningRows weighs the board's planning: at most one row per task
 // of its Backlog and Waiting on you columns (boardPlanningColumns) and of

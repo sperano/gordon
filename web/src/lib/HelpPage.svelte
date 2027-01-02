@@ -64,9 +64,10 @@
 		The board shows six active lanes (backlog, queued, running, waiting on you, review, ready to merge), after three
 		lanes of their own: <em>needs approval</em>;
 		<em>planning</em>, the backlog and waiting tasks whose plan the project Session is drafting or is about to,
-		back in their lane once it answers; and <em>blocked</em>, the backlog, queued and waiting tasks another open
-		task blocks or that are snoozed until unblocked; a queued card's badge says it starts by itself once the
-		blocker settles, unless the card's planning badge takes its place. Done
+		back in their lane once it answers; and <em>starts after blockers</em>, the queued tasks another open task
+		blocks or that are snoozed until unblocked: each starts by itself once its blockers are done, its card naming
+		the one it waits for, with <strong>Don't start</strong> to cancel the queued start. A backlog or waiting task
+		another open task blocks stays in its own lane, its card saying what blocks it: nothing starts it but you. Done
 		and won't do are a counted view above them, a button naming how many it holds, not lanes of their own. Clicking a card, or its own <strong>Task controls</strong> button, opens a task drawer with the same
 		controls as the task page: its resolved agent, effort and resources, Cancel when it applies, and both close
 		buttons.
@@ -247,7 +248,11 @@
 			with no go to wait for; nothing starts it but you. One a chat message filed earlier as a proposal of the chatted
 			task still waits for your go (<strong>Approve task</strong>); approved, it waits in its backlog until you start it.
 		</li>
-		<li>A task waits for every task blocking it: its start stays queued until they are done.</li>
+		<li>
+			A task waits for every task blocking it. On a blocked task, Dispatch reads <strong>Start when unblocked</strong>:
+			it queues the task, which starts by itself once they are done. A blocked task you never started stays where it
+			is when its last blocker is done, and Gordon posts a notice inviting you to start it.
+		</li>
 		<li>
 			Starting a chain parent runs its subtasks, one at a time unless the project runs them in parallel; Cancel on
 			the parent pauses it. The Subtasks page shows the schedule.
