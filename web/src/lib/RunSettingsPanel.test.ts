@@ -169,6 +169,21 @@ describe('RunSettingsPanel', () => {
 		expect([...combo('Agent').options].map((o) => o.value)).toEqual(['gpt-old', 'claude-opus', 'claude-sonnet']);
 	});
 
+	it('keeps the default agent offered once another is picked, so the pick can go back to it', async () => {
+		const { onsubmit } = setup({ initial: { agent: '', effort: '' } });
+		await fireEvent.change(combo('Agent'), { target: { value: 'claude-sonnet' } });
+		expect([...combo('Agent').options].map((o) => o.value)).toEqual(['', 'claude-opus', 'claude-sonnet']);
+		await fireEvent.change(combo('Agent'), { target: { value: '' } });
+		await fireEvent.click(screen.getByRole('button', { name: 'Start' }));
+		expect(onsubmit).toHaveBeenCalledWith({ ...INITIAL, agent: '', effort: '' });
+	});
+
+	it("keeps the task's unconfigured agent offered once another is picked", async () => {
+		setup({ initial: { agent: 'gpt-old', effort: '' } });
+		await fireEvent.change(combo('Agent'), { target: { value: 'claude-opus' } });
+		expect([...combo('Agent').options].map((o) => o.value)).toEqual(['gpt-old', 'claude-opus', 'claude-sonnet']);
+	});
+
 	it("shows a kind none of the options names as the task's", () => {
 		setup({ initial: { kind: 'ASK' } });
 		expect(radios('Kind')).toEqual([

@@ -207,8 +207,8 @@ describe('stageActions at Run', () => {
 		expect(view(a).main).toEqual([['stopRun', 'Stop run', '']]);
 	});
 
-	it('names the cancel of a queued start Cancel start', () => {
-		const a = stageActions(facts({ stage: 'RUN', commands: specs('cancelTask') }, { status: 'QUEUED' }));
+	it('names the cancel of a queued start Cancel start, with no second start', () => {
+		const a = stageActions(facts({ stage: 'RUN', commands: specs('cancelTask', 'startTask') }, { status: 'QUEUED' }));
 		expect(view(a).main).toEqual([['stopRun', 'Cancel start', '']]);
 	});
 
@@ -217,6 +217,11 @@ describe('stageActions at Run', () => {
 			main: [],
 			more: [['command', 'Restart', '']]
 		});
+	});
+
+	it('offers Run again, opening the run settings, to a task back in the backlog after a run', () => {
+		const a = stageActions(facts({ stage: 'RUN', commands: specs('startTask', 'restartTask') }, { status: 'BACKLOG' }));
+		expect(view(a)).toEqual({ main: [['skipToRun', 'Run again ▸', '']], more: [['command', 'Restart', '']] });
 	});
 });
 
@@ -235,12 +240,17 @@ describe('stageActions at Review, Done and Won\'t do', () => {
 		]);
 	});
 
+	it('offers Run again after the links when the task can be started again', () => {
+		const a = stageActions(facts({ stage: 'REVIEW', pullRequests: PRS.slice(0, 1), commands: specs('startTask') }, { status: 'BACKLOG' }));
+		expect(view(a)).toEqual({ main: [['pullRequest', 'sperano/gordon#7', ''], ['skipToRun', 'Run again ▸', '']], more: [] });
+	});
+
 	it.each(['DONE', 'WONT_DO'] as const)('offers nothing at %s', (stage) => {
 		expect(stageActions(facts({ stage, commands: specs('deleteTask') }, { status: stage }))).toEqual({ main: [], more: [] });
 	});
 
 	it.each([{ archived: true }, { deleted: true }])('offers an archived or deleted task only its links (%o)', (task) => {
-		const review = stageActions(facts({ stage: 'REVIEW', pullRequests: PRS.slice(0, 1), commands: specs('rereview') }, task));
+		const review = stageActions(facts({ stage: 'REVIEW', pullRequests: PRS.slice(0, 1), commands: specs('rereview', 'startTask') }, task));
 		expect(view(review)).toEqual({ main: [['pullRequest', 'sperano/gordon#7', '']], more: [] });
 		expect(stageActions(facts({ commands: specs('planNow', 'startTask') }, task))).toEqual({ main: [], more: [] });
 	});

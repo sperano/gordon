@@ -2,9 +2,9 @@
 // (a code change, or ops with its target), agent, effort, cores, memory,
 // account, and its Local and Auto merge flags. The panel edits a whole
 // RunSettings; its host sends what changed (changedFields), each field
-// through the mutation it has. The task page's and the new-task dialog's
-// panels are the same component, each saying which fields it cannot
-// change and why (RunSettingsOptions.locked).
+// through the mutation it has. The task page uses it; the panel takes its
+// options and the fields it cannot change, and why, as props
+// (RunSettingsOptions.locked), so the new-task dialog can take it later.
 import type { OpsTarget, TaskMode } from './inbox';
 import { opsTargetLabel } from './inbox';
 import type { AccountChoice, CoreChoice, MemoryChoice, TaskSummary } from './thread';
@@ -120,14 +120,14 @@ export function taskLocks(mode: TaskMode, live: boolean): Partial<Record<RunSett
 	return locked;
 }
 
-/** How a host sends each field the task page can change; each resolves once its command is stored. */
+/** How a host sends each field the task page can change; each resolves true once its command is stored, false when it was not. */
 export interface SettingSenders {
-	kind: (choice: KindOption) => Promise<void>;
-	agent: (agent: string) => Promise<void>;
+	kind: (choice: KindOption) => Promise<boolean>;
+	agent: (agent: string) => Promise<boolean>;
 	/** Cores and memory go together (setResources takes both). */
-	resources: (cores: string, memory: string) => Promise<void>;
-	account: (account: string) => Promise<void>;
-	autoMerge: (on: boolean) => Promise<void>;
+	resources: (cores: string, memory: string) => Promise<boolean>;
+	account: (account: string) => Promise<boolean>;
+	autoMerge: (on: boolean) => Promise<boolean>;
 }
 
 /**
@@ -137,28 +137,37 @@ export interface SettingSenders {
  * name), cores and memory in one command, the account and auto merge.
  * Effort and local have no command on an existing task (TASK_LOCKS):
  * they are not sent. A kind none of kinds names is not sent either.
+ * Resolves true once every change is stored; at the first one not
+ * stored it sends nothing more and resolves false, so no start follows.
  */
 export async function sendSettings(
 	before: RunSettings,
 	after: RunSettings,
 	kinds: readonly KindOption[],
 	send: SettingSenders
-): Promise<void> {
+): Promise<boolean> {
 	const changed = new Set(changedFields(before, after));
 	const kind = kinds.find((k) => k.value === after.kind);
+	const steps: (() => Promise<boolean>)[] = [];
 	if (changed.has('kind') && kind) {
-		await send.kind(kind);
+		steps.push(() => send.kind(kind));
 	}
 	if (changed.has('agent') && after.agent !== '') {
-		await send.agent(after.agent);
+		steps.push(() => send.agent(after.agent));
 	}
 	if (changed.has('cores') || changed.has('memory')) {
-		await send.resources(after.cores, after.memory);
+		steps.push(() => send.resources(after.cores, after.memory));
 	}
 	if (changed.has('account')) {
-		await send.account(after.account);
+		steps.push(() => send.account(after.account));
 	}
 	if (changed.has('autoMerge')) {
-		await send.autoMerge(after.autoMerge);
+		steps.push(() => send.autoMerge(after.autoMerge));
 	}
+	for (const step of steps) {
+		if (!(await step())) {
+			return false;
+		}
+	}
+	return true;
 }

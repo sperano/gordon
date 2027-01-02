@@ -21,6 +21,19 @@
 
 	let confirming = $state<StageAction | undefined>();
 
+	/** The same action among those offered now: the question stands only while its command is still offered. */
+	function stillOffered(action: StageAction): boolean {
+		return [...actions.main, ...actions.more].some(
+			(a) => a.kind === action.kind && a.label === action.label && a.command?.command === action.command?.command
+		);
+	}
+
+	$effect(() => {
+		if (confirming && !stillOffered(confirming)) {
+			confirming = undefined;
+		}
+	});
+
 	const reasons = $derived(actions.main.filter((a) => a.disabled).map((a) => a.disabled as string));
 
 	function choose(action: StageAction) {
@@ -37,7 +50,7 @@
 	function confirm() {
 		const action = confirming;
 		confirming = undefined;
-		if (action) {
+		if (action && stillOffered(action)) {
 			onaction(action);
 		}
 	}

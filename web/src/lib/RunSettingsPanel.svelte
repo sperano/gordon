@@ -1,7 +1,7 @@
 <script lang="ts">
 	// A run's settings, confirmed inline before a start (the task page's
-	// Skip to Run and Run without the plan, the new-task dialog's Run) or
-	// saved for the next run (the task page's Edit next run): the kind as a
+	// Skip to Run and Run without the plan) or saved for the next run (the
+	// task page's Edit next run): the kind as a
 	// segmented control, the agent, the effort (segmented), cores, memory,
 	// account, and Local and Auto merge as toggles. It edits a copy of
 	// initial and hands the whole of it to onsubmit; the host sends what
@@ -54,7 +54,13 @@
 			? options.kinds
 			: [...options.kinds, { value: settings.kind, label: settings.kind.toLowerCase() }]
 	);
-	const agents = $derived(settings.agent === '' || options.agents.includes(settings.agent) ? options.agents : [settings.agent, ...options.agents]);
+	/** The agents: the configured ones, after the task's own and the one picked when they are not. */
+	const agents = $derived([
+		...new Set([initial.agent, settings.agent].filter((a) => a !== '' && !options.agents.includes(a))),
+		...options.agents
+	]);
+	/** The project's default agent stays offered while it is the task's or the one picked, so a pick can go back to it. */
+	const offersDefaultAgent = $derived(initial.agent === '' || settings.agent === '');
 
 	function locked(field: RunSettingField): string | undefined {
 		return options.locked[field];
@@ -104,7 +110,7 @@
 			<label class="field">
 				<span class="name">Agent</span>
 				<select value={settings.agent} disabled={!!locked('agent')} onchange={(e) => setAgent(e.currentTarget.value)}>
-					{#if settings.agent === ''}<option value="">{DEFAULT_AGENT}</option>{/if}
+					{#if offersDefaultAgent}<option value="">{DEFAULT_AGENT}</option>{/if}
 					{#each agents as a (a)}<option value={a}>{a}</option>{/each}
 				</select>
 			</label>

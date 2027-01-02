@@ -455,8 +455,22 @@
 	let relating = $state(false);
 	/** The run settings panel: confirming a start, or the settings of the next run while one is live; undefined while closed. */
 	let settingsFor = $state<'start' | 'next' | undefined>();
+	/** The task's settings when the panel opened: the panel starts from them, and only what the owner changed from them is sent, so a change the stream brings meanwhile is not written back. */
+	let settingsBefore = $state.raw<RunSettings | undefined>();
 	let settingsSending = $state(false);
-	const settingsInitial = $derived<RunSettings | undefined>(page ? taskSettings(page.task, autoMerge) : undefined);
+
+	/** Opens the run settings panel for a start or the next run, from the task's settings as they stand. */
+	function openSettings(purpose: 'start' | 'next') {
+		if (page) {
+			settingsBefore = taskSettings(page.task, autoMerge);
+			settingsFor = purpose;
+		}
+	}
+
+	function closeSettings() {
+		settingsFor = undefined;
+		settingsBefore = undefined;
+	}
 	const settingsOptions = $derived<RunSettingsOptions | undefined>(
 		page
 			? {
@@ -486,7 +500,7 @@
 		void outbox.send(MESSAGE_SLOT, MODE_LABELS[mode], text, (key) => api.sendMessage(id, key, mode, text));
 	}
 
-	function sendCommand(api: CommandsApi, spec: RowCommandSpec): Promise<void> {
+	function sendCommand(api: CommandsApi, spec: RowCommandSpec): Promise<boolean> {
 		return outbox.send(spec.command, spec.sent ?? spec.label, '', (key) => {
 			const toggle = spec.command === MERGE_WHEN_GREEN || spec.command === CANCEL_MERGE_WHEN_GREEN;
 			if (toggle && !autoMergeSends.some((s) => s.key === key)) {
@@ -496,7 +510,7 @@
 		});
 	}
 
-	function setAgent(api: CommandsApi, agent: string): Promise<void> {
+	function setAgent(api: CommandsApi, agent: string): Promise<boolean> {
 		return outbox.send(AGENT_SLOT, `Agent: ${agent}`, '', (key) => api.setAgent(id, key, agent));
 	}
 
@@ -509,15 +523,15 @@
 		}
 	}
 
-	function setResources(api: CommandsApi, choice: ResourceChoice): Promise<void> {
+	function setResources(api: CommandsApi, choice: ResourceChoice): Promise<boolean> {
 		return outbox.send(RESOURCES_SLOT, resourcesLabel(choice), '', (key) => api.setResources(id, key, choice));
 	}
 
-	function setAccount(api: CommandsApi, account: string): Promise<void> {
+	function setAccount(api: CommandsApi, account: string): Promise<boolean> {
 		return outbox.send(ACCOUNT_SLOT, accountChangeLabel(account), '', (key) => api.setAccount(id, key, account));
 	}
 
-	function setMode(api: CommandsApi, choice: Pick<ModeChoice, 'label' | 'mode' | 'opsTarget'>): Promise<void> {
+	function setMode(api: CommandsApi, choice: Pick<ModeChoice, 'label' | 'mode' | 'opsTarget'>): Promise<boolean> {
 		return outbox.send(MODE_SLOT, `Mode: ${choice.label}`, '', (key) => api.setMode(id, key, choice.mode, choice.opsTarget));
 	}
 
@@ -527,28 +541,30 @@
 		return on ? spec : { ...spec, ...AUTO_MERGE_ON };
 	}
 
-	/** Sends the run settings the panel changed, then, for a start, the start itself. */
+	/** Sends the run settings the panel changed, then, for a start, the start itself: none once a setting was not stored, which the commands sent list shows. */
 	async function applySettings(api: CommandsApi, before: RunSettings, after: RunSettings, start: boolean) {
 		if (!page) {
 			return;
 		}
 		settingsSending = true;
 		try {
-			await sendSettings(before, after, kindOptions(page.side.opsTargets), {
+			const stored = await sendSettings(before, after, kindOptions(page.side.opsTargets), {
 				kind: (k) => setMode(api, k),
 				agent: (a) => setAgent(api, a),
 				resources: (cores, memory) => setResources(api, { cores, memory }),
 				account: (a) => setAccount(api, a),
 				autoMerge: (on) => sendCommand(api, autoMergeSpec(on))
 			});
-			if (start) {
+			if (start && stored) {
 				const spec = ROW_COMMANDS.find((c) => c.command === START_SLOT) as RowCommandSpec;
 				followNextRun();
-				await sendCommand(api, spec);
+				if (!(await sendCommand(api, spec))) {
+					followFrom = null;
+				}
 			}
 		} finally {
 			settingsSending = false;
-			settingsFor = undefined;
+			closeSettings();
 		}
 	}
 
@@ -561,7 +577,7 @@
 				return;
 			case 'skipToRun':
 			case 'runWithoutPlan':
-				settingsFor = 'start';
+				openSettings('start');
 				return;
 			case 'approve':
 				if (plan) {
@@ -887,11 +903,11 @@
 			onaction={(action) => commands && stageAction(commands, action)}
 		/>
 		{#if commands && nextRunEditable && !settingsFor}
-			<button type="button" class="link-button" onclick={() => (settingsFor = 'next')}>Edit next run</button>
+			<button type="button" class="link-button" onclick={() => openSettings('next')}>Edit next run</button>
 		{/if}
-		{#if commands && settingsFor && settingsInitial && settingsOptions}
+		{#if commands && settingsFor && settingsBefore && settingsOptions}
 			{@const api = commands}
-			{@const before = settingsInitial}
+			{@const before = settingsBefore}
 			{@const start = settingsFor === 'start'}
 			<RunSettingsPanel
 				title={start ? 'Run settings' : 'Next run settings'}
@@ -901,7 +917,7 @@
 				submitLabel={start ? 'Start' : 'Save for next run'}
 				busy={settingsSending}
 				onsubmit={(after) => void applySettings(api, before, after, start)}
-				oncancel={() => (settingsFor = undefined)}
+				oncancel={closeSettings}
 			/>
 		{/if}
 	{/if}

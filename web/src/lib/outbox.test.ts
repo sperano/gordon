@@ -19,14 +19,14 @@ describe('Outbox', () => {
 		expect(box.items.map((i) => [i.key, i.slot, i.state, i.text])).toEqual([['k1', 'message', 'sending', 'go']]);
 		expect(send).toHaveBeenCalledWith('k1');
 		done(receipt());
-		await sending;
+		expect(await sending).toBe(true);
 		expect(box.items[0].state).toBe('stored');
 	});
 
 	it('keeps a failed item with its error, and retries it under the same key', async () => {
 		const box = new Outbox(keys());
 		const send = vi.fn<(key: string) => Promise<Receipt>>().mockRejectedValueOnce(new Error('Gordon is unreachable'));
-		await box.send('message', 'do', 'go', send);
+		expect(await box.send('message', 'do', 'go', send)).toBe(false);
 		expect(box.items[0]).toMatchObject({ state: 'failed', error: 'Gordon is unreachable' });
 		send.mockResolvedValueOnce(receipt(true));
 		await box.retry('k1');
@@ -140,7 +140,7 @@ describe('Outbox order and failures', () => {
 
 	it('surfaces a rejection that is not an Error as its text, and settles the send without rejecting', async () => {
 		const box = new Outbox(keys());
-		await expect(box.send('message', 'do', 'go', () => Promise.reject('HTTP 503'))).resolves.toBeUndefined();
+		await expect(box.send('message', 'do', 'go', () => Promise.reject('HTTP 503'))).resolves.toBe(false);
 		expect(box.items[0]).toMatchObject({ state: 'failed', error: 'HTTP 503', text: 'go' });
 	});
 

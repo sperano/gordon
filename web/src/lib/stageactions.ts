@@ -4,7 +4,7 @@
 // approvePlan, keepPlan, cancelPlanning); the rest of the row's commands
 // that apply (restart, re-review, merge, auto merge) go in the stage's
 // More menu, and the closes, the delete and the move in the Task menu
-// (taskmenu.ts), so no command the page offered before is lost.
+// (TaskMenu.svelte), so no command the page offered before is lost.
 import { PLAN_NOW_SLOT, START_SLOT, type RowCommand, type RowCommandSpec } from './commands';
 import type { PlanApproval, PlanRevision } from './plan';
 import { planAwaitsDecision } from './plan';
@@ -144,6 +144,13 @@ const RUN_WITHOUT_PLAN: StageAction = {
 	hint: "Start the task's agent on its description, setting the plan aside"
 };
 
+/** Start at the Run or Review stage (a task back in the backlog after a run): it opens the run settings, as Skip to Run does. */
+const RUN_AGAIN: StageAction = {
+	kind: 'skipToRun',
+	label: 'Run again ▸',
+	hint: "Start the task's agent again: check its run settings first"
+};
+
 const DISCARD_PLAN: StageAction = {
 	kind: 'discardPlan',
 	label: 'Discard plan',
@@ -202,16 +209,25 @@ function runStage(f: ActionFacts): StageAction[] {
 		const label = f.task.status === 'QUEUED' ? 'Cancel start' : 'Stop run';
 		main.push({ kind: 'stopRun', label, hint: cancel.hint, danger: true, command: cancel });
 	}
+	// A queued task offers its cancel, not a second start.
+	if (!cancel && has(f.commands, START_SLOT)) {
+		main.push(RUN_AGAIN);
+	}
 	return main;
 }
 
-function reviewStage(f: ActionFacts): StageAction[] {
+function pullRequestLinks(f: ActionFacts): StageAction[] {
 	return f.pullRequests.map((pr) => ({
 		kind: 'pullRequest',
 		label: `${pr.repository}#${pr.number}`,
 		hint: 'Open the pull request on GitHub',
 		href: pr.url
 	}));
+}
+
+function reviewStage(f: ActionFacts): StageAction[] {
+	const links = pullRequestLinks(f);
+	return has(f.commands, START_SLOT) ? [...links, RUN_AGAIN] : links;
 }
 
 /** The auto-merge toggles: before a run, the run settings panel holds the toggle instead. */
@@ -232,12 +248,13 @@ function leftovers(commands: RowCommandSpec[], stage: Stage): StageAction[] {
  * without the plan and Discard in More while the plan awaits the
  * owner's decision, else Skip to Run; at Run, Live log and Stop run
  * (Cancel start for a queued one); at Review, the pull request links;
- * at Done or Won't do, nothing. An archived or deleted task offers only
- * its pull request links.
+ * at Run and Review, Run again too when the task can be started again
+ * (back in the backlog after a run); at Done or Won't do, nothing. An
+ * archived or deleted task offers only its pull request links.
  */
 export function stageActions(f: ActionFacts): StageActions {
 	if (f.task.archived || f.task.deleted) {
-		return { main: f.stage === 'REVIEW' ? reviewStage(f) : [], more: [] };
+		return { main: f.stage === 'REVIEW' ? pullRequestLinks(f) : [], more: [] };
 	}
 	const rest = leftovers(f.commands, f.stage);
 	switch (f.stage) {

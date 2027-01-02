@@ -18,7 +18,8 @@
 <script lang="ts">
 	// A button that opens a menu of items under it (the stage's More ▾,
 	// the header's Task ▾). Choosing an item closes it, as do Escape and a
-	// click anywhere else; the focus goes back to the button.
+	// click anywhere else; the focus goes back to the button, but for a
+	// click elsewhere, which leaves it where that click put it.
 	import { tick } from 'svelte';
 
 	interface Props {
@@ -36,14 +37,17 @@
 	let root = $state<HTMLElement>();
 	let button = $state<HTMLButtonElement>();
 
-	async function close() {
+	/** Closes the menu; refocus puts the focus back on the button (a choice, Escape, the button itself). */
+	async function close(refocus = true) {
 		if (!open) {
 			return;
 		}
 		open = false;
 		onclose?.();
-		await tick();
-		button?.focus();
+		if (refocus) {
+			await tick();
+			button?.focus();
+		}
 	}
 
 	function choose(item: MenuItem) {
@@ -56,9 +60,12 @@
 		}
 	}
 
+	/** A click outside the menu closes it. The event's path is read, not its target's place in the
+	 * page: an item that swaps the menu's items (Move to project…) is gone from the page by the
+	 * time the click reaches the window, yet was inside the menu when clicked. */
 	function outside(e: MouseEvent) {
-		if (open && root && e.target instanceof Node && !root.contains(e.target)) {
-			void close();
+		if (open && root && !e.composedPath().includes(root)) {
+			void close(false);
 		}
 	}
 </script>

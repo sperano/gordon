@@ -101,4 +101,32 @@ describe('MenuButton', () => {
 		expect(screen.queryByRole('menu')).toBeNull();
 		expect(onclose).toHaveBeenCalledTimes(1);
 	});
+
+	it('leaves the focus where a click elsewhere put it', async () => {
+		const { button } = setup([{ id: 'a', label: 'Alpha', onselect: vi.fn() }]);
+		const input = document.createElement('input');
+		document.body.append(input);
+		try {
+			await fireEvent.click(button);
+			input.focus();
+			await fireEvent.click(input);
+			await settle();
+			expect(screen.queryByRole('menu')).toBeNull();
+			expect(document.activeElement).toBe(input);
+		} finally {
+			input.remove();
+		}
+	});
+
+	it('stays open when the item clicked is gone from the page before the click reaches the window', async () => {
+		// A browser redraws the menu between the item's listener and the window's: the item that
+		// swapped the menu's items is no longer in it by then.
+		const onselect = vi.fn(() => screen.getByRole('menuitem', { name: 'Move…' }).remove());
+		const { button, onclose } = setup([{ id: 'a', label: 'Move…', keepOpen: true, onselect }]);
+		await fireEvent.click(button);
+		await fireEvent.click(screen.getByRole('menuitem', { name: 'Move…' }));
+		expect(onselect).toHaveBeenCalledTimes(1);
+		expect(screen.getByRole('menu')).toBeTruthy();
+		expect(onclose).not.toHaveBeenCalled();
+	});
 });

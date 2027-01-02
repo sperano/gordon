@@ -335,6 +335,38 @@ describe('TaskPage plan, approve and start', () => {
 		expect(scrolled).toEqual([]);
 	});
 
+	/** A do task in the backlog with no plan: the stepper offers Skip to Run. */
+	const draft = () => thread({ task: { ...thread().task, status: 'BACKLOG' } });
+
+	/** Starts from the run settings panel (Skip to Run, then Start), then shows a new run. */
+	async function startFromPanel(emit: (type: string, value: unknown) => Promise<void>) {
+		await settle();
+		await fireEvent.click(screen.getByRole('button', { name: 'Skip to Run ▸' }));
+		await fireEvent.click(screen.getByRole('button', { name: 'Start' }));
+		await settle();
+		await emit('run', stream('bb', { runName: 'run-b' }));
+		await settle();
+	}
+
+	it('follows the run a start from the run settings begins', async () => {
+		const scrolled = await scrolls(async () => {
+			const { emit } = setup(draft());
+			await startFromPanel(emit);
+		});
+		expect(scrolled).toEqual([runItem('run-b')]);
+	});
+
+	it('does not follow a later run when the start from the run settings could not be sent', async () => {
+		const scrolled = await scrolls(async () => {
+			const { commands, emit } = setup(draft());
+			vi.mocked(commands.command).mockRejectedValueOnce(new Error('offline'));
+			await startFromPanel(emit);
+			expect(commands.command).toHaveBeenCalledWith('startTask', '1', 'k1');
+		});
+		expect(screen.getByRole('region', { name: 'Run run-b' })).toBeTruthy();
+		expect(scrolled).toEqual([]);
+	});
+
 	it.each<[string, Outcome]>([
 		['refused', { state: 'refused', unchanged: false, reason: 'plan-changed' }],
 		['failed', { state: 'failed', reason: 'boom' }]

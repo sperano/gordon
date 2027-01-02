@@ -29,7 +29,7 @@ function chosen(status: Thread['task']['status'], over: Partial<Thread> = {}): T
 	return thread({ ...CHOICES, task: { ...thread().task, status, cores: 'cores-2', memory: null }, ...over });
 }
 
-function setup(t: Thread) {
+function setup(t: Thread, api: Partial<CommandsApi> = {}) {
 	const sources: FakeSource[] = [];
 	const commands: CommandsApi = {
 		sendMessage: vi.fn(async () => receipt('do')),
@@ -44,7 +44,8 @@ function setup(t: Thread) {
 		keepPlan: vi.fn(async () => receipt('keep-plan')),
 		planNow: vi.fn(async () => receipt('plan-now')),
 		cancelPlanning: vi.fn(),
-		outcome: vi.fn(async () => ({ state: 'waiting' as const }))
+		outcome: vi.fn(async () => ({ state: 'waiting' as const })),
+		...api
 	};
 	let n = 0;
 	const { entries, truncated, ...side } = t;
@@ -66,6 +67,13 @@ function setup(t: Thread) {
 	});
 	const emit = (type: string, value: unknown) => act(() => sources[sources.length - 1].emit(type, value));
 	return { commands, emit };
+}
+
+/** A command's answer the test gives by hand: the command waits until then. */
+function held(command: string) {
+	let answer!: () => void;
+	const fn = vi.fn(() => new Promise<Receipt>((r) => (answer = () => r(receipt(command)))));
+	return { fn, answer: () => answer() };
 }
 
 async function settle() {
@@ -183,6 +191,44 @@ describe('TaskPage cores and memory', () => {
 			})
 		);
 		expect(within(line).getByRole('status').textContent).toBe('done');
+	});
+
+	it('sends the start only once the resources change is stored', async () => {
+		const resources = held('set-resources');
+		const { commands } = setup(chosen('BACKLOG'), { setResources: resources.fn });
+		await settle();
+		await openStart();
+		await fireEvent.change(select('Memory'), { target: { value: 'memory-16' } });
+		await submit();
+		expect(resources.fn).toHaveBeenCalledTimes(1);
+		expect(commands.command).not.toHaveBeenCalled();
+		resources.answer();
+		await settle();
+		expect(commands.command).toHaveBeenCalledWith('startTask', '1', 'k2');
+	});
+
+	it('sends no start after a resources change that was not stored, and says why', async () => {
+		const { commands } = setup(chosen('BACKLOG'), { setResources: vi.fn(async () => Promise.reject(new Error('offline'))) });
+		await settle();
+		await openStart();
+		await fireEvent.change(select('Memory'), { target: { value: 'memory-16' } });
+		await submit();
+		expect(commands.setResources).toHaveBeenCalledTimes(1);
+		expect(commands.command).not.toHaveBeenCalled();
+		expect(screen.queryByRole('form', { name: /settings/ })).toBeNull();
+		const line = sent().getByText('Cores: cores-2 · memory: memory-16').parentElement!;
+		expect(line.textContent).toContain('offline');
+	});
+
+	it('sends only what was changed in the panel, not a change the stream brought while it was open', async () => {
+		const { commands, emit } = setup(chosen('BACKLOG'));
+		await settle();
+		await openStart();
+		await emit('task', { ...chosen('BACKLOG').task, cores: 'cores-8' });
+		await settle();
+		await submit();
+		expect(commands.setResources).not.toHaveBeenCalled();
+		expect(commands.command).toHaveBeenCalledWith('startTask', '1', 'k1');
 	});
 
 	it('sends no resources change when none was picked', async () => {
@@ -332,7 +378,20 @@ describe('TaskPage account', () => {
 		expect(within(line).getByRole('status').textContent).toBe('done');
 	});
 
-	it('says the account applies from the next run only while one is live', async () => {
+	it('sends the start only once the account change is stored', async () => {
+		const account = held('set-account');
+		const { commands } = setup(withAccounts(null), { setAccount: account.fn });
+		await settle();
+		await openStart();
+		await fireEvent.change(select('Account'), { target: { value: 'secondary' } });
+		await submit();
+		expect(commands.command).not.toHaveBeenCalled();
+		account.answer();
+		await settle();
+		expect(commands.command).toHaveBeenCalledWith('startTask', '1', 'k2');
+	});
+
+	it('says the account applies from the next run while one is live', async () => {
 		setup(withAccounts(null, { task: { ...thread().task, status: 'RUNNING', account: null }, runs: liveRuns }));
 		await settle();
 		await fireEvent.click(screen.getByRole('button', { name: 'Edit next run' }));

@@ -1,7 +1,8 @@
 <script lang="ts">
 	// The task drawer a board card's "Task controls" button opens (or a
-	// drop on Running or the Closed view): the same controls the task
-	// page offers (CommandRow, rowCommands), quicker than navigating away.
+	// drop on Running or the Closed view): the task's row commands
+	// (rowCommands, as the task page's stage stepper and Task menu send
+	// them) in a CommandRow, quicker than navigating away.
 	// Dragging to Running never starts at once here: the owner sees the
 	// resolved agent, effort and resources (and, with a plan ready for
 	// review, that Dispatch would skip it) before clicking Dispatch themselves.

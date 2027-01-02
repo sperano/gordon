@@ -375,8 +375,17 @@ describe('TaskPage commands', () => {
 			order.push(`${name} ${JSON.stringify(args)}`);
 			return receipt(name);
 		};
+		// The mode change waits until the test stores it: nothing else is sent before.
+		let storeMode!: () => void;
+		const setMode = vi.fn(
+			(...args: unknown[]) =>
+				new Promise<Receipt>((r) => {
+					order.push(`setMode ${JSON.stringify(args)}`);
+					storeMode = () => r(receipt('setMode'));
+				})
+		);
 		const { commands } = setup(backlog({ opsTargets: ['CLUSTER', 'AWS'], coreChoices, memoryChoices, accountChoices }), {
-			setMode: vi.fn(record('setMode')),
+			setMode,
 			setAgent: vi.fn(record('setAgent')),
 			setResources: vi.fn(record('setResources')),
 			setAccount: vi.fn(record('setAccount')),
@@ -397,6 +406,9 @@ describe('TaskPage commands', () => {
 		await fireEvent.change(panel.getByRole('combobox', { name: 'Account' }), { target: { value: 'spare' } });
 		await fireEvent.click(panel.getByRole('switch', { name: /Auto merge/ }));
 		await fireEvent.click(panel.getByRole('button', { name: 'Start' }));
+		await settle();
+		expect(order).toEqual(['setMode ["1","k1","OPS","AWS"]']);
+		storeMode();
 		await settle();
 		expect(order).toEqual([
 			'setMode ["1","k1","OPS","AWS"]',

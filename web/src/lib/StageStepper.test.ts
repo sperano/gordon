@@ -64,6 +64,25 @@ describe('StageStepper', () => {
 		expect(screen.queryByRole('group', { name: 'Confirm' })).toBeNull();
 	});
 
+	it('drops the question once its action is no longer offered, sending nothing', async () => {
+		const onaction = vi.fn();
+		const { rerender } = render(StageStepper, { steps: STEPS, actions: { main: [LIVE_LOG, STOP], more: [] }, onaction });
+		await fireEvent.click(screen.getByRole('button', { name: 'Stop run' }));
+		expect(screen.getByRole('group', { name: 'Confirm' })).toBeTruthy();
+		await rerender({ steps: STEPS, actions: { main: [LIVE_LOG], more: [] }, onaction });
+		expect(screen.queryByRole('group', { name: 'Confirm' })).toBeNull();
+		expect(onaction).not.toHaveBeenCalled();
+	});
+
+	it('keeps the question while its action is still offered, redrawn', async () => {
+		const onaction = vi.fn();
+		const { rerender } = render(StageStepper, { steps: STEPS, actions: { main: [LIVE_LOG, STOP], more: [] }, onaction });
+		await fireEvent.click(screen.getByRole('button', { name: 'Stop run' }));
+		await rerender({ steps: STEPS, actions: { main: [{ ...STOP }], more: [RE] }, onaction });
+		await fireEvent.click(within(screen.getByRole('group', { name: 'Confirm' })).getByRole('button', { name: 'Stop run' }));
+		expect(onaction).toHaveBeenCalledWith(STOP);
+	});
+
 	it('keeps the task as is when the question is declined', async () => {
 		const { onaction } = setup({ main: [STOP], more: [] });
 		await fireEvent.click(screen.getByRole('button', { name: 'Stop run' }));

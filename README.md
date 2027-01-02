@@ -1360,15 +1360,18 @@ labels, ntfy and auto-merge.
   Draft; Approve & run, and in More Keep plan for later, Compare
   revisions (disabled until the plan pane), Run without the plan and
   Discard plan (`cancelPlanning`) at Plan; Live log and Stop run
-  (`cancelTask`) at Run; the pull request links at Review; restart,
+  (`cancelTask`) at Run; the pull request links at Review; Run again
+  at Run and Review for a task back in the backlog after a run; restart,
   re-review, merge and auto merge, where they apply (`rowCommands`), in
   More. Skip to Run and Run without the plan open the run settings
   (`RunSettingsPanel.svelte`, `runsettings.ts`: kind, agent, effort,
   cores, memory, account, Local and Auto merge; effort and Local
   read-only on an existing task, which no command changes), whose Start
   sends each changed setting (`setMode`, `setAgent`, `setResources`,
-  `setAccount`, `mergeWhenGreen`), each stored before the next, then
-  `startTask`; Edit next run opens them on a started task. The Task ▾
+  `setAccount`, `mergeWhenGreen`) changed from the settings the panel
+  opened with, each stored before the next, then `startTask`, which is
+  not sent once a setting was not stored; Edit next run opens them on a
+  started task. The Task ▾
   menu (`TaskMenu.svelte`) holds Move to project… (`moveTargets`),
   Relate a task… (the header's picker), both closes and Delete; a
   command hard to undo asks first. All are sent through

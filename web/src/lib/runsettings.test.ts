@@ -122,6 +122,7 @@ describe('sendSettings', () => {
 		const calls: string[] = [];
 		const done = (name: string) => async () => {
 			calls.push(`${name} stored`);
+			return true;
 		};
 		return {
 			calls,
@@ -134,30 +135,65 @@ describe('sendSettings', () => {
 			}
 		};
 	}
+
+	/** Senders whose every command waits until the test stores it (true) or fails it (false). */
+	function held() {
+		const calls: string[] = [];
+		const answers: ((stored: boolean) => void)[] = [];
+		const hold = (call: string) => {
+			calls.push(call);
+			return new Promise<boolean>((r) => answers.push(r));
+		};
+		return {
+			calls,
+			/** Answers the oldest command not answered yet, then lets sendSettings go on. */
+			answer: async (stored: boolean) => {
+				answers.shift()?.(stored);
+				await new Promise((r) => setTimeout(r, 0));
+			},
+			send: {
+				kind: (k: { value: string }) => hold(`kind ${k.value}`),
+				agent: (a: string) => hold(`agent ${a}`),
+				resources: (c: string, m: string) => hold(`resources ${c}/${m}`),
+				account: (a: string) => hold(`account ${a}`),
+				autoMerge: (on: boolean) => hold(`autoMerge ${on}`)
+			}
+		};
+	}
 	const KINDS = kindOptions(['CLUSTER']);
 
 	it('sends nothing when nothing changed', async () => {
 		const r = recorder();
-		await sendSettings(BASE, { ...BASE }, KINDS, r.send as never);
+		expect(await sendSettings(BASE, { ...BASE }, KINDS, r.send as never)).toBe(true);
 		expect(r.calls).toEqual([]);
 	});
 
-	it('sends each change in order, each stored before the next', async () => {
-		const r = recorder();
+	it('waits for each change to be stored before sending the next, and resolves true once all are', async () => {
+		const h = held();
 		const after: RunSettings = { ...BASE, kind: 'OPS:CLUSTER', agent: 'claude-sonnet', cores: 'large', account: 'team', autoMerge: true };
-		await sendSettings(BASE, after, KINDS, r.send as never);
-		expect(r.calls).toEqual([
-			'kind OPS:CLUSTER',
-			'kind stored',
-			'agent claude-sonnet',
-			'agent stored',
-			'resources large/',
-			'resources stored',
-			'account team',
-			'account stored',
-			'autoMerge true',
-			'autoMerge stored'
-		]);
+		const sending = sendSettings(BASE, after, KINDS, h.send as never);
+		await new Promise((r) => setTimeout(r, 0));
+		expect(h.calls).toEqual(['kind OPS:CLUSTER']);
+		await h.answer(true);
+		expect(h.calls).toEqual(['kind OPS:CLUSTER', 'agent claude-sonnet']);
+		await h.answer(true);
+		expect(h.calls).toEqual(['kind OPS:CLUSTER', 'agent claude-sonnet', 'resources large/']);
+		await h.answer(true);
+		expect(h.calls).toEqual(['kind OPS:CLUSTER', 'agent claude-sonnet', 'resources large/', 'account team']);
+		await h.answer(true);
+		expect(h.calls).toEqual(['kind OPS:CLUSTER', 'agent claude-sonnet', 'resources large/', 'account team', 'autoMerge true']);
+		await h.answer(true);
+		expect(await sending).toBe(true);
+	});
+
+	it('sends nothing after a change that was not stored, and resolves false', async () => {
+		const h = held();
+		const after: RunSettings = { ...BASE, kind: 'OPS:CLUSTER', agent: 'claude-sonnet', account: 'team' };
+		const sending = sendSettings(BASE, after, KINDS, h.send as never);
+		await h.answer(true);
+		await h.answer(false);
+		expect(await sending).toBe(false);
+		expect(h.calls).toEqual(['kind OPS:CLUSTER', 'agent claude-sonnet']);
 	});
 
 	it('sends cores and memory in one command, with the other unchanged', async () => {
