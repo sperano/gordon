@@ -27,11 +27,11 @@ const SETTINGS_OPEN = 'Apply or cancel the run settings first.';
 const PLAN_OPS = 'Plan makes a code task: make it a code change.';
 const PLAN_OFFERED = 'The gordon Session drafts a plan you approve.';
 
-function mount(project = 'gordon') {
+function mount(project = 'gordon', options = OPTIONS) {
 	const { api, created } = fakeApi();
 	render(NewTaskForm, {
-		options: OPTIONS,
-		initial: emptyDraft(OPTIONS, project),
+		options,
+		initial: emptyDraft(options, project),
 		create: api.create,
 		loadTasks: api.tasks,
 		loadTask: api.task,
@@ -93,6 +93,18 @@ describe('NewTaskForm Start at', () => {
 		await fireEvent.change(screen.getByLabelText('Project'), { target: { value: 'wiki' } });
 		expect([card('Plan', 'wiki has no chat lane: Plan needs one.').disabled, card('Plan').checked, card('Draft').checked]).toEqual([true, false, true]);
 		expect(button('Create').disabled).toBe(false);
+	});
+
+	it('keeps a picked Plan, and sends it, when the new project can plan too', async () => {
+		const options = [...OPTIONS, { ...OPTIONS[0], project: 'portal' }];
+		const { created } = mount('gordon', options);
+		await writeIdea('Fix it');
+		expect(card('Plan').checked).toBe(true);
+		await fireEvent.change(screen.getByLabelText('Project'), { target: { value: 'portal' } });
+		expect([card('Plan', 'The portal Session drafts a plan you approve.').checked, card('Draft').checked]).toEqual([true, false]);
+		await fireEvent.click(button('Create & plan'));
+		await settle();
+		expect(created.map((c) => [c.draft.project, c.send])).toEqual([['portal', PLAN_NOW]]);
 	});
 
 	it('keeps Draft when the new project can plan', async () => {
