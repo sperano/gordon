@@ -69,10 +69,22 @@ export function reviseHint(project: string, revision: number): string {
 	return `Revise: the ${project} Session drafts v${revision + 1} from your text.`;
 }
 
-/** What Ctrl+Enter sends: the primary verb when there is one, else Chat where the task takes it; undefined when neither applies. */
+/** What Ctrl+Enter sends: Chat where the task takes it, else the primary verb; undefined when neither applies. */
 export function shortcutAction(verb: ComposerVerb | undefined, modes: readonly MessageMode[]): ComposerAction | undefined {
-	if (verb) {
-		return verb;
-	}
-	return modes.includes('ASK') ? 'ASK' : undefined;
+	return modes.includes('ASK') ? 'ASK' : verb;
+}
+
+/** The Ctrl+Enter chords, as aria-keyshortcuts names them. */
+export const SEND_KEYS = 'Control+Enter Meta+Enter';
+/** The Ctrl+Shift+Enter chords, as aria-keyshortcuts names them. */
+export const SHIFT_SEND_KEYS = 'Control+Shift+Enter Meta+Shift+Enter';
+
+/** A button's aria-keyshortcuts: the chords that send its action, or undefined when none does. */
+export function keyShortcuts(
+	action: ComposerAction,
+	plain: ComposerAction | undefined,
+	shifted: ComposerAction | undefined
+): string | undefined {
+	const keys = [plain === action ? SEND_KEYS : '', shifted === action ? SHIFT_SEND_KEYS : ''].filter((k) => k !== '');
+	return keys.length > 0 ? keys.join(' ') : undefined;
 }

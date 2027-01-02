@@ -1358,8 +1358,9 @@ labels, ntfy and auto-merge.
   The thread page ends with
   the reply box (`ReplyBox.svelte`, `composer.ts`: Note and Chat always,
   plus the stage's verb, Revise on a plan proposed or Send to agent on a
-  started task; Ctrl+Enter sends the verb, else Chat, and nothing when
-  the project has no chat lane and there is no verb) and
+  started task; Ctrl+Enter sends Chat, else the verb, and nothing when
+  the project has no chat lane and there is no verb; Ctrl+Shift+Enter
+  sends the verb) and
   the list of the commands sent (`CommandRow.svelte`, its results alone);
   the commands themselves sit in the header. A stage stepper under the
   title (`StageStepper.svelte`, `stage.ts`: Draft, Plan with the plan's
