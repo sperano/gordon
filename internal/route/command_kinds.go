@@ -136,25 +136,46 @@ func (r Router) startRun(fd *FamilyDecision, proj profile.Project, t event.Task,
 // ledger: the task's live runs stopped, under the cancel command's stop
 // notice, or a start still waiting for its blockers dropped, or a chain
 // under way paused (the task goes back to the backlog: commandStatus).
-// It is refused with no-live-agent
-// when there is neither, and with pr-open in review.
+// Out of review it stops the task's agent runs with the pull-request
+// runs it leads, and a dropped start or a paused chain stops them too
+// (pause). In review, or with none of these, it stops only those
+// pull-request runs (follow-ups, reviews, conflict runs), under the
+// pull-request stop notice, leaving the task's status
+// (ReasonPRRunsStopped). It is refused with no-live-agent when there is
+// nothing to stop, and with pr-open in review.
 func (r Router) cmdCancel(fd *FamilyDecision, t event.Task, led Ledger) {
 	status := led.TaskStatus(t.ID)
-	switch live := liveRuns(t, led); {
+	agents, prs := liveRuns(t, led), livePRRuns(t, led)
+	switch {
 	case t.Done:
 		refuse(fd, ReasonTaskDone)
-	case inReview(status):
-		refuse(fd, ReasonPROpen)
-	case len(live) > 0:
-		r.stopRuns(fd, t, live, notice.CancelStop)
+	case len(agents) > 0 && !inReview(status):
+		r.stopRuns(fd, t, append(agents, prs...), notice.CancelStop)
 		fd.Outcome = Act
 	case r.chainStart(t, 0) && slices.Contains(chainActiveStatuses, status):
-		fd.Outcome, fd.Reason = Act, ReasonChainPaused
+		r.pause(fd, t, prs, ReasonChainPaused)
 	case status == StatusQueued:
-		fd.Outcome, fd.Reason = Act, ReasonBlocked
+		r.pause(fd, t, prs, ReasonBlocked)
+	case len(prs) > 0:
+		r.stopRuns(fd, t, prs, notice.PRRunsStop)
+		fd.Outcome, fd.Reason = Act, ReasonPRRunsStopped
+	case inReview(status):
+		refuse(fd, ReasonPROpen)
 	default:
 		refuse(fd, ReasonNoLiveAgent)
 	}
+}
+
+// pause is a cancel with no agent run live that drops a start waiting
+// for its blockers or pauses a chain under way (reason): the live
+// pull-request runs its task leads (prs) are stopped with it, under the
+// cancel command's stop notice, as the task goes back to the backlog.
+// No chain or queued status is in review, so none of them is left live.
+func (r Router) pause(fd *FamilyDecision, t event.Task, prs []string, reason string) {
+	if len(prs) > 0 {
+		r.stopRuns(fd, t, prs, notice.CancelStop)
+	}
+	fd.Outcome, fd.Reason = Act, reason
 }
 
 // cmdClose is a close as won't do: the live runs cancelled, then the Won't Do label and the task marked done.

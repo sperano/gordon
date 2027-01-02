@@ -120,6 +120,16 @@ func CancelText(trigger string, names []string) string {
 		"SEND %s TO START A NEW AGENT. "+stoppedTail, codes(names), code(trigger+" start"))
 }
 
+// PRRunsStopText is the stop notice of a cancel command that stopped
+// only the pull-request runs (follow-ups, reviews, conflict runs) of its
+// task: the pull request and the task's status stay as they are.
+func PRRunsStopText(trigger string, names []string) string {
+	return fmt.Sprintf("STOPPED. KELOS TASKS DELETED: %s. THE PULL REQUEST STAYS OPEN AS IT IS, "+
+		"AND THE TASK WHERE IT WAS. TO REVIEW ITS HEAD AGAIN: THE RE-REVIEW BUTTON ON THE TASK IN GORDON, "+
+		"OR A %s COMMENT ON THE TASK; A NEW PUSH IS REVIEWED ANYWAY. ANYTHING THE STOPPED RUNS PUSHED STAYS ON THE PULL REQUEST'S BRANCH.",
+		codes(names), code(trigger+" re-review"))
+}
+
 // FailedInfo is what a failure notice shows.
 type FailedInfo struct {
 	Task, Message, ErrorLabel, Namespace string

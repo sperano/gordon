@@ -136,6 +136,34 @@ func (l *Ledger) PRRuns(workspace string, pr int) []route.RunRecord {
 	return out
 }
 
+// TaskPRRuns returns the pull-request runs the task leads: its
+// follow-ups, reviews and conflict runs, whose Gordon task id is the
+// task's, ordered by name.
+func (l *Ledger) TaskPRRuns(taskID int64) []route.RunRecord {
+	if l.Err != nil {
+		return nil
+	}
+	rows, err := l.q.Query(l.ctx, `SELECT name, state, task_exists, family FROM runs
+		WHERE family = ANY($1) AND identity->>'gordon_task_id' = $2 ORDER BY name`,
+		prFamilies, strconv.FormatInt(taskID, 10))
+	if err != nil {
+		l.Err = err
+		return nil
+	}
+	out, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (route.RunRecord, error) {
+		rec := route.RunRecord{TaskID: taskID}
+		var state, family string
+		err := r.Scan(&rec.Name, &state, &rec.Exists, &family)
+		rec.Active, rec.Family = state != runFinished, run.Family(family)
+		return rec, err
+	})
+	if err != nil {
+		l.Err = err
+		return nil
+	}
+	return out
+}
+
 // TaskStatus returns a task's row status, "" when it has no row.
 func (l *Ledger) TaskStatus(taskID int64) string {
 	if l.Err != nil {

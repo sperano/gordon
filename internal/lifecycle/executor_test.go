@@ -300,6 +300,22 @@ func TestCancelStopNotice(t *testing.T) {
 	}
 }
 
+// TestPRRunsStopNotice pins a cancel's stop notice of the pull-request
+// runs it stopped alone: it names each, and the re-review command.
+func TestPRRunsStopNotice(t *testing.T) {
+	f := newFake(t)
+	f.put(Task{ID: 5, ProjectID: 3})
+	if err := executor(f, nil).Execute(ctx, action.Notice(action.Task(5), notice.PRRunsStop, "a,b")); err != nil {
+		t.Fatal(err)
+	}
+	want := "STOPPED. KELOS TASKS DELETED: `a`, `b`. THE PULL REQUEST STAYS OPEN AS IT IS, AND THE TASK WHERE IT WAS. " +
+		"TO REVIEW ITS HEAD AGAIN: THE RE-REVIEW BUTTON ON THE TASK IN GORDON, OR A `/gordon re-review` COMMENT ON THE TASK; " +
+		"A NEW PUSH IS REVIEWED ANYWAY. ANYTHING THE STOPPED RUNS PUSHED STAYS ON THE PULL REQUEST'S BRANCH."
+	if len(f.posts(5)) != 1 || f.posts(5)[0].Comment != want {
+		t.Errorf("comments %+v, want %q", f.posts(5), want)
+	}
+}
+
 // TestRemovedNoticesRefused pins that the notices Gordon no longer posts
 // (a drag's stop, Doing unassigned and the blocker wait of the Kanban
 // buckets it no longer reads; a held run's queued notice), when one is

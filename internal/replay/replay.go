@@ -148,6 +148,19 @@ func (l Ledger) PRRuns(workspace string, pr int) []route.RunRecord {
 	return out
 }
 
+// TaskPRRuns returns the pull-request runs the task leads (their record's
+// task_id), ordered by name.
+func (l Ledger) TaskPRRuns(taskID int64) []route.RunRecord {
+	var out []route.RunRecord
+	for _, r := range l.Runs {
+		if slices.Contains(prFamilies, r.Family) && r.TaskID == taskID {
+			out = append(out, r)
+		}
+	}
+	slices.SortFunc(out, func(a, b route.RunRecord) int { return strings.Compare(a.Name, b.Name) })
+	return out
+}
+
 // prFamilies are the families whose runs work on a pull request.
 var prFamilies = []run.Family{run.PRFollowUp, run.PRReview, run.PRConflict}
 

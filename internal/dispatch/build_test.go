@@ -87,6 +87,7 @@ func (ledger) TaskStatus(int64) string                        { return route.Sta
 func (ledger) TaskArchived(int64) bool                        { return false }
 func (ledger) TaskDeleted(int64) bool                         { return false }
 func (ledger) PRRuns(string, int) []route.RunRecord           { return nil }
+func (ledger) TaskPRRuns(int64) []route.RunRecord             { return nil }
 
 // fakeTranscripts answers every read with t (or err) and records the
 // reads' arguments.

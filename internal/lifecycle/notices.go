@@ -29,6 +29,8 @@ func (e *Executor) render(ctx context.Context, a action.Action, task int64) (str
 		return e.startText(ctx, a.Detail, task)
 	case notice.CancelStop:
 		return notice.CancelText(p.Trigger, strings.Split(a.Detail, ",")), nil
+	case notice.PRRunsStop:
+		return notice.PRRunsStopText(p.Trigger, strings.Split(a.Detail, ",")), nil
 	case notice.Failed:
 		return e.failedText(ctx, a.Detail, task)
 	case notice.PROpen, notice.Merged:

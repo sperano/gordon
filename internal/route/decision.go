@@ -287,6 +287,9 @@ type Ledger interface {
 	// PRRuns are the runs of a Workspace's pull request: its follow-ups,
 	// reviews and conflict runs.
 	PRRuns(workspace string, pr int) []RunRecord
+	// TaskPRRuns are the pull-request runs (follow-ups, reviews and
+	// conflict runs) a task leads: those its Gordon id names.
+	TaskPRRuns(taskID int64) []RunRecord
 	// TaskStatus is a task's row status (tasks.status), "" for a
 	// task without a row.
 	TaskStatus(taskID int64) string

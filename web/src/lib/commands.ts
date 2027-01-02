@@ -238,6 +238,9 @@ export const STARTED: TaskStatus[] = ['RUNNING', 'REVIEW', 'READY_TO_MERGE', 'WA
 
 const OPEN: TaskStatus[] = ['BACKLOG', 'QUEUED', 'RUNNING', 'WAITING_ON_YOU', 'REVIEW', 'READY_TO_MERGE'];
 
+/** The statuses of a task whose pull request is in review (Go's reviewStatuses). */
+const IN_REVIEW: TaskStatus[] = ['REVIEW', 'READY_TO_MERGE'];
+
 export const ROW_COMMANDS: RowCommandSpec[] = [
 	{
 		command: 'startTask',
@@ -330,6 +333,9 @@ export function autoMergeSent(sends: AutoMergeSend[], entries: Entry[]): number 
 /** The run families a close cancels: the task's implementation run, the one agent run (Go's run.AgentFamilies). */
 const AGENT_FAMILIES = ['task-implement'];
 
+/** The pull-request run families a task leads (Go's prFamilies): a cancel stops them too, in review or not. */
+const PR_FAMILIES = ['pr-followup', 'pr-review', 'pr-conflict'];
+
 /** The state of a run no longer live; a close cancels a run in any other. */
 const RUN_FINISHED = 'finished';
 
@@ -361,6 +367,26 @@ export function hasLiveRun(runs: Pick<RunSummary, 'family' | 'state'>[]): boolea
 	return runs.some((r) => AGENT_FAMILIES.includes(r.family) && r.state !== RUN_FINISHED);
 }
 
+/** Whether a pull-request run the task leads (a follow-up, review or conflict run) is live. */
+export function hasLivePRRun(runs: Pick<RunSummary, 'family' | 'state'>[]): boolean {
+	return runs.some((r) => PR_FAMILIES.includes(r.family) && r.state !== RUN_FINISHED);
+}
+
+/**
+ * Whether a cancel would stop something, as the worker decides it
+ * (cmdCancel): a running or queued task; a live pull-request run of the
+ * task, in review or not; a live agent run out of review (in review the
+ * worker leaves an agent run be).
+ */
+function cancels(status: TaskStatus, runs: Pick<RunSummary, 'family' | 'state'>[]): boolean {
+	return (
+		status === 'RUNNING' ||
+		status === 'QUEUED' ||
+		hasLivePRRun(runs) ||
+		(hasLiveRun(runs) && !IN_REVIEW.includes(status))
+	);
+}
+
 /**
  * The commands that apply to a task as the page shows it: a start an open
  * task the board's drag to running would start (dropCommand), but an
@@ -371,7 +397,8 @@ export function hasLiveRun(runs: Pick<RunSummary, 'family' | 'state'>[]): boolea
  * refuses it as running); a re-review needs a pull request, a merge a
  * pull request of a task ready to merge, neither archived nor deleted,
  * whose auto merge is off (auto merge merges it), a merge when
- * green and both closes an open task, a cancel a running or queued one, a delete any task but an archived or
+ * green and both closes an open task, a cancel an open one it would stop something on (cancels: running,
+ * queued, or with a live run it stops, the task's pull-request runs included), a delete any task but an archived or
  * deleted one, always asked first. The worker decides from the fresh task
  * and may still refuse; the thread then says why. A close asks first only
  * when it would cancel a live run of the task; otherwise it sends at once.
@@ -407,7 +434,7 @@ export function rowCommands(
 			case 'closeTask':
 				return open;
 			case 'cancelTask':
-				return status === 'RUNNING' || status === 'QUEUED';
+				return open && cancels(status, runs);
 			case 'deleteTask':
 				return !archived && !deleted;
 		}

@@ -51,6 +51,7 @@ func TestTextsGolden(t *testing.T) {
 		"start_link_fu": StartLinkText(StartInfo{Task: "vikunja-fu-gordon-1626-c9", Model: "m", Effort: "high",
 			FollowUp: true}),
 		"cancel_stop":       CancelText("/gordon", []string{"vikunja-a-claude-opus-5"}),
+		"pr_runs_stop":      PRRunsStopText("/gordon", []string{"grdn-7-gordon-fu-r12-c5", "grdn-7-gordon-12-idiomatic-go-0123abcd"}),
 		"chain_started":     c.StartedText(sub),
 		"chain_waiting":     c.WaitingText(sub),
 		"chain_stopped":     c.StoppedText(sub),

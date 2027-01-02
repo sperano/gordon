@@ -587,6 +587,25 @@ describe("stageActions at Review, Done and Won't do", () => {
     });
   });
 
+  it("offers Stop run after the links while a run of the task is live, with the cancel command, and no Run again", () => {
+    const a = stageActions(
+      facts(
+        { stage: "REVIEW", pullRequests: PRS.slice(0, 1), commands: specs("cancelTask", "startTask", "rereview") },
+        { status: "REVIEW" },
+      ),
+    );
+    expect(view(a)).toEqual({
+      main: [
+        ["pullRequest", "sperano/gordon#7", ""],
+        ["stopRun", "Stop run", ""],
+      ],
+      more: [["command", "Re-review", ""]],
+    });
+    expect(a.main[1].danger).toBe(true);
+    expect(a.main[1].command).toBe(spec("cancelTask"));
+    expect(a.main[1].hint).toBe(spec("cancelTask").hint);
+  });
+
   it("offers Start when unblocked after the links while an open task blocks the task", () => {
     const a = stageActions(
       facts(

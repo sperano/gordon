@@ -34,6 +34,9 @@ const (
 	Merged     = "merged"
 	// CancelStop renders a cancel command's stop notice.
 	CancelStop = "cancel-stop"
+	// PRRunsStop renders a cancel command's stop notice when it stopped
+	// only the pull-request runs its task leads.
+	PRRunsStop = "pr-runs-stop"
 )
 
 // BlockerDone is the notice kind of the last open blocker of a task that

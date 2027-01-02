@@ -176,6 +176,8 @@ func commandStatus(c event.Command, t event.Task, res commanded) *StatusChange {
 		s = change(t.ID, StatusQueued)
 	case starts && res.fd.Reason == ReasonChainStart:
 		s = change(t.ID, StatusRunning)
+	case c.Name == event.CommandCancel && res.fd.Reason == ReasonPRRunsStopped:
+		return nil // the task's own work is where it was: a review stays in review
 	case c.Name == event.CommandCancel:
 		s = change(t.ID, StatusBacklog, OpenStatuses...)
 	case c.Name == event.CommandClose:
