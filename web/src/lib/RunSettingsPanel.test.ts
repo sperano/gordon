@@ -124,6 +124,15 @@ describe('RunSettingsPanel', () => {
 		});
 	});
 
+	it('submits an empty effort after the default option is picked again', async () => {
+		const { onsubmit } = setup();
+		await fireEvent.change(combo('Effort'), { target: { value: 'medium' } });
+		await fireEvent.change(combo('Effort'), { target: { value: '' } });
+		expect(combo('Effort').value).toBe('');
+		await fireEvent.click(screen.getByRole('button', { name: 'Start' }));
+		expect(onsubmit).toHaveBeenCalledWith(expect.objectContaining({ effort: '' }));
+	});
+
 	it('submits the settings unchanged when nothing was edited', async () => {
 		const { onsubmit } = setup({ initial: { cores: 'small', autoMerge: true } });
 		expect(combo('Cores').value).toBe('');
