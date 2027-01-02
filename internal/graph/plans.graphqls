@@ -113,13 +113,31 @@ extend type Mutation {
   inherited defaults, and for a one-task plan sets the task's agent,
   effort, cores and memory, then starts it; for a children plan it
   creates them as approved subtasks the scheduler starts as their
-  dependencies allow, the task itself getting no run. Refused with
-  plan-changed when a newer revision exists, task-done, task-archived,
-  no-plan, unknown-plan-revision, in-progress, not-do-task, and when a
-  choice is no longer configured; a duplicate of the approved revision is
-  refused as plan-approved.
+  dependencies allow, the task itself getting no run. Each of agent,
+  effort, cores and memory given (non-null, non-empty) replaces a
+  one-task revision's choice and is checked as the revision's is; the
+  approval (planApproval.resolved) records what was approved. Refused
+  with plan-changed when a newer revision exists, task-done,
+  task-archived, no-plan, unknown-plan-revision, in-progress,
+  not-do-task, when a choice is not configured (unknown-agent,
+  unknown-effort, unknown-cores-choice, unknown-memory-choice; never
+  replaced by a default), and with plan-choices-children when a
+  children plan is given a choice; a duplicate of the approved revision
+  is refused as plan-approved.
   """
-  approvePlan(id: ID!, key: String!, revision: Int!): CommandReceipt!
+  approvePlan(
+    id: ID!
+    key: String!
+    revision: Int!
+    "The agent variant approved in place of the revision's; null keeps the revision's."
+    agent: String
+    "The effort approved in place of the revision's; null keeps the revision's."
+    effort: String
+    "The cores choice approved in place of the revision's; null keeps the revision's."
+    cores: String
+    "The memory limit choice approved in place of the revision's; null keeps the revision's."
+    memory: String
+  ): CommandReceipt!
   """
   Queues keeping revision of the task's plan, the latest, as an
   unapproved draft for later: the keep is recorded (PlanRevision.keptAt),

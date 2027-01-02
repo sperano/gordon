@@ -337,7 +337,7 @@ type ComplexityRoot struct {
 	}
 
 	Mutation struct {
-		ApprovePlan           func(childComplexity int, id ID, key string, revision int) int
+		ApprovePlan           func(childComplexity int, id ID, key string, revision int, agent *string, effort *string, cores *string, memory *string) int
 		ApproveSubtasks       func(childComplexity int, id ID, key string, proposals []ID, start *bool) int
 		AttachUploads         func(childComplexity int, id ID, uploads []ID) int
 		CancelBuild           func(childComplexity int, id string, key string) int
@@ -1001,7 +1001,7 @@ type MutationResolver interface {
 	OpenProjectChat(ctx context.Context, project string) (*ProjectChat, error)
 	RecordPageView(ctx context.Context, route string) (bool, error)
 	MarkChatRead(ctx context.Context, task ID, upTo ID) (bool, error)
-	ApprovePlan(ctx context.Context, id ID, key string, revision int) (*CommandReceipt, error)
+	ApprovePlan(ctx context.Context, id ID, key string, revision int, agent *string, effort *string, cores *string, memory *string) (*CommandReceipt, error)
 	KeepPlan(ctx context.Context, id ID, key string, revision int) (*CommandReceipt, error)
 	PlanNow(ctx context.Context, id ID, key string, text *string) (*CommandReceipt, error)
 	CancelPlanning(ctx context.Context, id ID, key string) (*CommandReceipt, error)
@@ -2199,7 +2199,7 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 			return 0, false
 		}
 
-		return e.ComplexityRoot.Mutation.ApprovePlan(childComplexity, args["id"].(ID), args["key"].(string), args["revision"].(int)), true
+		return e.ComplexityRoot.Mutation.ApprovePlan(childComplexity, args["id"].(ID), args["key"].(string), args["revision"].(int), args["agent"].(*string), args["effort"].(*string), args["cores"].(*string), args["memory"].(*string)), true
 	case "Mutation.approveSubtasks":
 		if e.ComplexityRoot.Mutation.ApproveSubtasks == nil {
 			break
@@ -7102,6 +7102,38 @@ func (ec *executionContext) field_Mutation_approvePlan_args(ctx context.Context,
 		return nil, err
 	}
 	args["revision"] = arg2
+	arg3, err := graphql.ProcessArgField(ctx, rawArgs, "agent",
+		func(ctx context.Context, v any) (*string, error) {
+			return ec.unmarshalOString2ᚖstring(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["agent"] = arg3
+	arg4, err := graphql.ProcessArgField(ctx, rawArgs, "effort",
+		func(ctx context.Context, v any) (*string, error) {
+			return ec.unmarshalOString2ᚖstring(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["effort"] = arg4
+	arg5, err := graphql.ProcessArgField(ctx, rawArgs, "cores",
+		func(ctx context.Context, v any) (*string, error) {
+			return ec.unmarshalOString2ᚖstring(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["cores"] = arg5
+	arg6, err := graphql.ProcessArgField(ctx, rawArgs, "memory",
+		func(ctx context.Context, v any) (*string, error) {
+			return ec.unmarshalOString2ᚖstring(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["memory"] = arg6
 	return args, nil
 }
 
@@ -15429,7 +15461,7 @@ func (ec *executionContext) _Mutation_approvePlan(ctx context.Context, field gra
 		},
 		func(ctx context.Context) (any, error) {
 			fc := graphql.GetFieldContext(ctx)
-			return ec.Resolvers.Mutation().ApprovePlan(ctx, fc.Args["id"].(ID), fc.Args["key"].(string), fc.Args["revision"].(int))
+			return ec.Resolvers.Mutation().ApprovePlan(ctx, fc.Args["id"].(ID), fc.Args["key"].(string), fc.Args["revision"].(int), fc.Args["agent"].(*string), fc.Args["effort"].(*string), fc.Args["cores"].(*string), fc.Args["memory"].(*string))
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v *CommandReceipt) graphql.Marshaler {

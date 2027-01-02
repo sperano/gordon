@@ -12,8 +12,9 @@ import (
 )
 
 // ApprovePlan is the resolver for the approvePlan field.
-func (r *mutationResolver) ApprovePlan(ctx context.Context, id ID, key string, revision int) (*CommandReceipt, error) {
-	return r.command(ctx, id, key, event.Command{Name: event.CommandApprovePlan, Revision: revision})
+func (r *mutationResolver) ApprovePlan(ctx context.Context, id ID, key string, revision int, agent *string, effort *string, cores *string, memory *string) (*CommandReceipt, error) {
+	return r.command(ctx, id, key, event.Command{Name: event.CommandApprovePlan, Revision: revision,
+		PlanChoices: planOverrides(agent, effort, cores, memory)})
 }
 
 // KeepPlan is the resolver for the keepPlan field.

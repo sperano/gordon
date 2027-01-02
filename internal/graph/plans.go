@@ -4,9 +4,20 @@ import (
 	"context"
 	"slices"
 
+	"github.com/sperano/gordon/internal/event"
 	"github.com/sperano/gordon/internal/route"
 	"github.com/sperano/gordon/internal/store"
 )
+
+// planOverrides are the choices an approvePlan sets in place of its
+// revision's, nil when it gives none (a null or "" argument gives none).
+func planOverrides(agent, effort, cores, memory *string) *event.CommandPlanChoices {
+	p := event.CommandPlanChoices{Agent: deref(agent), Effort: deref(effort), Cores: deref(cores), Memory: deref(memory)}
+	if !p.Any() {
+		return nil
+	}
+	return &p
+}
 
 // planOf reads task's plan.
 func (r *Resolver) planOf(ctx context.Context, task *Task) (store.TaskPlan, error) {

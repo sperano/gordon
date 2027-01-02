@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -124,6 +125,37 @@ func TestTaskPlanStoreAnswersAndMethods(t *testing.T) {
 	}
 	if rec := send(h, http.MethodHead, "/v2/tasks/7/plan", testOwner, ""); rec.Code != http.StatusOK {
 		t.Errorf("HEAD: status %d, want 200", rec.Code)
+	}
+}
+
+// TestApprovePlanChoicesAreStored: an approve-plan's plan_choices are
+// stored as sent; a malformed one, or one on a keep-plan, is refused
+// with the event package's message and nothing stored.
+func TestApprovePlanChoicesAreStored(t *testing.T) {
+	f := &fakeTasks{}
+	api := tasksAPI(t, f)
+	body := `{"command":"approve-plan","revision":2,"plan_choices":{"agent":"claude-sonnet","effort":"high","cores":"cores-8","memory":"16Gi"}}`
+	if rec := postCommand(api, commandsPath, "k-choices", body); rec.Code != http.StatusAccepted {
+		t.Fatalf("status %d %s, want 202", rec.Code, rec.Body)
+	}
+	ev, err := event.Parse(event.Delivery{Source: f.accepted[0].Source, Body: f.accepted[0].Body})
+	want := &event.CommandPlanChoices{Agent: "claude-sonnet", Effort: "high", Cores: "cores-8", Memory: "16Gi"}
+	if err != nil || !reflect.DeepEqual(ev.Command.PlanChoices, want) {
+		t.Fatalf("stored %+v, %v; want choices %+v", ev.Command, err, want)
+	}
+	for _, c := range []struct{ name, body, want string }{
+		{"a malformed effort", `{"command":"approve-plan","revision":2,"plan_choices":{"effort":"High"}}`,
+			"effort must be 1 to 32 characters of a-z 0-9 -"},
+		{"choices on a keep", `{"command":"keep-plan","revision":2,"plan_choices":{"effort":"high"}}`,
+			"only approve-plan takes plan choices"},
+	} {
+		rec := postCommand(api, commandsPath, "k-bad", c.body)
+		if rec.Code != http.StatusBadRequest || !strings.Contains(rec.Body.String(), c.want) {
+			t.Errorf("%s: status %d %s, want 400 %q", c.name, rec.Code, rec.Body, c.want)
+		}
+	}
+	if len(f.accepted) != 1 {
+		t.Errorf("%d stored, want 1", len(f.accepted))
 	}
 }
 

@@ -154,6 +154,38 @@ func TestPlanMutationsStoreTheirCommand(t *testing.T) {
 	}
 }
 
+// TestApprovePlanChoices: approvePlan's agent, effort, cores and memory
+// are stored as the command's plan choices, a null or empty one giving
+// none (no choice at all stores none), and a malformed one is refused
+// before anything is stored.
+func TestApprovePlanChoices(t *testing.T) {
+	for _, c := range []struct {
+		name, args string
+		want       *event.CommandPlanChoices
+	}{
+		{"every choice", `agent: "claude-sonnet", effort: "high", cores: "cores-8", memory: "16Gi"`,
+			&event.CommandPlanChoices{Agent: "claude-sonnet", Effort: "high", Cores: "cores-8", Memory: "16Gi"}},
+		{"only the effort", `effort: "low", memory: ""`, &event.CommandPlanChoices{Effort: "low"}},
+		{"none given", `agent: "", cores: null`, nil},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			s := commandStore()
+			wantData(t, run(t, s, `mutation { approvePlan(id: 1, key: "k", revision: 3, `+c.args+`) { command } }`),
+				`{"approvePlan":{"command":"approve-plan"}}`)
+			want := []event.Command{{Key: "web-k", Task: 1, Name: event.CommandApprovePlan, Revision: 3, PlanChoices: c.want}}
+			if !reflect.DeepEqual(s.Commands, want) {
+				t.Fatalf("commands %+v, want %+v", s.Commands, want)
+			}
+		})
+	}
+	s := commandStore()
+	wantError(t, run(t, s, `mutation { approvePlan(id: 1, key: "k", revision: 3, effort: "High!") { task } }`),
+		"bad command: effort must be 1 to 32 characters of a-z 0-9 -", `null`)
+	if len(s.Commands) != 0 {
+		t.Errorf("commands %+v, want none", s.Commands)
+	}
+}
+
 // TestPlanComplexity: a task's plan reads weigh their revisions and
 // approval, and the plan mutations weigh as commands.
 func TestPlanComplexity(t *testing.T) {
@@ -170,7 +202,7 @@ func TestPlanComplexity(t *testing.T) {
 	}
 	m := cfg.Complexity.Mutation
 	for name, got := range map[string]int{
-		"approvePlan": m.ApprovePlan(3, 1, "k", 2),
+		"approvePlan": m.ApprovePlan(3, 1, "k", 2, nil, nil, nil, nil),
 		"keepPlan":    m.KeepPlan(3, 1, "k", 2),
 	} {
 		if got != 3+graph.CommandCost {

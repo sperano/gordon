@@ -9,14 +9,18 @@ import (
 )
 
 // planTaskChoices resolves a one-task plan's choices on t at its
-// approval: the revision's, else t's own (its one agent; its row's cores
-// and memory), else the defaults (planDefaults). A choice the trusted
-// configuration no longer lists, the revision's or t's row's, is
-// refused, never replaced by a default.
-func (r Router) planTaskChoices(want PlanChoices, t event.Task, st State) (PlanChoices, refusal) {
-	got := want
+// approval: the owner's (over, the approve-plan's own), else the
+// revision's, else t's own (its one agent, its stored effort, its row's
+// cores and memory), else the defaults (planDefaults). A choice the
+// trusted configuration does not list, the owner's, the revision's or
+// t's, is refused, never replaced by a default.
+func (r Router) planTaskChoices(want PlanChoices, over *event.CommandPlanChoices, t event.Task, st State) (PlanChoices, refusal) {
+	got := overridden(want, over)
 	if agents := r.agents(t); got.Agent == "" && len(agents) == 1 {
 		got.Agent = agents[0]
+	}
+	if got.Effort == "" {
+		got.Effort = t.Effort
 	}
 	row := *st.TaskResources
 	if got.Cores == "" {
@@ -31,6 +35,24 @@ func (r Router) planTaskChoices(want PlanChoices, t event.Task, st State) (PlanC
 		reason = refusal{Reject, ReasonUnknownAccount}
 	}
 	return got, reason
+}
+
+// overridden is want with each choice over gives in its place.
+func overridden(want PlanChoices, over *event.CommandPlanChoices) PlanChoices {
+	if over == nil {
+		return want
+	}
+	for _, c := range []struct {
+		to   *string
+		from string
+	}{
+		{&want.Agent, over.Agent}, {&want.Effort, over.Effort}, {&want.Cores, over.Cores}, {&want.Memory, over.Memory},
+	} {
+		if c.from != "" {
+			*c.to = c.from
+		}
+	}
+	return want
 }
 
 // planChildChoices resolves a child's choices at its plan's approval:

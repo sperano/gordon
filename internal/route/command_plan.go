@@ -103,7 +103,9 @@ func cmdKeepPlan(res *commanded, c event.Command, t event.Task, st State, led Le
 // the task's row and then queues Gordon's own start of it; a children
 // plan creates each child as an approved subtask of t (the
 // create-subtasks path), which the agent subtask scheduler starts as
-// their blockers allow: t gets no run of its own.
+// their blockers allow: t gets no run of its own. The command's
+// PlanChoices replace a one-task revision's choices, checked as its
+// own are; a children plan refuses them (ReasonPlanChoicesChildren).
 func (r Router) cmdApprovePlan(res *commanded, proj profile.Project, c event.Command, t event.Task, st State, led Ledger) {
 	fd := &res.fd
 	rev := planRevision(fd, c, t, st)
@@ -126,12 +128,16 @@ func (r Router) cmdApprovePlan(res *commanded, proj profile.Project, c event.Com
 	approval := &PlanApproval{Task: t.ID, Revision: rev.Revision}
 	apply := PlanApply{Title: rev.Title, Description: rev.Brief}
 	if rev.Shape == PlanShapeChildren {
+		if c.PlanChoices.Any() {
+			fd.Outcome, fd.Reason = Reject, ReasonPlanChoicesChildren
+			return
+		}
 		res.subtasks = r.planChildren(fd, proj, t, *rev, st, &approval.Resolved)
 		if res.subtasks == nil {
 			return
 		}
 	} else {
-		choices, reason := r.planTaskChoices(rev.Task, t, st)
+		choices, reason := r.planTaskChoices(rev.Task, c.PlanChoices, t, st)
 		if reason.reason != "" {
 			fd.Outcome, fd.Reason = reason.outcome, reason.reason
 			return

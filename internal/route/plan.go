@@ -41,6 +41,10 @@ const (
 	// ReasonPlanKept is a keep-plan of the revision kept already, its
 	// task back in the backlog: a duplicate.
 	ReasonPlanKept = "plan-kept"
+	// ReasonPlanChoicesChildren rejects an approve-plan of a children
+	// plan that sets choices: only a one-task plan's choices can be
+	// replaced at approval, a child's are its revision's.
+	ReasonPlanChoicesChildren = "plan-choices-children"
 )
 
 // PlanChoices are a runnable task's execution choices: its agent
