@@ -104,7 +104,7 @@ describe('NewTaskForm opening the created task', () => {
 		expect(fields().map((f) => f.matches(':disabled'))).toEqual(NONE_LOCKED);
 	});
 
-	it('takes no edit while the task is stored, so the no-answer clear starts a new draft', async () => {
+	it('takes no edit or attachment while the task is stored, so the no-answer clear starts a new draft', async () => {
 		const { api } = mount({ state: 'waiting' });
 		let release: () => void = () => {};
 		api.create.mockImplementationOnce(
@@ -115,6 +115,12 @@ describe('NewTaskForm opening the created task', () => {
 		);
 		await save('Fix it');
 		expect(fields().map((f) => f.matches(':disabled'))).toEqual(ALL_LOCKED);
+		const dropped = await fireEvent.drop(screen.getByRole('form', { name: 'New task' }), {
+			dataTransfer: { files: [new File(['x'], 'drop.png', { type: 'image/png' })], types: ['Files'] }
+		});
+		expect(dropped).toBe(false);
+		await settle();
+		expect(api.upload).not.toHaveBeenCalled();
 		release();
 		await settle();
 		expect(fields().map((f) => f.matches(':disabled'))).toEqual(ALL_LOCKED);
