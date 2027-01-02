@@ -219,6 +219,63 @@ describe("TaskPage composer by stage", () => {
     );
   });
 
+  it("holds Approve and Keep while the Revise sent is still on its way to Gordon", async () => {
+    setup(planProposed(), {
+      planNow: vi.fn(() => new Promise<Receipt>(() => {})),
+    });
+    await settle();
+    await ctrlEnter("split it in two");
+    expect(approveButton().disabled).toBe(true);
+    expect(keepButton().disabled).toBe(true);
+    expect(approveButton().title).toBe(REVISE_SENT_REASON);
+  });
+
+  it("gives Approve and Keep back once the Revise sent failed to reach Gordon", async () => {
+    setup(planProposed(), {
+      planNow: vi.fn(async () => Promise.reject(new Error("HTTP 503"))),
+    });
+    await settle();
+    await ctrlEnter("split it in two");
+    expect(approveButton().disabled).toBe(false);
+    expect(keepButton().disabled).toBe(false);
+  });
+
+  it("holds Approve and Keep again for a second Revise once the first one's request moved on", async () => {
+    vi.useFakeTimers();
+    try {
+      const t = planProposed();
+      const outcome = vi.fn(async () => ({ state: "recorded" as const }));
+      const { loadSide } = setup(
+        t,
+        { outcome },
+        { outcomePollMs: OUTCOME_POLL_MS },
+      );
+      await vi.advanceTimersByTimeAsync(0);
+      const { entries, truncated, ...side } = t;
+      void entries;
+      void truncated;
+      const moved = {
+        ...planning("PLAN_READY", 0),
+        updatedAt: "2026-12-28T00:05:00Z",
+      };
+      loadSide.mockResolvedValue({ ...side, planning: moved });
+      for (const text of ["split it in two", "and add a test"]) {
+        await fireEvent.input(box(), { target: { value: text } });
+        await fireEvent.keyDown(box(), { key: "Enter", ctrlKey: true });
+        await vi.advanceTimersByTimeAsync(0);
+        expect(approveButton().disabled).toBe(text === "and add a test");
+        expect(keepButton().disabled).toBe(text === "and add a test");
+        await vi.advanceTimersByTimeAsync(OUTCOME_POLL_MS);
+        expect(labels()).toEqual(["Note", "Chat", "Revise"]);
+      }
+      expect(outcome).toHaveBeenCalledWith("1", "k2");
+      expect(approveButton().disabled).toBe(true);
+      expect(keepButton().disabled).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it.each<
     [
       string,
