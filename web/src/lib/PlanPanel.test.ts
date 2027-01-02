@@ -5,6 +5,11 @@ import type { Receipt } from './commands';
 import type { PlanApproval, PlanRevision } from './plan';
 import type { PlanningActivity, PlanningState } from './planning';
 import type { CoreChoice, MemoryChoice } from './thread';
+import { OPTIONS } from './newtask.fixture';
+import { NO_PICKS } from './planpicks';
+
+/** gordon: gpt-sol by default; claude-opus low..max, gpt-sol low..xhigh; cores 1, 2 (default), 8; memory 4Gi, 16Gi (default). */
+const GORDON = OPTIONS[0];
 
 const CORES: CoreChoice[] = [{ name: 'cores-2', cores: 2, default: true }];
 const MEMORY: MemoryChoice[] = [{ name: 'mem-8', memory: '8Gi', default: true }];
@@ -114,7 +119,7 @@ describe('PlanPanel', () => {
 		const outcome = vi.fn(async () => ({ state: 'waiting' as const }));
 		render(PlanPanel, base({ approvePlan, outcome, pollMs: 1000, pollLimitMs: 3000 }));
 		await fireEvent.click(screen.getByRole('button', { name: 'Approve and dispatch' }));
-		expect(approvePlan).toHaveBeenCalledWith('1', 'key-1', 1);
+		expect(approvePlan).toHaveBeenCalledWith('1', 'key-1', 1, NO_PICKS);
 		await vi.advanceTimersByTimeAsync(0);
 		expect(screen.getByText('Starting…')).toBeTruthy();
 		vi.useRealTimers();
@@ -166,7 +171,7 @@ describe('PlanPanel', () => {
 		);
 		expect(screen.queryByRole('button', { name: 'Keep for later' })).toBeNull();
 		await fireEvent.click(screen.getByRole('button', { name: 'Approve and dispatch' }));
-		expect(approvePlan).toHaveBeenCalledWith('1', 'key-1', 1);
+		expect(approvePlan).toHaveBeenCalledWith('1', 'key-1', 1, NO_PICKS);
 	});
 
 	it('sends Request changes text through planNow', async () => {
@@ -194,7 +199,7 @@ describe('PlanPanel', () => {
 		const approvePlan = vi.fn(async () => receipt('approve-plan'));
 		render(PlanPanel, base({ plan: childrenPlan({ revision: 2 }), approvePlan }));
 		await fireEvent.click(screen.getByRole('button', { name: 'Approve and dispatch' }));
-		expect(approvePlan).toHaveBeenCalledWith('1', 'key-1', 2);
+		expect(approvePlan).toHaveBeenCalledWith('1', 'key-1', 2, undefined);
 	});
 
 	it('hides the actions and shows the outcome once the revision is already approved', () => {
@@ -219,11 +224,106 @@ describe('PlanPanel', () => {
 		expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Keep for later' }).disabled).toBe(true);
 	});
 
-	it('overrides the one-task plan’s agent on the task itself before approving', async () => {
-		const onagent = vi.fn();
-		render(PlanPanel, base({ agents: ['claude-opus'], onagent }));
-		await fireEvent.change(screen.getByLabelText('Change agent'), { target: { value: 'claude-opus' } });
-		expect(onagent).toHaveBeenCalledWith('claude-opus');
+	describe('execution choices', () => {
+		const gordon = (over: Record<string, unknown> = {}) =>
+			base({ project: GORDON, coreChoices: GORDON.cores, memoryChoices: GORDON.memory, onpick: vi.fn(), ...over });
+		const select = (name: string) => screen.getByLabelText<HTMLSelectElement>(name);
+
+		it('shows the revision’s choices, else the task’s own, else the defaults', () => {
+			render(
+				PlanPanel,
+				gordon({
+					plan: taskPlan({ task: { agent: 'claude-opus', effort: null, cores: null, memory: null } }),
+					inherited: { agent: 'gpt-sol', effort: 'xhigh', cores: null, memory: 'memory:4' }
+				})
+			);
+			expect(select('Agent').value).toBe('claude-opus');
+			expect(select('Effort').value).toBe('xhigh');
+			expect(select('Cores').value).toBe('cores:2');
+			expect(select('Memory').value).toBe('memory:4');
+		});
+
+		it('hands a picked agent to onpick, its effort falling back to the agent’s first', async () => {
+			const onpick = vi.fn();
+			render(PlanPanel, gordon({ plan: taskPlan({ task: { agent: 'claude-opus', effort: 'max', cores: null, memory: null } }), onpick }));
+			await fireEvent.change(select('Agent'), { target: { value: 'gpt-sol' } });
+			expect(onpick).toHaveBeenCalledWith({ agent: 'gpt-sol', effort: 'low', cores: null, memory: null });
+		});
+
+		it('hands a picked effort, cores or memory to onpick over the picks made', async () => {
+			const onpick = vi.fn();
+			const picks = { ...NO_PICKS, agent: 'gpt-sol' };
+			render(PlanPanel, gordon({ picks, onpick }));
+			await fireEvent.change(select('Effort'), { target: { value: 'high' } });
+			await fireEvent.change(select('Cores'), { target: { value: 'cores:8' } });
+			await fireEvent.change(select('Memory'), { target: { value: 'memory:4' } });
+			expect(onpick.mock.calls).toEqual([
+				[{ ...picks, effort: 'high' }],
+				[{ ...picks, cores: 'cores:8' }],
+				[{ ...picks, memory: 'memory:4' }]
+			]);
+		});
+
+		it('shows the picks, offering only the picked agent’s efforts', () => {
+			render(PlanPanel, gordon({ picks: { agent: 'gpt-sol', effort: 'high', cores: 'cores:8', memory: 'memory:4' } }));
+			expect(select('Agent').value).toBe('gpt-sol');
+			expect(select('Effort').value).toBe('high');
+			expect(Array.from(select('Effort').options, (o) => o.value)).toEqual(['low', 'medium', 'high', 'xhigh']);
+			expect(select('Cores').value).toBe('cores:8');
+			expect(select('Memory').value).toBe('memory:4');
+		});
+
+		it('reads an effort none is set for as its resolved label, in an option of its own', () => {
+			render(PlanPanel, gordon());
+			const effort = select('Effort');
+			expect(effort.value).toBe('');
+			expect(effort.options[0].textContent).toBe('low');
+			expect(effort.options[0].disabled).toBe(true);
+		});
+
+		it('shows an agent no longer offered in a disabled option of its own', () => {
+			render(PlanPanel, gordon({ plan: taskPlan({ task: { agent: 'retired-agent', effort: null, cores: null, memory: null } }) }));
+			const agent = select('Agent');
+			expect(agent.value).toBe('retired-agent');
+			expect(agent.options[0].value).toBe('retired-agent');
+			expect(agent.options[0].textContent).toBe('retired-agent');
+			expect(agent.options[0].disabled).toBe(true);
+		});
+
+		it('approves a memory pick that differs from the revision', async () => {
+			const approvePlan = vi.fn(async () => receipt('approve-plan'));
+			const plan = taskPlan({ task: { agent: null, effort: null, cores: null, memory: 'memory:4' } });
+			render(PlanPanel, gordon({ plan, approvePlan, picks: { ...NO_PICKS, memory: 'memory:16' } }));
+			await fireEvent.click(screen.getByRole('button', { name: 'Approve and dispatch' }));
+			expect(approvePlan).toHaveBeenCalledWith('1', 'key-1', 1, { ...NO_PICKS, memory: 'memory:16' });
+		});
+
+		it('approves with the picks that differ from the revision', async () => {
+			const approvePlan = vi.fn(async () => receipt('approve-plan'));
+			const plan = taskPlan({ task: { agent: 'claude-opus', effort: 'high', cores: null, memory: null } });
+			render(PlanPanel, gordon({ plan, approvePlan, picks: { agent: 'gpt-sol', effort: 'high', cores: 'cores:8', memory: null } }));
+			await fireEvent.click(screen.getByRole('button', { name: 'Approve and dispatch' }));
+			expect(approvePlan).toHaveBeenCalledWith('1', 'key-1', 1, { agent: 'gpt-sol', effort: null, cores: 'cores:8', memory: null });
+		});
+
+		it('disables the selects once the plan is approved', () => {
+			const approval: PlanApproval = {
+				revision: 1,
+				approvedAt: '2026-12-06T11:00:00Z',
+				resolved: [],
+				applied: true,
+				originalTitle: null,
+				originalDescription: null,
+				originalDescriptionFormat: null
+			};
+			render(PlanPanel, gordon({ approval, status: 'QUEUED' }));
+			expect(['Agent', 'Effort', 'Cores', 'Memory'].map((n) => select(n).disabled)).toEqual([true, true, true, true]);
+		});
+
+		it('disables the selects without onpick', () => {
+			render(PlanPanel, gordon({ onpick: undefined }));
+			expect(select('Agent').disabled).toBe(true);
+		});
 	});
 
 	it('hides every action once changes are requested, while the command is sent and once recorded', async () => {

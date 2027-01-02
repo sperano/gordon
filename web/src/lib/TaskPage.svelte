@@ -45,6 +45,7 @@
 	import WaitingRun from './WaitingRun.svelte';
 	import TaskHeader from './TaskHeader.svelte';
 	import PlanPanel from './PlanPanel.svelte';
+	import { NO_PICKS, picksFor, planApprovalChoices, type RevisionPicks } from './planpicks';
 	import PlanningPanel from './PlanningPanel.svelte';
 	import TaskProposals from './TaskProposals.svelte';
 	import TaskSidebar from './TaskSidebar.svelte';
@@ -60,10 +61,8 @@
 		RESOURCES_SLOT,
 		resourcesChangeable,
 		resourcesLabel,
-		hasLiveRun,
 		type ResourceChoice,
 		moveTargets,
-		agentTargets,
 		doHint,
 		MODE_LABELS,
 		progressOf,
@@ -395,19 +394,9 @@
 				)
 			: []
 	);
-	const agentChoices = $derived(
-		page ? agentTargets(page.task.status, page.task.archived, page.side.agents, page.task.agent) : []
-	);
-	const resourceOptions = $derived(
-		page && resourcesChangeable(page.task.status, page.task.archived)
-			? {
-					cores: page.side.coreChoices,
-					memory: page.side.memoryChoices,
-					current: { cores: page.task.cores ?? '', memory: page.task.memory ?? '' },
-					live: hasLiveRun(page.side.runs)
-				}
-			: undefined
-	);
+	/** The owner's picks over the plan's choices, made in its panel: sent with either approve (PlanPanel's, the stepper's). */
+	let planPicks = $state<RevisionPicks | null>(null);
+	const currentPlanPicks = $derived(page?.side.plan ? picksFor(planPicks, page.side.plan.revision) : NO_PICKS);
 	const moveChoices = $derived(
 		page ? moveTargets(page.task.status, page.task.archived, page.side.moveProjects, page.side.runs) : []
 	);
@@ -584,7 +573,9 @@
 					if (plan.shape === 'TASK') {
 						followNextRun();
 					}
-					void outbox.send(APPROVE_PLAN_SLOT, `Approve plan v${plan.revision}`, '', (key) => api.approvePlan(id, key, plan.revision));
+					void outbox.send(APPROVE_PLAN_SLOT, `Approve plan v${plan.revision}`, '', (key) =>
+						api.approvePlan(id, key, plan.revision, planApprovalChoices(plan, currentPlanPicks))
+					);
 				}
 				return;
 			case 'keepPlan':
@@ -1038,11 +1029,14 @@
 				{newKey}
 				ondecided={() => page && void refreshSide(page)}
 				pollMs={relationPollMs}
-				agents={agentChoices}
-				onagent={commands ? (agent) => setAgent(commands, agent) : undefined}
-				resources={resourceOptions}
-				onresources={commands ? (choice) => setResources(commands, choice) : undefined}
-				resourcesBusy={busy.has(AGENT_SLOT) || busy.has(RESOURCES_SLOT)}
+				inherited={{
+					agent: page.task.agent,
+					effort: page.task.effort,
+					cores: page.task.cores ?? null,
+					memory: page.task.memory ?? null
+				}}
+				picks={currentPlanPicks}
+				onpick={(choices) => page?.side.plan && (planPicks = { revision: page.side.plan.revision, choices })}
 			/>
 			<TaskProposals
 				{id}
