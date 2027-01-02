@@ -124,7 +124,6 @@
 	   font and line height, a thin border the negative margins take back,
 	   so opening it moves neither the row nor the text. */
 	.edit {
-		position: relative;
 		flex: 0 1 auto;
 		min-width: 0;
 		margin: calc(-1 * var(--title-field-border))
@@ -160,9 +159,11 @@
 		border-color: var(--color-control-border);
 		outline-offset: 0;
 	}
-	/* Under the field, over what follows: the header keeps its height.
-	   As wide as its text, up to a cap, then it wraps: a long message
-	   stays inside the page. */
+	/* Under the title row, over what follows: the header keeps its height.
+	   Placed against the row (TaskHeader's positioned .title), not the
+	   field: the row spans the page, the field starts past the badge. As
+	   wide as its text, up to a cap and never past the row, then it wraps:
+	   a long message stays inside the page. */
 	.problem {
 		position: absolute;
 		top: 100%;
@@ -174,7 +175,7 @@
 		background: var(--color-surface);
 		color: var(--color-danger);
 		width: max-content;
-		max-width: var(--title-problem-width);
+		max-width: min(var(--title-problem-width), 100%);
 		overflow-wrap: anywhere;
 	}
 </style>

@@ -164,8 +164,8 @@
 	--title-field-pad: var(--space-1);
 	--title-field-room: 2ch;
 	/* The widest a failed save's message under the title grows before it
-	   wraps, kept inside a narrow viewport. */
-	--title-problem-width: min(40rem, 80vw);
+	   wraps; the title row's width caps it too. */
+	--title-problem-width: 40rem;
 	--radius: 0.5rem;
 	--radius-pill: 999px;
 	--focus-ring: 2px solid var(--color-focus);
