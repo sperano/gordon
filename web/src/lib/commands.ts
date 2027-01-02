@@ -100,6 +100,8 @@ export interface ApiOutcome {
 	state: 'WAITING' | 'RECORDED' | 'REFUSED' | 'FAILED';
 	unchanged: boolean;
 	reason: string | null;
+	/** createTaskOutcome's, once RECORDED: the created task's Gordon id. */
+	task?: string | null;
 }
 
 export function outcomeFrom(o: ApiOutcome): Outcome {
@@ -107,7 +109,7 @@ export function outcomeFrom(o: ApiOutcome): Outcome {
 		case 'WAITING':
 			return { state: 'waiting' };
 		case 'RECORDED':
-			return { state: 'recorded' };
+			return o.task ? { state: 'recorded', task: o.task } : { state: 'recorded' };
 		case 'REFUSED':
 			return { state: 'refused', unchanged: o.unchanged, reason: o.reason ?? '' };
 		case 'FAILED':
@@ -603,7 +605,8 @@ export function moveTargets(
 /** What the transcript (or, without an entry, the command's stored row) says of a command sent under an entry key. */
 export type Outcome =
 	| { state: 'waiting' }
-	| { state: 'recorded' }
+	/** Acted on; task is the Gordon id of the task a createTask created, when Gordon says it. */
+	| { state: 'recorded'; task?: string }
 	/** The worker did nothing: refused, or the task was already as asked. */
 	| { state: 'refused'; unchanged: boolean; reason: string }
 	/** Gordon gave up on it after its last attempt. */

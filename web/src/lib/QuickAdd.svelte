@@ -26,6 +26,7 @@
 	} from './newtask';
 	import {
 		afterFailure,
+		afterOutcome,
 		confirmText,
 		CREATED_NOTICE_MS,
 		fades,
@@ -47,12 +48,15 @@
 		/** Tab: the full form, with the line's draft and what it could not carry. */
 		onform: (draft: Draft, notCarried: string[]) => void;
 		oncreated?: (project: string) => void;
+		/** Gordon created the stored task, of Gordon id id: its page opens. With it (and outcome), the
+		 * line stays on screen until then, and no second save is taken meanwhile. */
+		onopen?: (id: string) => void;
 		/** What became of a stored task (createTaskOutcome); without it the notice says only that it is stored. */
 		outcome?: (project: string, key: string) => Promise<Outcome>;
 		parseDelayMs?: number;
 	}
 
-	let { options, project, parse, create, newKey, onform, oncreated, outcome, parseDelayMs = PARSE_DELAY_MS }: Props = $props();
+	let { options, project, parse, create, newKey, onform, oncreated, onopen, outcome, parseDelayMs = PARSE_DELAY_MS }: Props = $props();
 
 	const uid = $props.id();
 	let line = $state('');
@@ -64,6 +68,11 @@
 	/** A save waiting for the owner: an earlier attempt may be stored in project from. */
 	let confirming = $state<{ from: string; to: string; send: Send } | undefined>();
 	let busy = $state(false);
+	/** Whether a stored task's page opens once it is created (the line stays until then). */
+	const opens = $derived(onopen !== undefined && outcome !== undefined);
+	/** A stored task whose page opens is being created: nothing is saved meanwhile. */
+	const creating = $derived(notice?.opens === true && notice.outcome.state === 'waiting');
+	const locked = $derived(busy || creating);
 	/** The task's idempotency key, kept until it is stored, bound to the project it was sent for. */
 	let held: HeldKey | undefined;
 	let stopWatch: (() => void) | undefined;
@@ -148,7 +157,7 @@
 	 * and with PLAN_NOW its project Session drafts a plan first. A retry after a failure sends
 	 * the same key; in another project only once the owner confirmed. */
 	async function submit(send: Send, confirmed = false) {
-		if (busy || line.trim() === '') {
+		if (locked || line.trim() === '') {
 			return;
 		}
 		busy = true;
@@ -194,14 +203,13 @@
 	}
 
 	/** The task of sentLine was stored under key: say so, follow what becomes of it, and clear the
-	 * line unless it was edited while the task was sent: that text stays. */
+	 * line (clearLine), at once unless its page opens (opens), else as afterOutcome says. */
 	function stored(sentLine: string, title: string, to: string, key: string, send: Send, duplicate: boolean) {
 		stopWatch?.();
-		notice = { title, project: to, send, duplicate, outcome: { state: 'waiting' }, line: sentLine, key };
+		notice = { title, project: to, send, duplicate, outcome: { state: 'waiting' }, line: sentLine, key, opens };
 		error = undefined;
-		if (line === sentLine) {
-			line = '';
-			parsed = undefined;
+		if (!opens) {
+			clearLine(sentLine);
 		}
 		held = undefined;
 		oncreated?.(to);
@@ -212,6 +220,14 @@
 				(o) => {
 					if (notice?.key === key) {
 						notice = { ...notice, outcome: o };
+						const next = afterOutcome(notice.opens === true, o);
+						if ('open' in next) {
+							onopen?.(next.open);
+							return;
+						}
+						if (next.clear) {
+							clearLine(sentLine);
+						}
 						if (fades(o)) {
 							clearTimeout(fade);
 							fade = setTimeout(() => {
@@ -223,6 +239,14 @@
 					}
 				}
 			);
+		}
+	}
+
+	/** Clears the line unless it was edited since sentLine was sent: that text stays. */
+	function clearLine(sentLine: string) {
+		if (line === sentLine) {
+			line = '';
+			parsed = undefined;
 		}
 	}
 
@@ -254,6 +278,9 @@
 	/** Tab: the full form with what the line says. A token that names
 	 * nothing is listed there, never carried as text nor dropped unsaid. */
 	async function openForm() {
+		if (creating) {
+			return;
+		}
 		if (line.trim() === '') {
 			onform(emptyDraft(options, project), []);
 			return;
@@ -315,7 +342,7 @@
 						type="button"
 						class="remove"
 						aria-label={`Remove ${chip.text}: keep it as text`}
-						disabled={busy}
+						disabled={locked}
 						onclick={() => remove(i, chip)}>×</button
 					>
 				</li>
@@ -334,6 +361,7 @@
 		placeholder="Fix the flaky retry +gordon @claude-opus *do !high #12"
 		aria-describedby={`${uid}-target ${uid}-hint`}
 		aria-invalid={parsed && current && !parsed.ok ? 'true' : undefined}
+		readonly={creating}
 		oninput={edited}
 		onkeydown={keydown}
 	/>
@@ -361,7 +389,10 @@
 		</p>
 	{/if}
 	{#if shown?.notCreated}
-		<p class="error" role="alert">{shown.text} <button type="button" onclick={editAgain}>Edit the line again</button></p>
+		<p class="error" role="alert">
+			{shown.text}
+			{#if line !== notice?.line}<button type="button" onclick={editAgain}>Edit the line again</button>{/if}
+		</p>
 	{:else if shown}
 		<p class="notice" role="status" out:noticeOutro>{shown.text}</p>
 	{/if}

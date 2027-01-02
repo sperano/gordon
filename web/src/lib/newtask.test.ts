@@ -145,6 +145,12 @@ describe('the API calls', () => {
 		expect(bodies[0]).toEqual({ query: CREATE_OUTCOME_QUERY, variables: { project: 'gordon', key: 'k' } });
 	});
 
+	it('reads the Gordon id of the task a createTask created', async () => {
+		const { fetchFn } = answering({ createTaskOutcome: { state: 'RECORDED', unchanged: false, reason: null, task: '42' } });
+		expect(await createOutcome(fetchFn, 'gordon', 'k')).toEqual({ state: 'recorded', task: '42' });
+		expect(CREATE_OUTCOME_QUERY).toContain('{ state unchanged reason task }');
+	});
+
 	it('asks the API to parse a line, with the page\'s project', async () => {
 		const { fetchFn, bodies } = answering({ parseQuickAdd: parsed('T @x') });
 		expect((await parseLine(fetchFn, 'T @x', 'wiki')).line).toBe('T @x');

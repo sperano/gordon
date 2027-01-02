@@ -350,6 +350,8 @@ type CommandOutcome struct {
 	Unchanged bool `json:"unchanged"`
 	// For REFUSED: the decision's reason (relation-cycle, relation-set, task-done, ...); for FAILED: why it failed; null otherwise.
 	Reason *string `json:"reason,omitempty"`
+	// For a createTaskOutcome that is RECORDED: the Gordon id of the task it created; null otherwise.
+	Task *ID `json:"task,omitempty"`
 }
 
 // A stored command: its outcome lands in the task's status and transcript.

@@ -4,9 +4,11 @@ import type { Outcome } from './commands';
 import { PLAN_NOW } from './newtask';
 import {
 	afterFailure,
+	afterOutcome,
 	confirmText,
 	CREATE_POLL_LIMIT_MS,
 	CREATE_POLL_MS,
+	createdTask,
 	fades,
 	keyFor,
 	storedNotice,
@@ -118,10 +120,42 @@ describe('storedNotice', () => {
 		});
 	});
 
+	it('says the task is being created when its page opens once it is', () => {
+		expect(storedNotice(task({ state: 'waiting' }, { opens: true }))).toEqual({ text: 'Creating “Fix it” in gordon…', notCreated: false });
+		expect(storedNotice(task({ state: 'waiting' }, { opens: true, duplicate: true })).text).toBe(
+			'Gordon already had “Fix it” from an earlier attempt: anything changed since was not sent.'
+		);
+	});
+
 	it('says when Gordon did not answer in time', () => {
 		expect(storedNotice(task({ state: 'unknown' })).text).toBe(
 			'“Fix it” is on its way to gordon, but Gordon has not said yet whether it created it: look on the board.'
 		);
+	});
+});
+
+describe('createdTask', () => {
+	it.each<[Watched, string | null]>([
+		[{ state: 'recorded', task: '42' }, '42'],
+		[{ state: 'recorded' }, null],
+		[{ state: 'waiting' }, null],
+		[{ state: 'unknown' }, null]
+	])('names the task %o created: %s', (o, want) => {
+		expect(createdTask(o)).toBe(want);
+	});
+});
+
+describe('afterOutcome', () => {
+	it.each<[boolean, Watched, ReturnType<typeof afterOutcome>]>([
+		[true, { state: 'recorded', task: '42' }, { open: '42' }],
+		[true, { state: 'recorded' }, { clear: true }],
+		[true, { state: 'unknown' }, { clear: true }],
+		[true, { state: 'refused', unchanged: false, reason: 'unknown-agent' }, { clear: false }],
+		[true, { state: 'failed', reason: 'no agent user' }, { clear: false }],
+		[false, { state: 'recorded', task: '42' }, { clear: false }],
+		[false, { state: 'unknown' }, { clear: false }]
+	])('with opens %s, after %o: %o', (opens, o, want) => {
+		expect(afterOutcome(opens, o)).toEqual(want);
 	});
 });
 

@@ -53,3 +53,14 @@ func (s *Store) CommandStatus(_ context.Context, deliveryKey string) (store.Comm
 	st, ok := s.Statuses[deliveryKey]
 	return st, ok, nil
 }
+
+// GordonTaskByCreateKey implements graph.Store.
+func (s *Store) GordonTaskByCreateKey(_ context.Context, createKey string) (int64, bool, error) {
+	s.Lock()
+	defer s.Unlock()
+	if err := s.read("GordonTaskByCreateKey"); err != nil {
+		return 0, false, err
+	}
+	id, ok := s.Created[createKey]
+	return id, ok, nil
+}

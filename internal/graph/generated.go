@@ -240,6 +240,7 @@ type ComplexityRoot struct {
 	CommandOutcome struct {
 		Reason    func(childComplexity int) int
 		State     func(childComplexity int) int
+		Task      func(childComplexity int) int
 		Unchanged func(childComplexity int) int
 	}
 
@@ -1845,6 +1846,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.CommandOutcome.State(childComplexity), true
+	case "CommandOutcome.task":
+		if e.ComplexityRoot.CommandOutcome.Task == nil {
+			break
+		}
+
+		return e.ComplexityRoot.CommandOutcome.Task(childComplexity), true
 	case "CommandOutcome.unchanged":
 		if e.ComplexityRoot.CommandOutcome.Unchanged == nil {
 			break
@@ -5751,6 +5758,8 @@ func (ec *executionContext) childFields_CommandOutcome(ctx context.Context, fiel
 		return ec.fieldContext_CommandOutcome_unchanged(ctx, field)
 	case "reason":
 		return ec.fieldContext_CommandOutcome_reason(ctx, field)
+	case "task":
+		return ec.fieldContext_CommandOutcome_task(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type CommandOutcome", field.Name)
 }
@@ -11854,6 +11863,29 @@ func (ec *executionContext) _CommandOutcome_reason(ctx context.Context, field gr
 }
 func (ec *executionContext) fieldContext_CommandOutcome_reason(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("CommandOutcome", field, false, false, "String")
+}
+
+func (ec *executionContext) _CommandOutcome_task(ctx context.Context, field graphql.CollectedField, obj *CommandOutcome) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_CommandOutcome_task(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Task, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *ID) graphql.Marshaler {
+			return ec.marshalOID2ᚖgithubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐID(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_CommandOutcome_task(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("CommandOutcome", field, false, false, "ID")
 }
 
 func (ec *executionContext) _CommandReceipt_task(ctx context.Context, field graphql.CollectedField, obj *CommandReceipt) (ret graphql.Marshaler) {
@@ -28671,6 +28703,11 @@ func (ec *executionContext) _CommandOutcome(ctx context.Context, sel ast.Selecti
 			}
 		case "reason":
 			out.Values[i] = ec._CommandOutcome_reason(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
+		case "task":
+			out.Values[i] = ec._CommandOutcome_task(ctx, field, obj)
 			if out.Values[i] == graphql.RequiredNull {
 				out.Invalids++
 			}

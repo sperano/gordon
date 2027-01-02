@@ -36,7 +36,7 @@
 	import { CHAT_HREF, globalChatApi } from './lib/globalchat';
 	import { chatHref, projectChatApi } from './lib/projectchat';
 	import { isShortcut } from './lib/dialog';
-	import { loadInbox, type Inbox } from './lib/inbox';
+	import { loadInbox, taskHref, type Inbox } from './lib/inbox';
 	import { markChatReadApi } from './lib/chatreads';
 	import { loadLimits as readLimits, type HeaderLimits } from './lib/limits';
 	import { newProjectApi } from './lib/newproject';
@@ -283,6 +283,12 @@
 	 * chat projects are read: a project shown after the press is not the one
 	 * c was pressed on.
 	 */
+	/** Opens the page of the task the new-task dialog or page created, closing the dialog. */
+	function openCreated(id: string) {
+		adding = false;
+		go(taskHref({ id }));
+	}
+
 	function goChat() {
 		if (chatPending) {
 			return;
@@ -566,7 +572,7 @@
 				</section>
 			{:else if route.page === 'new'}
 				<section class="surface new-task">
-					<NewTaskPanel api={tasks} start="form" {newKey} />
+					<NewTaskPanel api={tasks} start="form" {newKey} onopen={openCreated} />
 				</section>
 			{:else}
 				<section class="surface">
@@ -584,6 +590,7 @@
 		{newKey}
 		onclose={() => (adding = false)}
 		oncreated={(p) => boardPage?.created(p)}
+		onopen={openCreated}
 	/>
 {/if}
 

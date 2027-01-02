@@ -125,6 +125,49 @@ func TestCreateTaskOutcome(t *testing.T) {
 	}
 }
 
+// TestCreateTaskOutcomeNamesItsTask: a created task's outcome carries
+// its Gordon id, read by the create key of the web key in the project
+// (gordon is configured as 147); null while no task is stored under it.
+func TestCreateTaskOutcomeNamesItsTask(t *testing.T) {
+	const key = "command/project/gordon/web-k"
+	created := map[string]store.CommandStatus{key: {State: store.InboxDone, Note: store.NoteCreated}}
+	cases := map[string]struct {
+		statuses map[string]store.CommandStatus
+		tasks    map[string]int64
+		want     string
+	}{
+		"created":        {created, map[string]int64{"task:147/web-k": 42}, `{"state":"RECORDED","task":"42"}`},
+		"no task stored": {created, map[string]int64{"task:9/web-k": 42}, `{"state":"RECORDED","task":null}`},
+		"waiting":        {nil, map[string]int64{"task:147/web-k": 42}, `{"state":"WAITING","task":null}`},
+		"failed":         {map[string]store.CommandStatus{key: {State: store.InboxFailed}}, map[string]int64{"task:147/web-k": 42}, `{"state":"FAILED","task":null}`},
+		"refused":        {map[string]store.CommandStatus{key: {State: store.InboxDone, Note: "refused unknown-agent"}}, map[string]int64{"task:147/web-k": 42}, `{"state":"REFUSED","task":null}`},
+	}
+	for name, c := range cases {
+		t.Run(name, func(t *testing.T) {
+			s := settingsStore()
+			s.Statuses, s.Created = c.statuses, c.tasks
+			wantData(t, run(t, s, `{ createTaskOutcome(project: "gordon", key: "k") { state task } }`),
+				`{"createTaskOutcome":`+c.want+`}`)
+		})
+	}
+}
+
+// TestCommandOutcomeNamesNoTask: a task command's outcome has no task.
+func TestCommandOutcomeNamesNoTask(t *testing.T) {
+	s := commandStore()
+	s.Entries = map[int64][]store.TranscriptRecord{1: {{ID: 1, Kind: store.KindCommand, Key: "command/task/1/web-k"}}}
+	wantData(t, run(t, s, `{ commandOutcome(id: 1, key: "k") { state task } }`), `{"commandOutcome":{"state":"RECORDED","task":null}}`)
+}
+
+func TestCreateTaskOutcomeTaskReadFails(t *testing.T) {
+	s := settingsStore()
+	s.Statuses = map[string]store.CommandStatus{"command/project/gordon/web-k": {State: store.InboxDone, Note: store.NoteCreated}}
+	s.Fail = map[string]error{"GordonTaskByCreateKey": errors.New("down")}
+	if a := run(t, s, `{ createTaskOutcome(project: "gordon", key: "k") { state task } }`); len(a.Errors) != 1 || a.Errors[0].Message != "down" {
+		t.Fatalf("errors %q, want the task read's failure", a.messages())
+	}
+}
+
 func TestCreateTaskOutcomeRefusals(t *testing.T) {
 	wantError(t, run(t, settingsStore(), `{ createTaskOutcome(project: "nowhere", key: "k") { state } }`), "no such project", `null`)
 	wantError(t, run(t, settingsStore(), `{ createTaskOutcome(project: "gordon", key: "a b") { state } }`),

@@ -6,6 +6,7 @@ import App from './App.svelte';
 import type { Fetch } from './lib/api';
 import { board, projectEntry } from './lib/board.fixture';
 import { OPTIONS, parsed } from './lib/newtask.fixture';
+import { CREATE_POLL_MS } from './lib/newtaskoutcome';
 
 const EMPTY = { waitingOnYou: [], awaitingApproval: [], readyToMerge: [], review: [], unreadChats: [], accounts: [] };
 const loadLimits = async () => ({ accounts: [], github: [] });
@@ -35,6 +36,8 @@ function api() {
 					effort: project?.defaultEffort
 				})
 			};
+		} else if (body.query.includes('createTaskOutcome')) {
+			data = { createTaskOutcome: { state: 'RECORDED', unchanged: false, reason: null, task: '42' } };
 		} else if (body.query.includes('board(')) {
 			data = { board: board([], [], body.variables.project as string | null), projectList: [projectEntry('wiki')] };
 		} else {
@@ -49,9 +52,9 @@ async function settle() {
 	await act(() => new Promise((r) => setTimeout(r, 0)));
 }
 
-function mount(pathname: string, fetchFn: Fetch) {
+function mount(pathname: string, fetchFn: Fetch, go: (href: string) => void = () => {}) {
 	const load = vi.fn(async () => EMPTY);
-	return render(App, { loadLimits, loadProjects, pathname, load, now: () => 0, fetchFn, newKey: () => 'key-1' });
+	return render(App, { loadLimits, loadProjects, pathname, load, now: () => 0, fetchFn, newKey: () => 'key-1', go });
 }
 
 describe('App task creation', () => {
@@ -111,7 +114,48 @@ describe('App task creation', () => {
 			// The board reads again until the new task is on it.
 			{ project: 'wiki' }
 		]);
-		expect(screen.getByRole('status').textContent).toContain('“Write it” is on its way to wiki');
+		expect(screen.getByRole('status').textContent).toBe('Creating “Write it” in wiki…');
+	});
+
+	it('closes the dialog and opens the created task\'s page once Gordon created it', async () => {
+		vi.useFakeTimers();
+		try {
+			const { bodies, fetchFn } = api();
+			const go = vi.fn();
+			mount('/board/wiki', fetchFn, go);
+			await act(() => vi.advanceTimersByTimeAsync(0));
+			await fireEvent.keyDown(document.body, { key: 'n' });
+			await act(() => vi.advanceTimersByTimeAsync(0));
+			const line = screen.getByRole<HTMLInputElement>('textbox', { name: 'Quick add' });
+			await fireEvent.input(line, { target: { value: 'Write it' } });
+			await fireEvent.keyDown(line, { key: 'Enter' });
+			await act(() => vi.advanceTimersByTimeAsync(0));
+			expect(go).not.toHaveBeenCalled();
+			await act(() => vi.advanceTimersByTimeAsync(CREATE_POLL_MS));
+			expect(bodies.filter((b) => b.query.includes('createTaskOutcome')).map((b) => b.variables)).toEqual([
+				{ project: 'wiki', key: 'key-1' }
+			]);
+			expect(go).toHaveBeenCalledExactlyOnceWith('/tasks/42');
+			expect(screen.queryByRole('dialog')).toBeNull();
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
+	it('opens the created task\'s page from /new', async () => {
+		vi.useFakeTimers();
+		try {
+			const { fetchFn } = api();
+			const go = vi.fn();
+			mount('/new', fetchFn, go);
+			await act(() => vi.advanceTimersByTimeAsync(0));
+			await fireEvent.input(screen.getByLabelText('Idea'), { target: { value: 'Write it' } });
+			await fireEvent.click(screen.getByRole('button', { name: 'Save for later' }));
+			await act(() => vi.advanceTimersByTimeAsync(CREATE_POLL_MS));
+			expect(go).toHaveBeenCalledExactlyOnceWith('/tasks/42');
+		} finally {
+			vi.useRealTimers();
+		}
 	});
 
 	it('shows the full form at /new, where n is only a letter', async () => {

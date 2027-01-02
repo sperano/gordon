@@ -32,6 +32,7 @@
 	} from './newtask';
 	import {
 		afterFailure,
+		afterOutcome,
 		confirmText,
 		CREATED_NOTICE_MS,
 		fades,
@@ -61,11 +62,14 @@
 		newKey: () => string;
 		/** The task was stored: under which key, and whether as a branch of a message. */
 		oncreated?: (project: string, stored: { key: string; title: string; branch: boolean }) => void;
+		/** Gordon created the stored task, of Gordon id id: its page opens. With it (and outcome), the
+		 * draft stays on screen until then, and no second save is taken meanwhile. */
+		onopen?: (id: string) => void;
 		/** What became of a stored task (createTaskOutcome); without it the notice says only that it is stored. */
 		outcome?: (project: string, key: string) => Promise<Outcome>;
 	}
 
-	let { options, initial, notCarried = [], create, upload, loadTasks, loadTask, newKey, oncreated, outcome }: Props = $props();
+	let { options, initial, notCarried = [], create, upload, loadTasks, loadTask, newKey, oncreated, onopen, outcome }: Props = $props();
 
 	const uid = $props.id();
 	// The form owns its draft from here, settled so each select has its
@@ -92,6 +96,13 @@
 	/** A save waiting for the owner: an earlier attempt may be stored in project from. */
 	let confirming = $state<{ from: string; send: Send } | undefined>();
 	let busy = $state(false);
+	/** Whether a stored task's page opens once it is created (the draft stays until then). */
+	const opens = $derived(onopen !== undefined && outcome !== undefined);
+	/** A stored task whose page opens is being created: nothing is saved meanwhile. */
+	const creating = $derived(notice?.opens === true && notice.outcome.state === 'waiting');
+	const locked = $derived(busy || creating);
+	/** Whether the draft on screen is still the one the notice's task was sent with. */
+	const sentDraft = $derived(notice !== undefined && sameDraft($state.snapshot(draft), notice.draft));
 	/** The task's idempotency key, kept until it is stored, bound to the project it was sent for. */
 	let held: HeldKey | undefined;
 	let stopWatch: (() => void) | undefined;
@@ -233,7 +244,7 @@
 	 * another project only once the owner confirmed (confirmed), when the
 	 * earlier attempt may be stored. */
 	async function submit(send: Send, confirmed = false) {
-		if (busy) {
+		if (locked) {
 			return;
 		}
 		confirming = undefined;
@@ -272,17 +283,29 @@
 		}
 	}
 
+	/** Whether drafts a and b are the same. */
+	function sameDraft(a: Draft, b: Draft): boolean {
+		return JSON.stringify(a) === JSON.stringify(b);
+	}
+
+	/** Starts a new draft, unless the draft was edited since snapshot was sent: those edits stay. */
+	function clearDraft(snapshot: Draft) {
+		if (sameDraft($state.snapshot(draft), snapshot)) {
+			draft = emptyDraft(options, snapshot.project);
+		}
+	}
+
 	/** The draft snapshot was stored under key: say so, follow what becomes of it, and start a new
-	 * one, unless the draft was edited while it was sent: those edits stay. */
+	 * one (clearDraft), at once unless its page opens (opens), else as afterOutcome says. */
 	function stored(snapshot: Draft, key: string, send: Send, duplicate: boolean) {
 		const project = snapshot.project;
 		const title = noticeTitle(snapshot);
 		stopWatch?.();
-		notice = { title, project, send, duplicate, outcome: { state: 'waiting' }, draft: snapshot, key };
+		notice = { title, project, send, duplicate, outcome: { state: 'waiting' }, draft: snapshot, key, opens };
 		error = undefined;
 		oncreated?.(project, { key, title, branch: isBranch(snapshot) });
-		if (JSON.stringify($state.snapshot(draft)) === JSON.stringify(snapshot)) {
-			draft = emptyDraft(options, project);
+		if (!opens) {
+			clearDraft(snapshot);
 		}
 		const read = outcome;
 		if (read) {
@@ -291,6 +314,14 @@
 				(o) => {
 					if (notice?.key === key) {
 						notice = { ...notice, outcome: o };
+						const next = afterOutcome(notice.opens === true, o);
+						if ('open' in next) {
+							onopen?.(next.open);
+							return;
+						}
+						if (next.clear) {
+							clearDraft(snapshot);
+						}
 						if (fades(o)) {
 							clearTimeout(fade);
 							fade = setTimeout(() => {
@@ -457,7 +488,8 @@
 	{/if}
 	{#if notice && shown?.notCreated}
 		<p class="error" role="alert">
-			{shown.text} <button type="button" onclick={editAgain}>Edit it again</button>
+			{shown.text}
+			{#if !sentDraft}<button type="button" onclick={editAgain}>Edit it again</button>{/if}
 		</p>
 	{:else if notice && shown}
 		<p class="notice" role="status" out:noticeOutro>
@@ -467,7 +499,7 @@
 	<div class="actions">
 		<p class="muted">{sendHint}</p>
 		<div class="action">
-			<button type="submit" disabled={busy || uploading.length > 0 || saveProblem !== ''}>Save for later</button>
+			<button type="submit" disabled={locked || uploading.length > 0 || saveProblem !== ''}>Save for later</button>
 			{#if saveProblem !== '' && saveProblem !== BLANK_IDEA}
 				<p class="problem">{saveProblem}</p>
 			{/if}
@@ -476,7 +508,7 @@
 			<button
 				type="button"
 				class="primary"
-				disabled={busy || uploading.length > 0 || planNowProblem !== ''}
+				disabled={locked || uploading.length > 0 || planNowProblem !== ''}
 				aria-keyshortcuts="Control+Enter Meta+Enter"
 				onclick={() => submit(PLAN_NOW)}
 			>
@@ -487,7 +519,7 @@
 			{/if}
 		</div>
 		<div class="action">
-			<button type="button" disabled={busy || uploading.length > 0 || startProblem !== ''} onclick={() => submit(true)}
+			<button type="button" disabled={locked || uploading.length > 0 || startProblem !== ''} onclick={() => submit(true)}
 				>{DISPATCH}</button
 			>
 			{#if startProblem !== '' && startProblem !== BLANK_IDEA}

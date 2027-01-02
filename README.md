@@ -930,7 +930,8 @@ labels, ntfy and auto-merge.
   `commandOutcome`, what a task's transcript (else the command's inbox row:
   a dead letter, a task no configured project holds) says of a command
   stored under a key, and `createTaskOutcome`, what a stored `createTask`
-  became, from its inbox row. `graphtest` is its in-memory store for tests.
+  became, from its inbox row, with the created task's Gordon id
+  (`task`, by its create key) once it is created. `graphtest` is its in-memory store for tests.
   `sendMessage` takes `ASK`, `FAN_OUT` or `DO`, `retract` a Gordon
   message (its deprecated `comment` is refused), `setProjectFavorite` and `setProjectArchived` write the
   owner's marks on a project that has listed tasks or is configured (`project_marks`, directly: no
@@ -1240,7 +1241,11 @@ labels, ntfy and auto-merge.
   kept across a retry in the project and action it was sent for (another
   project or action after a failure that may have stored it asks first),
   then `createTaskOutcome`
-  read until the task is created, refused or failed. Files dropped, pasted
+  read until the task is created, refused or failed.
+  The quick-add dialog and `/new` keep the draft on screen, taking no
+  second save, until then, and open the created task's page
+  (`onopen`); a refusal or a failure leaves the draft to save again.
+  Files dropped, pasted
   or picked into the form (screenshots) are uploaded as they are added
   (`POST /api/uploads`, `src/lib/uploads.ts`), listed with a remove each,
   and sent as the task's `attachments` once every one is stored. The task

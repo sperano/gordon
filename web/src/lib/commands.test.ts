@@ -824,6 +824,8 @@ describe('a command\'s stored outcome', () => {
 	it('reads every state of the API, FAILED with its reason', () => {
 		expect(outcomeFrom({ state: 'WAITING', unchanged: false, reason: null })).toEqual({ state: 'waiting' });
 		expect(outcomeFrom({ state: 'RECORDED', unchanged: false, reason: null })).toEqual({ state: 'recorded' });
+		expect(outcomeFrom({ state: 'RECORDED', unchanged: false, reason: null, task: null })).toEqual({ state: 'recorded' });
+		expect(outcomeFrom({ state: 'RECORDED', unchanged: false, reason: null, task: '42' })).toEqual({ state: 'recorded', task: '42' });
 		expect(outcomeFrom({ state: 'REFUSED', unchanged: true, reason: 'task-done' })).toEqual({
 			state: 'refused',
 			unchanged: true,
