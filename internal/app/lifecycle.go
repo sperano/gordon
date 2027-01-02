@@ -83,7 +83,7 @@ func taskExecutor(cfg config.Worker, s *store.Store, k *kelos.Client, prs lifecy
 		MaxRestarts: cfg.Restart.Max, Ntfy: ntfy(cfg),
 		Links: links(cfg, s), VerboseStart: cfg.Lifecycle.VerboseStart,
 		PushTasks: cfg.Routing.PushTasks, PushRows: s, Starts: s, Branches: s, TaskAgents: s, TaskMoves: s,
-		Proposals: s, Uploads: s, Gordon: s, Projects: projectRefs(cfg.Routing),
+		Proposals: s, Uploads: s, Gordon: s, Projects: projectRefs(cfg.Routing), Requests: s,
 		MajorTasks: cfg.Routing.MajorTasks, PRs: prs, MajorRows: s,
 	}
 	if k != nil {

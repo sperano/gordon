@@ -65,6 +65,29 @@ type NewTaskRelation struct {
 	Other int64  `json:"other"`
 }
 
+// NewTaskRequestRelation is a created task's relation to the task an
+// earlier create-task makes: the legacy relation kind, and that
+// command's project (its configured id) and key, which name its task's
+// create key.
+type NewTaskRequestRelation struct {
+	Kind    string `json:"kind"`
+	Project int64  `json:"project"`
+	Key     string `json:"key"`
+}
+
+// requestRelations are n's request relations, their projects by id; ok
+// is false when one names a project that is not configured.
+func (r Router) requestRelations(n event.CommandNewTask) (out []NewTaskRequestRelation, ok bool) {
+	for _, rel := range n.RequestRelations {
+		p, found := r.Config.ProjectNamed(rel.Project)
+		if !found {
+			return nil, false
+		}
+		out = append(out, NewTaskRequestRelation{Kind: rel.Kind.ActionKind(), Project: p.ID, Key: rel.Key})
+	}
+	return out, true
+}
+
 // NewTaskSpec is a create-task action's detail: the task as decided,
 // every default resolved. A detail holding only a title and a
 // description (a SubtaskSpec) is a task with no typed field.
@@ -98,6 +121,10 @@ type NewTaskSpec struct {
 	// creator made it) the task carries from the start; "" for none.
 	AutoMergeLabel string            `json:"auto_merge_label,omitempty"`
 	Relations      []NewTaskRelation `json:"relations,omitempty"`
+	// RequestRelations relate the task to the tasks earlier create-tasks
+	// make: the executor creates it once each of them exists, and fails
+	// it for good when one of them makes none.
+	RequestRelations []NewTaskRequestRelation `json:"request_relations,omitempty"`
 	// Then is what follows the creation: "", ThenStart, ThenAsk,
 	// ThenAskFirst or ThenPlanNow, whose
 	// message is Message (Markdown).
@@ -134,6 +161,7 @@ type NewTaskSpec struct {
 // configuration's agent without one, auto-merge included). reason is why it is refused, ""
 // for a task that can be created.
 func (r Router) NewTask(proj profile.Project, d ProjectDefaults, n event.CommandNewTask) (spec NewTaskSpec, reason string) {
+	var ok bool
 	spec = NewTaskSpec{Title: n.Title, Description: notice.Markdown(n.Description), Project: proj.Name,
 		Priority: n.Priority, Cores: n.Cores, Memory: n.Memory, Account: n.Account, OpsTarget: n.OpsTarget}
 	spec.Mode = newTaskMode(proj, d, n)
@@ -167,6 +195,9 @@ func (r Router) NewTask(proj profile.Project, d ProjectDefaults, n event.Command
 	}
 	for _, rel := range n.Relations {
 		spec.Relations = append(spec.Relations, NewTaskRelation{Kind: rel.Kind.ActionKind(), Other: rel.Other})
+	}
+	if spec.RequestRelations, ok = r.requestRelations(n); !ok {
+		return spec, ReasonProjectNotConfigured
 	}
 	switch {
 	case n.AskFirst:

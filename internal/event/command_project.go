@@ -71,6 +71,10 @@ type CommandNewTask struct {
 	AutoMerge *bool `json:"auto_merge,omitempty"`
 	// Relations relate the new task to existing ones (never Remove).
 	Relations []CommandRelation `json:"relations,omitempty"`
+	// RequestRelations relate the new task to the tasks earlier
+	// create-tasks make, which may not exist yet: the task is created
+	// once each of them is.
+	RequestRelations []CommandRequestRelation `json:"request_relations,omitempty"`
 	// Send sends the task its first message once it is created: in ask
 	// mode the description (the title without one) to the ask lane, in
 	// do mode a start, whose run reads the description.
@@ -181,8 +185,11 @@ func (n CommandNewTask) validFields() error {
 		return fmt.Errorf("%w: effort must be 1 to %d characters of a-z 0-9 -", ErrMalformed, MaxEffortLength)
 	case n.Priority != "" && !slices.Contains(TaskPriorities, n.Priority):
 		return errBadPriority(n.Priority)
-	case len(n.Relations) > MaxNewTaskRelations:
+	case len(n.Relations)+len(n.RequestRelations) > MaxNewTaskRelations:
 		return fmt.Errorf("%w: a new task takes at most %d relations", ErrMalformed, MaxNewTaskRelations)
+	}
+	if err := n.validRequestRelations(); err != nil {
+		return err
 	}
 	if err := validOpsTarget(n.Mode, n.OpsTarget); err != nil {
 		return err

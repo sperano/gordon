@@ -87,7 +87,9 @@ const instructions = "Gordon's task tools. Without task_id a tool reads your own
 	"create_subtasks take one. " +
 	"create_task files a standalone task, in any configured project, related to yours and left in its " +
 	"backlog for the owner; when it must wait for your task (your pull request merged), pass relation " +
-	"blocked_by so Gordon never starts it before. A do subtask you " +
+	"blocked_by so Gordon never starts it before; when it waits for other tasks, list them in blocked_by (Gordon " +
+	"ids, or an earlier create_task's request_id for a chain filed in one turn) instead of the description. A do " +
+	"subtask you " +
 	"create waits for the owner's go; to continue once your subtasks are settled, ask for a wake " +
 	"(wait_for_subtasks, or wake_when_done) and end your run. github_rate_limits reads the GitHub App's " +
 	"rate limits that Gordon and every agent's GH_TOKEN share. attach_image stores an image (PNG, JPEG, SVG, " +

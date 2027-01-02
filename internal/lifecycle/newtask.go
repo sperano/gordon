@@ -91,6 +91,11 @@ func (e *Executor) newTaskApplied(ctx context.Context, a action.Action) (bool, e
 	if err != nil {
 		return false, err
 	}
+	rels, all, err := e.madeRequestRelations(ctx, p.spec)
+	if err != nil || !all {
+		return false, err
+	}
+	p.spec.Relations = append(p.spec.Relations, rels...)
 	if !t.Done && !relatedAsSpec(t, p.spec) {
 		return false, nil
 	}
@@ -279,16 +284,25 @@ func (e *Executor) recordNewTask(ctx context.Context, a action.Action, t Task, s
 
 // newTaskPlanOf is the action's plan, nil for an agent's subtask the
 // owner rejected before it was created (nothing to do); an agent's
-// subtask's plan relates it to the siblings it waits for.
+// subtask's plan relates it to the siblings it waits for, and every
+// plan to the tasks of the earlier create-tasks it relates to, once
+// they exist (requestRelations).
 func (e *Executor) newTaskPlanOf(ctx context.Context, a action.Action) (*newTaskPlan, error) {
 	p, err := newTaskOf(a)
-	if err != nil || !p.spec.Proposal {
+	if err != nil {
 		return &p, err
 	}
-	if skip, err := e.proposalSkipped(ctx, a.Value); err != nil || skip {
-		return nil, err
+	if p.spec.Proposal {
+		if skip, err := e.proposalSkipped(ctx, a.Value); err != nil || skip {
+			return nil, err
+		}
+		rels, err := e.siblingRelations(ctx, p.spec)
+		if err != nil {
+			return &p, err
+		}
+		p.spec.Relations = append(p.spec.Relations, rels...)
 	}
-	rels, err := e.siblingRelations(ctx, p.spec)
+	rels, err := e.requestRelations(ctx, p.spec)
 	p.spec.Relations = append(p.spec.Relations, rels...)
 	return &p, err
 }

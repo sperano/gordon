@@ -108,9 +108,20 @@ func Receiver(ctx context.Context, cfg config.Receiver, log *slog.Logger, onList
 // argoCD reports whether post-merge steps may wait for an ArgoCD sync.
 func workerReads(cfg config.Worker, s *store.Store, argoCD bool) mcp.Reads {
 	return mcp.Reads{Store: s, Steps: s, Commands: s, Descriptions: s, Plans: s, Subtasks: s, RateLimits: s, Requests: s, Usage: s,
-		StepRules:   mcp.StepRules{Allowlist: cfg.Routing.PostMergeSteps, ArgoCD: argoCD},
-		Projects:    func(name string) bool { _, ok := cfg.Routing.ProjectNamed(name); return ok },
-		ImageBuilds: askImageBuilds(cfg, s), Roster: agentRoster(cfg, s), Images: s, Asks: s}
+		StepRules:    mcp.StepRules{Allowlist: cfg.Routing.PostMergeSteps, ArgoCD: argoCD},
+		Projects:     func(name string) bool { _, ok := cfg.Routing.ProjectNamed(name); return ok },
+		ProjectNames: projectNames(cfg),
+		ImageBuilds:  askImageBuilds(cfg, s), Roster: agentRoster(cfg, s), Images: s, Asks: s}
+}
+
+// projectNames are the configured projects' names, in the routing
+// file's order.
+func projectNames(cfg config.Worker) []string {
+	out := make([]string, len(cfg.Routing.Projects))
+	for i, p := range cfg.Routing.Projects {
+		out[i] = p.Name
+	}
+	return out
 }
 
 // agentRoster is list_agents' configuration: the routing file, the

@@ -102,6 +102,10 @@ type Executor struct {
 	// Gordon-only task's read shows.
 	Gordon   GordonOnlyTasks
 	Projects []ProjectRef
+	// Requests reads how far the earlier create-task a create-task's
+	// request relation names got (nil: one whose task does not exist
+	// yet fails for good).
+	Requests CommandRequests
 	// Uploads reads the files a create-task attaches and copies them into
 	// the task's attachments (nil: a create-task with attachments fails
 	// once its task is set up).
