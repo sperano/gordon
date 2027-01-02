@@ -5487,8 +5487,9 @@ draft in the same transaction, and a draft write after the reply is
 recorded writes nothing. Dead-lettering an ask or a chat deletes its
 draft in the same transaction (`ActionFailed`); a page already showing
 it keeps it until reloaded, since a draft's deletion is not announced.
-The web thread shows each draft at its end, chip `answering…`, until the
-reply's entry arrives.
+The web thread shows each draft at its end, with no chip and its body
+muted (`aria-busy`), until the reply's entry arrives; the owner's
+message keeps its `answering…` chip meanwhile.
 
 A deferral counts no attempt, so an ask whose Session never frees up
 is deferred without end. Its reason, the action's `last_error` (logged
