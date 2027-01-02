@@ -14,7 +14,7 @@ import (
 	"github.com/sperano/gordon/internal/run"
 )
 
-// Conflict routing reasons (reconcile_conflicts.py's skips).
+// Conflict routing reasons: why a conflict delivery starts no run.
 const (
 	ReasonWorkspaceNotConfigured = "workspace-not-configured"
 	ReasonForeignHead            = "fork-or-missing-head-repository"
@@ -27,17 +27,15 @@ const (
 	ReasonNoLinkedTask = "no-linked-task"
 )
 
-// Hash and SHA prefix lengths of a conflict episode
-// (reconcile_conflicts.ROUTE_HASH_LENGTH, SHA_PREFIX_LENGTH).
+// Hash and SHA prefix lengths of a conflict episode.
 const (
 	routeHashLength = 8
 	shaPrefixLength = 8
 )
 
-// Episode is reconcile_conflicts.conflict_payload's id: the route (the
-// repository, Workspace and variant), the pull request and its base and
-// head SHAs, so a repeated observation is the same run while either side
-// moving is a new one.
+// Episode is a conflict's id: the route (the repository, Workspace and
+// variant), the pull request and its base and head SHAs, so a repeated
+// observation is the same run while either side moving is a new one.
 func Episode(repo, workspace, variant string, number int, baseSHA, headSHA string) string {
 	sum := sha256.Sum256([]byte(strings.Join([]string{repo, workspace, variant}, "\x00")))
 	return fmt.Sprintf("%s-%d-%s-%s", hex.EncodeToString(sum[:])[:routeHashLength], number,
@@ -51,14 +49,13 @@ func prefix(s string, n int) string {
 	return s[:n]
 }
 
-// conflict dispatches the run that resolves a confirmed merge conflict
-// (conflictspawners.yaml): the conflict reconciliation's synthetic
-// delivery names the pull request, its base and head, and the Workspace
-// whose base it stacks on; the fresh pull request must still be the same
-// open agent PR, in conflict on the same base and head SHAs. GitHub
-// still computing mergeability is a retry. Once the run is submitted, a
-// short notice on the pull request says an agent is resolving the
-// conflicts.
+// conflict dispatches the run that resolves a confirmed merge conflict:
+// the conflict reconciliation's synthetic delivery names the pull request,
+// its base and head, and the Workspace whose base it stacks on; the fresh
+// pull request must still be the same open agent PR, in conflict on the
+// same base and head SHAs. GitHub still computing mergeability is a retry.
+// Once the run is submitted, a short notice on the pull request says an
+// agent is resolving the conflicts.
 func (r Router) conflict(ev event.Event, st State, led Ledger) Decision {
 	gh := ev.GitHub
 	if !gh.Synthetic {
@@ -92,7 +89,7 @@ func (r Router) conflict(ev event.Event, st State, led Ledger) Decision {
 }
 
 // conflictGate checks the fresh pull request against the episode sent
-// (reconcile_conflicts.eligibility_problem, after the refresh).
+// after the refresh.
 func (r Router) conflictGate(fd *FamilyDecision, gh *event.GitHub, pr event.PullRequest) bool {
 	sent := gh.PullRequest
 	switch {

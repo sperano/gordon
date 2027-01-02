@@ -483,6 +483,24 @@ export function planNowRecorded(sent: { slot: string; outcome: Outcome }[]): boo
 /** The run families of a task's own work (Go's run.TaskFamilies); a plan run (task-plan) is none of them. */
 export const TASK_FAMILIES = ['task-implement', 'task-followup', 'task-wake', 'alert-triage'];
 
+/** What workRun reads of a run. */
+export type WorkRunFacts = Pick<RunSummary, 'family'> & Partial<Pick<RunSummary, 'moved'>>;
+
+/**
+ * Whether a run counts as the task's work (Go's route.workRuns): one of
+ * TASK_FAMILIES and no moved run, which an agent that moved the task out
+ * of its old project leaves behind.
+ */
+export function workRun(r: WorkRunFacts): boolean {
+	return TASK_FAMILIES.includes(r.family) && !r.moved;
+}
+
+/** Whether the task's work runs are all moved runs, and at least one (Go's route.onlyMovedRuns): the moved task reads as a draft. */
+export function onlyMovedRuns(runs: WorkRunFacts[]): boolean {
+	const work = runs.filter((r) => TASK_FAMILIES.includes(r.family));
+	return work.length > 0 && work.every((r) => r.moved === true);
+}
+
 /** The planning states of an answered request, whose task waits on the owner (Go's route.PlanningAnswered). */
 const PLANNING_ANSWERED: PlanningState[] = ['NEEDS_YOUR_ANSWER', 'PLAN_READY'];
 
@@ -490,13 +508,13 @@ const PLANNING_ANSWERED: PlanningState[] = ['NEEDS_YOUR_ANSWER', 'PLAN_READY'];
  * Whether a start of the task is the owner's Dispatch on its answered
  * planning request (Go's route.planningHeldStart): the request holds the
  * unarchived task in waiting on you and no run of its work was ever
- * recorded. The worker accepts that start, superseding the request,
+ * recorded (workRun: a moved run is none). The worker accepts that start, superseding the request,
  * though it refuses any other start of a task waiting on you.
  */
 export function planningHeldStart(
 	status: TaskStatus,
 	planning: Pick<PlanningActivity, 'state'> | null | undefined,
-	runs: Pick<RunSummary, 'family'>[],
+	runs: WorkRunFacts[],
 	archived = false
 ): boolean {
 	return (
@@ -505,7 +523,7 @@ export function planningHeldStart(
 		planning !== null &&
 		planning !== undefined &&
 		PLANNING_ANSWERED.includes(planning.state) &&
-		!runs.some((r) => TASK_FAMILIES.includes(r.family))
+		!runs.some(workRun)
 	);
 }
 

@@ -26,7 +26,6 @@ const (
 	ReasonNotARequest      = "not-a-request"
 	ReasonNotOwner         = "not-owner"
 	ReasonNotRouted        = "family-not-routed"
-	ReasonRetired          = "family-retired"
 	ReasonMalformed        = "malformed"
 	ReasonUnsupported      = "unsupported-event"
 	// ReasonNameTooLong refuses a run whose Task name exceeds
@@ -63,8 +62,6 @@ func (r Router) Decide(d event.Delivery, st State, led Ledger) Decision {
 // it holds no webhook key.
 func (r Router) DecideAuthenticated(d event.Delivery, st State, led Ledger) Decision {
 	switch d.Source {
-	case event.SourceWikiComment:
-		return Decision{Outcome: Ignore, Reason: ReasonRetired}
 	case event.SourceImageBuild:
 		return r.manualBuild(d)
 	}
@@ -163,8 +160,8 @@ func profileReason(err error) string {
 }
 
 // existing classifies the run of id the ledger already has, and names
-// it: active or still present in Kelos is a duplicate, as the legacy
-// Task name was; a record whose Task is gone and finished lets a new
+// it: active or still present in Kelos is a duplicate (its Task name is
+// taken); a record whose Task is gone and finished lets a new
 // request run again.
 func existing(led Ledger, id run.Identity) (reason, name string, dup bool) {
 	n := id.Name()
@@ -185,24 +182,15 @@ func taskLed(t event.Task, id run.Identity) run.Identity {
 	return id
 }
 
-// isRequest matches an owner command the way the legacy filters do: the
-// trigger at the start of the text (after an optional <p> in an
-// imported comment's HTML), then whitespace, a tag or the end.
-func isRequest(text, trigger string, html bool) bool {
-	prefix := `^`
-	if html {
-		prefix = `^(<p>)?`
-	}
-	end := `(\s|$)`
-	if html {
-		end = `([ \t\n\f\r]|<|$)`
-	}
-	return regexp.MustCompile(prefix + regexp.QuoteMeta(trigger) + end).MatchString(text)
+// isRequest matches an owner command: the trigger at the start of the text,
+// then whitespace or the end.
+func isRequest(text, trigger string) bool {
+	return regexp.MustCompile(`^` + regexp.QuoteMeta(trigger) + `(\s|$)`).MatchString(text)
 }
 
 // IsGitHubRequest reports whether a GitHub comment's or review's Markdown
 // is an owner command for trigger, as the router matches it.
-func IsGitHubRequest(text, trigger string) bool { return isRequest(text, trigger, false) }
+func IsGitHubRequest(text, trigger string) bool { return isRequest(text, trigger) }
 
 // PRComment is a GitHub comment or review as the implicit-request
 // predicate sees it: Kind is its event.CommentKind* letter, ReviewID the
@@ -234,7 +222,7 @@ func (r Router) ImplicitGitHubRequest(c PRComment, pr event.PullRequest, inline 
 // fresh state.
 func (r Router) implicitCandidate(c PRComment) bool {
 	p := r.Config.Policy
-	return p.ImplicitRequests && c.Author == p.GitHubOwner && !isRequest(c.Body, p.Trigger, false) &&
+	return p.ImplicitRequests && c.Author == p.GitHubOwner && !isRequest(c.Body, p.Trigger) &&
 		(c.Kind != event.CommentKindInline || c.ReviewID == 0)
 }
 

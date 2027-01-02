@@ -7,7 +7,6 @@ import (
 
 	"github.com/jackc/pgx/v5/pgconn"
 
-	"github.com/sperano/gordon/internal/store"
 	"github.com/sperano/gordon/internal/store/storetest"
 )
 
@@ -17,9 +16,8 @@ const dropDiscussMode = "202612170659_drop_discuss_mode.sql"
 
 // seedDiscussRows inserts, into a database whose checks admit discuss,
 // tasks, agent subtasks and project defaults in discuss and in do: the
-// rows the migration and RetireDiscussRows rewrite, and the ones they
-// leave alone. It reports how many rows are in discuss.
-func seedDiscussRows(t *testing.T, dbURL string) int {
+// rows the migration rewrites, and the ones it leaves alone.
+func seedDiscussRows(t *testing.T, dbURL string) {
 	t.Helper()
 	storetest.Exec(t, dbURL, `INSERT INTO tasks (project, title, status, mode)
 		VALUES ('gordon', 'Plan', 'backlog', 'discuss'), ('gordon', 'Do', 'backlog', 'do'),
@@ -39,8 +37,6 @@ func seedDiscussRows(t *testing.T, dbURL string) int {
 				(SELECT id FROM tasks WHERE title = 'Queued'), 'eric', now())`)
 	storetest.Exec(t, dbURL, `INSERT INTO project_settings (project, default_agent, default_mode, concurrency_slots)
 		VALUES ('planned', 'claude-opus', 'discuss', 1), ('doing', 'claude-opus', 'do', 1)`)
-	const discussTasks, discussSubtasks, discussDefaults = 4, 5, 1
-	return discussTasks + discussSubtasks + discussDefaults
 }
 
 // assertDiscussRetired checks the rows seedDiscussRows inserted once
@@ -116,40 +112,4 @@ func TestDropDiscussModeKeepsDiscussAdmitted(t *testing.T) {
 	if !errors.As(err, &pgErr) || pgErr.ConstraintName != "tasks_mode_check" {
 		t.Errorf("mode plan: %v, want tasks_mode_check's violation", err)
 	}
-}
-
-// TestRetireDiscussRows: the worker's start rewrites the discuss rows a
-// pod of the previous release wrote after the migration as the
-// migration did, reports how many rows it rewrote, and a second call
-// rewrites nothing.
-func TestRetireDiscussRows(t *testing.T) {
-	s, dbURL := storetest.Open(t)
-	want := seedDiscussRows(t, dbURL)
-	if n, err := s.RetireDiscussRows(ctx); err != nil || n != want {
-		t.Fatalf("RetireDiscussRows = %d, %v; want %d rows", n, err, want)
-	}
-	assertDiscussRetired(t, dbURL)
-	if n, err := s.RetireDiscussRows(ctx); err != nil || n != 0 {
-		t.Fatalf("second RetireDiscussRows = %d, %v; want none", n, err)
-	}
-}
-
-// TestGrantWorkerRetiresDiscussRows: under its grants the worker
-// rewrites the discuss rows of the three tables.
-func TestGrantWorkerRetiresDiscussRows(t *testing.T) {
-	owner, dbURL := storetest.Open(t)
-	worker := role(t, dbURL)
-	if err := owner.Grant(ctx, store.Roles{Worker: worker}); err != nil {
-		t.Fatal(err)
-	}
-	want := seedDiscussRows(t, dbURL)
-	ws, err := store.Open(ctx, storetest.WithUser(t, dbURL, worker, rolePassword))
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer ws.Close()
-	if n, err := ws.RetireDiscussRows(ctx); err != nil || n != want {
-		t.Fatalf("worker RetireDiscussRows = %d, %v; want %d rows", n, err, want)
-	}
-	assertDiscussRetired(t, dbURL)
 }

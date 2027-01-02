@@ -32,7 +32,7 @@ type Task struct {
 	Done        bool
 	Labels      []Label
 	Assignees   []User
-	// RelatedTasks holds the related tasks by legacy relation kind
+	// RelatedTasks holds the related tasks by relation kind
 	// (store.RelationActionParentTask, ...).
 	RelatedTasks map[string][]Related
 }

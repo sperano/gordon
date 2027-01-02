@@ -73,7 +73,7 @@ func (e *Executor) startText(ctx context.Context, name string, task int64) (stri
 }
 
 // pullRequestText is the pr-open or merged notice of the pull request
-// the detail names (pr_open.py, merge_close.py).
+// the detail names.
 func (e *Executor) pullRequestText(a action.Action) (string, error) {
 	url, err := notice.PRURL(a.Detail)
 	if err != nil {

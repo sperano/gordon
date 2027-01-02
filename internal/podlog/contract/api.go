@@ -12,12 +12,6 @@ const SchemaVersion = "lucarne.transcript/v1"
 // APIPrefix is the path prefix of every API endpoint of this version.
 const APIPrefix = "/api/v1"
 
-// ContractPath is the API path of ContractInfo.
-const ContractPath = APIPrefix + "/contract"
-
-// RunsPath is the API path of RunList.
-const RunsPath = APIPrefix + "/runs"
-
 // SSE event names on the run stream.
 const (
 	SSETranscript = "transcript"

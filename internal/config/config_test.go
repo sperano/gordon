@@ -157,20 +157,15 @@ func TestWorkerOpsMode(t *testing.T) {
 	env["GORDON_ROUTING_CONFIG_FILE"] = fixtureRouting(t, `{"ops_profile":"cluster-operator",`+
 		`"profiles":{"cluster-operator":{"service_account":"kelos-cluster-operator",`+
 		`"capabilities":["github-write","github-readonly","cluster-read","cluster-write"]}},`+
-		`"policy":{"pr_readiness":true,"ops_label":"ops","ops_owner":"eric","ops_projects":["hollingsworth"]}}`)
+		`"policy":{"pr_readiness":true,"ops_projects":["hollingsworth"]}}`)
 	c, err := LoadWorker(envOf(env))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if om, _ := c.Routing.OpsMode(profile.ModeOps); !om.Covers("hollingsworth") || om.LegacyLabel != "ops" ||
-		om.LegacyOwner != "eric" || om.Profile != "cluster-operator" {
+	if om, _ := c.Routing.OpsMode(profile.ModeOps); !om.Covers("hollingsworth") || om.Profile != "cluster-operator" {
 		t.Fatalf("ops mode %+v", om)
 	}
-	env["GORDON_ROUTING_CONFIG_FILE"] = fixtureRouting(t, `{"policy":{"pr_readiness":true,"ops_label":"ops"}}`)
-	if _, err := LoadWorker(envOf(env)); err != nil {
-		t.Fatalf("a retired ops_label without an owner: %v", err)
-	}
-	env["GORDON_ROUTING_CONFIG_FILE"] = fixtureRouting(t, `{"policy":{"ops_label":"ops","ops_projects":["hollingsworth"]}}`)
+	env["GORDON_ROUTING_CONFIG_FILE"] = fixtureRouting(t, `{"policy":{"ops_projects":["hollingsworth"]}}`)
 	if _, err := LoadWorker(envOf(env)); err == nil || !strings.Contains(err.Error(),
 		"GORDON_ROUTING_CONFIG_FILE: ops_profile is required with policy ops_projects") {
 		t.Fatalf("ops without a profile: %v", err)
@@ -184,16 +179,16 @@ func TestWorkerAWSApplyMode(t *testing.T) {
 	env["GORDON_ROUTING_CONFIG_FILE"] = fixtureRouting(t, `{"aws_apply_profile":"aws-apply-operator",`+
 		`"profiles":{"aws-apply-operator":{"service_account":"kelos-aws-apply",`+
 		`"capabilities":["github-write","github-readonly","aws-apply"]}},`+
-		`"policy":{"pr_readiness":true,"aws_apply_label":"aws-apply","aws_apply_owner":"eric","aws_apply_projects":["hollingsworth"]}}`)
+		`"policy":{"pr_readiness":true,"aws_apply_projects":["hollingsworth"]}}`)
 	c, err := LoadWorker(envOf(env))
 	if err != nil {
 		t.Fatal(err)
 	}
 	om, _ := c.Routing.OpsMode(profile.ModeAWSApply)
-	if om.LegacyLabel != "aws-apply" || !om.Covers("hollingsworth") || om.LegacyOwner != "eric" || om.Profile != "aws-apply-operator" {
+	if !om.Covers("hollingsworth") || om.Profile != "aws-apply-operator" {
 		t.Fatalf("aws-apply mode %+v", om)
 	}
-	env["GORDON_ROUTING_CONFIG_FILE"] = fixtureRouting(t, `{"policy":{"aws_apply_label":"aws-apply","aws_apply_projects":["hollingsworth"]}}`)
+	env["GORDON_ROUTING_CONFIG_FILE"] = fixtureRouting(t, `{"policy":{"aws_apply_projects":["hollingsworth"]}}`)
 	if _, err := LoadWorker(envOf(env)); err == nil || !strings.Contains(err.Error(),
 		"GORDON_ROUTING_CONFIG_FILE: aws_apply_profile is required with policy aws_apply_projects") {
 		t.Fatalf("aws-apply without a profile: %v", err)
@@ -207,16 +202,16 @@ func TestWorkerAnsibleApplyMode(t *testing.T) {
 	env["GORDON_ROUTING_CONFIG_FILE"] = fixtureRouting(t, `{"ansible_apply_profile":"ansible-apply-operator",`+
 		`"profiles":{"ansible-apply-operator":{"service_account":"kelos-ansible-apply",`+
 		`"capabilities":["github-write","github-readonly","ansible-apply"]}},`+
-		`"policy":{"pr_readiness":true,"ansible_apply_label":"ansible-apply","ansible_apply_owner":"eric","ansible_apply_projects":["hollingsworth"]}}`)
+		`"policy":{"pr_readiness":true,"ansible_apply_projects":["hollingsworth"]}}`)
 	c, err := LoadWorker(envOf(env))
 	if err != nil {
 		t.Fatal(err)
 	}
 	om, _ := c.Routing.OpsMode(profile.ModeAnsibleApply)
-	if om.LegacyLabel != "ansible-apply" || !om.Covers("hollingsworth") || om.LegacyOwner != "eric" || om.Profile != "ansible-apply-operator" {
+	if !om.Covers("hollingsworth") || om.Profile != "ansible-apply-operator" {
 		t.Fatalf("ansible-apply mode %+v", om)
 	}
-	env["GORDON_ROUTING_CONFIG_FILE"] = fixtureRouting(t, `{"policy":{"ansible_apply_label":"ansible-apply","ansible_apply_projects":["hollingsworth"]}}`)
+	env["GORDON_ROUTING_CONFIG_FILE"] = fixtureRouting(t, `{"policy":{"ansible_apply_projects":["hollingsworth"]}}`)
 	if _, err := LoadWorker(envOf(env)); err == nil || !strings.Contains(err.Error(),
 		"GORDON_ROUTING_CONFIG_FILE: ansible_apply_profile is required with policy ansible_apply_projects") {
 		t.Fatalf("ansible-apply without a profile: %v", err)

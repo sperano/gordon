@@ -12,12 +12,11 @@ import (
 	"github.com/sperano/gordon/internal/run"
 )
 
-// Readiness routing reasons (reconcile_pr_ready.py's skips and verdicts).
+// Readiness routing reasons: the skips and verdicts.
 const (
 	ReasonNotATaskBranch        = "not-a-task-branch"
 	ReasonReadinessUnconfigured = "readiness-not-configured"
 	ReasonNoPullRequest         = "no-open-pull-request"
-	ReasonAnnouncementActive    = "announcement-tasks-active"
 	ReasonAlreadyAnnounced      = "already-announced"
 	ReasonRoundLimitAnnounced   = "round-limit-announced"
 	ReasonReady                 = "ready"
@@ -80,8 +79,8 @@ type KelosTask struct {
 	Annotations map[string]string `json:"annotations,omitempty"`
 }
 
-// ReadinessCandidate is reconcile_pr_ready.candidate_problem's none
-// without a head: an open, non-draft pull request of an allowed author,
+// ReadinessCandidate reports a pull request readiness may decide,
+// whatever its head: an open, non-draft pull request of an allowed author,
 // from an agent branch (run.ParseBranch) of the repository itself.
 func (r Router) ReadinessCandidate(pr event.PullRequest) bool {
 	return r.readinessProblem(pr, "") == ""
@@ -148,9 +147,9 @@ func (r Router) readiness(ev event.Event, st State, led Ledger, head string) Dec
 	return dec
 }
 
-// readyPR is reconcile_pr_ready.reconcile_pull for one pull request,
-// with the status change of its task (readyStatus), and the CI fix of
-// its head when one is due (ciFix), else its thread fix (threadFix).
+// readyPR decides readiness for one pull request, with the status change of
+// its task (readyStatus), and the CI fix of its head when one is due
+// (ciFix), else its thread fix (threadFix).
 func (r Router) readyPR(proj profile.Project, rd *Readiness, led Ledger, head string) ([]FamilyDecision, *StatusChange) {
 	fd := r.family(run.PRReadiness, proj.Name)
 	pr := rd.PullRequest
@@ -170,10 +169,6 @@ func (r Router) readyPR(proj profile.Project, rd *Readiness, led Ledger, head st
 	if !linked {
 		fd.Outcome, fd.Reason = Retry, ReasonStateUnavailable
 		return []FamilyDecision{fd}, nil
-	}
-	if len(announcementTasks(rd)) > 0 {
-		fd.Outcome, fd.Reason = Ignore, ReasonAnnouncementActive
-		return []FamilyDecision{fd}, readyStatus(rd.Task.ID, verdictNotReady)
 	}
 	g := r.gate(proj, rd, led)
 	g.decide(&fd)
@@ -349,8 +344,7 @@ func (g *gate) roundLimit(limited []notice.Limited) string {
 }
 
 // checkRun decides a check_run delivery: a completed one is the readiness
-// family's, for every open candidate on its head (the legacy event
-// spawner's filter).
+// family's, for every open candidate on its head.
 func (r Router) checkRun(ev event.Event, st State, led Ledger) Decision {
 	if _, ok := r.Config.PRProject(ev.GitHub.Repository); !ok {
 		return Decision{Outcome: Ignore, Reason: ReasonRepositoryNotConfigured}

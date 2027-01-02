@@ -31,14 +31,13 @@ const STATUSES: TaskStatus[] = [
 	'WONT_DO'
 ];
 
-/** Whether a Backlog, Queued or Waiting on you task is blocked (an open
- * task blocks it, or it is snoozed until none does), the test the
- * store's TaskQuery.Blocked makes. It leaves out the approval and the
+/** Whether a Queued task is blocked (an open task blocks it, or it is
+ * snoozed until none does), the test the store's TaskQuery.Blocked
+ * makes: a blocked Backlog or Waiting on you task keeps its column. It leaves out the approval and the
  * planning lanes' exclusions: board() applies them, moving a task to its
  * blocked lane only when neither of those lanes takes it. */
 export function blockedOnTask(task: TaskSummary): boolean {
-	const open = ['BACKLOG', 'QUEUED', 'WAITING_ON_YOU'].includes(task.status);
-	return open && ((task.openBlockers ?? 0) > 0 || task.snoozedUntilUnblocked === true);
+	return task.status === 'QUEUED' && ((task.openBlockers ?? 0) > 0 || task.snoozedUntilUnblocked === true);
 }
 
 /** Whether the server's board puts task in its planning lane (the

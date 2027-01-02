@@ -1,9 +1,7 @@
 package route
 
 import (
-	"regexp"
 	"slices"
-	"strings"
 
 	"github.com/sperano/gordon/internal/event"
 	"github.com/sperano/gordon/internal/notice"
@@ -61,21 +59,6 @@ type ReviewRequest struct {
 // reviewGUIDPrefix starts a re-review's synthetic delivery GUID; the
 // command's request key follows, so each command queues its own.
 const reviewGUIDPrefix = "gordon-command/"
-
-// wordCommand matches a one-word `/gordon <command>` comment: the
-// trigger, one word and nothing else, in an imported comment's HTML paragraph or bare.
-var wordCommand = regexp.MustCompile(`^(?:<p>)?\s*(\S+)\s+([a-z-]+)\s*(?:</p>)?$`)
-
-// WordCommand is the command a one-word `/gordon <command>` comment
-// sends, false for any other comment (a follow-up).
-func WordCommand(body, trigger string) (event.CommandName, bool) {
-	m := wordCommand.FindStringSubmatch(strings.TrimSpace(body))
-	if m == nil || m[1] != trigger {
-		return "", false
-	}
-	name := event.CommandName(m[2])
-	return name, slices.Contains(event.WordCommands, name)
-}
 
 // commandReads is what command c on task reads besides its task.
 func commandReads(task int64, c event.Command) Reads {
@@ -305,15 +288,6 @@ func touchesArchived(c event.Command, t event.Task, led Ledger) bool {
 		return !slices.Contains(event.OwnerSubtaskCommands, c.Name) || c.Start
 	}
 	return c.Name == event.CommandSetRelation && c.Relation != nil && led.TaskArchived(c.Relation.Other)
-}
-
-// askDecision reports the owner's go or no-go on proposals
-// (event.OwnerSubtaskCommands) an ask sent for the owner, under
-// event.AskKeyPrefix (Parse admits that key on an ask's row only). The
-// web app, which offers no decision on an archived parent, and the
-// owner's other paths still get task-archived there.
-func askDecision(c event.Command) bool {
-	return slices.Contains(event.OwnerSubtaskCommands, c.Name) && strings.HasPrefix(c.Key, event.AskKeyPrefix)
 }
 
 // liveRuns are the task's active implementation runs.

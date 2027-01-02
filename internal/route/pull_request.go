@@ -32,7 +32,7 @@ const (
 // reviewActions start reviews (prReview.actions).
 var reviewActions = []string{"opened", actionSynchronize, actionReady}
 
-// openActions link a new agent PR to its task (mergespawners.yaml).
+// openActions link a new agent PR to its task.
 var openActions = []string{"opened", "reopened"}
 
 // skipBranches are the head-branch prefixes of the image-build and
@@ -91,14 +91,13 @@ func (r Router) pullRequest(ev event.Event, st State, led Ledger) Decision {
 	return dec
 }
 
-// review schedules one review run per applicable reviewer
-// (reviewspawners.yaml), or skipped checks for a skipped PR (review_skip.py).
-// The author is read from the fresh PR; the head branch, its repository
-// and the SHA the skipped checks name are the delivery's.
-// A ready_for_review whose head moved reviews the fresh head: the
-// synchronize for that head may have been sent while the PR was a draft,
-// so no other delivery would start its review. The review runs wait for
-// the pull request's linked task, whose row's choices select their
+// review schedules one review run per applicable reviewer, or skipped
+// checks for a skipped PR. The author is read from the fresh PR; the head
+// branch, its repository and the SHA the skipped checks name are the
+// delivery's. A ready_for_review whose head moved reviews the fresh head:
+// the synchronize for that head may have been sent while the PR was a
+// draft, so no other delivery would start its review. The review runs wait
+// for the pull request's linked task, whose row's choices select their
 // cores and memory.
 func (r Router) review(ev event.Event, proj profile.Project, st State, led Ledger) FamilyDecision {
 	p, sent, pr := r.Config.Policy, ev.GitHub.PullRequest, *st.PullRequest

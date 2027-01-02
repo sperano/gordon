@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { cardActions, cardBadge, projectDefaults, resolvedChoices, resolvedSummary } from './boardaction';
+import { blockedStart, cardActions, cardBadge, projectDefaults, resolvedChoices, resolvedSummary, startLabel } from './boardaction';
 import { OPTIONS } from './newtask.fixture';
 import type { PlanningActivity } from './planning';
 
@@ -43,16 +43,38 @@ describe('cardBadge', () => {
 		});
 	});
 
-	it('says a blocked Queued card starts by itself, naming its blocker when the board has it', () => {
+	it('says a Queued card of the lane starts when its blocker is done, naming it when the board has it', () => {
 		expect(cardBadge({ status: 'QUEUED' }, undefined, { id: '9', title: 'Locale infrastructure' }, true)).toEqual({
-			text: 'Starts when unblocked: Locale infrastructure',
+			text: 'Starts when Locale infrastructure is done',
 			tone: 'warning'
 		});
 		expect(cardBadge({ status: 'QUEUED' }, undefined, undefined, true)).toEqual({ text: 'Starts when unblocked', tone: 'warning' });
 	});
 
-	it.each(['WAITING_ON_YOU', 'BACKLOG'] as const)('shows no badge for a blocked %s card: the lane says it is blocked', (status) => {
-		expect(cardBadge({ status }, undefined, { id: '9', title: 'Locale infrastructure' }, true)).toBeUndefined();
+	it('counts the open blockers beyond the one a Queued card of the lane names', () => {
+		expect(cardBadge({ status: 'QUEUED', openBlockers: 3 }, undefined, { id: '9', title: 'Locale' }, true)).toEqual({
+			text: 'Starts when Locale is done (+2 more)',
+			tone: 'warning'
+		});
+		expect(cardBadge({ status: 'QUEUED', openBlockers: 1 }, undefined, { id: '9', title: 'Locale' }, true)?.text).toBe(
+			'Starts when Locale is done'
+		);
+	});
+
+	it.each(['WAITING_ON_YOU', 'BACKLOG'] as const)('names what blocks a %s card, which only the owner starts', (status) => {
+		expect(cardBadge({ status }, undefined, { id: '9', title: 'Locale infrastructure' })).toEqual({
+			text: 'Blocked by Locale infrastructure',
+			tone: 'warning'
+		});
+		expect(cardBadge({ status, openBlockers: 2 }, undefined, { id: '9', title: 'Locale' })?.text).toBe('Blocked by Locale (+1 more)');
+	});
+
+	it('lets a snooze badge win over the blocker of a card outside the lane', () => {
+		const until = '2026-12-31T12:00:00Z';
+		const day = new Date(until).toLocaleDateString(undefined, { dateStyle: 'medium' });
+		expect(cardBadge({ status: 'BACKLOG', snoozedUntil: until }, undefined, { id: '9', title: 'Locale' })?.text).toBe(
+			`Snoozed until ${day}`
+		);
 	});
 
 	it('badges a timed snooze with the day it ends, in neutral tone', () => {
@@ -114,11 +136,23 @@ describe('cardActions', () => {
 		expect(cardActions(task, planning(state), undefined)).toEqual([]);
 	});
 
-	it("offers View dependency naming a Queued task's open blocker", () => {
+	it("offers View dependency naming a Queued task's open blocker, and Don't start", () => {
 		const blocked = { ...task, status: 'QUEUED' as const };
 		expect(cardActions(blocked, undefined, { id: '9', title: 'Foundation' })).toEqual([
+			{ kind: 'link', label: 'View dependency', href: '/tasks/9' },
+			{ kind: 'cancelStart', label: "Don't start" }
+		]);
+	});
+
+	it("offers no Don't start for an archived Queued task", () => {
+		const archived = { ...task, status: 'QUEUED' as const, archived: true };
+		expect(cardActions(archived, undefined, { id: '9', title: 'Foundation' })).toEqual([
 			{ kind: 'link', label: 'View dependency', href: '/tasks/9' }
 		]);
+	});
+
+	it('names the Dispatch of a saved idea an open task blocks Start when unblocked', () => {
+		expect(cardActions({ ...task, openBlockers: 1 }, undefined, undefined)).toEqual([{ kind: 'startNow', label: 'Start when unblocked' }]);
 	});
 
 	it.each(['QUEUED', 'RUNNING', 'WAITING_ON_YOU', 'REVIEW', 'READY_TO_MERGE'] as const)(
@@ -226,5 +260,35 @@ describe('resolvedSummary', () => {
 		expect(resolvedSummary({ agent: null, effort: null, cores: { name: 'small', cores: 1, default: false }, memory: null })).toBe(
 			'default agent · 1 core'
 		);
+	});
+});
+
+describe('startLabel', () => {
+	it('is Start when unblocked while an open task blocks the task, else Dispatch', () => {
+		expect(startLabel({ openBlockers: 2 })).toBe('Start when unblocked');
+		expect(startLabel({ openBlockers: 0 })).toBe('Dispatch');
+		expect(startLabel({})).toBe('Dispatch');
+	});
+});
+
+describe('blockedStart', () => {
+	const specs = [
+		{ command: 'startTask', label: 'Dispatch', hint: 'Dispatch it' },
+		{ command: 'cancelTask', label: 'Cancel', hint: 'Stop it' }
+	];
+
+	it('renames only the start of a blocked task, with what it does', () => {
+		expect(blockedStart(specs, 1)).toEqual([
+			{
+				command: 'startTask',
+				label: 'Start when unblocked',
+				hint: 'Queue the task: its agent starts by itself once every task blocking it is done'
+			},
+			{ command: 'cancelTask', label: 'Cancel', hint: 'Stop it' }
+		]);
+	});
+
+	it('leaves the specs of a task nothing blocks as they are', () => {
+		expect(blockedStart(specs, 0)).toBe(specs);
 	});
 });

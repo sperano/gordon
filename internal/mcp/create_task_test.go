@@ -161,4 +161,5 @@ func TestCreateTaskToleratesDoMode(t *testing.T) {
 // relatedTaskNote is create_task's answer note for a task related to the
 // caller's.
 const relatedTaskNote = "Queued: Gordon creates the task in the project's backlog shortly, related to your " +
-	"task; nothing starts it but the owner. It appears in list_relations once created."
+	"task; it starts only when the owner starts it or asks for its start (start_task). It appears in " +
+	"list_relations once created."

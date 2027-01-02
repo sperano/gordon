@@ -46,11 +46,12 @@ func blockedLaneTasks(t *testing.T) (*store.Store, string) {
 	return web, dbURL
 }
 
-// TestWebTasksSplitBlocked: the Backlog, Queued and Waiting on you
-// tasks an open task blocks, or snoozed until it settles, are in the
-// blocked lane and no status lane; a Running one keeps its lane, a done
-// blocker blocks nothing, a timed snooze is no blocker, and the approval
-// lane wins over the blocked one.
+// TestWebTasksSplitBlocked: the Queued tasks an open task blocks are in
+// the blocked lane and no status lane; a blocked Backlog (snoozed until
+// unblocked or not) or Waiting on you one keeps its lane, as only the
+// owner starts it, a Running one keeps its lane too, a done blocker
+// blocks nothing, a timed snooze is no blocker, and the approval lane
+// wins over the blocked one.
 func TestWebTasksSplitBlocked(t *testing.T) {
 	web, _ := blockedLaneTasks(t)
 	views, totals, err := web.Tasks(ctx, boardQuery)
@@ -59,13 +60,13 @@ func TestWebTasksSplitBlocked(t *testing.T) {
 	}
 	backlog, running := store.TaskLane{Status: store.StatusBacklog}, store.TaskLane{Status: store.StatusRunning}
 	waiting, done := store.TaskLane{Status: store.StatusWaitingOnYou}, store.TaskLane{Status: store.StatusDone}
-	want := map[store.TaskLane][]int64{store.BlockedLane: {101, 103, 107}, store.ApprovalLane: {108, 110},
-		backlog: {102, 104}, running: {105}, waiting: {106}, done: {109}}
+	want := map[store.TaskLane][]int64{store.BlockedLane: {103}, store.ApprovalLane: {108, 110},
+		backlog: {102, 104, 107}, running: {105}, waiting: {101, 106}, done: {109}}
 	if got := laneIDs(boardQuery, views); !reflect.DeepEqual(got, want) {
 		t.Errorf("lanes = %v, want %v", got, want)
 	}
-	wantTotals := map[store.TaskLane]int{store.BlockedLane: 3, store.ApprovalLane: 2, backlog: 2, running: 1,
-		waiting: 1, done: 1}
+	wantTotals := map[store.TaskLane]int{store.BlockedLane: 1, store.ApprovalLane: 2, backlog: 3, running: 1,
+		waiting: 2, done: 1}
 	if !reflect.DeepEqual(totals, wantTotals) {
 		t.Errorf("totals = %v, want %v", totals, wantTotals)
 	}
@@ -91,9 +92,12 @@ func TestWebTasksWithoutSplitBlocked(t *testing.T) {
 }
 
 // TestWebTasksBlockedLaneLimit: the blocked lane's limit takes its most
-// recently changed tasks, whatever their status, and counts them all.
+// recently changed tasks and counts them all: 101 and 107 are queued
+// too here, 107 snoozed until unblocked.
 func TestWebTasksBlockedLaneLimit(t *testing.T) {
-	web, _ := blockedLaneTasks(t)
+	web, dbURL := blockedLaneTasks(t)
+	setTask(t, dbURL, 101, store.StatusQueued, "gordon", 1)
+	setTask(t, dbURL, 107, store.StatusQueued, "gordon", 7)
 	q := boardQuery
 	q.Limit = 2
 	views, totals, err := web.Tasks(ctx, q)
@@ -108,11 +112,12 @@ func TestWebTasksBlockedLaneLimit(t *testing.T) {
 
 // TestWebTasksBlockedLaneEndsWithTheBlocker: once the blocker is done,
 // or won't be done, its tasks are back in their status lanes, the snooze
-// until unblocked ended by its trigger.
+// until unblocked ended by its trigger (107, queued here).
 func TestWebTasksBlockedLaneEndsWithTheBlocker(t *testing.T) {
 	for _, settled := range []store.TaskStatus{store.StatusDone, store.StatusWontDo} {
 		t.Run(string(settled), func(t *testing.T) {
 			web, dbURL := blockedLaneTasks(t)
+			setTask(t, dbURL, 107, store.StatusQueued, "gordon", 7)
 			setStatus(t, dbURL, 102, settled)
 			views, totals, err := web.Tasks(ctx, boardQuery)
 			if err != nil {
@@ -121,9 +126,9 @@ func TestWebTasksBlockedLaneEndsWithTheBlocker(t *testing.T) {
 			if got := laneIDs(boardQuery, views)[store.BlockedLane]; got != nil || totals[store.BlockedLane] != 0 {
 				t.Errorf("blocked lane = %v (total %d), want none", got, totals[store.BlockedLane])
 			}
-			backlog := store.TaskLane{Status: store.StatusBacklog}
-			if got := laneIDs(boardQuery, views)[backlog]; !reflect.DeepEqual(got, []int64{104, 107}) {
-				t.Errorf("backlog = %v, want [104 107]", got)
+			queued := store.TaskLane{Status: store.StatusQueued}
+			if got := laneIDs(boardQuery, views)[queued]; !reflect.DeepEqual(got, []int64{103, 107}) {
+				t.Errorf("queued = %v, want [103 107]", got)
 			}
 		})
 	}

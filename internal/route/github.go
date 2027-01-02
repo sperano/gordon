@@ -31,8 +31,7 @@ var requestActions = map[event.Kind]string{
 }
 
 // prComment routes a PR follow-up request: the owner's `/gordon` or
-// implicit comment, inline comment or review, or a review bot's findings
-// (followupspawners.yaml).
+// implicit comment, inline comment or review, or a review bot's findings.
 func (r Router) prComment(ev event.Event, st State, led Ledger) Decision {
 	proj, owner, gate, ok := r.prCommentGate(ev, st, led)
 	if !ok {
@@ -66,7 +65,7 @@ func (r Router) prCommentGate(ev event.Event, st State, led Ledger) (profile.Pro
 	if st.PullRequest == nil {
 		return proj, owner, Decision{Outcome: Retry, Reason: ReasonStateUnavailable}, false
 	}
-	if owner && !isRequest(gh.Body, r.Config.Policy.Trigger, false) {
+	if owner && !isRequest(gh.Body, r.Config.Policy.Trigger) {
 		if o, why := r.implicitGate(ev, st); why != "" {
 			return proj, owner, Decision{Outcome: o, Reason: why}, false
 		}
@@ -123,7 +122,7 @@ func (r Router) prFollowUp(ev event.Event, st State, led Ledger, proj profile.Pr
 // a non-empty reason means the event is no request.
 func (r Router) classify(ev event.Event, st State) (bool, string) {
 	p, gh := r.Config.Policy, ev.GitHub
-	if isRequest(gh.Body, p.Trigger, false) {
+	if isRequest(gh.Body, p.Trigger) {
 		if ev.Actor != p.GitHubOwner {
 			return false, ReasonNotOwner
 		}
@@ -267,14 +266,12 @@ func (r Router) recoverWrites(fd *FamilyDecision, owner bool, gh *event.GitHub, 
 
 // followUpWrites adds the reactor's writes: 👀 on an owner request, and
 // the conversion of the pull request to a draft for the run draftFor
-// ("" drafts nothing) when it is not one already
-// (github_reactor.GitHub.draft, without its label). The conversion
-// names its run (Detail): it records its draft as Gordon's for that run's
-// end to mark ready, and drafts nothing once the run has finished.
-// The 👀 is GraphQL addReaction on the comment's or review's node id, its
-// Detail (REST has no reactions on a submitted review), as
-// github_reactor.py does; a delivery without a node id gets none, as in
-// legacy.
+// ("" drafts nothing) when it is not one already.
+// The conversion names its run (Detail): it records its draft as Gordon's
+// for that run's end to mark ready, and drafts nothing once the run has
+// finished. The 👀 is GraphQL addReaction on the comment's or review's node
+// id, its Detail (REST has no reactions on a submitted review); a delivery
+// without a node id gets none.
 func (r Router) followUpWrites(fd *FamilyDecision, owner bool, gh *event.GitHub, pr event.PullRequest, draftFor string) {
 	if owner && gh.CommentNodeID != "" {
 		target := action.GitHubComment(gh.Repository, string(gh.CommentKind), gh.CommentID)

@@ -100,13 +100,15 @@ export interface PlanNowFacts {
 	askLane?: boolean;
 	/** Whether a revision of its plan is approved. */
 	planApproved?: boolean;
-	/** Whether a run of it was ever recorded. */
+	/** Whether a run of its work counts (workRun: a moved run does not). */
 	hasRuns?: boolean;
+	/** Whether its work runs are all moved runs (onlyMovedRuns): Gordon plans it waiting on you too, the status its move left. */
+	onlyMovedRuns?: boolean;
 }
 
 /**
  * Whether Plan applies to task: a saved idea (savedIdea) in the
- * backlog, a do task, neither archived, deleted nor an agent's subtask
+ * backlog (or waiting on you, its only runs moved runs), a do task, neither archived, deleted nor an agent's subtask
  * awaiting the owner's go, in a project with an ask lane, with no
  * approved plan and no run recorded. The router (cmdPlanNow) refuses it in every other case; the board and
  * the task page both offer it from this one test.
@@ -117,7 +119,7 @@ export function planNowOffered(
 	facts: PlanNowFacts = {}
 ): boolean {
 	return (
-		task.status === 'BACKLOG' &&
+		(task.status === 'BACKLOG' || (task.status === 'WAITING_ON_YOU' && facts.onlyMovedRuns === true)) &&
 		task.mode === 'DO' &&
 		!task.archived &&
 		!task.deleted &&

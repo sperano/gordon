@@ -11,7 +11,7 @@ import (
 
 // OmitIfEmptyKey marks a pod env entry (top-level or in an init
 // container's env) that Gordon drops when its rendered "value" is empty
-// and it has no "valueFrom", as a legacy spawner's {{if}} leaves it out;
+// and it has no "valueFrom", so a conditional variable is absent, not empty;
 // a kept entry loses the key. Only true is accepted, and only on those
 // env entries: Kubernetes has no such field, so it never reaches a Task.
 const OmitIfEmptyKey = "gordonOmitIfEmpty"

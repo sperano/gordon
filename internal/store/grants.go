@@ -107,8 +107,7 @@ var workerUpdates = map[string]string{
 	// through the worker's MCP server (EditTaskDescription) edit one. The owner's
 	// delete command marks a row deleted. It sets a task's origin
 	// from its label, never clears it. The owner's set-mode command sets
-	// its mode and ops target, and the worker's start moves the tasks of
-	// the retired label modes to them (MoveLabelledOpsTasks). An agent's
+	// its mode and ops target. An agent's
 	// edit command (EditTask) writes its title, description, effort and
 	// priority.
 	"tasks": "project, title, status, mode, ops_target, agent, effort, flag_local, flag_manual_steps, flag_fix_suggestions, " +
@@ -136,9 +135,8 @@ var workerUpdates = map[string]string{
 	// pull request is fixed.
 	"pull_request_drafts": "drafted_at",
 	// A proposal is decided and linked once, or failed with why; its
-	// parent, key, batch, title, blockers and standalone are fixed. Its mode is
-	// rewritten once, with its state and decision, when the worker's
-	// start retires the removed discuss mode (RetireDiscussRows).
+	// parent, key, batch, title, blockers and standalone are fixed. No
+	// statement rewrites its mode; the grant still names it.
 	"agent_subtasks": "mode, state, subtask, decided_by, decided_at, failure",
 	// A wake gains members and requests while pending (the backstop
 	// marks its tries), then fires or is cancelled; its parent is fixed.
@@ -189,8 +187,8 @@ var workerUpdates = map[string]string{
 	// add takes over an untrusted label of its title.
 	"task_labels": "created_by",
 	// The worker seeds and reads project_settings; the receiver's /v2/
-	// API edits them. The worker rewrites a default mode once, when its
-	// start retires the removed discuss mode (RetireDiscussRows).
+	// API edits them. No worker statement updates a row; the grant still
+	// names default_mode and updated_at.
 	"project_settings": "default_mode, updated_at",
 	// task_pull_requests and
 	// transcript_entries have none either: a link and an entry are fixed
@@ -325,9 +323,10 @@ var (
 	// (store.AskOwnerCommand): a command row with the agent and the ask
 	// command headers, not synthetic, on a task, under a key starting
 	// event.AskKeyPrefix, without a chain, carrying one of
-	// event.AskOwnerCommands. No run's, reviewer's or triage's row is
-	// an ask's: none carries its header or key. A workstation agent's
-	// lifecycle command is stored as an ask's row, its agent the identity.
+	// event.AskOwnerCommands. No reviewer's or triage's row is an ask's,
+	// nor a run's but its start_task: none carries its header or key. A
+	// workstation agent's lifecycle command and a run's start_task are
+	// stored as an ask's row, its agent the identity or the run's task's.
 	askInsertCondition = "source = '" + string(event.SourceCommand) + "' AND headers ? '" + event.AgentCommandHeader +
 		"' AND headers ? '" + event.AskCommandHeader + "' AND NOT headers ? '" + SyntheticHeader +
 		"' AND NOT " + webBody + " ? 'chain' AND kind = '" + string(event.CommandTask) +

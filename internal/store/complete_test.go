@@ -19,7 +19,7 @@ const runName = "vikunja-fu-gordon-5-c1"
 func dispatch() route.Decision {
 	id := run.Identity{Family: run.TaskFollowUp, Project: "gordon", TaskID: 5, CommentID: 1}
 	submit := action.New(action.SubmitTask, action.KelosTask(route.KelosNamespace, runName), "")
-	react := action.New(action.React, action.TaskComment(1), "eyes")
+	react := action.New(action.React, action.Target("task/comment/1"), "eyes")
 	return route.Decision{Outcome: route.Dispatch, DeliveryKey: "k", RequestKey: "vikunja/comment/1",
 		Families: []route.FamilyDecision{{
 			Family: run.TaskFollowUp, Project: "gordon",

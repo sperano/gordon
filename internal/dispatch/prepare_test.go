@@ -373,9 +373,9 @@ func TestPodTemplatesRendered(t *testing.T) {
 	}
 }
 
-// checkRequestIDs checks a PR follow-up Task names its request as the
-// legacy Task does: a review by its review annotation, a comment by its
-// comment annotation, a CI fix by neither.
+// checkRequestIDs checks how a PR follow-up Task names its request: a
+// review by its review annotation, a comment by its comment annotation, a
+// CI fix by neither.
 func checkRequestIDs(t *testing.T, rn route.Run) {
 	t.Helper()
 	if rn.Identity.Family != run.PRFollowUp {

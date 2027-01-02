@@ -25,9 +25,12 @@
 		onsubmit: (settings: RunSettings) => void;
 		/** Closes the panel without sending; without it there is no Cancel. */
 		oncancel?: () => void;
+		/** Inside its host's own form (the new-task dialog): a group, not a form of its own, whose
+		 * confirm button is no submit button, so it never submits the host's form. */
+		embedded?: boolean;
 	}
 
-	let { title, options, initial, submitLabel, note, busy = false, onsubmit, oncancel }: Props = $props();
+	let { title, options, initial, submitLabel, note, busy = false, onsubmit, oncancel, embedded = false }: Props = $props();
 
 	/** How the agent select names the project's default agent. */
 	const DEFAULT_AGENT = 'default agent';
@@ -47,7 +50,8 @@
 	]);
 	const coreOptions = $derived(choiceOptions(options.cores, noCoresLabel(options.cores), coresValue));
 	const memoryOptions = $derived(choiceOptions(options.memory, noMemoryLabel(options.memory), (m) => m.memory));
-	const accountOptions = $derived(choiceOptions(options.accounts, noAccountLabel(options.accounts), (c) => c.name));
+	const accounts = $derived(options.accountsFor ? options.accountsFor(settings.agent) : options.accounts);
+	const accountOptions = $derived(choiceOptions(accounts, noAccountLabel(accounts), (c) => c.name));
 	/** The kinds: the configured ones, and the task's own when none of them is (an ask task's). */
 	const kinds = $derived(
 		options.kinds.some((k) => k.value === settings.kind)
@@ -66,12 +70,20 @@
 		return options.locked[field];
 	}
 
+	/** Picks agent, dropping an effort it does not take and, when the accounts follow the agent, an
+	 * account its runner does not list. */
 	function setAgent(agent: string) {
 		const next = options.efforts(agent);
-		settings = { ...settings, agent, effort: next.includes(settings.effort) ? settings.effort : '' };
+		const listed = !options.accountsFor || options.accountsFor(agent).some((c) => c.name === settings.account);
+		settings = {
+			...settings,
+			agent,
+			effort: next.includes(settings.effort) ? settings.effort : '',
+			account: listed ? settings.account : ''
+		};
 	}
 
-	function submit(e: SubmitEvent) {
+	function submit(e: Event) {
 		e.preventDefault();
 		onsubmit({ ...settings });
 	}
@@ -101,7 +113,13 @@
 	{#if locked(field)}<span class="lock">{locked(field)}</span>{/if}
 {/snippet}
 
-<form class="run-settings" aria-label={title} onsubmit={submit}>
+<svelte:element
+	this={embedded ? 'div' : 'form'}
+	class="run-settings"
+	role={embedded ? 'group' : undefined}
+	aria-label={title}
+	onsubmit={embedded ? undefined : submit}
+>
 	<strong class="title">{title}</strong>
 	{#if note}<p class="note">{note}</p>{/if}
 	<div class="fields">
@@ -159,13 +177,13 @@
 				{@render lockNote('memory')}
 			</div>
 		{/if}
-		{#if options.accounts.length > 0}
+		{#if accounts.length > 0}
 			<div class="field">
 				<label class="field">
 					<span class="name">Account</span>
 					<select
-						value={asChoice(options.accounts, settings.account)}
-						title={accountChoiceLabel(options.accounts, settings.account)}
+						value={asChoice(accounts, settings.account)}
+						title={accountChoiceLabel(accounts, settings.account)}
 						disabled={!!locked('account')}
 						onchange={(e) => (settings = { ...settings, account: e.currentTarget.value })}
 					>
@@ -205,10 +223,14 @@
 		</div>
 	</div>
 	<div class="buttons">
-		<button type="submit" class="primary" disabled={busy}>{submitLabel}</button>
+		{#if embedded}
+			<button type="button" class="primary" disabled={busy} onclick={submit}>{submitLabel}</button>
+		{:else}
+			<button type="submit" class="primary" disabled={busy}>{submitLabel}</button>
+		{/if}
 		{#if oncancel}<button type="button" disabled={busy} onclick={oncancel}>Cancel</button>{/if}
 	</div>
-</form>
+</svelte:element>
 
 <style>
 	.run-settings {

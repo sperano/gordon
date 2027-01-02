@@ -207,6 +207,23 @@ describe('TaskPage Plan', () => {
 		}
 	);
 
+	it.each<Thread['task']['status']>(['BACKLOG', 'WAITING_ON_YOU'])(
+		'offers Plan this task on a %s task whose only run is a moved run: it reads as a draft',
+		async (status) => {
+			vi.useFakeTimers();
+			setup(idea({ runs: [{ ...runOf('finished'), moved: true }] }, { status }));
+			await tick();
+			expect(planNowButton()!.disabled).toBe(false);
+		}
+	);
+
+	it('offers no Plan on a task waiting on you with a moved run and a run in its project', async () => {
+		vi.useFakeTimers();
+		setup(idea({ runs: [runOf('finished'), { ...runOf('finished'), name: 'run-0', moved: true }] }, { status: 'WAITING_ON_YOU' }));
+		await tick();
+		expect(planNowButton()).toBeNull();
+	});
+
 	it('offers no start on a task waiting on you whose work has a recorded run', async () => {
 		vi.useFakeTimers();
 		setup(idea({ planning: activity({ state: 'PLAN_READY' }), runs: [runOf('finished')] }, { status: 'WAITING_ON_YOU' }));

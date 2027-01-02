@@ -266,6 +266,9 @@ type RunRecord struct {
 	// Family and TaskID locate the run on its task.
 	Family run.Family `json:"family,omitempty"`
 	TaskID int64      `json:"task_id,omitempty"`
+	// Project is the project the run was submitted in (its identity's),
+	// "" when unknown.
+	Project string `json:"project,omitempty"`
 	// Message is the Gordon-owned message a follow-up answers (0 for any
 	// other run).
 	Message int64 `json:"message,omitempty"`

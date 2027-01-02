@@ -71,4 +71,11 @@ describe('planNowOffered', () => {
 		expect(planNowOffered(idea, null, { ...lane, hasRuns: true })).toBe(false);
 		expect(planNowOffered(idea, null, { ...lane, planApproved: false, hasRuns: false })).toBe(true);
 	});
+
+	it('offers Plan on a task waiting on you whose only runs are moved runs, as Gordon plans it', () => {
+		const moved = { ...idea, status: 'WAITING_ON_YOU' as const };
+		expect(planNowOffered(moved, null, { ...lane, onlyMovedRuns: true })).toBe(true);
+		expect(planNowOffered(moved, null, { ...lane, onlyMovedRuns: false })).toBe(false);
+		expect(planNowOffered({ ...idea, status: 'QUEUED' }, null, { ...lane, onlyMovedRuns: true })).toBe(false);
+	});
 });

@@ -52,18 +52,16 @@ const (
 	// its submission cancelled; one whose Task exists is left running.
 	RetractRun Kind = "retract-run"
 	// SupersedeReviews stops the reviews of older heads of the target
-	// review run's pull request, by the same reviewer
-	// (supersede_reviews.py): queued submissions are cancelled, live
-	// Kelos Tasks created before the run's deleted.
+	// review run's pull request, by the same reviewer: queued submissions
+	// are cancelled, live Kelos Tasks created before the run's deleted.
 	SupersedeReviews Kind = "supersede-reviews"
 	// Notify sends a ready pull-request head to ntfy, once, with its
 	// delivery bookkept in Gordon's ntfy_sends table, by the target
-	// task and the head (pr_ready_notify.py); Value is the head
-	// SHA, Detail the head (notice.Head).
+	// task and the head; Value is the head SHA, Detail the head
+	// (notice.Head).
 	Notify Kind = "notify"
 	// MergePullRequest merges the target pull request at the head SHA
-	// Value (auto_merge.py); Detail is the task a refusal is
-	// reported on.
+	// Value; Detail is the task a refusal is reported on.
 	MergePullRequest Kind = "merge-pull-request"
 	// MergeNow is the owner's merge of the target pull request at the
 	// head SHA Value, the one the readiness gate found ready (the merge
@@ -221,7 +219,7 @@ const (
 type Target string
 
 // TaskPrefix starts every target of the task provider (Task,
-// TaskProject, TaskComment): its first segment, the provider, is "task".
+// TaskProject, and the stored task/comment/<id> of retired kinds): its first segment, the provider, is "task".
 const TaskPrefix = "task/"
 
 // notificationPrefix starts a notification's target.
@@ -250,10 +248,6 @@ func Task(id int64) Target { return Target(fmt.Sprintf("%s%d", TaskPrefix, id)) 
 
 // TaskProject is a project target, task/project/<project id>.
 func TaskProject(id int64) Target { return Target(fmt.Sprintf("%sproject/%d", TaskPrefix, id)) }
-
-// TaskComment is a comment target, task/comment/<id>: only the retired
-// kinds that wrote a Vikunja comment had one.
-func TaskComment(id int64) Target { return Target(fmt.Sprintf("%scomment/%d", TaskPrefix, id)) }
 
 // PullRequest is a GitHub pull-request target.
 func PullRequest(repo string, number int) Target {

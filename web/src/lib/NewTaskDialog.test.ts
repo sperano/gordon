@@ -2,7 +2,7 @@ import { act, fireEvent, render, screen } from '@testing-library/svelte';
 import { describe, expect, it, vi } from 'vitest';
 import NewTaskDialog from './NewTaskDialog.svelte';
 import { PROJECT_STORAGE_KEY } from './newtask';
-import { fakeApi, keys, parsed } from './newtask.fixture';
+import { createAt, fakeApi, keys, parsed } from './newtask.fixture';
 
 async function settle() {
 	await act(() => new Promise((r) => setTimeout(r, 0)));
@@ -62,7 +62,7 @@ describe('NewTaskDialog', () => {
 		await settle();
 		const buttons = screen.getAllByRole('button');
 		const last = buttons[buttons.length - 1];
-		expect(last.textContent).toBe('Dispatch');
+		expect(last.textContent).toBe('Create & plan');
 		last.focus();
 		const tab = new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true });
 		last.dispatchEvent(tab);
@@ -94,7 +94,7 @@ describe('NewTaskDialog', () => {
 		await fireEvent.keyDown(line(), { key: 'Tab' });
 		await settle();
 		expect(oncreated).not.toHaveBeenCalled();
-		await fireEvent.click(screen.getByRole('button', { name: 'Save for later' }));
+		await createAt('draft');
 		await settle();
 		expect(oncreated.mock.calls).toEqual([['gordon']]);
 	});

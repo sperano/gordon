@@ -9,8 +9,8 @@ import (
 	"time"
 )
 
-// Server timeouts of the public receiver, the legacy bounded_http limits:
-// a head must arrive quickly, and the whole request within the deadline.
+// Server timeouts of the public receiver, bounding slow clients: a head
+// must arrive quickly, and the whole request within the deadline.
 const (
 	readHeaderTimeout = 10 * time.Second
 	maxHeaderBytes    = 64 << 10

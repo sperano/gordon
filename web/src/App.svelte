@@ -196,7 +196,6 @@
 		graph: 'Subtasks',
 		history: 'History',
 		cost: 'Cost',
-		vikunja: 'Task',
 		board: 'Board',
 		list: 'List',
 		new: 'New task',

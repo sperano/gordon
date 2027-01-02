@@ -1,8 +1,10 @@
 // Task creation for the tests: two projects' options, a parsed line and
 // an API whose calls are recorded.
+import { fireEvent, screen, within } from '@testing-library/svelte';
 import { vi } from 'vitest';
 import type { Outcome } from './commands';
 import type { Chip, CreateReceipt, Draft, NewTaskApi, NewTaskProject, QuickAdd, RelationTask, Send } from './newtask';
+import { START_BUTTONS, START_TITLES, type StartAt } from './newtaskstart';
 import type { UploadReceipt } from './uploads';
 
 const AGENTS = [
@@ -103,4 +105,49 @@ export function fakeApi(parser: (line: string, project: string | null) => QuickA
 export function keys(): () => string {
 	let n = 0;
 	return () => `k${++n}`;
+}
+
+/** Picks the Start at card start, then clicks the primary button it names. */
+export async function createAt(start: StartAt) {
+	await fireEvent.click(screen.getByRole('radio', { name: START_TITLES[start] }));
+	await fireEvent.click(screen.getByRole('button', { name: START_BUTTONS[start] }));
+}
+
+/** The run settings panel, open. */
+export function settingsPanel(): HTMLElement {
+	return screen.getByRole('group', { name: 'Change run settings' });
+}
+
+export async function openSettings() {
+	await fireEvent.click(screen.getByRole('button', { name: 'Change' }));
+}
+
+export async function applySettings() {
+	await fireEvent.click(within(settingsPanel()).getByRole('button', { name: 'Apply' }));
+}
+
+/** The open panel's select named name. */
+export function settingSelect(name: 'Agent' | 'Cores' | 'Memory' | 'Account'): HTMLSelectElement {
+	return within(settingsPanel()).getByRole<HTMLSelectElement>('combobox', { name: new RegExp(`^${name}`) });
+}
+
+export async function chooseSetting(name: 'Agent' | 'Cores' | 'Memory' | 'Account', value: string) {
+	await fireEvent.change(settingSelect(name), { target: { value } });
+}
+
+/** The open panel's segments of group, each with whether it is checked. */
+export function segments(group: 'Kind' | 'Effort'): [string, boolean][] {
+	return within(within(settingsPanel()).getByRole('radiogroup', { name: group }))
+		.getAllByRole('radio')
+		.map((r) => [r.textContent!.trim(), r.getAttribute('aria-checked') === 'true']);
+}
+
+export async function pickSegment(group: 'Kind' | 'Effort', label: string) {
+	const radios = within(within(settingsPanel()).getByRole('radiogroup', { name: group }));
+	await fireEvent.click(radios.getByRole('radio', { name: label }));
+}
+
+/** The run settings' summary line, beside its Change button. */
+export function summary(): string | undefined {
+	return screen.getByRole('button', { name: 'Change' }).previousElementSibling?.textContent ?? undefined;
 }

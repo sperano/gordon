@@ -1,10 +1,9 @@
 // Package githubapp mints installation tokens of a GitHub App, as
-// Hollingsworth's github_app_token.py does for the GitHub reactor: the
-// App's JWT (RS256), signed with its private key, is exchanged for a
-// one-hour installation token narrowed to one repository and the
-// permissions of one kind of write or of reads. Gordon writes and reads
-// GitHub as the App (its bot user), and a token never grants more than
-// the write or read it is minted for.
+// Hollingsworth's github_app_token.py does: the App's JWT (RS256), signed
+// with its private key, is exchanged for a one-hour installation token
+// narrowed to one repository and the permissions of one kind of write or of
+// reads. Gordon writes and reads GitHub as the App (its bot user), and a
+// token never grants more than the write or read it is minted for.
 package githubapp
 
 import (
@@ -57,9 +56,8 @@ const failureHold = time.Minute
 // maxResponseBytes caps a token answer.
 const maxResponseBytes = 1 << 20
 
-// Permission sets, one per kind of write (github_reactor.py,
-// review_skip.py). GitHub refuses convertPullRequestToDraft without
-// Contents: write.
+// Permission sets, one per kind of write. GitHub refuses
+// convertPullRequestToDraft without Contents: write.
 var (
 	PullRequests = map[string]string{"pull_requests": "write"}
 	Draft        = map[string]string{"pull_requests": "write", "contents": "write"}

@@ -201,7 +201,7 @@ func TestCreateMajorTaskRefusals(t *testing.T) {
 	}
 	cases := map[string]action.Action{
 		"task target":    edit(func(a *action.Action) { a.Target = action.Task(3) }),
-		"comment target": edit(func(a *action.Action) { a.Target = action.TaskComment(9) }),
+		"comment target": edit(func(a *action.Action) { a.Target = action.Target("task/comment/9") }),
 		"no rule":        edit(func(a *action.Action) { a.Value = "sperano/vigie" }),
 		"other project":  action.MajorTask(4, majorRepo, 12, majorKey),
 		"no number":      edit(func(a *action.Action) { a.Detail = majorKey }),

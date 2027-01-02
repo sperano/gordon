@@ -388,14 +388,6 @@ func TestReadinessCandidates(t *testing.T) {
 		{"fork", func(rd *route.Readiness) { rd.PullRequest.HeadRepo = "someone/vigie" }, route.Ignore, route.ReasonForeignHead},
 		{"not a task branch", func(rd *route.Readiness) { rd.PullRequest.HeadRef = "image-build/x" }, route.Ignore, route.ReasonNotATaskBranch},
 		{"task not read", func(rd *route.Readiness) { rd.Task.ID = 0 }, route.Retry, route.ReasonStateUnavailable},
-		{"legacy pr-open Task announcing", func(rd *route.Readiness) {
-			rd.Tasks = []route.KelosTask{{Name: "pr-open-x", Labels: map[string]string{roleLabel: "pr-open"},
-				Annotations: map[string]string{repositoryKey: repo, prKey: "4"}}}
-		}, route.Ignore, route.ReasonAnnouncementActive},
-		{"legacy waiter of the head", func(rd *route.Readiness) {
-			rd.Tasks = []route.KelosTask{{Name: "pr-ready-x", Phase: "Running", Labels: map[string]string{roleLabel: "pr-readiness"},
-				Annotations: map[string]string{repositoryKey: repo, shaKey: readyHead}}}
-		}, route.Ignore, route.ReasonAnnouncementActive},
 	}
 	for _, c := range cases {
 		rd := readyState()
@@ -404,12 +396,6 @@ func TestReadinessCandidates(t *testing.T) {
 		if fd.Outcome != c.outcome || fd.Reason != c.reason || len(fd.Actions) != 0 {
 			t.Errorf("%s: %s/%q %v, want %s/%q", c.name, fd.Outcome, fd.Reason, keys(fd.Actions), c.outcome, c.reason)
 		}
-	}
-	finishedWaiter := readyState()
-	finishedWaiter.Tasks = []route.KelosTask{{Name: "pr-ready-x", Phase: "Succeeded", Labels: map[string]string{roleLabel: "pr-readiness"},
-		Annotations: map[string]string{repositoryKey: repo, shaKey: readyHead}}}
-	if fd := decideReady(t, finishedWaiter, replay.Ledger{}); fd.Reason != route.ReasonReady {
-		t.Errorf("a finished waiter held the head: %q", fd.Reason)
 	}
 }
 

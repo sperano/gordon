@@ -69,7 +69,7 @@ type harness struct {
 func newHarness() harness {
 	inbox, logs := &memInbox{}, &bytes.Buffer{}
 	keys := auth.Keys{event.SourceTask: testKey, event.SourceGitHub: testKey,
-		event.SourceWikiComment: testKey, event.SourceImageBuild: testKey}
+		event.SourceImageBuild: testKey}
 	rc := &Receiver{Inbox: inbox, Keys: func() auth.Keys { return keys }, Slots: NewSlots(testSlots, testBytes),
 		Metrics: metrics.New(), Log: logging.New(logs, slog.LevelDebug), Deadline: testDeadline}
 	return harness{rc, inbox, logs}
@@ -166,6 +166,20 @@ func TestVikunjaWebhookIsAnUnknownSource(t *testing.T) {
 	}
 }
 
+func TestWikiCommentWebhookIsAnUnknownSource(t *testing.T) {
+	h := newHarness()
+	body := `{"page":1}`
+	req := httptest.NewRequest(http.MethodPost, "/webhook/wiki-comment", strings.NewReader(body))
+	req.Header.Set(auth.DispatchHeader, "sha256="+auth.Digest(testKey, []byte(body)))
+	rec := h.do(req)
+	if rec.Code != http.StatusNotFound || strings.TrimSpace(rec.Body.String()) != ReasonUnknown || len(h.inbox.rows) != 0 {
+		t.Fatalf("answered %d %q with %d rows, want 404 %s and none", rec.Code, rec.Body.String(), len(h.inbox.rows), ReasonUnknown)
+	}
+	if h.intake(metrics.Other, ResultRejected, ReasonUnknown) != 1 {
+		t.Fatalf("not counted as rejected/%s", ReasonUnknown)
+	}
+}
+
 func TestRedeliveryIsDuplicateWithoutSecondRow(t *testing.T) {
 	h := newHarness()
 	h.do(signedPR(t, "guid-1"))
@@ -214,14 +228,14 @@ func TestGitHubBodyResentUnderNewDeliveryIsDuplicate(t *testing.T) {
 
 func TestDispatchSourcesKeyedByBodyDigest(t *testing.T) {
 	h := newHarness()
-	h.do(signed(t, event.SourceWikiComment, `{"page":1}`, nil))
-	h.do(signed(t, event.SourceWikiComment, `{"page":2}`, nil))
-	rec := h.do(signed(t, event.SourceWikiComment, `{"page":1}`, nil))
+	h.do(signed(t, event.SourceImageBuild, `{"page":1}`, nil))
+	h.do(signed(t, event.SourceImageBuild, `{"page":2}`, nil))
+	rec := h.do(signed(t, event.SourceImageBuild, `{"page":1}`, nil))
 	if rec.Code != http.StatusOK || len(h.inbox.rows) != 2 {
 		t.Fatalf("third delivery %d with %d rows, want the repeat a duplicate of 2 rows", rec.Code, len(h.inbox.rows))
 	}
 	sum := sha256.Sum256([]byte(`{"page":1}`))
-	if k, want := h.inbox.rows[0].DeliveryKey, "wiki-comment/body/"+hex.EncodeToString(sum[:16]); k != want {
+	if k, want := h.inbox.rows[0].DeliveryKey, "image-build/body/"+hex.EncodeToString(sum[:16]); k != want {
 		t.Fatalf("delivery key %q, want %q", k, want)
 	}
 }

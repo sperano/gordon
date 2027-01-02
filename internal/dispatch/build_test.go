@@ -22,16 +22,14 @@ import (
 )
 
 // The fixture: testdata/hollingsworth.json is a dispatch Config made from
-// the TaskSpawners Hollingsworth bf18aa5 renders for the gordon project
+// what Hollingsworth bf18aa5 renders for the gordon project
 // (claude-opus, the pr-challenger reviewer) and the puckdb profile, with
 // the project, variant, model, effort and repository turned into template
 // variables; testdata/tasks/ holds the Task Gordon must build for each
-// sample request below (first rendered by those spawners from the same
-// chart: pod hooks still depend on its shape). The task families'
-// prompts depart from those spawners: they quote .transcript in place of
-// the comments block, with comments off. The pr-conflict family and
-// its Task come from the conflict spawner Hollingsworth e60c284 renders
-// for the gordon Workspace and claude-opus.
+// sample request below (pod hooks depend on its shape). The task
+// families' prompts quote .transcript, with comments off. The pr-conflict
+// family and its Task come from Hollingsworth e60c284, for the gordon
+// Workspace and claude-opus.
 const (
 	inboxID   = 42
 	taskID    = sampleGordonID

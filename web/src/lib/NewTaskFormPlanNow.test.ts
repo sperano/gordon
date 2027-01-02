@@ -2,7 +2,7 @@ import { act, fireEvent, render, screen, within } from '@testing-library/svelte'
 import { describe, expect, it } from 'vitest';
 import NewTaskForm from './NewTaskForm.svelte';
 import { emptyDraft, SEARCH_DEBOUNCE_MS } from './newtask';
-import { fakeApi, keys, OPTIONS } from './newtask.fixture';
+import { createAt, fakeApi, keys, OPTIONS } from './newtask.fixture';
 
 async function settle() {
 	await act(() => new Promise((r) => setTimeout(r, SEARCH_DEBOUNCE_MS)));
@@ -27,7 +27,7 @@ describe('NewTaskForm Plan', () => {
 	it('plans the idea now, named by its first line, starting nothing', async () => {
 		const { created, stored } = mount();
 		await fireEvent.input(screen.getByLabelText('Idea'), { target: { value: "let's translate gordon\nto italian" } });
-		await fireEvent.click(screen.getByRole('button', { name: /^Plan$/ }));
+		await createAt('plan');
 		await settle();
 		expect(created.map((c) => [c.draft.title, c.draft.description, c.send])).toEqual([
 			['', "let's translate gordon\nto italian", 'plan-now']
@@ -46,9 +46,9 @@ describe('NewTaskForm Plan', () => {
 		expect(created.map((c) => c.send)).toEqual(['plan-now']);
 	});
 
-	it('names the button Plan without a visible shortcut, keeping it keyboard-discoverable', () => {
+	it('names the primary button Create & plan without a visible shortcut, keeping it keyboard-discoverable', () => {
 		mount();
-		const button = screen.getByRole('button', { name: 'Plan' });
+		const button = screen.getByRole('button', { name: 'Create & plan' });
 		expect(within(button).queryByText('Ctrl')).toBeNull();
 		expect(button.querySelector('kbd')).toBeNull();
 		expect(button.getAttribute('aria-keyshortcuts')).toBe('Control+Enter Meta+Enter');
@@ -63,12 +63,12 @@ describe('NewTaskForm Plan', () => {
 		expect(screen.queryByText('Write the idea.')).toBeNull();
 	});
 
-	it('is unavailable, with its reason beside it, in a project without an ask lane', () => {
+	it('is unavailable, with its reason on its card, in a project without an ask lane', () => {
 		mount('wiki');
-		const button = screen.getByRole<HTMLButtonElement>('button', { name: /^Plan$/ });
-		expect(button.disabled).toBe(true);
-		// The idea is blank too: the chat lane, checked first, is the reason shown.
-		expect(screen.getByText('wiki has no chat lane: Plan needs one.')).toBeTruthy();
+		const plan = screen.getByRole<HTMLInputElement>('radio', { name: 'Plan', description: 'wiki has no chat lane: Plan needs one.' });
+		expect(plan.disabled).toBe(true);
+		expect(plan.checked).toBe(false);
+		expect(screen.getByRole<HTMLInputElement>('radio', { name: 'Draft' }).checked).toBe(true);
 		expect(screen.queryByText('Write the idea.')).toBeNull();
 	});
 });

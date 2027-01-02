@@ -14,10 +14,12 @@ import (
 // task, each limited and counted apart from their status's lane.
 
 // BlockedLaneStatuses are the statuses whose tasks SplitBlocked moves to
-// the blocked lane: those waiting on the owner or the scheduler, where an
-// open blocker holds the next step. A running task or one in review
-// stays in its status's lane, its work under way whatever blocks it.
-var BlockedLaneStatuses = []TaskStatus{StatusBacklog, StatusQueued, StatusWaitingOnYou}
+// the blocked lane (the board's "starts after blockers"): a queued task,
+// whose start waits for its blockers and then runs by itself. A backlog
+// or waiting-on-you task stays in its status's lane whatever blocks it,
+// as only the owner's start moves it on; a running task or one in review
+// stays there too, its work under way.
+var BlockedLaneStatuses = []TaskStatus{StatusQueued}
 
 // Blocked reports whether q's SplitBlocked puts v in the blocked lane:
 // a task of BlockedLaneStatuses with an open blocker or snoozed until its

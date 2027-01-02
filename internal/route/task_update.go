@@ -54,8 +54,7 @@ var startedStatuses = []string{StatusRunning, StatusReview, StatusReadyToMerge, 
 
 // startBlocker is why a fresh task cannot start the implementation run
 // it waits to start (its row queued: waitingStart), from its
-// labels and agent (taskspawners.yaml's filters), never from the
-// in-progress label.
+// labels and agent, never from the in-progress label.
 func (r Router) startBlocker(t event.Task) *blocked {
 	p := r.Config.Policy
 	switch {
@@ -112,15 +111,14 @@ func (r Router) unconfiguredDone(ev event.Event, st State) Decision {
 	return dec
 }
 
-// agentStart decides a task's implementation run
-// (taskspawners.yaml): the start a task waits to make for its blockers,
-// decided again on each update (waitingStart); a start command decides
-// every other start (cmdStart). A task waiting for no start is told its
-// last blocker is done instead (blockerDone). Eligible from the task row's status and
-// the fresh task, and waiting while a task blocking it is open; a
-// dispatched run is announced once submitted. An ops task's waiting
-// start is the owner's (cmdStart refuses any other), so it runs its
-// target's run like any other.
+// agentStart decides a task's implementation run: the start a task waits to
+// make for its blockers, decided again on each update (waitingStart); a
+// start command decides every other start (cmdStart). A task waiting for no
+// start is told its last blocker is done instead (blockerDone). Eligible
+// from the task row's status and the fresh task, and waiting while a task
+// blocking it is open; a dispatched run is announced once submitted. An ops
+// task's waiting start is the owner's (cmdStart refuses any other), so it
+// runs its target's run like any other.
 func (r Router) agentStart(proj profile.Project, ev event.Event, fresh event.Task, have *AgentSubtasks, led Ledger, status string) FamilyDecision {
 	family, mode, refused := r.startMode(proj, fresh)
 	fd := r.family(family, proj.Name)

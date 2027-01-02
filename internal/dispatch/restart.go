@@ -11,21 +11,21 @@ import (
 	"github.com/sperano/gordon/internal/tasklabel"
 )
 
-// A restart's annotations (limit_reaper.RESTARTS, RESTART_OF): its number
-// in the chain, and the Task it restarts, which the review supersede reads
-// (a restart supersedes nothing).
+// A restart's annotations: its number in the chain, and the Task it
+// restarts, which the review supersede reads (a restart supersedes
+// nothing).
 const (
 	RestartsAnnotation  = "kelos.spe.quebec/limit-restarts"
 	RestartOfAnnotation = "kelos.spe.quebec/limit-restart-of"
 )
 
 // copiedAnnotations are the annotation prefixes a restart keeps: the
-// spawners' correlation annotations (limit_reaper.CORRELATION_PREFIX)
-// and Gordon's generation and configuration markers; the restart marks
-// of the stopped Task are replaced.
+// correlation annotations (tasklabel.Prefix) and Gordon's generation and
+// configuration markers; the restart marks of the stopped Task are
+// replaced.
 var copiedAnnotations = []string{tasklabel.Prefix, "gordon.spe.quebec/"}
 
-// RestartTask is limit_reaper.restart_body: the stopped Task's spec and
+// RestartTask is the Task of a restart: the stopped Task's spec and
 // labels under the restart's name, its correlation and Gordon
 // annotations, and the restart's own marks. The spec is the stopped
 // Task's, unchanged: the same prompt, branch, agent, model and effort;

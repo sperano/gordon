@@ -6,8 +6,9 @@ import (
 	"github.com/sperano/gordon/internal/restart"
 )
 
-// Restart is the limit restart pass's configuration (limit_reaper.py's
-// MAX_RESTARTS, RESET_GRACE_SECONDS, FALLBACK_DELAY_SECONDS).
+// Restart is the limit restart pass's configuration: the restarts of a
+// chain, the grace after a limit's reset and the delay when a stop names
+// no reset.
 type Restart struct {
 	// Max bounds the restarts of one chain.
 	Max int

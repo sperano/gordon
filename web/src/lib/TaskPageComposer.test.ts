@@ -123,6 +123,34 @@ describe('TaskPage composer by stage', () => {
 		expect(loadSide.mock.calls.length).toBe(reads + 1);
 	});
 
+	it('sends Chat, not Revise, on Ctrl+Enter while Revise is offered on a plan proposed', async () => {
+		const { commands } = setup(planProposed());
+		await settle();
+		expect(labels()).toEqual(['Note', 'Chat', 'Revise']);
+		const button = (name: string) => within(screen.getByRole('group', { name: 'Send' })).getByRole('button', { name });
+		expect(button('Chat').getAttribute('aria-keyshortcuts')).toBe('Control+Enter Meta+Enter');
+		expect(button('Revise').getAttribute('aria-keyshortcuts')).toBe('Control+Shift+Enter Meta+Shift+Enter');
+		await ctrlEnter('why two tasks?');
+		expect(commands.sendMessage).toHaveBeenCalledWith('1', 'k1', 'ASK', 'why two tasks?');
+		expect(commands.planNow).not.toHaveBeenCalled();
+		expect(labels()).toEqual(['Note', 'Chat', 'Revise']);
+		await ctrlShiftEnter('split it in two');
+		expect(commands.planNow).toHaveBeenCalledWith('1', 'k2', 'split it in two');
+		expect(commands.sendMessage).toHaveBeenCalledTimes(1);
+	});
+
+	it('sends Chat on Ctrl+Enter and Revise on Ctrl+Shift+Enter on a started task with a plan proposed', async () => {
+		const { commands } = setup(planProposed({ messageModes: ['ASK', 'DO', 'NOTE'] }));
+		await settle();
+		expect(labels()).toEqual(['Note', 'Chat', 'Revise']);
+		await ctrlEnter('why two tasks?');
+		expect(commands.sendMessage).toHaveBeenCalledWith('1', 'k1', 'ASK', 'why two tasks?');
+		expect(commands.planNow).not.toHaveBeenCalled();
+		await ctrlShiftEnter('split it in two');
+		expect(commands.planNow).toHaveBeenCalledWith('1', 'k2', 'split it in two');
+		expect(commands.sendMessage).toHaveBeenCalledTimes(1);
+	});
+
 	it('offers no second Revise while the first one waits for the worker', async () => {
 		const { commands } = setup(planProposed());
 		await settle();

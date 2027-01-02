@@ -12,8 +12,8 @@ import (
 	"github.com/sperano/gordon/internal/run"
 )
 
-// Review-round cap reasons (cap_review_rounds.py), decided before the
-// submission instead of in the pod's init container.
+// Review-round cap reasons, decided before the submission, so a capped
+// request starts no pod.
 const (
 	ReasonRoundCap       = "review-round-cap"
 	ReasonSuggestionsCap = "suggestions-round-cap"
@@ -26,7 +26,7 @@ const (
 )
 
 // reviewKind matches the request kind of a review follow-up's name: the
-// legacy webhook's r and poller's p, and run.ReviewKindCode.
+// older run names' r and p, and run.ReviewKindCode.
 const reviewKind = `(?:[rp]|` + run.ReviewKindCode + `)`
 
 // followUpRun matches a PR follow-up name up to its pull request number,
@@ -37,11 +37,12 @@ func followUpRun(workspace string) string {
 	return `(?:pr-followup-` + workspace + `|(?:` + run.TaskLeadPattern + `|notask|pr)-` + workspace + `-followup)`
 }
 
-// reviewRunName is cap_review_rounds.REVIEW_TASK_NAME: a review follow-up
-// run, restarts included.
+// reviewRunName matches a review follow-up run's name, restarts
+// included.
 var reviewRunName = regexp.MustCompile(`^` + followUpRun(`.+`) + `-(\d+)-` + reviewKind + `(\d+)(?:-retry\d+)?$`)
 
-// startedRun is cap_review_rounds.START_COMMENT_TASK for one pull request.
+// startedRun matches the review follow-up a start notice names, for one
+// pull request.
 func startedRun(number int) *regexp.Regexp {
 	return regexp.MustCompile("`" + followUpRun("[^`]+") + "-" + strconv.Itoa(number) + "-" + reviewKind + "(\\d+)(?:-retry\\d+)?`")
 }
@@ -52,22 +53,22 @@ func (r Router) capsOn() bool {
 	return p.MaxRoundsPerPR > 0 || r.suggestionsLimit() > 0
 }
 
-// suggestionsLimit is cap_review_rounds.suggestions_max_from.
+// suggestionsLimit is the pushes whose suggestions-only reviews may start
+// an agent (0: no cap).
 func (r Router) suggestionsLimit() int {
 	return r.Config.Policy.SuggestionsMaxRounds
 }
 
 // roundCap stops a review bot's request once the pull request has taken
-// its rounds (cap_review_rounds.check): a round is a bot review whose
-// follow-up ran, named by a start notice from a pull-request author or by
-// a run in the ledger (submitted, not announced yet), or a head a CI fix
-// (ciRounds) or a thread fix (threadRounds) ran on. It reports whether
-// the request is capped, the family then carrying the cap's write: the
-// notice, once per pull request. The suggestions cap is the pull
-// request's own: it never touches the linked task's fix-suggestions flag,
-// the owner's preference, so the task's other pull requests keep theirs.
-// Nothing is drafted for a capped request, so there is no draft to
-// release.
+// its rounds: a round is a bot review whose follow-up ran, named by a start
+// notice from a pull-request author or by a run in the ledger (submitted,
+// not announced yet), or a head a CI fix (ciRounds) or a thread fix
+// (threadRounds) ran on. It reports whether the request is capped, the
+// family then carrying the cap's write: the notice, once per pull request.
+// The suggestions cap is the pull request's own: it never touches the
+// linked task's fix-suggestions flag, the owner's preference, so the task's
+// other pull requests keep theirs. Nothing is drafted for a capped request,
+// so there is no draft to release.
 func (r Router) roundCap(fd *FamilyDecision, ev event.Event, h *PRHistory, led Ledger, proj profile.Project) bool {
 	p, gh := r.Config.Policy, ev.GitHub
 	bots := r.botPatterns()
@@ -111,7 +112,7 @@ func (r Router) roundCap(fd *FamilyDecision, ev event.Event, h *PRHistory, led L
 }
 
 // head is the push a review reviewed; a review without one is a cycle of
-// its own (cap_review_rounds.suggestions_cycles).
+// its own.
 func head(rv event.Review) string {
 	if rv.CommitID != "" {
 		return rv.CommitID
@@ -168,7 +169,7 @@ func (r Router) botPatterns() map[string]botPattern {
 	return out
 }
 
-// suggestionsOnly is cap_review_rounds.is_suggestions: the bot's
+// suggestionsOnly reports a review that only suggests: the bot's
 // suggestions pattern matches and its findings pattern does not.
 func suggestionsOnly(rv event.Review, bp botPattern) bool {
 	return bp.suggestions != nil && bp.findings != nil &&

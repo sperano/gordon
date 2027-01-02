@@ -26,18 +26,17 @@ type Deleter interface {
 }
 
 // Canceller stops a task's implementation, discuss and plan runs
-// (action.CancelRun, drag_cancel.py), and the pull-request runs the
-// action names (a follow-up, review or conflict run the task leads),
-// whose Tasks it reads by name once the lock below is released. Holding the admission lock, so no
-// submission is between its check and its create, it finishes Gordon's
-// runs (a queued submission is never created) and deletes every live
-// agent Task of the task, the limit reaper's restarts and a legacy
-// spawner's included: Tasks labelled with the task and no role, named
-// grdn-<Gordon id>-<project>-(impl|ops|aws-apply|ansible-apply|discuss|plan)-<...>
-// (the label, which carries the Gordon id, ties it to the task), or as
-// runs that already exist were: task-<Gordon id>-<project>-(...)-<...>,
-// or a restart of a run stored without a Gordon id:
-// notask-<task>-<project>-(...)-<...>.
+// (action.CancelRun), and the pull-request runs the action names (a
+// follow-up, review or conflict run the task leads), whose Tasks it reads
+// by name once the lock below is released. Holding the admission lock, so
+// no submission is between its check and its create, it finishes Gordon's
+// runs (a queued submission is never created) and deletes every live agent
+// Task of the task, limit restarts and other submitters' Tasks included:
+// Tasks labelled with the task and no role, named grdn-<Gordon
+// id>-<project>-(impl|ops|aws-apply|ansible-apply|discuss|plan)-<...> (the
+// label, which carries the Gordon id, ties it to the task), or as runs that
+// already exist were: task-<Gordon id>-<project>-(...)-<...>, or a restart
+// of a run stored without a Gordon id: notask-<task>-<project>-(...)-<...>.
 type Canceller struct {
 	Store CancelStore
 	Kelos Deleter

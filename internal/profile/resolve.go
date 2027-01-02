@@ -143,9 +143,8 @@ func (c Config) agent(r Request) (Resolved, error) {
 
 // pickProfile returns the mode's profile: the override when the project
 // allows it, else the default. Follow-ups default to the implementation
-// profile and reviews to the review profile, as legacy does.
-// An ops target's run takes its target's profile and nothing else; no other
-// mode may.
+// profile and reviews to the review profile. An ops target's run takes its
+// target's profile and nothing else; no other mode may.
 func (c Config) pickProfile(p Project, r Request) (string, Profile, error) {
 	name := c.defaultProfile(p, r.Mode)
 	_, opsMode := c.OpsMode(r.Mode)

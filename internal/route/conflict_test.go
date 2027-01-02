@@ -51,7 +51,7 @@ func conflictState(pr *event.PullRequest, agent string) route.State {
 }
 
 func TestEpisodeIsTheLegacyID(t *testing.T) {
-	// reconcile_conflicts.conflict_payload's id for these inputs.
+	// The episode id for these inputs, pinned.
 	got := route.Episode("sperano/gordon", "gordon", "claude-opus", 7, "89abcdef0123456789abcdef", "0123456789abcdef")
 	if got != "1309fa22-7-89abcdef-01234567" {
 		t.Errorf("Episode = %q", got)
@@ -166,8 +166,8 @@ func TestConflictRunDeduplicates(t *testing.T) {
 	if len(dup.Actions) != 0 {
 		t.Errorf("duplicate actions %v, want none: no second conflict-started notice", keys(dup.Actions))
 	}
-	// Gone and finished: the conflict that lasts runs again, as legacy's
-	// name was free again after its TTL.
+	// Gone and finished: the conflict that lasts runs again, its name
+	// free again.
 	led.Runs[0].Exists = false
 	expectFamily(t, family(t, r.DecideAuthenticated(conflictEvent(t, "vigie", false), st, led)), run.PRConflict, route.Dispatch, "")
 }

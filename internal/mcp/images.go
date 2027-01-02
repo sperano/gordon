@@ -113,7 +113,7 @@ func (s *Server) attachImage(ctx context.Context, own int64, raw json.RawMessage
 	case errors.Is(serr, store.ErrUploadArchived):
 		return nil, fail(ResultRefused, "task %d is archived: it takes no image", t.ID)
 	case errors.Is(serr, store.ErrUploadTask):
-		return nil, fail(ResultNotFound, "your task has no Gordon row yet: the task sync adds it within minutes")
+		return nil, fail(ResultNotFound, errNoOwnRow)
 	case errors.Is(serr, store.ErrBadUpload):
 		return nil, fail(ResultInvalid, "%s", serr.Error())
 	case serr != nil:

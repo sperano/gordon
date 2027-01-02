@@ -204,11 +204,12 @@ type Board struct {
 	// blocked one is, not in blocked. Once the Session answers, the task is
 	// back in its status's column (or in needsApproval, its plan ready).
 	PlanningLane *BoardLane `json:"planningLane"`
-	// The Backlog, Queued and Waiting on you tasks waiting on another task:
-	// an open task blocks them (openBlockers) or they are snoozed until no
-	// open task does (snoozedUntilUnblocked). A task of needsApproval or of
-	// planningLane is not in it. A Queued one starts once its blockers settle; the others still
-	// wait for the owner's go.
+	// The Queued tasks waiting on another task, which start by themselves
+	// once it is done: an open task blocks them (openBlockers) or they are
+	// snoozed until no open task does (snoozedUntilUnblocked). A task of
+	// needsApproval or of planningLane is not in it. A Backlog or Waiting on
+	// you task stays in its status's column whatever blocks it: only the
+	// owner's start moves it on.
 	Blocked *BoardLane `json:"blocked"`
 	// The parent of each task of the columns, needsApproval, planningLane and blocked that has one (the lowest id when it has several), ordered by task id.
 	Parents []BoardParent `json:"parents"`
@@ -216,11 +217,11 @@ type Board struct {
 	// planningLane and blocked, what the board's cards and the list's rows link: an entry per
 	// task with any, ordered by task id, each task's highest number first.
 	PullRequests []TaskPullRequests `json:"pullRequests"`
-	// The open blocker of each task of the Queued column and of blocked that
-	// has one (the lowest id when it has several), ordered by task id: the
-	// kanban board's exact wait reason, the only one Gordon records (a
-	// capacity hold is never written to the task row, so a Queued task with
-	// none here waits for an execution slot, not a prerequisite).
+	// The open blocker of each task of the columns and of blocked that has
+	// one (the lowest id when it has several), ordered by task id: the kanban
+	// board's exact wait reason, the only one Gordon records (a capacity hold
+	// is never written to the task row, so a Queued task with none here waits
+	// for an execution slot, not a prerequisite).
 	QueueBlockers []TaskBlocker `json:"queueBlockers"`
 	// The planning activity of each of the board's tasks that has one, ordered
 	// by task id: the kanban board's planning badge, never a claim that an
@@ -578,7 +579,7 @@ type NewTaskAgent struct {
 type NewTaskFields struct {
 	// The agent variant the task is assigned to.
 	Agent *string `json:"agent,omitempty"`
-	// ASK, DO, or OPS with an opsTarget (only in a project a target covers: NewTaskProject.opsTargets). AWS_APPLY and ANSIBLE_APPLY are refused: an ops task names its target instead. The new task form has no mode selector: it sends DO, or OPS once its Ops target names a target; ASK comes from the quick-add line's *chat.
+	// ASK, DO, or OPS with an opsTarget (only in a project a target covers: NewTaskProject.opsTargets). AWS_APPLY and ANSIBLE_APPLY are refused: an ops task names its target instead. The new task form sends DO, or OPS once its run settings' Kind names an ops target; ASK comes from the quick-add line's *chat.
 	Mode   *TaskMode `json:"mode,omitempty"`
 	Effort *string   `json:"effort,omitempty"`
 	// The name of a configured cores choice; null leaves the default choice to select.
@@ -593,7 +594,7 @@ type NewTaskFields struct {
 	AutoMerge *bool `json:"autoMerge,omitempty"`
 	// Up to 16 relations of the new task to existing ones, each task once.
 	Relations []NewTaskRelation `json:"relations,omitempty"`
-	// The new task form's Dispatch button (and the quick-add line's
+	// The new task form's Run start (and the quick-add line's
 	// Shift+Enter): once the task is created, send it its first message. In ASK mode the
 	// description (the title without one) goes to the project's ask lane; in
 	// DO mode the task is started, and its run reads the description. False
@@ -609,7 +610,7 @@ type NewTaskFields struct {
 	// the title. Refused with send, with a mode other than DO, and in a
 	// project without an ask lane.
 	AskFirst *bool `json:"askFirst,omitempty"`
-	// Plan (the new task form's Plan button, the quick-add line's
+	// Plan (the new task form's Plan start, the quick-add line's
 	// Ctrl+Enter): the owner's free text becomes a DO task saved in the backlog,
 	// whose project Session is asked for its plan (see Task.planning): it
 	// proposes a plan revision for the owner to review, and starts nothing.
@@ -1055,10 +1056,12 @@ type Run struct {
 	// The Kelos phase once observed (Succeeded, Failed, ...); null before.
 	Phase *string `json:"phase,omitempty"`
 	// Whether its family is one a restart command submits again: a run of a model working on the task or on its pull request.
-	Restartable bool      `json:"restartable"`
-	Generation  int       `json:"generation"`
-	CreatedAt   time.Time `json:"createdAt"`
-	UpdatedAt   time.Time `json:"updatedAt"`
+	Restartable bool `json:"restartable"`
+	// Whether it is a moved run: finished, and submitted in a project other than its task's current one (the run of an agent that moved its misfiled task). A moved run of the task's work does not count as its work: the task reads as a draft and can be planned (Go's route.workRuns).
+	Moved      bool      `json:"moved"`
+	Generation int       `json:"generation"`
+	CreatedAt  time.Time `json:"createdAt"`
+	UpdatedAt  time.Time `json:"updatedAt"`
 	// How its current generation ended; null before the observer saw it finish (or when its Task was gone first).
 	End *RunEnd `json:"end,omitempty"`
 	// The name of its live (pending, running or unknown) pod while it is not finished; null without one, or when Gordon reads no pods or the read failed.
@@ -1217,7 +1220,7 @@ type Tag struct {
 	Tasks int `json:"tasks"`
 }
 
-// The open task blocking a board task (Queued, or of the blocked lane).
+// The open task blocking a board task.
 type TaskBlocker struct {
 	Task    ID           `json:"task"`
 	Blocker *TaskSummary `json:"blocker"`

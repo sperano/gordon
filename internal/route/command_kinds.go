@@ -39,7 +39,7 @@ func (r Router) cmdStart(fd *FamilyDecision, proj profile.Project, t event.Task,
 		refuse(fd, ReasonTaskDone)
 	case st.AgentSubtasks.Unapproved():
 		refuse(fd, ReasonProposalNotApproved)
-	case slices.Contains(startedStatuses, led.TaskStatus(t.ID)) && !planningHeldStart(t, st, led):
+	case slices.Contains(startedStatuses, led.TaskStatus(t.ID)) && !planningHeldStart(t, proj.Name, st, led):
 		refuse(fd, ReasonInProgress)
 	case p.NoAgentLabel != "" && t.HasLabel(p.NoAgentLabel):
 		refuse(fd, ReasonNoAgentLabel)
@@ -359,8 +359,8 @@ func closesCycle(t event.Task, rel event.CommandRelation, st State) bool {
 		st.RelationCycle != nil && *st.RelationCycle
 }
 
-// RelationValue is a set-relation action's value: the legacy relation
-// kind and the other task, "<kind>:<other>".
+// RelationValue is a set-relation action's value: the relation kind and the
+// other task, "<kind>:<other>".
 func RelationValue(kind string, other int64) string {
 	return kind + ":" + strconv.FormatInt(other, 10)
 }

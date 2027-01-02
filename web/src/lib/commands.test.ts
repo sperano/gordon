@@ -20,6 +20,8 @@ import {
 	moveTargets,
 	pageCommands,
 	planningHeldStart,
+	onlyMovedRuns,
+	workRun,
 	PLAN_NOW_COMMAND,
 	planNowRecorded,
 	resourcesChangeable,
@@ -537,6 +539,22 @@ describe('pageCommands', () => {
 	});
 });
 
+describe('workRun and onlyMovedRuns', () => {
+	it('counts a run of the task work unless it is a moved run', () => {
+		expect(workRun({ family: 'task-implement' })).toBe(true);
+		expect(workRun({ family: 'task-implement', moved: false })).toBe(true);
+		expect(workRun({ family: 'task-implement', moved: true })).toBe(false);
+		expect(workRun({ family: 'task-plan' })).toBe(false);
+	});
+
+	it('reads a task whose work runs are all moved runs, and at least one', () => {
+		expect(onlyMovedRuns([{ family: 'task-implement', moved: true }, { family: 'task-plan' }])).toBe(true);
+		expect(onlyMovedRuns([{ family: 'task-implement', moved: true }, { family: 'task-followup' }])).toBe(false);
+		expect(onlyMovedRuns([{ family: 'task-plan', moved: true }])).toBe(false);
+		expect(onlyMovedRuns([])).toBe(false);
+	});
+});
+
 describe('planningHeldStart', () => {
 	const run = (family: string) => ({ family });
 
@@ -556,6 +574,15 @@ describe('planningHeldStart', () => {
 
 	it.each(['task-implement', 'task-followup', 'task-wake', 'alert-triage'])('holds none once a %s run is recorded', (family) => {
 		expect(planningHeldStart('WAITING_ON_YOU', { state: 'PLAN_READY' }, [run(family)])).toBe(false);
+	});
+
+	it('holds a start when the only run of its work is a moved run', () => {
+		expect(planningHeldStart('WAITING_ON_YOU', { state: 'PLAN_READY' }, [{ family: 'task-implement', moved: true }])).toBe(true);
+	});
+
+	it('holds none when a moved run sits beside a run in the current project', () => {
+		const runs = [{ family: 'task-implement', moved: true }, { family: 'task-implement' }];
+		expect(planningHeldStart('WAITING_ON_YOU', { state: 'PLAN_READY' }, runs)).toBe(false);
 	});
 
 	it.each<TaskStatus>(['BACKLOG', 'QUEUED', 'RUNNING', 'REVIEW', 'READY_TO_MERGE', 'DONE'])('holds none in %s', (status) => {

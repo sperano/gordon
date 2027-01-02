@@ -18,7 +18,7 @@ const TaskUpdateName = "task.updated"
 const dataDigestBytes = 16
 
 // ErrMalformed marks a delivery whose body is not a payload Gordon can
-// route (the legacy enricher's 400).
+// route (a 400).
 var ErrMalformed = errors.New("malformed delivery")
 
 // ErrUnsupported marks a well-formed delivery of an event type Gordon does

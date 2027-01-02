@@ -9,10 +9,7 @@ import (
 	"github.com/sperano/gordon/internal/event"
 )
 
-// readinessTexts are the exact readiness notice texts, first printed by
-// the scripts Gordon replaced (hollingsworth 24a3c11, helm/kelos/scripts:
-// reconcile_pr_ready.py, review_findings.py, missing_checks.py,
-// auto_merge.py and pr_ready_notify.py).
+// readinessTexts are the exact readiness notice texts.
 func readinessTexts(t *testing.T) map[string]string {
 	t.Helper()
 	b, err := os.ReadFile("testdata/readiness_texts.json")

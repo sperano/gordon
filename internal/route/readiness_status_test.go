@@ -60,12 +60,6 @@ func TestReadinessStatusFollowsTheVerdict(t *testing.T) {
 				prKey: "4"}, Annotations: map[string]string{repositoryKey: repo}}}
 			return rd
 		}, route.ReasonAlreadyAnnounced, toReview},
-		{"announcement Task active", func() route.Readiness {
-			rd := readyState()
-			rd.Tasks = []route.KelosTask{{Name: "pr-open-vigie-4", Phase: "Running", Labels: map[string]string{
-				roleLabel: "pr-open", prKey: "4"}, Annotations: map[string]string{repositoryKey: repo}}}
-			return rd
-		}, route.ReasonAnnouncementActive, toReview},
 		{"draft", func() route.Readiness {
 			rd := readyState()
 			rd.PullRequest.Draft = true

@@ -21,7 +21,7 @@
 	import RunSettingsPanel from './RunSettingsPanel.svelte';
 	import StageStepper from './StageStepper.svelte';
 	import TaskMenu from './TaskMenu.svelte';
-	import { liveTaskRun, stageOf, stageSteps, type Stage, type StageFacts } from './stage';
+	import { firstOpenBlocker, liveTaskRun, stageOf, taskRuns, stageSteps, type Stage, type StageFacts } from './stage';
 	import { composerVerb, reviseHint, revisable, type ComposerAction } from './composer';
 	import {
 		APPROVE_PLAN_SLOT,
@@ -76,6 +76,7 @@
 		MERGE_WHEN_GREEN,
 		pageCommands,
 		planningHeldStart,
+		onlyMovedRuns,
 		PLAN_NOW_SLOT,
 		PLAN_NOW_COMMAND,
 		ROW_COMMANDS,
@@ -296,7 +297,8 @@
 			? planNowOffered(page.task, page.side.planning, {
 					askLane: true,
 					planApproved: page.side.planApproval !== null,
-					hasRuns: page.side.runs.length > 0
+					hasRuns: taskRuns(page.side.runs).length > 0,
+					onlyMovedRuns: onlyMovedRuns(page.side.runs)
 				})
 			: false
 	);
@@ -454,7 +456,8 @@
 					plan: page.side.plan,
 					approval: page.side.planApproval,
 					runs: page.side.runs,
-					pullRequests: page.side.pullRequests.length
+					pullRequests: page.side.pullRequests.length,
+					waitingFor: firstOpenBlocker(page.side.relations.blockedBy)?.title
 				}
 			: undefined
 	);
@@ -492,7 +495,8 @@
 					askLane: planOptions ? askFirstOffered(planProject) : undefined,
 					pullRequests: page.side.pullRequests,
 					live: liveRun,
-					sent: startRecorded(sentCommands) || planNowRecorded(sentCommands)
+					sent: startRecorded(sentCommands) || planNowRecorded(sentCommands),
+					openBlockers: page.task.openBlockers ?? 0
 				})
 			: { main: [], more: [] }
 	);

@@ -212,8 +212,8 @@ func credentials(p profile.Resolved) *kelos.Credentials {
 }
 
 // metadata is the Task's name, namespace, labels and annotations: the
-// family's, rendered (an empty value stays, as a spawner's), then
-// Gordon's reserved keys.
+// family's, rendered (an empty value stays), then Gordon's reserved
+// keys.
 func (b Builder) metadata(in Input, fam Family, prof profile.Resolved, d Data) (kelos.Metadata, error) {
 	m := kelos.Metadata{Name: in.Run.Name, Namespace: b.Config.Namespace, Labels: map[string]string{},
 		Annotations: map[string]string{}}

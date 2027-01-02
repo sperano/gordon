@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { PlanningState } from './planning';
 import {
 	elapsedLabel,
+	firstOpenBlocker,
 	liveTaskRun,
 	stageOf,
 	stageSteps,
@@ -17,6 +18,7 @@ const NOW = Date.parse('2027-01-02T10:12:00Z');
 const FINISHED = { family: 'task-implement', state: 'finished', createdAt: '2027-01-02T08:00:00Z' };
 const LIVE = { family: 'task-implement', state: 'running', createdAt: '2027-01-02T10:00:00Z' };
 const FOLLOWUP_LIVE = { family: 'task-followup', state: 'running', createdAt: '2027-01-02T09:00:00Z' };
+const MOVED = { family: 'task-implement', state: 'finished', createdAt: '2027-01-02T07:00:00Z', moved: true };
 const PLAN_RUN = { family: 'task-plan', state: 'running', createdAt: '2027-01-02T09:00:00Z' };
 const PLAN = { revision: 2, shape: 'TASK' as const, keptAt: null };
 const CHILDREN = { revision: 1, shape: 'CHILDREN' as const, keptAt: null };
@@ -83,6 +85,9 @@ describe('stageOf', () => {
 		['a kept request without a plan', { planning: planning('SUPERSEDED', 'kept') }, 'DRAFT'],
 		['a finished run', { runs: [FINISHED] }, 'RUN'],
 		['a live run', { runs: [LIVE] }, 'RUN'],
+		['only a moved run', { runs: [MOVED] }, 'DRAFT'],
+		['a moved run and a run in its project', { runs: [FINISHED, MOVED] }, 'RUN'],
+		['a moved run and a planning state', { runs: [MOVED], planning: planning('PLAN_READY') }, 'PLAN'],
 		['a run and a planning state', { runs: [FINISHED], planning: planning('PLAN_READY') }, 'RUN'],
 		['a run and a kept plan', { runs: [FINISHED], planning: planning('SUPERSEDED', 'kept'), plan: PLAN }, 'RUN'],
 		['an approved children plan', { plan: CHILDREN, approval: APPROVED_1 }, 'RUN'],
@@ -99,7 +104,7 @@ describe('stageOf', () => {
 
 describe('taskRuns and liveTaskRun', () => {
 	it('keeps only the runs of the task work, and finds the latest live one', () => {
-		expect(taskRuns([PLAN_RUN, LIVE, FINISHED])).toEqual([LIVE, FINISHED]);
+		expect(taskRuns([PLAN_RUN, LIVE, FINISHED, MOVED])).toEqual([LIVE, FINISHED]);
 		expect(liveTaskRun([PLAN_RUN, FINISHED])).toBeUndefined();
 		expect(liveTaskRun([PLAN_RUN, FOLLOWUP_LIVE, LIVE])).toBe(FOLLOWUP_LIVE);
 	});
@@ -178,6 +183,20 @@ describe('stageSteps', () => {
 		]);
 	});
 
+	it('says which open blocker a queued start waits for', () => {
+		expect(rows(facts({ status: 'QUEUED', waitingFor: 'Migrate first' }))[2]).toEqual([
+			'RUN',
+			'Run',
+			'current',
+			'starts when Migrate first is done',
+			'accent'
+		]);
+	});
+
+	it('names no blocker for a task that is not queued', () => {
+		expect(rows(facts({ status: 'BACKLOG', runs: [FINISHED], waitingFor: 'Migrate first' }))[2][3]).toBe('');
+	});
+
 	it('names an ended run by its count, in the accent', () => {
 		const run = stageSteps(facts({ status: 'WAITING_ON_YOU', runs: [FINISHED, FINISHED] }), NOW)[2];
 		expect([run.label, run.state, run.detail, run.tone]).toEqual(['Run 2', 'current', '', 'accent']);
@@ -224,6 +243,23 @@ describe('stageSteps', () => {
 		const steps = stageSteps(facts({ status: 'REVIEW', runs: [FINISHED], pullRequests: 1 }), NOW);
 		expect(steps.map((s) => s.state)).toEqual(['done', 'skipped', 'done', 'current', 'upcoming']);
 		expect(steps[3].tone).toBe('accent');
+	});
+});
+
+describe('firstOpenBlocker', () => {
+	const task = (id: string, status: TaskStatus) => ({ id, project: 'gordon', title: `T${id}`, status });
+
+	it('is the open blocker with the lowest id, a settled one skipped', () => {
+		expect(firstOpenBlocker([task('12', 'RUNNING'), task('3', 'DONE'), task('9', 'BACKLOG'), task('2', 'WONT_DO')])?.id).toBe('9');
+	});
+
+	it('compares ids as numbers, not text', () => {
+		expect(firstOpenBlocker([task('10', 'QUEUED'), task('9', 'QUEUED')])?.id).toBe('9');
+	});
+
+	it('is undefined when every blocker is settled, or there is none', () => {
+		expect(firstOpenBlocker([task('3', 'DONE')])).toBeUndefined();
+		expect(firstOpenBlocker([])).toBeUndefined();
 	});
 });
 

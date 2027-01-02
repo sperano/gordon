@@ -8,7 +8,6 @@ import (
 	"time"
 
 	"github.com/sperano/gordon/internal/event"
-	"github.com/sperano/gordon/internal/notice"
 	"github.com/sperano/gordon/internal/store"
 )
 
@@ -27,7 +26,7 @@ func record(id int64, source store.TranscriptSource, kind store.TranscriptKind, 
 // with its key; GitHub's entries and Vikunja entries without a comment
 // key are left out.
 func TestCommentsReadTheThreadAsVikunjaListedIt(t *testing.T) {
-	legacyReply := notice.AgentReplyText("claude-opus", "hi")
+	legacyReply := "<!-- gordon:agent-reply agent=claude-opus --><p><strong>claude-opus</strong> (agent):</p>\n<p>hi</p>"
 	rs := []store.TranscriptRecord{
 		record(1, store.SourceImported, store.KindOwnerMessage, "eric", commentKeyPrefix+"11", "<p>go</p>"),
 		record(2, store.SourceImported, store.KindAgentReply, "claude-opus", commentKeyPrefix+"12", legacyReply),

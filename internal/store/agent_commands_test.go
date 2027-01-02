@@ -135,3 +135,23 @@ func TestAgentCommandsUnlimited(t *testing.T) {
 		t.Fatalf("stored %d commands, want %d", got, pastOldTaskLimit)
 	}
 }
+
+// TestFiledByAgentsOf: only a create-task's key whose command key is the
+// filer's own, through the tool, counts as filed by that task's agents.
+func TestFiledByAgentsOf(t *testing.T) {
+	filed := store.CreateKey(store.CreateTask, "3/"+store.AgentFiledTaskKey("create_task", 7, "r1"))
+	for key, want := range map[string]bool{
+		filed:                                 true,
+		"task:3/mcp-create_task-17-r1":        false,
+		"task:3/mcp-create_task-71-r1":        false,
+		"task:3/mcp-create_subtasks-7-r1":     false,
+		"subtask:3/mcp-create_task-7-r1":      false,
+		"task:mcp-create_task-7-r1":           false,
+		"task:3/command/mcp-create_task-7-r1": false,
+		"":                                    false,
+	} {
+		if got := store.FiledByAgentsOf(key, "create_task", 7); got != want {
+			t.Errorf("%q: %v, want %v", key, got, want)
+		}
+	}
+}

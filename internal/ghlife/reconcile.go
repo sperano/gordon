@@ -40,20 +40,18 @@ const (
 	ReconcileError = "error"
 )
 
-// Reconciler recovers the GitHub webhooks that never arrived
-// (poll_review_bot.py, reconcile_merge_close.py, and the owner's PR
-// requests, which legacy did not recover): every pass lists each
-// configured repository's open pull requests by a pull-request author,
-// and queues a synthetic delivery for each owner request (`/gordon` or
-// implicit) comment, inline comment or review, and each review bot's
-// latest review with a body, submitted in the window and not handled
-// yet; and for each such
-// pull request closed in the window from an agent branch, its closed
-// delivery. The router decides them as it decides webhooks, from the
-// fresh state and the ledger, so a request is never answered twice
-// (its request key is the webhook's) and a recovered close writes
-// nothing a webhook already wrote. Each recovery has a fixed delivery
-// key, so it is queued once.
+// Reconciler recovers the GitHub webhooks that never arrived (review bots'
+// reviews, closed pull requests and the owner's PR requests): every pass
+// lists each configured repository's open pull requests by a pull-request
+// author, and queues a synthetic delivery for each owner request (`/gordon`
+// or implicit) comment, inline comment or review, and each review bot's
+// latest review with a body, submitted in the window and not handled yet;
+// and for each such pull request closed in the window from an agent branch,
+// its closed delivery. The router decides them as it decides webhooks, from
+// the fresh state and the ledger, so a request is never answered twice (its
+// request key is the webhook's) and a recovered close writes nothing a
+// webhook already wrote. Each recovery has a fixed delivery key, so it is
+// queued once.
 type Reconciler struct {
 	GitHub PRLister
 	Inbox  Inbox
@@ -195,9 +193,9 @@ func (r *Reconciler) repository(ctx context.Context, repo string) (_ []store.Del
 
 // reviews are an open pull request's owner request reviews in the window
 // and each review bot's latest review with a body, if in the window
-// (poll_review_bot.py: a bot's thread replies are empty reviews, which
-// must not shadow its summary). A review whose inline read fails is
-// skipped with its error; the others are still returned.
+// (a bot's thread replies are empty reviews, which must not shadow its
+// summary). A review whose inline read fails is skipped with its error; the
+// others are still returned.
 func (r *Reconciler) reviews(ctx context.Context, pr upstream.ListedPR) ([]store.Delivery, error) {
 	reviews, err := r.GitHub.Reviews(ctx, pr.Repository, pr.Number)
 	if err != nil {
@@ -308,7 +306,7 @@ func (r *Reconciler) comments(ctx context.Context, repo string, open map[int]ups
 }
 
 // closed are the pull requests by a pull-request author from an agent
-// branch closed in the window (reconcile_merge_close.py).
+// branch closed in the window.
 func (r *Reconciler) closed(ctx context.Context, repo string) ([]store.Delivery, error) {
 	prs, err := r.GitHub.ClosedPullRequests(ctx, repo, r.now().Add(-r.Lookback))
 	if err != nil {

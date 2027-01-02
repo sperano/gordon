@@ -69,8 +69,6 @@ func (e *Executor) handler(k action.Kind) (handler, bool) {
 	switch k {
 	case action.React:
 		return handler{e.reactApplied, e.react}, true
-	case action.AddLabel:
-		return handler{retiredDraftLabel, nil}, true
 	case action.ConvertDraft:
 		return handler{e.draftApplied, e.convertDraft}, true
 	case action.MarkReady:
@@ -197,7 +195,7 @@ const prStateQuery = `query($owner: String!, $name: String!, $number: Int!) { re
 const prOpen = "OPEN"
 
 // prState is a pull request's draft flag, whether it is open, and its
-// labels (github_reactor.PULL_REQUEST_STATE).
+// labels.
 type prState struct {
 	ID     string
 	Draft  bool
@@ -235,15 +233,6 @@ func (e *Executor) state(ctx context.Context, t Target, perms map[string]string)
 	return st, nil
 }
 
-// retiredDraftLabel is an add-label on a pull request: only the draft
-// label of a follow-up, which Gordon no longer adds (the follow-up
-// converts its pull request to a draft directly). One queued by an
-// earlier release is done without a write, so the draft conversion
-// waiting for it still runs.
-func retiredDraftLabel(_ context.Context, a action.Action, t Target) (bool, error) {
-	return true, pullTarget(a, t)
-}
-
 func (e *Executor) unlabelApplied(ctx context.Context, a action.Action, t Target) (bool, error) {
 	if err := pullTarget(a, t); err != nil {
 		return false, err
@@ -252,8 +241,7 @@ func (e *Executor) unlabelApplied(ctx context.Context, a action.Action, t Target
 	return err == nil && !slices.Contains(st.Labels, a.Value), err
 }
 
-// removeLabel removes the label; one the PR lacks is no error
-// (cap_review_rounds.GitHub.remove_label).
+// removeLabel removes the label; one the PR lacks is no error.
 func (e *Executor) removeLabel(ctx context.Context, a action.Action, t Target) error {
 	p := path("repos", t.Owner, t.Name, "issues", fmt.Sprint(t.N), "labels", a.Value)
 	err := e.W.REST(ctx, t.Repo, githubapp.PullRequests, http.MethodDelete, p, nil, nil)

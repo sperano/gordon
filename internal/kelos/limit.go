@@ -16,9 +16,8 @@ const (
 	ResultResponse      = "response"
 )
 
-// limitResponse and resetTime are limit_reaper.LIMIT_RESPONSE and
-// RESET_TIME: Claude Code's "You've hit your ... limit" answer and its
-// "resets 9:50am (UTC)".
+// limitResponse and resetTime match Claude Code's "You've hit your ...
+// limit" answer and its "resets 9:50am (UTC)".
 var (
 	limitResponse = regexp.MustCompile(`(?i)hit your .*limit`)
 	resetTime     = regexp.MustCompile(`(?i)resets (\d{1,2})(?::(\d{2}))?\s*([ap]m)\s*\(UTC\)`)
@@ -51,9 +50,8 @@ func (t Task) result(key string) string {
 // LimitType is the limit that stopped the Task ("" when unknown).
 func (t Task) LimitType() string { return t.result(ResultLimitType) }
 
-// LimitStop reports a Task that failed on the agent's subscription limit
-// (limit_reaper.is_limit_stop): the agent image's limit outputs, or else
-// the agent's limit answer.
+// LimitStop reports a Task that failed on the agent's subscription limit:
+// the agent image's limit outputs, or else the agent's limit answer.
 func (t Task) LimitStop() bool {
 	if t.Phase() != PhaseFailed {
 		return false
@@ -67,11 +65,11 @@ func (t Task) LimitStop() bool {
 	return limitResponse.MatchString(t.Response())
 }
 
-// LimitReset is when the limit that stopped the Task resets
-// (limit_reaper.reset_time): the agent image's epoch, else the first
-// "resets <h>[:<mm>]<am|pm> (UTC)" after the completion, else fallback
-// after the completion. ok is false for a Task with no parsable
-// completion time and no epoch: nothing tells when to restart it.
+// LimitReset is when the limit that stopped the Task resets: the agent
+// image's epoch, else the first "resets <h>[:<mm>]<am|pm> (UTC)" after the
+// completion, else fallback after the completion. ok is false for a Task
+// with no parsable completion time and no epoch: nothing tells when to
+// restart it.
 func (t Task) LimitReset(fallback time.Duration) (time.Time, bool) {
 	if at := t.result(ResultLimitResetsAt); isDigits(at) {
 		if s, err := strconv.ParseInt(at, 10, 64); err == nil {
@@ -92,7 +90,8 @@ func (t Task) LimitReset(fallback time.Duration) (time.Time, bool) {
 	return done.Add(fallback), true
 }
 
-// resetFromText is limit_reaper.reset_from_text.
+// resetFromText is the first time after completed that the answer's
+// "resets ... (UTC)" names.
 func resetFromText(text string, completed time.Time) (time.Time, bool) {
 	m := resetTime.FindStringSubmatch(text)
 	if m == nil {
@@ -108,7 +107,7 @@ func resetFromText(text string, completed time.Time) (time.Time, bool) {
 		minute, _ = strconv.Atoi(m[2]) //nolint:errcheck // \d{2}
 	}
 	if minute >= minutesPerHour {
-		// Not a time (legacy's datetime.replace raised): the fallback.
+		// Not a time: the fallback.
 		return time.Time{}, false
 	}
 	reset := time.Date(completed.Year(), completed.Month(), completed.Day(), hour, minute, 0, 0, time.UTC)

@@ -82,9 +82,3 @@ func TestCompleteStatus(t *testing.T) {
 	d, _ = decideCmd(t, r, event.Command{Name: event.CommandComplete}, route.State{Task: done}, replay.Ledger{})
 	expectChange(t, d.StatusChange, nil)
 }
-
-func TestWordCommandComplete(t *testing.T) {
-	if got, ok := route.WordCommand("<p>/gordon complete</p>", "/gordon"); !ok || got != event.CommandComplete {
-		t.Fatalf("word command %q %v, want complete", got, ok)
-	}
-}

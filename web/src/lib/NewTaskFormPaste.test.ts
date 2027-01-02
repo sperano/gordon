@@ -2,7 +2,7 @@ import { act, fireEvent, render, screen } from '@testing-library/svelte';
 import { describe, expect, it, vi } from 'vitest';
 import NewTaskForm from './NewTaskForm.svelte';
 import { emptyDraft, SEARCH_DEBOUNCE_MS } from './newtask';
-import { fakeApi, keys, OPTIONS } from './newtask.fixture';
+import { createAt, fakeApi, keys, OPTIONS } from './newtask.fixture';
 import { ApiError } from './api';
 import type { UploadReceipt } from './uploads';
 
@@ -50,7 +50,7 @@ describe('NewTaskForm pasted screenshots', () => {
 		expect(description().value).toBe('See\n\n![image.png](/api/uploads/41)\n\n this');
 		await vi.waitFor(() => expect(previews()).toEqual(['image.png']));
 		expect(document.querySelector<HTMLImageElement>('.attachments img')?.src).toMatch(/^data:image\/png;base64,/);
-		await fireEvent.click(screen.getByRole('button', { name: 'Save for later' }));
+		await createAt('draft');
 		await settle();
 		expect(created[0].draft.description).toBe('See\n\n![image.png](/api/uploads/41)\n\n this');
 	});

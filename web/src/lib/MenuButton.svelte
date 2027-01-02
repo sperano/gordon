@@ -101,6 +101,9 @@
 		position: relative;
 		display: inline-block;
 	}
+	.menu-button > button {
+		white-space: nowrap;
+	}
 	.menu {
 		position: absolute;
 		right: 0;

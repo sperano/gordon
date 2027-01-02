@@ -273,7 +273,7 @@ func (r *taskResolver) Builds(ctx context.Context, obj *Task) ([]Build, error) {
 
 // Runs is the resolver for the runs field.
 func (r *taskResolver) Runs(ctx context.Context, obj *Task) ([]Run, error) {
-	return r.runs(ctx, int64(obj.ID))
+	return r.runs(ctx, int64(obj.ID), obj.Project)
 }
 
 // Transcript is the resolver for the transcript field.

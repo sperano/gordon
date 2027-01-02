@@ -7,10 +7,8 @@ import (
 	"strings"
 )
 
-// Gordon Cole's voice: the legacy scripts' exact lines
-// (wait_for_blockers.py, drag_cancel.py, subtask_chain.py,
-// report_failures.py, pr_open.py, merge_close.py), so the owner, vigie and sillage
-// read the same notices whoever posts them.
+// Gordon Cole's voice. The lines are a compatibility API: the owner,
+// vigie and sillage read them, so they stay byte-exact.
 var (
 	TaskStartedLines = []string{
 		"THIS ONE HAS THE STUFF!",
