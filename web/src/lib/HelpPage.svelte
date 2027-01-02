@@ -73,8 +73,10 @@
 	</p>
 	<ul>
 		<li>
-			<strong>Dispatch</strong>: the task page's or the drawer's Dispatch button, or a saved idea's Dispatch
-			button on its card (sends at once: there is no plan to miss). Dragging a card into the
+			<strong>Dispatch</strong>: the drawer's Dispatch button, or a saved idea's Dispatch button on its card
+			(sends at once: there is no plan to miss); on the task page, the stage stepper's <strong>Skip to Run ▸</strong>,
+			which shows the run settings (kind, agent, effort, cores, memory, account, Local, Auto merge) to confirm with
+			<strong>Start</strong>. Dragging a card into the
 			<em>running</em> lane opens its drawer on its resolved settings instead of starting it at once, so a plan
 			ready for review is never approved sight unseen by a drag. In the new-task form, <kbd>Ctrl</kbd>+<kbd>Enter</kbd>
 			is Plan, which has the project's session weigh the idea without starting anything; <kbd>Enter</kbd> only
@@ -86,9 +88,10 @@
 		<li>
 			<strong>Plan</strong>: a saved idea (a do task in the backlog, not archived, deleted or awaiting approval,
 			never planned or with its last planning request cancelled, no plan approved and no run recorded) offers it
-			beside Dispatch on its board card and beside Dispatch in its task page's command row, when its project has an
+			beside Dispatch on its board card and as <strong>Plan this task</strong> in its task page's stage stepper
+			(disabled there, with its reason, for an ops task or a project without an ask session), when its project has an
 			ask session; it asks that session for a plan without starting anything. Plan goes once a plan is requested or a start is;
-			while the request is under way the board card offers neither, but the task page keeps Dispatch until a start is
+			while the request is under way the board card offers neither, but the task page keeps Skip to Run until a start is
 			requested, its plan answered or not (a start then supersedes the request).
 		</li>
 		<li>

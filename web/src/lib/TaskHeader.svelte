@@ -16,6 +16,7 @@
 	import TagChip from './TagChip.svelte';
 	import TagEditor from './TagEditor.svelte';
 	import TaskTitle from './TaskTitle.svelte';
+	import type { Snippet } from 'svelte';
 	import type { TitleApi, TitleState } from './title';
 	import type { TagsApi, TagsState } from './tags';
 	import { snoozable, snoozeLabel, type SnoozeApi, type SnoozeState } from './snooze';
@@ -47,7 +48,10 @@
 		ontags = () => {},
 		title,
 		ontitle = () => {},
-		now = Date.now()
+		now = Date.now(),
+		relating = $bindable(false),
+		menu,
+		stage
 	}: {
 		task: TaskSummary;
 		relations: Relations;
@@ -76,6 +80,12 @@
 		ontitle?: (state: TitleState) => void;
 		/** The page's clock (ms since the epoch) the created and updated ages count from. */
 		now?: number;
+		/** Whether the relation picker is open. */
+		relating?: boolean;
+		/** The Task menu, at the right of the title. */
+		menu?: Snippet;
+		/** The stage stepper, under the title. */
+		stage?: Snippet;
 	} = $props();
 
 	const snoozed = $derived(snoozeLabel(task));
@@ -85,7 +95,9 @@
 	<div class="title">
 		<StatusBadge status={task.status} large />
 		<TaskTitle {task} api={title} onchange={ontitle} />
+		{#if menu}<div class="menu">{@render menu()}</div>{/if}
 	</div>
+	{@render stage?.()}
 	{#if task.archived}
 		<p class="archived" role="note">Archived: read-only. No command can be sent to this task but a go or no-go on its agent's subtasks.</p>
 	{:else if task.deleted}
@@ -137,7 +149,7 @@
 		{#if snooze && snoozable(task)}
 			<SnoozeControl {task} api={snooze} onchange={onsnooze} />
 		{/if}
-		<RelationEditor task={task.id} {relations} {edits} />
+		<RelationEditor task={task.id} {relations} {edits} bind:adding={relating} />
 	</div>
 </header>
 
@@ -146,6 +158,13 @@
 		display: flex;
 		align-items: center;
 		gap: var(--space-3);
+	}
+	.title .menu {
+		margin-left: auto;
+		display: flex;
+		flex-direction: column;
+		align-items: flex-end;
+		gap: var(--space-2);
 	}
 	.archived {
 		margin: var(--space-3) 0 0;

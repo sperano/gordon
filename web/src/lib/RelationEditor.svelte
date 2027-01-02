@@ -27,14 +27,15 @@
 		relations: Relations;
 		/** Without it the relations are only read. */
 		edits?: RelationEdits;
+		/** Whether the picker is open (the Task menu's Relate a task… opens it). */
+		adding?: boolean;
 	}
 
-	let { task, relations, edits }: Props = $props();
+	let { task, relations, edits, adding = $bindable(false) }: Props = $props();
 
 	/** The header's groups, in order; subtasks by their plural. */
 	const GROUP_LABELS: Record<EditKind, string> = { ...KIND_LABELS, SUBTASK: 'subtasks' };
 
-	let adding = $state(false);
 	let opener = $state<HTMLButtonElement | undefined>();
 
 	const groups = $derived(

@@ -1,12 +1,13 @@
-// The thread page's cores and memory selects, end to end: what is sent,
-// and what the command row shows as the stream brings the transcript's
-// answer.
+// The thread page's cores, memory and account, end to end through the
+// run settings panel (Skip to Run's, or Edit next run's while a run is
+// live): what is sent, and what the commands sent list shows as the
+// stream brings the transcript's answer.
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/svelte';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { commandKey, REFUSED_SUFFIX, type CommandsApi, type Receipt } from './commands';
 import TaskPage from './TaskPage.svelte';
 import { FakeSource } from './taskstream.fake';
-import type { Thread } from './thread';
+import type { TaskStatus, Thread } from './thread';
 import { entry, thread } from './thread.fixture';
 
 const receipt = (command: string): Receipt => ({ task: '1', command, duplicate: false });
@@ -28,7 +29,7 @@ function chosen(status: Thread['task']['status'], over: Partial<Thread> = {}): T
 	return thread({ ...CHOICES, task: { ...thread().task, status, cores: 'cores-2', memory: null }, ...over });
 }
 
-function setup(t: Thread) {
+function setup(t: Thread, api: Partial<CommandsApi> = {}) {
 	const sources: FakeSource[] = [];
 	const commands: CommandsApi = {
 		sendMessage: vi.fn(async () => receipt('do')),
@@ -43,7 +44,8 @@ function setup(t: Thread) {
 		keepPlan: vi.fn(async () => receipt('keep-plan')),
 		planNow: vi.fn(async () => receipt('plan-now')),
 		cancelPlanning: vi.fn(),
-		outcome: vi.fn(async () => ({ state: 'waiting' as const }))
+		outcome: vi.fn(async () => ({ state: 'waiting' as const })),
+		...api
 	};
 	let n = 0;
 	const { entries, truncated, ...side } = t;
@@ -67,13 +69,47 @@ function setup(t: Thread) {
 	return { commands, emit };
 }
 
+/** A command's answer the test gives by hand: the command waits until then. */
+function held(command: string) {
+	let answer!: () => void;
+	const fn = vi.fn(() => new Promise<Receipt>((r) => (answer = () => r(receipt(command)))));
+	return { fn, answer: () => answer() };
+}
+
 async function settle() {
 	await act(() => new Promise((r) => setTimeout(r, 0)));
 }
 
-const options = (name: string) =>
-	within(screen.getByRole('combobox', { name })).getAllByRole('option').map((o) => o.textContent);
-const select = (name: string) => screen.getByRole('combobox', { name }) as HTMLSelectElement;
+/** The panel's select labelled name. */
+const select = (name: string) =>
+	within(screen.getByRole('form', { name: /settings/ })).getByRole('combobox', { name: new RegExp(`^${name}`) }) as HTMLSelectElement;
+const options = (name: string) => within(select(name)).getAllByRole('option').map((o) => o.textContent);
+const sent = () => within(screen.getByRole('list', { name: 'Commands sent' }));
+
+/** Opens the run settings panel from Skip to Run (a task not started). */
+async function openStart() {
+	await fireEvent.click(screen.getByRole('button', { name: 'Skip to Run ▸' }));
+}
+
+async function submit(label = 'Start') {
+	await fireEvent.click(screen.getByRole('button', { name: label }));
+	await settle();
+}
+
+const LIVE_NOTE = 'The live run keeps what it started with: these apply from the next run.';
+
+const liveRuns = [
+	{
+		name: 'grdn-1-gordon-impl-opus',
+		family: 'task-implement',
+		agent: 'claude-opus',
+		state: 'RUNNING',
+		phase: 'Running',
+		generation: 1,
+		createdAt: '2026-12-06T12:00:00Z',
+		updatedAt: '2026-12-06T12:00:00Z'
+	}
+] as Thread['runs'];
 
 describe('TaskPage cores and memory', () => {
 	afterEach(cleanup);
@@ -90,55 +126,61 @@ describe('TaskPage cores and memory', () => {
 		expect(chips()).toEqual(['8 cores', 'memory 8Gi']);
 	});
 
-	it('shows the task\'s own choice, then every other, no choice by the default\'s value alone and once', async () => {
-		setup(chosen('WAITING_ON_YOU'));
+	it('selects the task\'s own choice among every one, no choice by the default\'s value alone and once', async () => {
+		setup(chosen('BACKLOG'));
 		await settle();
-		expect(options('Change cores')).toEqual(['2 cores', '8 cores', '1 core']);
-		expect(select('Change cores').value).toBe('');
-		expect(options('Change memory')).toEqual(['default', '8Gi', '16Gi']);
-		expect(screen.queryByText(/apply from the next run/)).toBeNull();
+		await openStart();
+		expect(options('Cores')).toEqual(['8 cores', '1 core', '2 cores']);
+		expect(select('Cores').value).toBe('cores-2');
+		expect(options('Memory')).toEqual(['default', '8Gi', '16Gi']);
+		expect(select('Memory').value).toBe('');
+		expect(screen.queryByText(LIVE_NOTE)).toBeNull();
 	});
 
-	it('shows the task\'s memory, and no cores choice by the default\'s value, offering no memory choice plain default', async () => {
+	it('selects the task\'s memory, and no cores choice by the default\'s value', async () => {
 		setup(thread({ ...CHOICES, task: { ...thread().task, status: 'BACKLOG', cores: null, memory: 'memory-16' } }));
 		await settle();
-		expect(options('Change cores')).toEqual(['8 cores', '1 core', '2 cores']);
-		expect(options('Change memory')).toEqual(['16Gi', 'default', '8Gi']);
+		await openStart();
+		expect(select('Cores').value).toBe('');
+		expect(select('Cores').selectedOptions[0].textContent).toBe('8 cores');
+		expect(select('Memory').value).toBe('memory-16');
 	});
 
-	it('shows the default named explicitly as no choice, offering only the others', async () => {
+	it('selects the default named explicitly as no choice', async () => {
 		const memoryChoices = CHOICES.memoryChoices.map((c, i) => ({ ...c, default: i === 0 }));
 		setup(thread({ ...CHOICES, memoryChoices, task: { ...thread().task, status: 'BACKLOG', cores: 'cores-8', memory: 'memory-8' } }));
 		await settle();
-		expect(options('Change cores')).toEqual(['8 cores', '1 core', '2 cores']);
-		expect(options('Change memory')).toEqual(['8Gi', '16Gi']);
-		expect(select('Change cores').value).toBe('');
-		expect(select('Change memory').value).toBe('');
+		await openStart();
+		expect(options('Cores')).toEqual(['8 cores', '1 core', '2 cores']);
+		expect(options('Memory')).toEqual(['8Gi', '16Gi']);
+		expect(select('Cores').value).toBe('');
+		expect(select('Memory').value).toBe('');
 	});
 
-	it('shows no choice as default cores and plain default, and offers it plain default, without a configured default', async () => {
+	it('shows no choice as plain default without a configured default', async () => {
 		const coreChoices = CHOICES.coreChoices.map((c) => ({ ...c, default: false }));
-		setup(thread({ ...CHOICES, coreChoices, task: { ...thread().task, status: 'BACKLOG', cores: null, memory: null } }));
-		await settle();
-		expect(options('Change cores')).toEqual(['default cores', '1 core', '2 cores', '8 cores']);
-		expect(options('Change memory')).toEqual(['default', '8Gi', '16Gi']);
-		cleanup();
 		setup(thread({ ...CHOICES, coreChoices, task: { ...thread().task, status: 'BACKLOG', cores: 'cores-2', memory: null } }));
 		await settle();
-		expect(options('Change cores')).toEqual(['2 cores', 'default', '1 core', '8 cores']);
+		await openStart();
+		expect(options('Cores')).toEqual(['default', '1 core', '2 cores', '8 cores']);
+		expect(select('Cores').value).toBe('cores-2');
 	});
 
-	it('sends the whole choice with the one picked changed, waits, then shows it done', async () => {
-		const { commands, emit } = setup(chosen('WAITING_ON_YOU'));
+	it('sends the whole choice with the one picked changed before the start, then shows it done', async () => {
+		const { commands, emit } = setup(chosen('BACKLOG'));
 		await settle();
-		await fireEvent.change(select('Change memory'), { target: { value: '1' } });
-		await settle();
+		await openStart();
+		await fireEvent.change(select('Memory'), { target: { value: 'memory-16' } });
+		await submit();
+		expect(commands.setResources).toHaveBeenCalledTimes(1);
 		expect(commands.setResources).toHaveBeenCalledWith('1', 'k1', { cores: 'cores-2', memory: 'memory-16' });
-		const sent = within(screen.getByRole('list', { name: 'Commands sent' }));
-		expect(sent.getByText('Cores: cores-2 · memory: memory-16')).toBeTruthy();
-		expect(select('Change cores').disabled).toBe(true);
-		expect(select('Change memory').disabled).toBe(true);
-		expect(select('Change memory').value).toBe('');
+		expect(commands.command).toHaveBeenCalledWith('startTask', '1', 'k2');
+		expect(vi.mocked(commands.setResources).mock.invocationCallOrder[0]).toBeLessThan(
+			vi.mocked(commands.command).mock.invocationCallOrder[0]
+		);
+		expect(screen.queryByRole('form', { name: /settings/ })).toBeNull();
+		const line = sent().getByText('Cores: cores-2 · memory: memory-16').parentElement!;
+		expect(within(line).getByRole('status').textContent).toBe('sent · waiting for Gordon to decide');
 		await emit(
 			'entry',
 			entry(9, {
@@ -148,23 +190,71 @@ describe('TaskPage cores and memory', () => {
 				key: commandKey(1001, 'k1')
 			})
 		);
-		expect(sent.getByRole('status').textContent).toBe('done');
-		expect(select('Change cores').disabled).toBe(false);
+		expect(within(line).getByRole('status').textContent).toBe('done');
+	});
+
+	it('sends the start only once the resources change is stored', async () => {
+		const resources = held('set-resources');
+		const { commands } = setup(chosen('BACKLOG'), { setResources: resources.fn });
+		await settle();
+		await openStart();
+		await fireEvent.change(select('Memory'), { target: { value: 'memory-16' } });
+		await submit();
+		expect(resources.fn).toHaveBeenCalledTimes(1);
+		expect(commands.command).not.toHaveBeenCalled();
+		resources.answer();
+		await settle();
+		expect(commands.command).toHaveBeenCalledWith('startTask', '1', 'k2');
+	});
+
+	it('sends no start after a resources change that was not stored, and says why', async () => {
+		const { commands } = setup(chosen('BACKLOG'), { setResources: vi.fn(async () => Promise.reject(new Error('offline'))) });
+		await settle();
+		await openStart();
+		await fireEvent.change(select('Memory'), { target: { value: 'memory-16' } });
+		await submit();
+		expect(commands.setResources).toHaveBeenCalledTimes(1);
+		expect(commands.command).not.toHaveBeenCalled();
+		expect(screen.queryByRole('form', { name: /settings/ })).toBeNull();
+		const line = sent().getByText('Cores: cores-2 · memory: memory-16').parentElement!;
+		expect(line.textContent).toContain('offline');
+	});
+
+	it('sends only what was changed in the panel, not a change the stream brought while it was open', async () => {
+		const { commands, emit } = setup(chosen('BACKLOG'));
+		await settle();
+		await openStart();
+		await emit('task', { ...chosen('BACKLOG').task, cores: 'cores-8' });
+		await settle();
+		await submit();
+		expect(commands.setResources).not.toHaveBeenCalled();
+		expect(commands.command).toHaveBeenCalledWith('startTask', '1', 'k1');
+	});
+
+	it('sends no resources change when none was picked', async () => {
+		const { commands } = setup(chosen('BACKLOG'));
+		await settle();
+		await openStart();
+		await submit();
+		expect(commands.setResources).not.toHaveBeenCalled();
+		expect(commands.command).toHaveBeenCalledWith('startTask', '1', 'k1');
 	});
 
 	it('sends default as no choice', async () => {
 		const { commands } = setup(chosen('BACKLOG'));
 		await settle();
-		await fireEvent.change(select('Change cores'), { target: { value: '0' } });
-		await settle();
+		await openStart();
+		await fireEvent.change(select('Cores'), { target: { value: '' } });
+		await submit();
 		expect(commands.setResources).toHaveBeenCalledWith('1', 'k1', { cores: '', memory: '' });
 	});
 
 	it('shows why Gordon refused a change', async () => {
-		const { emit } = setup(chosen('REVIEW'));
+		const { emit } = setup(chosen('BACKLOG'));
 		await settle();
-		await fireEvent.change(select('Change cores'), { target: { value: '1' } });
-		await settle();
+		await openStart();
+		await fireEvent.change(select('Cores'), { target: { value: 'cores-1' } });
+		await submit();
 		await emit(
 			'entry',
 			entry(9, {
@@ -174,38 +264,62 @@ describe('TaskPage cores and memory', () => {
 				key: commandKey(1001, 'k1') + REFUSED_SUFFIX
 			})
 		);
-		const sent = within(screen.getByRole('list', { name: 'Commands sent' }));
-		expect(sent.getByRole('alert').textContent).toBe('refused: task-done');
+		expect(sent().getByRole('alert').textContent).toBe('refused: task-done');
 	});
 
-	it('says a change applies from the next run while one is live', async () => {
-		const runs = [
-			{
-				name: 'grdn-1-gordon-impl-opus',
-				family: 'task-implement',
-				agent: 'claude-opus',
-				state: 'RUNNING',
-				phase: 'Running',
-				generation: 1,
-				createdAt: '2026-12-06T12:00:00Z',
-				updatedAt: '2026-12-06T12:00:00Z'
-			}
-		] as Thread['runs'];
-		setup(chosen('RUNNING', { runs }));
+	it('edits the next run while one is live, saying it applies from then, and starts nothing', async () => {
+		const { commands } = setup(chosen('RUNNING', { runs: liveRuns }));
 		await settle();
-		expect(select('Change cores')).toBeTruthy();
-		expect(screen.getByText('Cores and memory apply from the next run: the live one keeps its own.')).toBeTruthy();
+		await fireEvent.click(screen.getByRole('button', { name: 'Edit next run' }));
+		expect(screen.getByText(LIVE_NOTE)).toBeTruthy();
+		await fireEvent.change(select('Cores'), { target: { value: 'cores-1' } });
+		await submit('Save for next run');
+		expect(commands.setResources).toHaveBeenCalledWith('1', 'k1', { cores: 'cores-1', memory: '' });
+		expect(commands.command).not.toHaveBeenCalled();
 	});
+
+	it('offers no Edit next run on a draft, whose Skip to Run opens the settings', async () => {
+		setup(chosen('BACKLOG'));
+		await settle();
+		expect(screen.queryByRole('button', { name: 'Edit next run' })).toBeNull();
+	});
+
+	it.each<TaskStatus>(['REVIEW', 'READY_TO_MERGE', 'WAITING_ON_YOU'])(
+		'edits the next run of a started %s task with no live run, without the live note, and starts nothing',
+		async (status) => {
+			const { commands } = setup(
+				chosen(status, {
+					runs: [{ ...liveRuns[0], state: 'finished' }],
+					pullRequests: status === 'WAITING_ON_YOU' ? [] : [{ repository: 'sperano/gordon', number: 7, url: 'https://github.com/sperano/gordon/pull/7' }]
+				})
+			);
+			await settle();
+			await fireEvent.click(screen.getByRole('button', { name: 'Edit next run' }));
+			expect(screen.queryByText(LIVE_NOTE)).toBeNull();
+			await fireEvent.change(select('Cores'), { target: { value: 'cores-1' } });
+			await submit('Save for next run');
+			expect(commands.setResources).toHaveBeenCalledWith('1', 'k1', { cores: 'cores-1', memory: '' });
+			expect(commands.command).not.toHaveBeenCalled();
+		}
+	);
 
 	it.each<[string, Thread]>([
 		['a done task', chosen('DONE')],
-		['an archived task', thread({ ...CHOICES, task: { ...thread().task, status: 'BACKLOG', archived: true } })],
-		['a deployment without choices', thread({ task: { ...thread().task, status: 'BACKLOG' } })]
-	])('offers no select on %s', async (_name, t) => {
+		['an archived task', thread({ ...CHOICES, task: { ...thread().task, status: 'BACKLOG', archived: true } })]
+	])('offers no run settings on %s', async (_name, t) => {
 		setup(t);
 		await settle();
-		expect(screen.queryByRole('combobox', { name: 'Change cores' })).toBeNull();
-		expect(screen.queryByRole('combobox', { name: 'Change memory' })).toBeNull();
+		expect(screen.queryByRole('button', { name: 'Skip to Run ▸' })).toBeNull();
+		expect(screen.queryByRole('button', { name: 'Edit next run' })).toBeNull();
+		expect(screen.queryByRole('combobox', { name: /^Cores/ })).toBeNull();
+	});
+
+	it('offers no cores or memory select on a deployment without choices', async () => {
+		setup(thread({ task: { ...thread().task, status: 'BACKLOG' } }));
+		await settle();
+		await openStart();
+		expect(screen.queryByRole('combobox', { name: /^Cores/ })).toBeNull();
+		expect(screen.queryByRole('combobox', { name: /^Memory/ })).toBeNull();
 	});
 });
 
@@ -217,75 +331,81 @@ describe('TaskPage account', () => {
 		{ name: 'secondary', default: false }
 	];
 	const withAccounts = (account: string | null, over: Partial<Thread> = {}) =>
-		chosen('WAITING_ON_YOU', { accountChoices: ACCOUNTS, task: { ...thread().task, status: 'WAITING_ON_YOU', account }, ...over });
+		chosen('BACKLOG', { accountChoices: ACCOUNTS, task: { ...thread().task, status: 'BACKLOG', account }, ...over });
 
 	it('shows no account select without choices', async () => {
-		setup(chosen('WAITING_ON_YOU'));
+		setup(chosen('BACKLOG'));
 		await settle();
-		expect(screen.queryByRole('combobox', { name: 'Change account' })).toBeNull();
+		await openStart();
+		expect(screen.queryByRole('combobox', { name: /^Account/ })).toBeNull();
 	});
 
-	it('shows no choice as the default account by name alone, and offers the others once', async () => {
+	it('shows no choice as the default account by name alone, once, and selects the task\'s own', async () => {
 		setup(withAccounts(null));
 		await settle();
-		expect(options('Change account')).toEqual(['primary', 'secondary']);
+		await openStart();
+		expect(options('Account')).toEqual(['primary', 'secondary']);
+		expect(select('Account').value).toBe('');
 		cleanup();
 		setup(withAccounts('secondary'));
 		await settle();
-		expect(options('Change account')).toEqual(['secondary', 'primary']);
+		await openStart();
+		expect(select('Account').value).toBe('secondary');
 		cleanup();
 		setup(withAccounts('primary'));
 		await settle();
-		expect(options('Change account')).toEqual(['primary', 'secondary']);
+		await openStart();
+		expect(select('Account').value).toBe('');
 	});
 
 	it('shows plain default without a default account', async () => {
 		setup(withAccounts(null, { accountChoices: ACCOUNTS.map((a) => ({ ...a, default: false })) }));
 		await settle();
-		expect(options('Change account')).toEqual(['default', 'primary', 'secondary']);
+		await openStart();
+		expect(options('Account')).toEqual(['default', 'primary', 'secondary']);
 	});
 
-	it('sends the picked account, waits, then enables the select once the transcript says done', async () => {
+	it('sends the picked account before the start, then shows it done once the transcript says so', async () => {
 		const { commands, emit } = setup(withAccounts(null));
 		await settle();
-		await fireEvent.change(select('Change account'), { target: { value: '1' } });
-		await settle();
+		await openStart();
+		await fireEvent.change(select('Account'), { target: { value: 'secondary' } });
+		await submit();
 		expect(commands.setAccount).toHaveBeenCalledWith('1', 'k1', 'secondary');
-		expect(within(screen.getByRole('list', { name: 'Commands sent' })).getByText('Account: secondary')).toBeTruthy();
-		expect(select('Change account').disabled).toBe(true);
+		expect(commands.command).toHaveBeenCalledWith('startTask', '1', 'k2');
+		const line = sent().getByText('Account: secondary').parentElement!;
 		await emit('entry', entry(9, { source: 'gordon', kind: 'command', detail: 'set-account secondary', key: commandKey(1001, 'k1') }));
-		expect(select('Change account').disabled).toBe(false);
+		expect(within(line).getByRole('status').textContent).toBe('done');
 	});
 
-	it('says the account applies from the next run only while one is live', async () => {
-		const note = 'The account applies from the next run: the live one keeps its own.';
-		setup(withAccounts(null));
+	it('sends the start only once the account change is stored', async () => {
+		const account = held('set-account');
+		const { commands } = setup(withAccounts(null), { setAccount: account.fn });
 		await settle();
-		expect(screen.queryByText(note)).toBeNull();
-		cleanup();
-		const runs = [
-			{
-				name: 'grdn-1-gordon-impl-opus',
-				family: 'task-implement',
-				agent: 'claude-opus',
-				state: 'RUNNING',
-				phase: 'Running',
-				generation: 1,
-				createdAt: '2026-12-06T12:00:00Z',
-				updatedAt: '2026-12-06T12:00:00Z'
-			}
-		] as Thread['runs'];
-		setup(withAccounts(null, { runs }));
+		await openStart();
+		await fireEvent.change(select('Account'), { target: { value: 'secondary' } });
+		await submit();
+		expect(commands.command).not.toHaveBeenCalled();
+		account.answer();
 		await settle();
-		expect(screen.getByText(note)).toBeTruthy();
+		expect(commands.command).toHaveBeenCalledWith('startTask', '1', 'k2');
 	});
 
-		it('sends "" for the default', async () => {
+	it('says the account applies from the next run while one is live', async () => {
+		setup(withAccounts(null, { task: { ...thread().task, status: 'RUNNING', account: null }, runs: liveRuns }));
+		await settle();
+		await fireEvent.click(screen.getByRole('button', { name: 'Edit next run' }));
+		expect(screen.getByText(LIVE_NOTE)).toBeTruthy();
+		expect(select('Account').value).toBe('');
+	});
+
+	it('sends "" for the default', async () => {
 		const { commands } = setup(withAccounts('secondary'));
 		await settle();
-		await fireEvent.change(select('Change account'), { target: { value: '0' } });
-		await settle();
+		await openStart();
+		await fireEvent.change(select('Account'), { target: { value: '' } });
+		await submit();
 		expect(commands.setAccount).toHaveBeenCalledWith('1', 'k1', '');
-		expect(within(screen.getByRole('list', { name: 'Commands sent' })).getByText('Account: default')).toBeTruthy();
+		expect(sent().getByText('Account: default')).toBeTruthy();
 	});
 });

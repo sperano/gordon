@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Outcome } from './commands';
-import { approvalEnded, firstNewRun, itemKey, runKeys } from './followrun';
+import { approvalEnded, firstNewRun, itemKey, lastRunKey, runKeys } from './followrun';
 import type { ThreadItem } from './placeruns';
 import { entry } from './thread.fixture';
 
@@ -14,6 +14,13 @@ const ITEMS: ThreadItem[] = [
 describe('followrun', () => {
 	it('keys each kind of item apart', () => {
 		expect(ITEMS.map(itemKey)).toEqual(['e1', 'raa', 'wrun-b', 'rcc']);
+	});
+
+	it('finds the last run block, waiting or stored, and none without one', () => {
+		expect(lastRunKey(ITEMS)).toBe('rcc');
+		expect(lastRunKey(ITEMS.slice(0, 3))).toBe('wrun-b');
+		expect(lastRunKey(ITEMS.slice(0, 1))).toBeUndefined();
+		expect(lastRunKey([])).toBeUndefined();
 	});
 
 	it('lists only the run blocks', () => {

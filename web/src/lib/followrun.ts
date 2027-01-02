@@ -34,3 +34,8 @@ export function firstNewRun(items: ThreadItem[], before: Set<string>): string | 
 export function approvalEnded(o: Outcome): boolean {
 	return o.state === 'refused' || o.state === 'failed' || o.state === 'unknown';
 }
+
+/** The key of the thread's last run block, waiting or stored (the live run's, Live log scrolls to it); undefined without one. */
+export function lastRunKey(items: ThreadItem[]): string | undefined {
+	return [...runKeys(items)].at(-1);
+}

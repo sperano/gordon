@@ -30,6 +30,20 @@ interface Setup {
 	commands?: CommandsApi;
 }
 
+/** A live implementation run: the stepper offers Stop run. */
+const liveRun = {
+	name: 'vik-1001-impl',
+	family: 'task-implement',
+	agent: 'claude-opus',
+	state: 'running',
+	phase: 'Running',
+	restartable: true,
+	generation: 1,
+	createdAt: '2026-12-06T12:01:00Z',
+	updatedAt: '2026-12-06T12:01:00Z',
+	pod: 'pod'
+};
+
 /** A refusal the page keeps retrying. */
 const SLOTS_FULL = 503;
 const UNAUTHORIZED = 401;
@@ -385,11 +399,11 @@ describe('TaskPage', () => {
 		const unused = vi.fn();
 		const commands = commandsApi(unused);
 		setup({
-			thread: thread({ task: { ...thread().task, status: 'RUNNING' }, relations: { parents: [], subtasks: [related('5', 'Child', 'QUEUED')], blockedBy: [], blocking: [], related: [] } }),
+			thread: thread({ task: { ...thread().task, status: 'RUNNING' }, runs: [liveRun], relations: { parents: [], subtasks: [related('5', 'Child', 'QUEUED')], blockedBy: [], blocking: [], related: [] } }),
 			commands
 		});
 		await settle();
-		await fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+		await fireEvent.click(screen.getByRole('button', { name: 'Stop run' }));
 		expect(screen.getByRole('alert').textContent).toBe(
 			"Cancel this task's run? Its work so far stays on the branch. Its subtasks are not cancelled with it: cancel a running or queued one from its own page."
 		);
@@ -398,9 +412,9 @@ describe('TaskPage', () => {
 
 	it('warns only of cancelling the run on a task without subtasks', async () => {
 		const commands = commandsApi(vi.fn());
-		setup({ thread: thread({ task: { ...thread().task, status: 'RUNNING' } }), commands });
+		setup({ thread: thread({ task: { ...thread().task, status: 'RUNNING' }, runs: [liveRun] }), commands });
 		await settle();
-		await fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+		await fireEvent.click(screen.getByRole('button', { name: 'Stop run' }));
 		expect(screen.getByRole('alert').textContent).toBe("Cancel this task's run? Its work so far stays on the branch.");
 	});
 

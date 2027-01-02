@@ -68,27 +68,38 @@ describe('TaskPage stored outcomes', () => {
 		vi.useRealTimers();
 	});
 
+	/** Chooses Auto merge from the stage's More menu. */
+	async function chooseAutoMerge() {
+		await fireEvent.click(screen.getByRole('button', { name: 'More ▾' }));
+		await fireEvent.click(within(screen.getByRole('menu', { name: 'More' })).getByRole('menuitem', { name: 'Auto merge' }));
+	}
+
 	async function autoMerge(outcome: Outcome) {
 		vi.useFakeTimers();
 		setup(thread({ task: { ...thread().task, status: 'REVIEW' } }), { k1: outcome });
 		await act(() => vi.advanceTimersByTimeAsync(0));
-		await fireEvent.click(screen.getByRole('button', { name: 'Auto merge' }));
+		await chooseAutoMerge();
 		// The poll's first tick reads the outcome.
 		await act(() => vi.advanceTimersByTimeAsync(POLL_MS));
 	}
 	const sentList = () => screen.queryByRole('list', { name: 'Commands sent' });
-	const startButton = () => screen.queryByRole('button', { name: 'Dispatch' });
+	const startButton = () => screen.queryByRole('button', { name: 'Skip to Run ▸' });
+	/** Skip to Run, then the run settings panel's Start, its settings unchanged. */
+	async function startFromPanel() {
+		await fireEvent.click(startButton()!);
+		await fireEvent.click(within(screen.getByRole('form', { name: 'Run settings' })).getByRole('button', { name: 'Start' }));
+	}
 
 	/** Starts a backlog task whose start Gordon recorded; loadSide answers the page's reads around the thread. */
 	async function start(loadSide?: LoadSide) {
 		vi.useFakeTimers();
 		setup(thread({ task: { ...thread().task, status: 'BACKLOG' } }), { k1: { state: 'recorded' } }, loadSide);
 		await act(() => vi.advanceTimersByTimeAsync(0));
-		await fireEvent.click(startButton()!);
+		await startFromPanel();
 		await act(() => vi.advanceTimersByTimeAsync(POLL_MS));
 	}
 
-	it('offers no Dispatch once its start is recorded, though the task still reads as not started', async () => {
+	it('offers no Skip to Run once its start is recorded, though the task still reads as not started', async () => {
 		await start();
 		expect(within(sentList()!).getByRole('status').textContent).toBe('done');
 		expect(startButton()).toBeNull();
@@ -105,7 +116,7 @@ describe('TaskPage stored outcomes', () => {
 		setup(thread({ task: { ...thread().task, status: 'BACKLOG' } }), { k1: { state: 'recorded' } }, loadSide);
 		await act(() => vi.advanceTimersByTimeAsync(0));
 		const reads = loadSide.mock.calls.length;
-		await fireEvent.click(startButton()!);
+		await startFromPanel();
 		started = true;
 		await act(() => vi.advanceTimersByTimeAsync(POLL_MS));
 		expect(loadSide).toHaveBeenCalledTimes(reads + 1);
@@ -123,7 +134,7 @@ describe('TaskPage stored outcomes', () => {
 		setup(thread({ task: { ...thread().task, status: 'REVIEW' } }), {}, loadSide);
 		await act(() => vi.advanceTimersByTimeAsync(0));
 		const reads = loadSide.mock.calls.length;
-		await fireEvent.click(screen.getByRole('button', { name: 'Auto merge' }));
+		await chooseAutoMerge();
 		await act(() => vi.advanceTimersByTimeAsync(POLL_MS * 4));
 		expect(loadSide).toHaveBeenCalledTimes(reads);
 	});
@@ -172,7 +183,7 @@ describe('TaskPage stored outcomes', () => {
 		const { commands } = setup(thread({ task: { ...thread().task, status: 'REVIEW' } }), {});
 		vi.mocked(commands.command).mockRejectedValueOnce(new Error('database unavailable'));
 		await act(() => vi.advanceTimersByTimeAsync(0));
-		await fireEvent.click(screen.getByRole('button', { name: 'Auto merge' }));
+		await chooseAutoMerge();
 		await act(() => vi.advanceTimersByTimeAsync(0));
 		expect(within(sentList()!).getByRole('alert').textContent).toBe('not sent: database unavailable');
 		await clearsAfterProblemMs();
@@ -183,14 +194,16 @@ describe('TaskPage stored outcomes', () => {
 			k1: { state: 'failed', reason: 'state-unavailable: down' }
 		});
 		await wait();
-		await fireEvent.click(screen.getByRole('button', { name: 'Auto merge' }));
+		await chooseAutoMerge();
 		await wait();
 		const sent = () => screen.getByRole('list', { name: 'Commands sent' });
 		expect(sent().textContent).toContain('sent · waiting for Gordon to decide');
 		await wait(POLL_MS * 4);
 		expect(commands.outcome).toHaveBeenCalledWith('1', 'k1');
 		expect(within(sent()).getByRole('alert').textContent).toBe('failed: state-unavailable: down');
-		expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Auto merge' }).disabled).toBe(false);
+		await fireEvent.click(screen.getByRole('button', { name: 'More ▾' }));
+		const item = within(screen.getByRole('menu', { name: 'More' })).getByRole('menuitem', { name: 'Auto merge' });
+		expect(item.getAttribute('aria-disabled')).toBeNull();
 	});
 
 	it('keeps a message its row says was refused in the box, and stops asking', async () => {

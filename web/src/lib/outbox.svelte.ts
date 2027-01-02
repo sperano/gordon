@@ -69,8 +69,9 @@ export class Outbox {
 		this.newKey = newKey;
 	}
 
-	/** Sends under a fresh key; the returned promise settles with the request, never rejects. */
-	send(slot: string, label: string, text: string, send: (key: string) => Promise<Receipt>, data?: unknown): Promise<void> {
+	/** Sends under a fresh key; the returned promise settles with the request, never rejects:
+	 * true once Gordon stored it, false when it failed (the item says why). */
+	send(slot: string, label: string, text: string, send: (key: string) => Promise<Receipt>, data?: unknown): Promise<boolean> {
 		const item: Sent = { key: this.newKey(), slot, label, text, state: 'sending', duplicate: false, send, data };
 		this.items = [...this.items, item];
 		return this.run(item);
@@ -87,7 +88,7 @@ export class Outbox {
 		this.fading.delete(key);
 		const again: Sent = { ...item, state: 'sending', error: undefined };
 		this.replace(again);
-		return this.run(again);
+		return this.run(again).then(() => undefined);
 	}
 
 	/** Forgets an item: a failed one given up, or a result read. */
@@ -147,12 +148,14 @@ export class Outbox {
 		});
 	}
 
-	private async run(item: Sent): Promise<void> {
+	private async run(item: Sent): Promise<boolean> {
 		try {
 			const receipt = await item.send(item.key);
 			this.replace({ ...item, state: 'stored', duplicate: receipt.duplicate });
+			return true;
 		} catch (e) {
 			this.replace({ ...item, state: 'failed', error: message(e) });
+			return false;
 		}
 	}
 

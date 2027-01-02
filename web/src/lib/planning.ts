@@ -85,7 +85,7 @@ export function savedIdea(planning: PlanningActivity | null | undefined): boolea
 export const PLANNING_REASON_KEPT = 'kept';
 
 /** Whether the latest request ended with its plan kept for later (keepPlan): the task is back in the backlog, its plan still approvable. */
-export function planKept(planning: PlanningActivity | null | undefined): boolean {
+export function planKept(planning: Pick<PlanningActivity, 'state' | 'reason'> | null | undefined): boolean {
 	return planning?.state === 'SUPERSEDED' && planning.reason === PLANNING_REASON_KEPT;
 }
 

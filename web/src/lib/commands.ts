@@ -442,7 +442,7 @@ export function planNowRecorded(sent: { slot: string; outcome: Outcome }[]): boo
 }
 
 /** The run families of a task's own work (Go's run.TaskFamilies); a plan run (task-plan) is none of them. */
-const TASK_FAMILIES = ['task-implement', 'task-followup', 'task-wake', 'alert-triage'];
+export const TASK_FAMILIES = ['task-implement', 'task-followup', 'task-wake', 'alert-triage'];
 
 /** The planning states of an answered request, whose task waits on the owner (Go's route.PlanningAnswered). */
 const PLANNING_ANSWERED: PlanningState[] = ['NEEDS_YOUR_ANSWER', 'PLAN_READY'];
