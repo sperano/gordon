@@ -104,6 +104,14 @@ describe('StageStepper', () => {
 		expect(onaction).toHaveBeenCalledWith(SKIP);
 	});
 
+	it('says a reason two disabled actions share once', () => {
+		const changed = 'Plan changed: v3 replaced this revision.';
+		const approve: StageAction = { kind: 'approve', label: 'Approve & run', hint: 'Approve', primary: true, disabled: changed };
+		const keep: StageAction = { kind: 'keepPlan', label: 'Keep for later', hint: 'Keep', disabled: changed };
+		setup({ main: [approve, keep, PLAN_OFF], more: [] });
+		expect(document.querySelector('.reasons')?.textContent).toBe(`${changed} No ask lane.`);
+	});
+
 	it('links a pull request', () => {
 		setup({ main: [PR], more: [] });
 		const link = screen.getByRole('link', { name: 'sperano/gordon#7' });

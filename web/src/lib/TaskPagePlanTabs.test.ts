@@ -143,7 +143,7 @@ describe('TaskPage plan tabs', () => {
 			['Thread', false]
 		]);
 		expect(screen.getByRole('heading', { name: 'Add retry with backoff' })).toBeTruthy();
-		expect(screen.getByRole('button', { name: 'Approve and dispatch' })).toBeTruthy();
+		expect(screen.getByRole('button', { name: 'Approve & run' })).toBeTruthy();
 	});
 
 	it('opens the thread once the latest revision is approved', async () => {
@@ -178,7 +178,6 @@ describe('TaskPage plan tabs', () => {
 		).toBeTruthy();
 		expect(screen.getByText('Jitter or not?')).toBeTruthy();
 		expect(screen.getByText('One task: the task itself runs the plan.')).toBeTruthy();
-		expect(screen.queryByRole('button', { name: 'Approve and dispatch' })).toBeNull();
 		expect(screen.queryByRole('button', { name: '✎ change before approving' })).toBeNull();
 		expect(approveButton().disabled).toBe(true);
 		expect(approveButton().title).toBe(planChangedReason(2));
@@ -198,7 +197,7 @@ describe('TaskPage plan tabs', () => {
 	it('keeps the plan tab once the revision approved from it is delivered', async () => {
 		const { commands, emit, loadSide, side } = setup(planned([V1, V2]));
 		await settle();
-		await fireEvent.click(screen.getByRole('button', { name: 'Approve and dispatch' }));
+		await fireEvent.click(screen.getByRole('button', { name: 'Approve & run' }));
 		await settle();
 		expect(commands.approvePlan).toHaveBeenCalledWith('1', 'k1', 2, {
 			agent: null,
@@ -221,7 +220,7 @@ describe('TaskPage plan tabs', () => {
 		});
 		await settle();
 		expect(loadSide).toHaveBeenCalled();
-		expect(screen.queryByRole('button', { name: 'Approve and dispatch' })).toBeNull();
+		expect(screen.queryByRole('button', { name: 'Approve & run' })).toBeNull();
 		expect(tabs().find((t) => t[1])).toEqual(['Plan v2', true]);
 	});
 
@@ -266,7 +265,7 @@ describe('TaskPage plan tabs', () => {
 		expect(tabs().find((t) => t[1])).toEqual(['Plan v2', true]);
 		await fireEvent.click(screen.getByRole('button', { name: 'Close comparison' }));
 		expect(screen.queryByRole('table')).toBeNull();
-		expect(screen.getByRole('button', { name: 'Approve and dispatch' })).toBeTruthy();
+		expect(screen.getByRole('button', { name: 'Approve & run' })).toBeTruthy();
 	});
 
 	it('offers no comparison for the first revision shown', async () => {
