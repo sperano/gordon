@@ -135,3 +135,27 @@ func TestCreateSubtasksWarnsOfAnUnrecordedDependency(t *testing.T) {
 		t.Errorf("plain subtasks: warning %q, want none", plain.Warning)
 	}
 }
+
+// TestCreateTaskTitleCueBoundary: a related task's title is a cue from
+// minCueTitleLength characters (multi-byte ones counted once), not one
+// shorter.
+func TestCreateTaskTitleCueBoundary(t *testing.T) {
+	const head = "the description reads like a dependency ("
+	const tail = ") but no relation records it: pass blocked_by or blocking (Gordon task ids, or the request_id " +
+		"of an earlier create_task) or relation blocked_by, so Gordon holds the task until the other is done"
+	cases := []struct{ title, want string }{
+		{"Seven 7", ""},
+		{"Eight 88", head + `the title of task 21 ("Eight 88")` + tail},
+		{"Réseau7", ""},
+	}
+	for _, c := range cases {
+		f, _ := withCreateTask(t, false)
+		row := store.TaskRow{ID: 21, Project: "gordon", Title: c.title}
+		f.store.rows[row.ID] = row
+		f.store.relations[ownTask] = append(f.store.relations[ownTask],
+			store.RelatedTask{Kind: store.RelatedRelated, ID: row.ID, Row: row})
+		if got := warningOf(t, f, "Once "+c.title+" lands, go.", ""); got != c.want {
+			t.Errorf("title %q: warning %q, want %q", c.title, got, c.want)
+		}
+	}
+}

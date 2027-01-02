@@ -5,6 +5,8 @@ import (
 	"io"
 	"log/slog"
 	"reflect"
+	"strconv"
+	"strings"
 	"testing"
 
 	"github.com/sperano/gordon/internal/event"
@@ -81,6 +83,7 @@ func TestCreateTaskRefusesBadDependencies(t *testing.T) {
 		`"blocked_by":["self"]`:           `request_id "self" is this call's own: a task cannot wait for itself`,
 		`"blocking":[7]`:                  "task 7 is your task: relation says how the new task stands to it",
 		`"blocked_by":[true]`:             "invalid arguments: " + errRefType.Error(),
+		`"blocking":[""]`:                 `request_id "" in blocking: want a positive Gordon task id or a request_id of 1 to 64 characters of A-Z a-z 0-9 . _ : ~ -`,
 	}
 	for args, want := range invalids {
 		a := f.rpc("tools/call", `{"name":"create_task","arguments":{"title":"T","request_id":"self",`+args+`}}`)
@@ -163,7 +166,11 @@ func TestWorkstationTasklessCreateTaskDependencies(t *testing.T) {
 	f, cmds := workstationFixture(t)
 	reqs := &fakeRequests{rows: []storedCommand{{"command/project/vigie/mcp-create_task-0-first", pending()}}}
 	f.server.reads.Requests, f.server.reads.ProjectNames = reqs, []string{"gordon", "vigie"}
-	createdTask(t, f.call(ToolCreateTask, `{"project":"gordon","title":"T","blocked_by":[10,"first"]}`))
+	got := createdTask(t, f.call(ToolCreateTask, `{"project":"gordon","title":"T","blocked_by":[10,"first"]}`))
+	if want := "Queued: Gordon creates the task in the project's backlog shortly, related to no task but those " +
+		"blocked_by and blocking list; nothing starts it but the owner."; got.Note != want {
+		t.Errorf("note %q, want %q", got.Note, want)
+	}
 	want := &event.CommandNewTask{Title: "T", Mode: event.NewTaskDo,
 		Relations: []event.CommandRelation{{Kind: event.RelationBlockedBy, Other: 10}},
 		RequestRelations: []event.CommandRequestRelation{
@@ -182,7 +189,7 @@ func TestCreateTaskDependencySchema(t *testing.T) {
 	props := toolNamed(toolList, ToolCreateTask).InputSchema["properties"].(map[string]any)
 	for _, name := range []string{"blocked_by", "blocking"} {
 		p, ok := props[name].(map[string]any)
-		if !ok || p["type"] != "array" || p["maxItems"] != event.MaxNewTaskRelations {
+		if !ok || p["type"] != "array" || p["maxItems"] != event.MaxNewTaskRelations-1 {
 			t.Fatalf("%s: %v", name, props[name])
 		}
 		items := p["items"].(map[string]any)["anyOf"].([]any)
@@ -196,5 +203,77 @@ func TestCreateTaskDependencySchema(t *testing.T) {
 func TestCommandProject(t *testing.T) {
 	if got := commandProject(vigieKey, "mcp-create_task-7-v"); got != "vigie" {
 		t.Errorf("commandProject = %q, want vigie", got)
+	}
+}
+
+// refs is a JSON list of the request ids r<first> on, n of them, each
+// stored in reqs as a pending create_task of the own task.
+func refs(reqs *fakeRequests, first, n int) string {
+	items := make([]string, n)
+	for i := range items {
+		id := "r" + strconv.Itoa(first+i)
+		items[i] = strconv.Quote(id)
+		reqs.rows = append(reqs.rows, storedCommand{"command/project/gordon/mcp-create_task-7-" + id, pending()})
+	}
+	return "[" + strings.Join(items, ",") + "]"
+}
+
+// TestCreateTaskRefsCap: blocked_by and blocking together take
+// MaxCreateTaskRefs items, the own relation making the new task's last;
+// one more is invalid params before any item is read.
+func TestCreateTaskRefsCap(t *testing.T) {
+	reqs := &fakeRequests{}
+	f, cmds := withDeps(t, reqs)
+	half := MaxCreateTaskRefs / 2
+	blockedBy, blocking := refs(reqs, 0, half), refs(reqs, half, MaxCreateTaskRefs-half)
+	createdTask(t, f.call(ToolCreateTask, `{"title":"T","blocked_by":`+blockedBy+`,"blocking":`+blocking+`}`))
+	if n := len(cmds.accepted); n != 1 ||
+		len(cmds.accepted[0].NewTask.Relations)+len(cmds.accepted[0].NewTask.RequestRelations) != event.MaxNewTaskRelations {
+		t.Fatalf("accepted %+v, want one with %d relations", cmds.accepted, event.MaxNewTaskRelations)
+	}
+	reqs.asked = nil
+	a := f.rpc("tools/call", `{"name":"create_task","arguments":{"title":"T","blocked_by":`+blockedBy+
+		`,"blocking":`+refs(reqs, half, MaxCreateTaskRefs-half+1)+`}}`)
+	want := "blocked_by and blocking list 16 items together: at most 15"
+	if a.Error == nil || a.Error.Code != codeInvalidParams || a.Error.Message != want {
+		t.Errorf("one too many: %+v, want %q", a.Error, want)
+	}
+	if len(reqs.asked) != 0 {
+		t.Errorf("looked up %v, want nothing", reqs.asked)
+	}
+}
+
+// TestCreateTaskReplayOutlivesItsBlocker: a create_task replayed under
+// its request_id answers as a duplicate once stored, though the earlier
+// create_task it names has since made no task; a new call naming that
+// one is refused.
+func TestCreateTaskReplayOutlivesItsBlocker(t *testing.T) {
+	laterKey := "command/project/gordon/mcp-create_task-7-later"
+	reqs := &fakeRequests{rows: []storedCommand{{laterKey, pending()}}}
+	f, cmds := withDeps(t, reqs)
+	args := `{"title":"T","request_id":"b","blocked_by":["later"]}`
+	createdTask(t, f.call(ToolCreateTask, args))
+	reqs.rows = []storedCommand{{laterKey, decided("refused unknown-agent", 0, 0, "")},
+		{"command/project/gordon/mcp-create_task-7-b", decided("", 1, 0, "")}}
+	got := createdTask(t, f.call(ToolCreateTask, args))
+	if got != (CreatedTask{Project: "gordon", RequestID: "b", Duplicate: true, Note: relatedTaskNote}) {
+		t.Errorf("replay %+v, want a duplicate", got)
+	}
+	want := `create_task request_id "later" made no task (refused unknown-agent): file it again, or leave it out`
+	if got := f.callError(ToolCreateTask, `{"title":"T","request_id":"c","blocked_by":["later"]}`); got != want {
+		t.Errorf("new call %q, want %q", got, want)
+	}
+	if len(cmds.accepted) != 1 {
+		t.Fatalf("accepted %+v, want the first call's only", cmds.accepted)
+	}
+}
+
+// TestCreateTaskReplayLookupUnavailable: when the read of a refused
+// call's own stored request fails, the call answers unavailable.
+func TestCreateTaskReplayLookupUnavailable(t *testing.T) {
+	f, _ := withDeps(t, &fakeRequests{err: errors.New("db down")})
+	got := f.callError(ToolCreateTask, `{"title":"T","request_id":"b","blocked_by":[99]}`)
+	if got != "request status unavailable, retry later" {
+		t.Errorf("failed read: %q", got)
 	}
 }

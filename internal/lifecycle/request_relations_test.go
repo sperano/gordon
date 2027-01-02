@@ -317,7 +317,7 @@ func blockerProgress(p store.CommandProgress) *fakeRequests {
 
 // TestCreateTaskRelatesTheEarlierCreateTasksTask: once the earlier
 // create-task's task exists, the task is created blocked by it, and is
-// recovered as applied only then.
+// recovered as applied only while both tasks exist and the edge does.
 func TestCreateTaskRelatesTheEarlierCreateTasksTask(t *testing.T) {
 	_, ex, g, _ := typedWorld(t)
 	blocker := g.add(gordonTask{createKey: "task:3/" + blockerKey, row: store.TaskRow{Project: "gordon", Title: "A"}})
@@ -341,40 +341,57 @@ func TestCreateTaskRelatesTheEarlierCreateTasksTask(t *testing.T) {
 	if applied, err := ex.Recover(ctx, a); err != nil || !applied {
 		t.Fatalf("Recover after = %v, %v; want applied", applied, err)
 	}
+	edges := g.edges
+	g.edges = nil
+	if applied, err := ex.Recover(ctx, a); err != nil || applied {
+		t.Fatalf("Recover without the blocked_by edge = %v, %v; want not applied", applied, err)
+	}
+	g.edges = edges
+	g.tasks[blocker].createKey = "task:3/another"
+	if applied, err := ex.Recover(ctx, a); err != nil || applied {
+		t.Fatalf("Recover without the blocker's task = %v, %v; want not applied", applied, err)
+	}
 }
 
 // TestCreateTaskWaitsOrFailsOnItsEarlierCreateTask: while the earlier
 // create-task has made no task, the task is not created: deferred while
 // that command is undecided or applying, failed for good when it made
-// none or cannot be read as one, and retried on a failed read.
+// none or cannot be read as one, and retried on a failed read of the
+// inbox or of Gordon.
 func TestCreateTaskWaitsOrFailsOnItsEarlierCreateTask(t *testing.T) {
 	decided := func(note string, open, failed int) store.CommandProgress {
 		return store.CommandProgress{CommandStatus: store.CommandStatus{State: store.InboxDone, Note: note},
 			OpenActions: open, FailedActions: failed}
 	}
+	gordonDown := errors.New("gordon down")
 	cases := []struct {
 		name      string
 		project   int64
 		requests  CommandRequests
 		deferred  bool
 		permanent string
+		// gordonFail fails every Gordon read, the error Execute returns.
+		gordonFail error
 	}{
-		{"undecided", 3, blockerProgress(store.CommandProgress{CommandStatus: store.CommandStatus{State: store.InboxPending}}), true, ""},
-		{"applying", 3, blockerProgress(decided("", 1, 0)), true, ""},
-		{"refused", 3, blockerProgress(decided("refused unknown-agent", 0, 0)), false, "create-task gordon/" + blockerKey + " made no task"},
-		{"action failed", 3, blockerProgress(decided("", 0, 1)), false, "create-task gordon/" + blockerKey + " made no task"},
+		{"undecided", 3, blockerProgress(store.CommandProgress{CommandStatus: store.CommandStatus{State: store.InboxPending}}), true, "", nil},
+		{"applying", 3, blockerProgress(decided("", 1, 0)), true, "", nil},
+		{"refused", 3, blockerProgress(decided("refused unknown-agent", 0, 0)), false, "create-task gordon/" + blockerKey + " made no task", nil},
+		{"action failed", 3, blockerProgress(decided("", 0, 1)), false, "create-task gordon/" + blockerKey + " made no task", nil},
 		{"inbox failed", 3, blockerProgress(store.CommandProgress{CommandStatus: store.CommandStatus{State: store.InboxFailed}}), false,
-			"create-task gordon/" + blockerKey + " made no task"},
-		{"done without a task", 3, blockerProgress(decided("", 0, 0)), false, "an earlier create-task this one relates to made no task"},
-		{"not stored", 3, &fakeRequests{}, false, "create-task gordon/" + blockerKey + " is not stored"},
-		{"no reader", 3, nil, false, errNoRequests.Error()},
-		{"unconfigured project", 99, &fakeRequests{}, false, "create-task " + blockerKey + ": project 99 is not configured"},
-		{"failed read", 3, &fakeRequests{err: errors.New("db down")}, false, ""},
+			"create-task gordon/" + blockerKey + " made no task", nil},
+		{"done without a task", 3, blockerProgress(decided("", 0, 0)), false, "an earlier create-task this one relates to made no task", nil},
+		{"not stored", 3, &fakeRequests{}, false, "create-task gordon/" + blockerKey + " is not stored", nil},
+		{"no reader", 3, nil, false, errNoRequests.Error(), nil},
+		{"unconfigured project", 99, &fakeRequests{}, false, "create-task " + blockerKey + ": project 99 is not configured", nil},
+		{"unchanged", 3, blockerProgress(decided("unchanged already-done", 0, 0)), false,
+			"create-task gordon/" + blockerKey + " made no task", nil},
+		{"failed read", 3, &fakeRequests{err: errors.New("db down")}, false, "", nil},
+		{"failed Gordon read", 3, blockerProgress(decided("", 1, 0)), false, "", gordonDown},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			_, ex, g, _ := typedWorld(t)
-			ex.Requests = c.requests
+			ex.Requests, g.fail = c.requests, c.gordonFail
 			err := ex.Execute(ctx, specAction(t, waitingSpec(c.project)))
 			if len(g.ids()) != 0 {
 				t.Fatalf("created %v, want nothing", g.ids())
@@ -387,6 +404,8 @@ func TestCreateTaskWaitsOrFailsOnItsEarlierCreateTask(t *testing.T) {
 				t.Fatalf("err %v, want permanent %q", err, c.permanent)
 			case !c.deferred && c.permanent == "" && (err == nil || deferred || outcome.IsPermanent(err)):
 				t.Fatalf("err %v, want a retried error", err)
+			case c.gordonFail != nil && !errors.Is(err, c.gordonFail):
+				t.Fatalf("err %v, want %v", err, c.gordonFail)
 			}
 		})
 	}

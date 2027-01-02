@@ -743,7 +743,8 @@ labels, ntfy and auto-merge.
   `opencode`) gets the task tools with `task_id` required in every call: the
   named task is the call's own
   (`create_task` alone takes it as optional: without it, `project` is
-  required and the task is related to no task),
+  required and the task is related to no task but those its
+  `blocked_by` and `blocking` list),
   and its replies and edits are attributed to
   `workstation-<agent>` (`edit_task`, like `move_task`, on any task it
   names); it also gets the ask's lifecycle tools

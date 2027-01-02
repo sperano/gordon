@@ -25,7 +25,7 @@ const globalChatInstructions = "Gordon's task tools for the owner's global chat 
 	"commands, asks, notices, runs, reviews, merges) for a question about how Gordon or its use could improve. " +
 	"You have no task of your own: every other tool but github_rate_limits and usage_report takes task_id, the Gordon id of the task it acts on, and \"your task\" in a tool's " +
 	"description means that task. create_task alone takes it as optional: without task_id it files the task in " +
-	"the project it names, related to no task. A call reads the named task and the tasks directly related to " +
+	"the project it names, related to no task but those its blocked_by and blocking list. A call reads the named task and the tasks directly related to " +
 	"it; the write " +
 	"tools write on the named task, any task, and are queued: Gordon writes them shortly, your replies and edits under the name " +
 	"global-chat (edit_task changes a task's title, description, agent, effort or priority; get_task " +

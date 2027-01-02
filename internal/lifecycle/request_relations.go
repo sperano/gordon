@@ -83,9 +83,11 @@ func (e *Executor) requestRelations(ctx context.Context, spec route.NewTaskSpec)
 	return rels, err
 }
 
-// requestSettled is nil when r's create-task made its task, or has made
-// none but is not settled yet (deferred), and fails for good when it
-// made none and never will.
+// requestSettled defers while r's create-task has made no task and is
+// not settled yet, and fails for good when it was dropped (requestDropped),
+// is not stored, or cannot be read. It is nil when the task exists, and
+// also when the command settled without one: requestRelations' re-read
+// fails that case.
 func (e *Executor) requestSettled(ctx context.Context, r route.NewTaskRequestRelation) error {
 	if _, ok, err := e.Gordon.GordonTaskByCreateKey(ctx, requestCreateKey(r)); err != nil || ok {
 		return err

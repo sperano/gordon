@@ -18,7 +18,7 @@ import (
 const workstationInstructions = "Gordon's task tools for the owner's workstation agent. You have no task of " +
 	"your own: every tool takes task_id, the Gordon id of the task it acts on, and \"your task\" in a tool's " +
 	"description means that task. create_task alone takes it as optional: without task_id it files the task " +
-	"in the project it names, related to no task. A call reads the named task and the tasks directly related " +
+	"in the project it names, related to no task but those its blocked_by and blocking list. A call reads the named task and the tasks directly related " +
 	"to it (name a related task as task_id to read it); the write tools write on the named task and are queued: Gordon writes " +
 	"them shortly, your replies and edits under your agent's name, and get_request_status reads what became of any write except create_task. None of them writes to GitHub itself. " +
 	"edit_task changes the named task's title, description, agent, effort or priority (only the fields you " +

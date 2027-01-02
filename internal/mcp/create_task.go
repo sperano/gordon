@@ -20,7 +20,8 @@ const ToolCreateTask = "create_task"
 const (
 	createTaskNote = "Queued: Gordon creates the task in the project's backlog shortly, %s; " +
 		"nothing starts it but the owner. It appears in list_relations once created."
-	unrelatedTaskNote = "Queued: Gordon creates the task in the project's backlog shortly, related to no task; " +
+	unrelatedTaskNote = "Queued: Gordon creates the task in the project's backlog shortly, related to no task " +
+		"but those blocked_by and blocking list; " +
 		"nothing starts it but the owner."
 )
 
@@ -133,13 +134,16 @@ func (s *Server) createTask(ctx context.Context, task int64, raw json.RawMessage
 	if err := s.checkCopies(ctx, t.ID, a.CopyAttachments); err != nil {
 		return nil, err
 	}
-	rels, reqs, terr := s.dependencies(ctx, &t, t.Row.ID, project, a)
+	d, terr := s.dependencies(ctx, &t, t.Row.ID, project, a)
 	if terr != nil {
 		return nil, terr
 	}
-	c := a.command(project, reqs, append([]event.CommandRelation{{Kind: a.relation(), Other: t.Row.ID}}, rels...)...)
+	c := a.command(project, d.reqs, append([]event.CommandRelation{{Kind: a.relation(), Other: t.Row.ID}}, d.rels...)...)
 	if err := s.deriveRequestID(ctx, t, &a.writeArgs, c); err != nil {
 		return nil, err
+	}
+	if terr := s.refuseUnlessStored(ctx, d, t.Row.ID, project, a.RequestID); terr != nil {
+		return nil, terr
 	}
 	warning := s.dependencyWarning(ctx, t.ID, a.Description, a.hasDependency())
 	return s.sendCreateTask(ctx, a.writeArgs, c, t.Row.ID, warning)
@@ -147,7 +151,8 @@ func (s *Server) createTask(ctx context.Context, task int64, raw json.RawMessage
 
 // createUnrelatedTask queues a create-task a workstation agent files
 // without task_id: in the project it names (required: no task supplies
-// one), related to no task, under tasklessFiler.
+// one), related to no task but those its blocked_by and blocking list,
+// under tasklessFiler.
 func (s *Server) createUnrelatedTask(ctx context.Context, raw json.RawMessage) (any, *toolError) {
 	var a createTaskArgs
 	if err := decodeArgs(raw, &a); err != nil {
@@ -168,12 +173,15 @@ func (s *Server) createUnrelatedTask(ctx context.Context, raw json.RawMessage) (
 	if err := s.configured(a.Project); err != nil {
 		return nil, err
 	}
-	rels, reqs, terr := s.dependencies(ctx, nil, tasklessFiler, a.Project, a)
+	d, terr := s.dependencies(ctx, nil, tasklessFiler, a.Project, a)
 	if terr != nil {
 		return nil, terr
 	}
+	if terr := s.refuseUnlessStored(ctx, d, tasklessFiler, a.Project, a.RequestID); terr != nil {
+		return nil, terr
+	}
 	warning := s.dependencyWarning(ctx, 0, a.Description, a.hasDependency())
-	return s.sendCreateTask(ctx, a.writeArgs, a.command(a.Project, reqs, rels...), tasklessFiler, warning)
+	return s.sendCreateTask(ctx, a.writeArgs, a.command(a.Project, d.reqs, d.rels...), tasklessFiler, warning)
 }
 
 // command is the create-task of a in project, related to relations and
