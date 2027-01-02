@@ -323,6 +323,9 @@ type Command struct {
 	// Revision is the plan revision an approve-plan approves or a
 	// keep-plan keeps; 0 for any other command.
 	Revision int `json:"revision,omitempty"`
+	// PlanChoices are the choices an approve-plan sets in place of its
+	// revision's; nil for none, and for any other command.
+	PlanChoices *CommandPlanChoices `json:"plan_choices,omitempty"`
 	// Edit is an edit's patch of the task's fields; nil for any other
 	// command.
 	Edit *CommandEditFields `json:"edit,omitempty"`

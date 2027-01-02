@@ -100,6 +100,9 @@ type commandBody struct {
 	// Revision is the plan revision an approve-plan or a keep-plan
 	// names.
 	Revision int `json:"revision"`
+	// PlanChoices are the choices an approve-plan sets in place of its
+	// revision's (a one-task plan's only).
+	PlanChoices *event.CommandPlanChoices `json:"plan_choices"`
 }
 
 // CommandAccepted is the body of an accepted command: the worker decides
@@ -204,7 +207,7 @@ func (a *API) taskCommand(w http.ResponseWriter, r *http.Request) {
 	c := event.Command{Key: key, Task: row.ID, Name: body.Command, Agent: body.Agent, Relation: body.Relation,
 		Message: body.Message, Text: body.Text, Proposals: body.Proposals,
 		FixSuggestions: body.FixSuggestions, Project: body.Project, Resources: body.Resources,
-		Account: body.Account, Revision: body.Revision}
+		Account: body.Account, Revision: body.Revision, PlanChoices: body.PlanChoices}
 	if err := event.AdmitClientCommand(c); err != nil {
 		writeJSON(w, http.StatusBadRequest, Error{Error: event.Reason(err)})
 		return

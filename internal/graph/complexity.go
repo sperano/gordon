@@ -135,8 +135,8 @@ func weighMutations(c *Config) {
 	m.RevokeAPIToken = func(child int, _ ID) int { return child + CommandCost }
 	m.CancelBuild = func(child int, _, _ string) int { return child + CommandCost }
 	m.ApproveSubtasks = func(child int, _ ID, _ string, _ []ID, _ *bool) int { return child + CommandCost }
-	plan := func(child int, _ ID, _ string, _ int) int { return child + CommandCost }
-	m.ApprovePlan, m.KeepPlan = plan, plan
+	m.ApprovePlan = func(child int, _ ID, _ string, _ int, _, _, _, _ *string) int { return child + CommandCost }
+	m.KeepPlan = func(child int, _ ID, _ string, _ int) int { return child + CommandCost }
 	m.PlanNow = func(child int, _ ID, _ string, _ *string) int { return child + CommandCost }
 	m.CancelPlanning = func(child int, _ ID, _ string) int { return child + CommandCost }
 	m.RejectSubtasks = func(child int, _ ID, _ string, _ []ID) int { return child + CommandCost }
