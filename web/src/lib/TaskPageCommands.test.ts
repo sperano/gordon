@@ -429,9 +429,9 @@ describe('TaskPage commands', () => {
 		await settle();
 		await fireEvent.click(screen.getByRole('button', { name: 'Skip to Run ▸' }));
 		const panel = within(settingsPanel());
-		const effort = within(panel.getByRole('radiogroup', { name: 'Effort' }));
-		expect(effort.getAllByRole('radio').every((r) => (r as HTMLButtonElement).disabled)).toBe(true);
-		expect(effort.getByRole('radio', { name: 'high' }).getAttribute('aria-checked')).toBe('true');
+		const effort = panel.getByRole<HTMLSelectElement>('combobox', { name: 'Effort' });
+		expect(effort.disabled).toBe(true);
+		expect(effort.value).toBe('high');
 		expect(panel.getByRole<HTMLInputElement>('switch', { name: /Local/ }).disabled).toBe(true);
 		expect(panel.getAllByText('Set when the task is created: Gordon has no command to change it afterwards.')).toHaveLength(2);
 		expect(panel.getByRole<HTMLSelectElement>('combobox', { name: 'Agent' }).disabled).toBe(false);

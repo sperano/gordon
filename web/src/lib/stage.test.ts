@@ -1,6 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import type { PlanningState } from './planning';
-import { elapsedLabel, liveTaskRun, stageOf, stageSteps, taskRuns, type StageFacts } from './stage';
+import {
+	elapsedLabel,
+	liveTaskRun,
+	stageOf,
+	stageSteps,
+	stepViewable,
+	taskRuns,
+	type Stage,
+	type StageFacts,
+	type StepState
+} from './stage';
 import type { TaskStatus } from './thread';
 
 const NOW = Date.parse('2027-01-02T10:12:00Z');
@@ -218,5 +228,17 @@ describe('stageSteps', () => {
 		const steps = stageSteps(facts({ status: 'REVIEW', runs: [FINISHED], pullRequests: 1 }), NOW);
 		expect(steps.map((s) => s.state)).toEqual(['done', 'skipped', 'done', 'current', 'upcoming']);
 		expect(steps[3].tone).toBe('accent');
+	});
+});
+
+describe('stepViewable', () => {
+	const STAGES: Stage[] = ['DRAFT', 'PLAN', 'RUN', 'REVIEW', 'DONE', 'WONT_DO'];
+	const STATES: StepState[] = ['done', 'skipped', 'current', 'upcoming'];
+
+	it('opens only a Draft or Plan step that happened', () => {
+		const viewable = STAGES.flatMap((stage) =>
+			STATES.filter((state) => stepViewable({ stage, state })).map((state) => `${stage}:${state}`)
+		);
+		expect(viewable).toEqual(['DRAFT:done', 'PLAN:done']);
 	});
 });

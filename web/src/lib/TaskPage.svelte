@@ -21,7 +21,7 @@
 	import RunSettingsPanel from './RunSettingsPanel.svelte';
 	import StageStepper from './StageStepper.svelte';
 	import TaskMenu from './TaskMenu.svelte';
-	import { liveTaskRun, stageOf, taskRuns, stageSteps, type StageFacts } from './stage';
+	import { liveTaskRun, stageOf, taskRuns, stageSteps, type Stage, type StageFacts } from './stage';
 	import { composerVerb, reviseHint, revisable, type ComposerAction } from './composer';
 	import {
 		APPROVE_PLAN_SLOT,
@@ -47,7 +47,9 @@
 	import TaskHeader from './TaskHeader.svelte';
 	import PlanPane from './PlanPane.svelte';
 	import PlanPanel from './PlanPanel.svelte';
-	import { defaultView, settlePane, shownRevision, THREAD_VIEW, type PaneState, type PaneView } from './plantabs';
+	import { defaultView, settlePane, shownRevision, stepView, THREAD_VIEW, type PaneState, type PaneView } from './plantabs';
+	import { draftOf } from './draft';
+	import DraftView from './DraftView.svelte';
 	import { NO_PICKS, picksFor, planApprovalChoices, type RevisionPicks } from './planpicks';
 	import PlanningPanel from './PlanningPanel.svelte';
 	import TaskProposals from './TaskProposals.svelte';
@@ -433,6 +435,14 @@
 
 	function showPane(view: PaneView) {
 		paneStored = { latest: pane.latest, view };
+	}
+
+	/** Opens a reached Draft or Plan step to read, in the main pane. */
+	function openStep(stage: Stage) {
+		const view = page && stepView(stage, planRevisions, page.side.planApproval);
+		if (view) {
+			showPane(view);
+		}
 	}
 	const moveChoices = $derived(
 		page ? moveTargets(page.task.status, page.task.archived, page.side.moveProjects, page.side.runs) : []
@@ -964,6 +974,7 @@
 			actions={commands ? actions : { main: [], more: [] }}
 			busy={actionsBusy}
 			onaction={(action) => commands && stageAction(commands, action)}
+			onstep={openStep}
 		/>
 		{#if commands && nextRunEditable && !settingsFor}
 			<button type="button" class="link-button" onclick={() => openSettings('next')}>Edit next run</button>
@@ -1124,6 +1135,16 @@
 					{/if}
 				{/snippet}
 			</PlanPane>
+			{#if pane.view.kind === 'draft'}
+				<DraftView
+					draft={draftOf(
+						{ title: page.task.title, description: page.side.description, format: page.side.descriptionFormat },
+						page.side.planApproval
+					)}
+					attachments={page.side.attachments}
+					onclose={() => showPane(THREAD_VIEW)}
+				/>
+			{/if}
 			<TaskProposals
 				{id}
 				ownProposal={page.side.ownProposal}

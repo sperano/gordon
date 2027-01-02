@@ -96,6 +96,14 @@ export interface Step {
 	tone: StepTone;
 }
 
+/** The stages whose step, once passed, opens what it produced to read: the draft, the plan. */
+const VIEWABLE: Stage[] = ['DRAFT', 'PLAN'];
+
+/** Whether step opens a read-only view: a Draft or Plan step that happened (done); a current, skipped or upcoming one does not. */
+export function stepViewable(step: Pick<Step, 'stage' | 'state'>): boolean {
+	return step.state === 'done' && VIEWABLE.includes(step.stage);
+}
+
 /** The stepper's steps before its last (Done, or Won't do for a task closed so). */
 const STEPS: Stage[] = ['DRAFT', 'PLAN', 'RUN', 'REVIEW'];
 

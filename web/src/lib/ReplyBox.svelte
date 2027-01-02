@@ -4,8 +4,10 @@
 	// thread, which agents read; it starts nothing) and Chat (the project's
 	// read-only chat lane, an answer in seconds) always, plus the stage's
 	// primary verb when the page gives one (verb: Revise, a plan proposed;
-	// Send to agent, a started task, a do). Ctrl+Enter sends the primary
-	// verb, else Chat (nothing without a chat lane); the hint line says what the focused or hovered
+	// Send to agent, a started task, a do). Ctrl+Enter sends Chat, else
+	// (no chat lane) the primary verb, and that button is the filled one;
+	// Ctrl+Shift+Enter sends the primary verb (plain Shift+Enter stays a
+	// new line, so a slip starts no run); the hint line says what the focused or hovered
 	// button does, else the primary one. Without a choice (the global and
 	// project chats, which only ask), one Send button sends every message
 	// to the default mode.
@@ -22,7 +24,7 @@
 	// (pasteattach).
 	import { tick } from 'svelte';
 	import { defaultMode, DO_HINTS, NOTE_HINT, notDoneText, sendProblem, UNKNOWN_OUTCOME_TEXT, type MessageMode } from './commands';
-	import { ACTION_LABELS, CHAT_HINT, shortcutAction, type ComposerAction, type ComposerVerb } from './composer';
+	import { ACTION_LABELS, CHAT_HINT, keyShortcuts, shortcutAction, type ComposerAction, type ComposerVerb } from './composer';
 	import type { RelationTask } from './newtask';
 	import type { Tracked } from './outbox.svelte';
 	import { PastedFiles, type PasteTarget } from './pasteattach.svelte';
@@ -111,8 +113,10 @@
 	function offered(action: ComposerAction): boolean {
 		return action === 'REVISE' ? primary === 'REVISE' : modes.includes(action);
 	}
-	/** What Ctrl+Enter sends: the verb, else Chat; the one Send box, its default mode. */
+	/** What Ctrl+Enter sends: Chat, else the verb; the one Send box, its default mode. */
 	const shortcut = $derived<ComposerAction | undefined>(choose ? shortcutAction(primary, modes) : defaultMode(modes));
+	/** What Ctrl+Shift+Enter sends: the verb shown; the one Send box, its default mode as Ctrl+Enter. */
+	const shifted = $derived<ComposerAction | undefined>(choose ? primary : shortcut);
 	/** The button under the pointer or with the focus: the hint line speaks of it. */
 	let pointed = $state<ComposerAction | undefined>();
 	// A button removed under the pointer or the focus (Revise, once its revision is awaited) fires no leave or blur.
@@ -208,7 +212,7 @@
 	function keydown(e: KeyboardEvent) {
 		if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
 			e.preventDefault();
-			submit(shortcut);
+			submit(e.shiftKey ? shifted : shortcut);
 		} else if (relate && !picking && e.key === RELATE_KEY && !e.ctrlKey && !e.metaKey && !e.altKey && !e.isComposing && area && atWordStart(area)) {
 			e.preventDefault();
 			picking = { at: area.selectionStart, typed: true };
@@ -342,8 +346,9 @@
 						{#each ALWAYS as m (m)}
 							<button
 								type="button"
+								class:primary={shortcut === m}
 								disabled={!modes.includes(m)}
-								aria-keyshortcuts={shortcut === m ? 'Control+Enter Meta+Enter' : undefined}
+								aria-keyshortcuts={keyShortcuts(m, shortcut, shifted)}
 								onclick={() => submit(m)}
 								onfocus={() => (pointed = m)}
 								onblur={() => (pointed = undefined)}
@@ -354,8 +359,8 @@
 						{#if primary}
 							<button
 								type="button"
-								class="primary"
-								aria-keyshortcuts="Control+Enter Meta+Enter"
+								class:primary={shortcut === primary}
+								aria-keyshortcuts={keyShortcuts(primary, shortcut, shifted)}
 								onclick={() => submit(primary)}
 								onfocus={() => (pointed = primary)}
 								onblur={() => (pointed = undefined)}
@@ -372,6 +377,9 @@
 			<p class="muted">
 				{#if askOff}<span class="ask-off">Project {project} has no chat lane, so chat is off.</span>{/if}
 				{#if shortcut}<span><kbd>Ctrl</kbd>+<kbd>Enter</kbd> {choose ? `sends as ${ACTION_LABELS[shortcut]}.` : 'sends.'}</span>{/if}
+				{#if choose && shifted && shifted !== shortcut}
+					<span><kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Enter</kbd> sends as {ACTION_LABELS[shifted]}.</span>
+				{/if}
 				{#if paste}
 					<span>Paste, drop or attach files; images show in the message.{files.pasting > 0 ? ' Attaching…' : ''}</span>
 				{/if}
