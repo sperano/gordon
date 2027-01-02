@@ -158,6 +158,11 @@
 	--radius-sm: 4px;
 	/* A compact control's height: the task header's row of edits. */
 	--control-height-sm: 1.75rem;
+	/* The task title's edit field: its border, its inline padding, and
+	   the room past the last character to type into. */
+	--title-field-border: 1px;
+	--title-field-pad: var(--space-1);
+	--title-field-room: 2ch;
 	--radius: 0.5rem;
 	--radius-pill: 999px;
 	--focus-ring: 2px solid var(--color-focus);

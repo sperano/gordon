@@ -108,4 +108,26 @@ describe("TaskTitle", () => {
     expect(field().value).toBe("New");
     expect(onchange).not.toHaveBeenCalled();
   });
+  it("draws the field in its sizer, which mirrors the text as it is typed", async () => {
+    render(TaskTitle, { task: task(), api: { edit: vi.fn() } });
+    await fireEvent.click(screen.getByRole("button", { name: "Old title" }));
+    expect(field().className).toContain("title-field");
+    expect(field().size).toBe(1);
+    const sizer = field().parentElement as HTMLElement;
+    expect(sizer.className).toContain("sizer");
+    expect(sizer.dataset.value).toBe("Old title");
+    await fireEvent.input(field(), { target: { value: "A much longer title" } });
+    expect(sizer.dataset.value).toBe("A much longer title");
+  });
+
+  it("shows a problem in the form, after the sizer", async () => {
+    render(TaskTitle, { task: task(), api: { edit: vi.fn() } });
+    await fireEvent.click(screen.getByRole("button", { name: "Old title" }));
+    await fireEvent.input(field(), { target: { value: "" } });
+    await fireEvent.submit(screen.getByRole("form", { name: "Edit the title" }));
+    const alert = screen.getByRole("alert");
+    expect(alert.className).toContain("problem");
+    expect(alert.previousElementSibling).toBe(field().parentElement);
+    expect(alert.parentElement).toBe(screen.getByRole("form", { name: "Edit the title" }));
+  });
 });
