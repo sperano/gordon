@@ -120,7 +120,7 @@ describe('ReplyBox relation picker', () => {
 	it('never reads the text for tokens: a message with #12 is sent as written, no relation', async () => {
 		const { onsend, onrelate, box } = setup();
 		await type(box(), 'blocked by #12 ^7');
-		await fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+		await fireEvent.click(screen.getByRole('button', { name: 'Chat' }));
 		expect(onsend.mock.calls).toEqual([['ASK', 'blocked by #12 ^7']]);
 		expect(onrelate).not.toHaveBeenCalled();
 	});

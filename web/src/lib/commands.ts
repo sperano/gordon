@@ -814,8 +814,8 @@ export function sendProblem(text: string): string | undefined {
 
 /** What a do message does, by how the worker decides it (route's cmdDo). */
 export const DO_HINTS = {
-	work: "Do: the task's agent runs on this message, after the run answering the task.",
-	archived: 'Do: the task is archived (read-only), so Gordon refuses a do on it.'
+	work: "Send to agent: the task's agent runs on this message, after the run answering the task.",
+	archived: 'Send to agent: the task is archived (read-only), so Gordon refuses a do on it.'
 } as const;
 
 /**

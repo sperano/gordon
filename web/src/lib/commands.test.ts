@@ -875,8 +875,8 @@ describe('doHint', () => {
 	});
 
 	it('names each outcome', () => {
-		expect(DO_HINTS.work).toBe("Do: the task's agent runs on this message, after the run answering the task.");
-		expect(DO_HINTS.archived).toBe('Do: the task is archived (read-only), so Gordon refuses a do on it.');
+		expect(DO_HINTS.work).toBe("Send to agent: the task's agent runs on this message, after the run answering the task.");
+		expect(DO_HINTS.archived).toBe('Send to agent: the task is archived (read-only), so Gordon refuses a do on it.');
 	});
 });
 

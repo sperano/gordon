@@ -512,8 +512,8 @@ describe('TaskPage commands', () => {
 		expect(screen.queryByRole('button', { name: 'Skip to Run ▸' })).toBeNull();
 	});
 
-	it('gives a started task the archived do hint when archived and the work hint when not', async () => {
-		const doTitle = () => screen.getByRole('radio', { name: 'do' }).parentElement?.getAttribute('title');
+	it('gives a started task the archived Send to agent hint when archived and the work hint when not', async () => {
+		const doTitle = () => document.querySelector('.reply .hint')?.textContent?.trim();
 		const running = { ...thread().task, status: 'RUNNING' as const };
 		setup(thread({ task: { ...running, archived: true } }));
 		await settle();

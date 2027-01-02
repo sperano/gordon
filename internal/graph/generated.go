@@ -27030,7 +27030,7 @@ func (ec *executionContext) unmarshalInputNewTaskFields(ctx context.Context, obj
 		asMap["attachments"] = []any{}
 	}
 
-	fieldsInOrder := [...]string{"agent", "mode", "effort", "cores", "memory", "account", "local", "manualSteps", "autoMerge", "relations", "send", "askFirst", "planNow", "branchedFrom", "attachments", "opsTarget"}
+	fieldsInOrder := [...]string{"agent", "mode", "effort", "cores", "memory", "account", "local", "manualSteps", "autoMerge", "relations", "send", "askFirst", "planNow", "branchedFrom", "attachments", "priority", "opsTarget"}
 	for _, k := range fieldsInOrder {
 		v, ok := asMap[k]
 		if !ok {
@@ -27142,6 +27142,13 @@ func (ec *executionContext) unmarshalInputNewTaskFields(ctx context.Context, obj
 				return it, err
 			}
 			it.Attachments = data
+		case "priority":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("priority"))
+			data, err := ec.unmarshalOTaskPriority2ᚖgithubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐTaskPriority(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.Priority = data
 		case "opsTarget":
 			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("opsTarget"))
 			data, err := ec.unmarshalOOpsTarget2ᚖgithubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐOpsTarget(ctx, v)
@@ -35897,6 +35904,22 @@ func (ec *executionContext) unmarshalOTaskOrigin2ᚖgithubᚗcomᚋsperanoᚋgor
 }
 
 func (ec *executionContext) marshalOTaskOrigin2ᚖgithubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐTaskOrigin(ctx context.Context, sel ast.SelectionSet, v *TaskOrigin) graphql.Marshaler {
+	if v == nil {
+		return graphql.Null
+	}
+	return v
+}
+
+func (ec *executionContext) unmarshalOTaskPriority2ᚖgithubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐTaskPriority(ctx context.Context, v any) (*TaskPriority, error) {
+	if v == nil {
+		return nil, nil
+	}
+	var res = new(TaskPriority)
+	err := res.UnmarshalGQL(v)
+	return res, graphql.ErrorOnPath(ctx, err)
+}
+
+func (ec *executionContext) marshalOTaskPriority2ᚖgithubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐTaskPriority(ctx context.Context, sel ast.SelectionSet, v *TaskPriority) graphql.Marshaler {
 	if v == nil {
 		return graphql.Null
 	}

@@ -22,6 +22,7 @@
 	import StageStepper from './StageStepper.svelte';
 	import TaskMenu from './TaskMenu.svelte';
 	import { liveTaskRun, stageOf, stageSteps, type StageFacts } from './stage';
+	import { composerVerb, reviseHint, revisable, type ComposerAction } from './composer';
 	import {
 		APPROVE_PLAN_SLOT,
 		busyActions,
@@ -331,6 +332,14 @@
 	const tracked = $derived(page ? outbox.tracked(page.entries) : []);
 	// A message leaves the box's list once the transcript holds it: the thread shows it from there.
 	const pendingMessages = $derived(tracked.filter((i) => i.slot === MESSAGE_SLOT && !i.inThread));
+	/** The pending line's label of a Revise: the request of the plan's next revision. */
+	const REVISE_LABEL = 'revise';
+	/** Whether a Revise sent is still on its way or waiting for the worker: the router refuses a second one meanwhile. */
+	const reviseSending = $derived(
+		pendingMessages.some(
+			(i) => i.label === REVISE_LABEL && (i.state === 'sending' || (i.state === 'stored' && i.outcome.state === 'waiting'))
+		)
+	);
 	/** The stored commands nothing has decided yet, as a string: the poll restarts only when they change. */
 	const undecidedKeys = $derived(page ? outbox.undecided(page.entries).join('\n') : '');
 	const doHintText = $derived(page ? doHint(page.task.archived) : undefined);
@@ -414,6 +423,22 @@
 			: undefined
 	);
 	const stage = $derived(stageFacts ? stageOf(stageFacts) : undefined);
+	/** Whether the composer's Revise applies: a plan proposed, not yet being revised, and no Revise of it pending. */
+	const reviseOffered = $derived(
+		!!page &&
+			!!commands &&
+			!reviseSending &&
+			revisable({
+				stage,
+				mode: page.task.mode,
+				archived: page.task.archived,
+				plan: page.side.plan,
+				approval: page.side.planApproval,
+				planning: page.side.planning
+			})
+	);
+	/** The composer's primary verb for the stage: Revise, Send to agent, or none. */
+	const verb = $derived(page ? composerVerb(reviseOffered, page.side.messageModes) : undefined);
 	const steps = $derived(stageFacts ? stageSteps(stageFacts, clock) : []);
 	const liveRun = $derived(page ? liveTaskRun(page.side.runs) !== undefined : false);
 	/** A do task at its Draft stage: Plan's reason needs the project's lanes. */
@@ -485,7 +510,19 @@
 		return out;
 	});
 
-	function sendMessage(api: CommandsApi, mode: MessageMode, text: string) {
+	function sendMessage(api: CommandsApi, action: ComposerAction, text: string) {
+		if (action === 'REVISE') {
+			// The planning request it opens is read again, so Revise gives way to the revision awaited.
+			void outbox
+				.send(MESSAGE_SLOT, REVISE_LABEL, text, (key) => api.planNow(id, key, text))
+				.then((stored) => {
+					if (stored && page) {
+						void refreshSide(page);
+					}
+				});
+			return;
+		}
+		const mode = action;
 		void outbox.send(MESSAGE_SLOT, MODE_LABELS[mode], text, (key) => api.sendMessage(id, key, mode, text));
 	}
 
@@ -1126,6 +1163,8 @@
 					modes={page.side.messageModes}
 					pending={pendingMessages}
 					doHint={doHintText}
+					verb={chat ? undefined : verb}
+					reviseHint={page.side.plan ? reviseHint(page.task.project, page.side.plan.revision) : undefined}
 					offNote={globalChatPage ? GLOBAL_CHAT_OFF : chat ? PROJECT_CHAT_OFF : undefined}
 					choose={!chat}
 					autofocus={chat}

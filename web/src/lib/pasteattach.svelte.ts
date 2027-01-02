@@ -1,4 +1,4 @@
-// Files pasted into a task's text field (the description editor, the
+// Files pasted, picked or dropped into a task's text field (the description editor, the
 // reply box): each is attached to the task at once (an upload, then
 // attachUploads), and each image is named where it was pasted, by its
 // attachment (descriptionimages), once attached. Until then a placeholder
@@ -50,10 +50,18 @@ export class PastedFiles {
 			return;
 		}
 		e.preventDefault();
+		await this.add(files, target, e.currentTarget.selectionStart);
+	}
+
+	/** Attaches files picked or dropped on the field (as a paste does), one after the other, each image named at offset at of the text. */
+	async add(files: File[], target: PasteTarget, at: number) {
+		if (files.length === 0) {
+			return;
+		}
 		this.#field.onproblem(undefined);
 		this.seen(target);
 		const count = target.attached.length + this.#stored.size + this.pasting;
-		for (const queued of this.#hold(files, count, e.currentTarget.selectionStart)) {
+		for (const queued of this.#hold(files, count, at)) {
 			await this.#attachOne(target, queued);
 		}
 	}

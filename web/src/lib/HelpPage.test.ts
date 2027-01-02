@@ -54,17 +54,20 @@ describe('HelpPage', () => {
 		);
 	});
 
-	it('lists the three message modes, with no plan, and says what a do does', () => {
+	it('lists the composer buttons, says what Send to agent does and what Ctrl+Enter sends', () => {
 		render(HelpPage);
 		const section = document.getElementById('messages')!;
 		expect(section.nextElementSibling?.textContent).toBe(
-			"The reply box at the bottom of a task's thread sends a message in one of three modes:"
+			"The reply box at the bottom of a task's thread sends a message with the button you press:"
 		);
 		const modes = document.querySelector('#messages ~ dl') as HTMLDListElement;
-		expect([...modes.querySelectorAll('dt')].map((t) => t.textContent)).toEqual(['Chat', 'Do', 'Note']);
-		const doText = modes.querySelectorAll('dd')[1].textContent?.replace(/\s+/g, ' ').trim();
+		expect([...modes.querySelectorAll('dt')].map((t) => t.textContent)).toEqual(['Note', 'Chat', 'Revise', 'Send to agent']);
+		const doText = modes.querySelectorAll('dd')[3].textContent?.replace(/\s+/g, ' ').trim();
 		expect(doText).toBe(
-			'Work on the task. On a started task its agent runs on the message after the run answering the task, continuing the work (amending the open pull request). A task not started takes no do: Dispatch it first (chat and note work meanwhile). A closed task takes no do: chat, or file a new task.'
+			'Shown on a started task: its agent runs on the message after the run answering the task, continuing the work (amending the open pull request). A task not started takes none: the stage\'s actions start it.'
+		);
+		expect(modes.nextElementSibling?.textContent?.replace(/\s+/g, ' ').trim()).toBe(
+			'Ctrl+Enter sends with Revise or Send to agent when the box shows one, else with Chat (in a project with a chat lane). Paste, drop or attach files to attach them to the task.'
 		);
 		expect(document.body.textContent).not.toMatch(/\*plan|plan mode|read-only in the thread/);
 	});
