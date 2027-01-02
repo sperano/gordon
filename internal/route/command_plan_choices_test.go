@@ -47,6 +47,10 @@ func TestApprovePlanWithChoices(t *testing.T) {
 		{"the effort over the task's", route.PlanChoices{}, event.CommandPlanChoices{Effort: "low"},
 			func(st *route.State) { st.Task.Effort = "high" },
 			route.PlanChoices{Agent: "claude-opus", Effort: "low", Cores: "cores-2", Memory: "8Gi"}},
+		{"the agent over the revision's, the effort the task's", route.PlanChoices{},
+			event.CommandPlanChoices{Agent: "claude-sonnet"},
+			func(st *route.State) { st.Task.Effort = "high" },
+			route.PlanChoices{Agent: "claude-sonnet", Effort: "high", Cores: "cores-2", Memory: "8Gi"}},
 		{"no choice given", revision, event.CommandPlanChoices{}, nil, revision},
 	} {
 		t.Run(c.name, func(t *testing.T) {
@@ -86,6 +90,8 @@ func TestApprovePlanChoiceRefusals(t *testing.T) {
 			route.ReasonUnknownEffort},
 		{"an agent the revision's effort does not fit", event.CommandPlanChoices{Agent: "deepseek"},
 			func(st *route.State) { st.Plan.Revision.Task.Effort = "high" }, route.ReasonUnknownEffort},
+		{"an agent the task's effort does not fit", event.CommandPlanChoices{Agent: "gpt-sol"},
+			func(st *route.State) { st.Task.Effort = "max" }, route.ReasonUnknownEffort},
 		{"unknown cores", event.CommandPlanChoices{Cores: "cores-64"}, nil, route.ReasonUnknownCores},
 		{"unknown memory", event.CommandPlanChoices{Memory: "1Ti"}, nil, route.ReasonUnknownMemory},
 	} {
