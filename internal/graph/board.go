@@ -13,8 +13,8 @@ import (
 // tasks awaiting the owner's go in their own lane (the inbox's rule:
 // proposals and unapproved plans, but a plan kept for later, which stays
 // in the backlog), those whose plan is being drafted in another
-// (store.TaskQuery.Planning), and those waiting on another task in a
-// third (store.TaskQuery.Blocked), each out of their status's column.
+// (store.TaskQuery.Planning), and the Queued ones waiting on another task
+// in a third (store.TaskQuery.Blocked), each out of their status's column.
 // An empty project is refused: the store reads "" as every project,
 // which would answer a mislabelled board.
 func (r *Resolver) board(ctx context.Context, project *string) (*Board, error) {
@@ -136,15 +136,22 @@ func (r *Resolver) boardPullRequests(ctx context.Context, b *Board) ([]TaskPullR
 	return r.tasksPullRequests(ctx, tasks)
 }
 
-// boardQueueBlockers reads the open blocker of each task of b's Queued
-// column and of its blocked lane that has one: the board's exact wait
-// reason, in one store read, ordered by task id.
+// boardQueueBlockers reads the open blocker of each task of b's columns
+// and of its blocked lane that has one: the board's exact wait reason (a
+// Queued task's) or what holds a task only the owner starts (a Backlog
+// or Waiting on you one's), in one store read, ordered by task id: every
+// Queued task, and each Backlog or Waiting on you one an open task blocks
+// (openBlockers). A task under way (Running, in review) is held by
+// nothing its blockers do, so it is read for none.
 func (r *Resolver) boardQueueBlockers(ctx context.Context, b *Board) ([]TaskBlocker, error) {
 	out := []TaskBlocker{}
 	ids := appendIDs(nil, b.Blocked.Tasks, nil)
 	for _, c := range b.Columns {
-		if c.Status == TaskStatusQueued {
+		switch c.Status {
+		case TaskStatusQueued:
 			ids = appendIDs(ids, c.Tasks, nil)
+		case TaskStatusBacklog, TaskStatusWaitingOnYou:
+			ids = appendBlocked(ids, c.Tasks)
 		}
 	}
 	if len(ids) == 0 {
@@ -162,4 +169,14 @@ func (r *Resolver) boardQueueBlockers(ctx context.Context, b *Board) ([]TaskBloc
 		out = append(out, TaskBlocker{Task: ID(blocked.Task), Blocker: &s})
 	}
 	return out, nil
+}
+
+// appendBlocked appends to ids the ids of the tasks an open task blocks.
+func appendBlocked(ids []int64, tasks []TaskSummary) []int64 {
+	for _, t := range tasks {
+		if t.OpenBlockers > 0 {
+			ids = append(ids, int64(t.ID))
+		}
+	}
+	return ids
 }

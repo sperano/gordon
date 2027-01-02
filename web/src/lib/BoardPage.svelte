@@ -35,7 +35,7 @@
 	import { poll } from './poll';
 	import type { TaskStatus, TaskSummary } from './thread';
 
-	/** The default desktop board's lanes, left to right: Blocked (BoardBlocked),
+	/** The default desktop board's lanes, left to right: Starts after blockers (BoardBlocked),
 	 * Backlog, Planning (BoardPlanning), Needs approval (BoardNeedsApproval,
 	 * always shown), then the other status columns in
 	 * ACTIVE_STATUSES' order. Done and Won't do are a counted view
@@ -47,7 +47,7 @@
 		project: string | null;
 		/** Reads the board (loadBoard bound to fetch). */
 		load: (project: string | null) => Promise<BoardPage>;
-		/** Sends a card's own direct action (Dispatch, Plan). */
+		/** Sends a card's own direct action (Dispatch, Plan, Don't start). */
 		send: (command: BoardCommand, id: string, key: string) => Promise<CommandReceipt>;
 		/** Sets a mark of a project (markProject bound to fetch). */
 		mark: (mark: ProjectMark, project: string, on: boolean) => Promise<ProjectEntry>;
@@ -125,8 +125,8 @@
 		reader.created(project, taskProject);
 	}
 
-	/** Sends command on task directly (a card's own Plan or
-	 * Dispatch), then, once it is stored, reads the board until the task's
+	/** Sends command on task directly (a card's own Plan, Dispatch or
+	 * Don't start), then, once it is stored, reads the board until the task's
 	 * column changes: the worker decides the command from the fresh
 	 * task, so the card moves once the board shows its new status. A
 	 * refused command leaves the board as it was. */
@@ -299,7 +299,9 @@
 					{projectColors}
 					showProject={project === null}
 					now={reader.readAt}
+					{sending}
 					onopen={openDrawer}
+					oncancel={(task) => void direct('cancel', task)}
 				/>
 				{@render statusColumn(backlogColumn)}
 				<BoardPlanning

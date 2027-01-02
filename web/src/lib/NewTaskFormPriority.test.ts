@@ -2,7 +2,7 @@ import { act, fireEvent, render, screen } from '@testing-library/svelte';
 import { describe, expect, it } from 'vitest';
 import NewTaskForm from './NewTaskForm.svelte';
 import { emptyDraft, SEARCH_DEBOUNCE_MS } from './newtask';
-import { fakeApi, keys, OPTIONS } from './newtask.fixture';
+import { createAt, fakeApi, keys, OPTIONS } from './newtask.fixture';
 
 async function settle() {
 	await act(() => new Promise((r) => setTimeout(r, SEARCH_DEBOUNCE_MS)));
@@ -44,7 +44,7 @@ describe('NewTaskForm priority', () => {
 		const { created } = mount();
 		await writeIdea('Fix the parser');
 		await fireEvent.change(priority(), { target: { value: 'URGENT' } });
-		await fireEvent.click(screen.getByRole('button', { name: 'Save for later' }));
+		await createAt('draft');
 		await settle();
 		expect(created[0].draft).toMatchObject({ priority: 'URGENT' });
 	});

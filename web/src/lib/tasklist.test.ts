@@ -43,7 +43,7 @@ describe('rowsOf', () => {
 	it('lists the blocked tasks after those awaiting approval, before the columns', () => {
 		const b = board([
 			summary({ id: '1', status: 'BACKLOG' }),
-			summary({ id: '2', status: 'WAITING_ON_YOU', openBlockers: 1 }),
+			summary({ id: '2', status: 'QUEUED', openBlockers: 1 }),
 			summary({ id: '3', status: 'BACKLOG', awaitingApproval: true })
 		]);
 		expect(rowsOf(b).map((r) => r.task.id)).toEqual(['3', '2', '1']);

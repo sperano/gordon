@@ -8,7 +8,7 @@
 	// review, that Dispatch would skip it) before clicking Dispatch themselves.
 	import { onDestroy } from 'svelte';
 	import type { BoardParentTask } from './board';
-	import { cardActions, cardBadge, resolvedChoices, resolvedSummary, type ProjectDefaults } from './boardaction';
+	import { blockedStart, cardActions, cardBadge, resolvedChoices, resolvedSummary, type ProjectDefaults } from './boardaction';
 	import { rowCommands, type CommandsApi, type RestartRun, type RowCommandSpec } from './commands';
 	import CommandRow from './CommandRow.svelte';
 	import { taskHref } from './inbox';
@@ -59,7 +59,7 @@
 
 	const commands = $derived.by((): RowCommandSpec[] => {
 		const specs = rowCommands(task.status, pullRequests, runs, task.archived, task.deleted ?? false, task.autoMerge ?? false, false);
-		return planBlocksStart ? specs.filter((s) => s.command !== 'startTask') : specs;
+		return planBlocksStart ? specs.filter((s) => s.command !== 'startTask') : blockedStart(specs, task.openBlockers ?? 0);
 	});
 
 	const tracked = $derived(outbox.tracked([]));
@@ -110,7 +110,9 @@
 	{#if parent}
 		<p class="detail">Subtask of {parent.title}</p>
 	{:else if task.status === 'QUEUED'}
-		<p class="detail">{blocker ? `Blocked by ${blocker.title}: waiting for it to finish.` : 'Waiting for an execution slot. No pod is running yet.'}</p>
+		<p class="detail">{blocker ? `Starts when ${blocker.title} is done.` : 'Waiting for an execution slot. No pod is running yet.'}</p>
+	{:else if blocker}
+		<p class="detail">Blocked by {blocker.title}: start it to have it run once its blockers are done.</p>
 	{/if}
 	<p class="detail">{resolved}</p>
 	{#if pullRequests.length > 0}

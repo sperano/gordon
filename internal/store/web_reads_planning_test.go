@@ -83,7 +83,8 @@ func TestWebTasksSplitPlanning(t *testing.T) {
 }
 
 // TestWebTasksWithoutSplitPlanning: without it, a task being planned
-// stays in its status's lane, or the blocked lane when it is blocked.
+// stays in its status's lane, a blocked Backlog one (107) included: the
+// blocked lane holds only Queued tasks.
 func TestWebTasksWithoutSplitPlanning(t *testing.T) {
 	web, _ := planningLaneTasks(t)
 	views, totals, err := web.Tasks(ctx, boardQuery)
@@ -92,14 +93,14 @@ func TestWebTasksWithoutSplitPlanning(t *testing.T) {
 	}
 	backlog, waiting := store.TaskLane{Status: store.StatusBacklog}, store.TaskLane{Status: store.StatusWaitingOnYou}
 	lanes := laneIDs(boardQuery, views)
-	if got := lanes[backlog]; !reflect.DeepEqual(got, []int64{101, 103, 105, 106, 110}) || totals[backlog] != 5 {
-		t.Errorf("backlog = %v (total %d), want [101 103 105 106 110] (total 5)", got, totals[backlog])
+	if got := lanes[backlog]; !reflect.DeepEqual(got, []int64{101, 103, 105, 106, 107, 110}) || totals[backlog] != 6 {
+		t.Errorf("backlog = %v (total %d), want [101 103 105 106 107 110] (total 6)", got, totals[backlog])
 	}
 	if got := lanes[waiting]; !reflect.DeepEqual(got, []int64{102}) || totals[waiting] != 1 {
 		t.Errorf("waiting on you = %v (total %d), want [102] (total 1)", got, totals[waiting])
 	}
-	if got := lanes[store.BlockedLane]; !reflect.DeepEqual(got, []int64{107}) || totals[store.BlockedLane] != 1 {
-		t.Errorf("blocked lane = %v (total %d), want [107] (total 1)", got, totals[store.BlockedLane])
+	if got := lanes[store.BlockedLane]; got != nil || totals[store.BlockedLane] != 0 {
+		t.Errorf("blocked lane = %v (total %d), want none", got, totals[store.BlockedLane])
 	}
 	if _, ok := totals[store.PlanningLane]; ok {
 		t.Errorf("totals = %v, want no planning lane", totals)

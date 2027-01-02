@@ -15,7 +15,9 @@ const SNOOZED_UNBLOCKED = summary({ id: '4', title: 'Park it', status: 'BACKLOG'
 const SNOOZED = summary({ id: '5', title: 'Later', status: 'WAITING_ON_YOU', snoozedUntil: SNOOZE_END });
 const PAGE = boardPage(
 	board([WAITING, WAITING_BLOCKED, QUEUED_BLOCKED, SNOOZED_UNBLOCKED, SNOOZED], [], 'gordon', [], [], [
-		{ task: '3', blocker: BLOCKER }
+		{ task: '2', blocker: BLOCKER },
+		{ task: '3', blocker: BLOCKER },
+		{ task: '4', blocker: BLOCKER }
 	])
 );
 
@@ -28,11 +30,11 @@ afterEach(() => {
 	vi.useRealTimers();
 });
 
-async function renderPage(page: Page) {
+async function renderPage(page: Page, send = vi.fn()) {
 	render(BoardPage, {
 		project: 'gordon',
 		load: vi.fn(async () => page),
-		send: vi.fn(),
+		send,
 		mark: vi.fn(),
 		loadOptions: vi.fn(async () => []),
 		commands: {} as CommandsApi,
@@ -50,19 +52,45 @@ function card(title: string) {
 	return screen.getByRole('link', { name: title }).closest('li')!;
 }
 
-describe('BoardPage blocked lane', () => {
-	it('lists the blocked tasks first, out of their columns, each saying what its blocker settling does', async () => {
+const LANE = 'starts after blockers';
+
+describe('BoardPage starts-after-blockers lane', () => {
+	it('lists the blocked Queued tasks first, out of their column, each naming the blocker whose end starts it', async () => {
 		await renderPage(PAGE);
 		const headings = screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent?.replace(/\s+/g, ' ').trim());
-		expect(headings).toEqual(['blocked 3', 'backlog 0', 'planning 0', 'Needs approval 0', 'waiting on you 2', 'queued 0', 'running 0', 'review 0', 'ready to merge 0']);
-		const badges = within(lane('blocked'))
+		expect(headings).toEqual([
+			'starts after blockers 1',
+			'backlog 1',
+			'planning 0',
+			'Needs approval 0',
+			'waiting on you 3',
+			'queued 0',
+			'running 0',
+			'review 0',
+			'ready to merge 0'
+		]);
+		const badges = within(lane(LANE))
 			.getAllByRole('listitem')
 			.map((li) => [li.querySelector('.title')?.textContent, li.querySelector('.chip')?.textContent]);
-		expect(badges).toEqual([
-			['Review later', undefined],
-			['Wire it', 'Starts when unblocked: Migrate first'],
-			['Park it', undefined]
-		]);
+		expect(badges).toEqual([['Wire it', 'Starts when Migrate first is done']]);
+	});
+
+	it('keeps a blocked Backlog or Waiting on you task in its column, saying what blocks it', async () => {
+		await renderPage(PAGE);
+		expect(within(lane('backlog')).getByRole('link', { name: 'Park it' })).toBeTruthy();
+		expect(within(lane('waiting on you')).getByRole('link', { name: 'Review later' })).toBeTruthy();
+		expect(card('Park it').querySelector('.chip')?.textContent).toBe('Blocked by Migrate first');
+		expect(card('Review later').querySelector('.chip')?.textContent).toBe('Blocked by Migrate first');
+	});
+
+	it("sends Don't start from a blocked Queued card: a cancel of its queued start", async () => {
+		const send = vi.fn(async () => ({ task: '3', command: 'c', duplicate: false }));
+		await renderPage(PAGE, send);
+		await fireEvent.click(within(card('Wire it')).getByRole('button', { name: "Don't start" }));
+		await act(() => vi.advanceTimersByTimeAsync(0));
+		expect(send).toHaveBeenCalledTimes(1);
+		expect(send.mock.calls[0].slice(0, 2)).toEqual(['cancel', '3']);
+		expect(screen.getByRole('status').textContent).toBe("Don't start of “Wire it” sent.");
 	});
 
 	it('never drags a blocked card', async () => {
@@ -80,21 +108,21 @@ describe('BoardPage blocked lane', () => {
 	});
 
 	it('says when the lane holds fewer tasks than its total', async () => {
-		const b = board([WAITING_BLOCKED]);
+		const b = board([QUEUED_BLOCKED]);
 		b.blocked.total = 250;
 		await renderPage(boardPage(b));
-		expect(within(lane('blocked')).getByText('The 1 most recent of 250.')).toBeTruthy();
+		expect(within(lane(LANE)).getByText('The 1 most recent of 250.')).toBeTruthy();
 	});
 
 	it('says nothing more while the lane holds all its tasks', async () => {
 		await renderPage(PAGE);
-		expect(within(lane('blocked')).queryByText(/most recent of/)).toBeNull();
+		expect(within(lane(LANE)).queryByText(/most recent of/)).toBeNull();
 	});
 
 	it("badges a blocked Backlog card with its failed planning, which wins over the blocked badge", async () => {
 		const planning = { state: 'FAILED' as const, reason: null, requestedAt: '2026-12-06T10:00:00Z', updatedAt: '2026-12-06T10:00:00Z', baseRevision: 0 };
-		await renderPage(boardPage(board([SNOOZED_UNBLOCKED], [], 'gordon', [], [{ task: '4', planning }])));
-		expect(within(lane('blocked')).getByRole('link', { name: 'Park it' })).toBeTruthy();
+		await renderPage(boardPage(board([SNOOZED_UNBLOCKED], [], 'gordon', [], [{ task: '4', planning }], [{ task: '4', blocker: BLOCKER }])));
+		expect(within(lane('backlog')).getByRole('link', { name: 'Park it' })).toBeTruthy();
 		expect(card('Park it').querySelector('.chip')?.textContent).toBe('Planning failed');
 	});
 
@@ -103,6 +131,9 @@ describe('BoardPage blocked lane', () => {
 		await fireEvent.click(within(card('Wire it')).getByRole('button', { name: 'Task controls for Wire it' }));
 		await act(() => vi.advanceTimersByTimeAsync(0));
 		const drawer = screen.getByRole('dialog');
-		expect(within(drawer).getByText('Starts when unblocked: Migrate first')).toBeTruthy();
+		expect(within(drawer).getAllByText(/Starts when Migrate first is done/).map((e) => e.textContent?.trim())).toEqual([
+			'Starts when Migrate first is done',
+			'Starts when Migrate first is done.'
+		]);
 	});
 });

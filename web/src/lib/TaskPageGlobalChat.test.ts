@@ -161,7 +161,8 @@ describe('TaskPage of the global chat', () => {
 		expect(dialog.getByLabelText<HTMLTextAreaElement>('Idea').value).toBe(
 			'Cover the backoff cap\n\n> Cover the backoff cap\n\nBranched from a message by claude-opus in the global chat.\n'
 		);
-		await fireEvent.click(dialog.getByRole('button', { name: 'Save for later' }));
+		await fireEvent.click(dialog.getByRole('radio', { name: 'Draft' }));
+		await fireEvent.click(dialog.getByRole('button', { name: 'Create' }));
 		await settle();
 		expect(created).toHaveLength(1);
 		expect(created[0].draft).toMatchObject({ project: 'gordon', title: '', relations: [] });

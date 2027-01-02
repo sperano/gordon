@@ -5,7 +5,7 @@ import { act, fireEvent, render, screen, within } from '@testing-library/svelte'
 import { describe, expect, it, vi } from 'vitest';
 import type { MarkChatRead } from './chatreads';
 import type { CommandsApi } from './commands';
-import { fakeApi } from './newtask.fixture';
+import { createAt, fakeApi } from './newtask.fixture';
 import type { ProjectChatApi } from './projectchat';
 import TaskPage from './TaskPage.svelte';
 import { FakeSource } from './taskstream.fake';
@@ -159,7 +159,7 @@ describe("TaskPage of a project's chat", () => {
 		expect(dialog.getByLabelText<HTMLTextAreaElement>('Idea').value).toBe(
 			'Two are open\n\n> Two are open\n\nBranched from a message by claude-opus in the wiki chat.\n'
 		);
-		await fireEvent.click(dialog.getByRole('button', { name: 'Save for later' }));
+		await createAt('draft');
 		await settle();
 		expect(created).toHaveLength(1);
 		expect(created[0].draft).toMatchObject({ project: 'wiki', title: '', relations: [] });

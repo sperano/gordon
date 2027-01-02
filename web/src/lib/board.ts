@@ -8,6 +8,7 @@
 // direct action or a drag sends.
 import { graphql, type Fetch } from './api';
 import { PLAN_NOW_MUTATION, type Receipt } from './commands';
+import { DONT_START } from './boardaction';
 import { DISPATCH } from './inbox';
 import type { PlanningActivity } from './planning';
 import type { PullRequest, TaskStatus, TaskSummary } from './thread';
@@ -32,6 +33,10 @@ fragment BoardTask on TaskSummary {
 
 export const START_MUTATION = `mutation Start($id: ID!, $key: String!) {
   startTask(id: $id, key: $key) { task command duplicate }
+}`;
+
+export const CANCEL_MUTATION = `mutation Cancel($id: ID!, $key: String!) {
+  cancelTask(id: $id, key: $key) { task command duplicate }
 }`;
 
 /** How often the page reads the board again while it is visible. */
@@ -71,9 +76,11 @@ export interface Board {
 	 * under way (waiting for the project Session, or planning), but those
 	 * of needsApproval: out of their status's column, and out of blocked. */
 	planningLane: BoardLane;
-	/** The Backlog, Queued and Waiting on you tasks an open task blocks,
-	 * or snoozed until none does, but those of needsApproval and
-	 * planningLane: out of their status's column. */
+	/** The Queued tasks an open task blocks, or snoozed until none does,
+	 * but those of needsApproval and planningLane: out of their status's
+	 * column, as they start by themselves once their blockers are done (the
+	 * board's "starts after blockers" lane). A blocked Backlog or Waiting on
+	 * you task stays in its column: only the owner starts it. */
 	blocked: BoardLane;
 	parents: { task: string; parent: BoardParentTask }[];
 	/** The tasks' agent pull requests: an entry per task with any, each
@@ -82,8 +89,8 @@ export interface Board {
 	/** The planning activity of the Backlog and Waiting on you tasks that
 	 * have one: the planning badge, never a claim that a pod is running. */
 	planning: { task: string; planning: PlanningActivity }[];
-	/** The open blocker of each Queued or blocked task that has one: its
-	 * exact wait reason. A Queued task with no entry here waits for an
+	/** The open blocker of each Queued task, and of each Backlog or Waiting
+	 * on you task an open task blocks, that has one: its exact wait reason. A Queued task with no entry here waits for an
 	 * execution slot, not a prerequisite (Gordon records no capacity-hold
 	 * reason). */
 	queueBlockers: { task: string; blocker: BoardParentTask }[];
@@ -141,13 +148,14 @@ export function markLabel(mark: ProjectMark, entry: ProjectEntry): string {
 	return entry.archived ? 'Unarchive project' : 'Archive project';
 }
 
-/** A command a card's own direct action sends: Dispatch (startTask) and
- * Plan (planNow) send at once, with no confirmation of their own (a
- * saved idea with no plan under way has none to lose). Every other
- * command (closing, cancelling, or starting a task that might have an
- * unapproved plan) goes through the task drawer instead, which shows what
- * it would do first. */
-export type BoardCommand = 'start' | 'planNow';
+/** A command a card's own direct action sends: Dispatch (startTask),
+ * Plan (planNow) and a queued card's Don't start (cancelTask) send at
+ * once, with no confirmation of their own (a saved idea with no plan
+ * under way has none to lose, and a queued start has no run yet). Every
+ * other command (closing, cancelling a run, or starting a task that
+ * might have an unapproved plan) goes through the task drawer instead,
+ * which shows what it would do first. */
+export type BoardCommand = 'start' | 'planNow' | 'cancel';
 
 export interface CommandReceipt {
 	task: string;
@@ -160,6 +168,9 @@ export interface CommandReceipt {
 export async function sendCommand(fetchFn: Fetch, command: BoardCommand, id: string, key: string): Promise<CommandReceipt> {
 	if (command === 'start') {
 		return (await graphql<{ startTask: CommandReceipt }>(fetchFn, START_MUTATION, { id, key })).startTask;
+	}
+	if (command === 'cancel') {
+		return (await graphql<{ cancelTask: CommandReceipt }>(fetchFn, CANCEL_MUTATION, { id, key })).cancelTask;
 	}
 	return (await graphql<{ planNow: Receipt }>(fetchFn, PLAN_NOW_MUTATION, { id, key, text: null })).planNow;
 }
@@ -212,7 +223,7 @@ export function planningByTask(board: Board): Map<string, PlanningActivity> {
 }
 
 /** Each Queued or blocked task's open blocker, by task id: none for a task waiting
- * for an execution slot instead of a prerequisite. */
+ * for an execution slot instead of a prerequisite, or blocked by nothing. */
 export function blockerByTask(board: Board): Map<string, BoardParentTask> {
 	return new Map(board.queueBlockers.map((b) => [b.task, b.blocker]));
 }
@@ -222,9 +233,12 @@ export function boardHref(project: string | null): string {
 	return project === null ? '/board' : `/board/${encodeURIComponent(project)}`;
 }
 
+/** How the page's notice names each direct action. */
+const COMMAND_VERBS: Record<BoardCommand, string> = { start: DISPATCH, planNow: 'Plan', cancel: DONT_START };
+
 /** What the page says once a card's direct action is stored. */
 export function commandMessage(command: BoardCommand, task: Pick<TaskSummary, 'title'>, duplicate: boolean): string {
-	const verb = command === 'start' ? DISPATCH : 'Plan';
+	const verb = COMMAND_VERBS[command];
 	return duplicate ? `${verb} of “${task.title}” was already sent.` : `${verb} of “${task.title}” sent.`;
 }
 

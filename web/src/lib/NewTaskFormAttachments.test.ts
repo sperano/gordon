@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { ApiError } from './api';
 import NewTaskForm from './NewTaskForm.svelte';
 import { emptyDraft, SEARCH_DEBOUNCE_MS } from './newtask';
-import { fakeApi, keys, OPTIONS } from './newtask.fixture';
+import { createAt, fakeApi, keys, OPTIONS } from './newtask.fixture';
 import { MAX_ATTACHMENTS, MAX_UPLOAD_BYTES, type UploadReceipt } from './uploads';
 
 async function settle() {
@@ -43,7 +43,7 @@ function listed(): string[] {
 
 async function saveAs(idea: string) {
 	await fireEvent.input(screen.getByLabelText('Idea'), { target: { value: idea } });
-	await fireEvent.click(screen.getByRole('button', { name: 'Save for later' }));
+	await createAt('draft');
 	await settle();
 }
 
@@ -133,7 +133,8 @@ describe('NewTaskForm attachments', () => {
 		const { created } = mount(upload);
 		await pick(png('slow.png'));
 		expect(listed()).toEqual(['slow.png uploading…']);
-		expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Save for later' }).disabled).toBe(true);
+		await fireEvent.click(screen.getByRole('radio', { name: 'Draft' }));
+		expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Create' }).disabled).toBe(true);
 		await fireEvent.input(screen.getByLabelText('Idea'), { target: { value: 'Wait' } });
 		await fireEvent.keyDown(screen.getByLabelText('Idea'), { key: 'Enter', ctrlKey: true });
 		await settle();
@@ -141,7 +142,7 @@ describe('NewTaskForm attachments', () => {
 		expect(screen.getByRole('alert').textContent).toBe('Wait for the attachments to finish uploading.');
 		finish({ id: '9', fileName: 'slow.png', size: 3 });
 		await settle();
-		await fireEvent.click(screen.getByRole('button', { name: 'Dispatch' }));
+		await createAt('run');
 		await settle();
 		expect(created[0]).toMatchObject({ send: true, draft: { attachments: [{ id: '9', fileName: 'slow.png', size: 3 }] } });
 	});

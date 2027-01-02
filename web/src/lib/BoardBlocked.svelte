@@ -1,11 +1,12 @@
 <script lang="ts">
-	// The board's lane of the tasks waiting on another task (board.ts's
-	// Board.blocked): the Backlog, Queued and Waiting on you tasks an open
-	// task blocks, or that are snoozed until unblocked, out of their
-	// status's column, so Waiting on you holds
-	// what the inbox lists. The lane takes no drop
-	// and its cards never drag: nothing starts a blocked task before its
-	// blockers settle.
+	// The board's "starts after blockers" lane (board.ts's Board.blocked):
+	// the Queued tasks an open task blocks, or that are snoozed until
+	// unblocked, out of their status's column. Each starts by itself once
+	// its blockers are done; its card names the blocker it waits for and
+	// offers Don't start, which cancels the queued start. A blocked
+	// Backlog or Waiting on you task stays in its own column, as only the
+	// owner starts it. The lane takes no drop and its cards never drag:
+	// nothing starts a blocked task before its blockers settle.
 	import BoardCard from './BoardCard.svelte';
 	import type { BoardLane, BoardParentTask } from './board';
 	import type { ProjectDefaults } from './boardaction';
@@ -24,17 +25,25 @@
 		projectColors: Map<string, string>;
 		showProject: boolean;
 		now: number;
+		/** The id of the task a command is on its way for, if any. */
+		sending: string | undefined;
 		onopen: (task: TaskSummary) => void;
+		/** Sends Don't start: cancels a card's queued start. */
+		oncancel: (task: TaskSummary) => void;
 	}
 
-	let { lane, parents, pullRequests, planning, blockers, defaults, projectColors, showProject, now, onopen }: Props = $props();
+	let { lane, parents, pullRequests, planning, blockers, defaults, projectColors, showProject, now, sending, onopen, oncancel }: Props =
+		$props();
 
 	const noop = () => {};
+
+	/** The lane's name: what its tasks do once their blockers are done. */
+	const LANE_TITLE = 'starts after blockers';
 </script>
 
-<section class="column" aria-label="blocked">
+<section class="column" aria-label={LANE_TITLE}>
 	<h2>
-		blocked
+		{LANE_TITLE}
 		<span class="count">{lane.total}</span>
 	</h2>
 	{#if lane.total > lane.tasks.length}
@@ -52,11 +61,12 @@
 				projectColor={projectColors.get(task.project) ?? ''}
 				{showProject}
 				{now}
-				sending={false}
+				sending={sending === task.id}
 				blocked
 				ondragstart={noop}
 				ondragend={noop}
 				{onopen}
+				{oncancel}
 			/>
 		{/each}
 	</ul>

@@ -45,12 +45,23 @@ describe('HelpPage', () => {
 		]);
 	});
 
-	it('describes the blocked lane, its snoozed tasks and its badges', () => {
+	it('describes the starts-after-blockers lane, its snoozed tasks, its cards and the blocked tasks left in their lanes', () => {
 		render(HelpPage);
 		const paragraph = document.querySelector('#start + p')!;
 		expect(paragraph.textContent!.replace(/\s+/g, ' ')).toContain(
-			'the backlog, queued and waiting tasks another open task blocks or that are snoozed until unblocked; ' +
-				"a queued card's badge says it starts by itself once the blocker settles, unless the card's planning badge takes its place."
+			'starts after blockers, the queued tasks another open task blocks or that are snoozed until unblocked: ' +
+				"each starts by itself once its blockers are done, its card naming the one it waits for, with Don't start to cancel the queued start. " +
+				'A backlog or waiting task another open task blocks stays in its own lane, its card saying what blocks it: nothing starts it but you.'
+		);
+	});
+
+	it('says what Start when unblocked does, and what happens to a blocked task never started', () => {
+		render(HelpPage);
+		const item = [...document.querySelectorAll('li')].find((li) => li.textContent?.includes('A task waits for every task blocking it'));
+		expect(item?.textContent?.replace(/\s+/g, ' ').trim()).toBe(
+			'A task waits for every task blocking it. On a blocked task, Dispatch reads Start when unblocked: it queues the task, ' +
+				'which starts by itself once they are done. A blocked task you never started stays where it is when its last ' +
+				'blocker is done, and Gordon posts a notice inviting you to start it.'
 		);
 	});
 
@@ -96,7 +107,7 @@ describe('HelpPage', () => {
 			.slice(0, 2)
 			.map((p) => p.textContent?.replace(/\s+/g, ' ').trim());
 		expect(what).toBe(
-			'Not sure what a task takes yet? Write it as free text ("let\'s translate gordon to italian") and press Ctrl+Enter on the quick-add line or in the new-task form (Plan, only in a project with a chat lane). ' +
+			'Not sure what a task takes yet? Write it as free text ("let\'s translate gordon to italian") and press Ctrl+Enter on the quick-add line, or create it at Plan in the new-task form (only in a project with a chat lane). ' +
 				'Gordon saves a do task in the backlog, the text as its description (its first line the title when you gave none), and asks the project\'s session for a plan: nothing starts. ' +
 				'On the quick-add line, Enter saves the task for later instead and Shift+Enter dispatches it.'
 		);
@@ -105,11 +116,11 @@ describe('HelpPage', () => {
 		);
 	});
 
-	it('says the new-task form has no mode to pick: Plan, Dispatch and the ops target decide it', () => {
+	it("names the new-task form's Start at choices, its button, Ctrl+Enter and its run settings", () => {
 		render(HelpPage);
 		const items = [...document.querySelectorAll('#start ~ ul > li')].map((li) => li.textContent?.replace(/\s+/g, ' ').trim());
 		expect(items.find((i) => i?.startsWith('Dispatch:'))).toContain(
-			"starting at once takes an explicit click on the form's Dispatch, with no shortcut. The form has no mode to pick: Plan and Dispatch make a code task, or an ops task once its Ops target names a target (Plan then waits for the target to be cleared); a chat task comes from the quick-add line's *chat."
+			"In the new-task form, Start at picks where the task starts: Draft (saved to the backlog, nothing starts), Plan (the project's session drafts a plan you approve; disabled, with its reason, for an ops task or a project without an ask session) or Run (the agent starts now). The button reads Create, Create & plan or Create & run, and Ctrl+Enter presses it; Enter only adds a line to the idea field. Its Run settings line (kind, agent, effort, cores, memory, account), used by Run or as the plan's defaults, opens the run settings with Change; Local and Auto merge are toggles beside it. The form makes a code task, or an ops task once its kind is ops; a chat task comes from the quick-add line's *chat."
 		);
 	});
 

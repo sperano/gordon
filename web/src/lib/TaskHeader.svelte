@@ -154,13 +154,17 @@
 </header>
 
 <style>
+	/* Positioned: the title's failed-save message is drawn under this row,
+	   as wide as the row at most. */
 	.title {
+		position: relative;
 		display: flex;
 		align-items: center;
 		gap: var(--space-3);
 	}
 	.title .menu {
 		margin-left: auto;
+		flex-shrink: 0;
 		display: flex;
 		flex-direction: column;
 		align-items: flex-end;

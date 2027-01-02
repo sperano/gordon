@@ -5,7 +5,7 @@ import { SEARCH_DEBOUNCE_MS } from './newtask';
 import { act, fireEvent, render, screen, within } from '@testing-library/svelte';
 import { describe, expect, it, vi } from 'vitest';
 import { commandKey } from './commands';
-import { fakeApi } from './newtask.fixture';
+import { createAt, fakeApi } from './newtask.fixture';
 import type { RelationsApi } from './relations';
 import TaskPage from './TaskPage.svelte';
 import { FakeSource } from './taskstream.fake';
@@ -268,7 +268,7 @@ describe('TaskPage branch into subtask', () => {
 		const dialog = within(screen.getByRole('dialog', { name: 'Branch into a subtask' }));
 		const idea = dialog.getByLabelText<HTMLTextAreaElement>('Idea');
 		await fireEvent.input(idea, { target: { value: idea.value.replace('Cover the backoff cap', 'Test the cap') } });
-		await fireEvent.click(dialog.getByRole('button', { name: 'Save for later' }));
+		await createAt('draft');
 		await settle();
 		expect(created).toHaveLength(1);
 		expect(created[0]).toMatchObject({
@@ -295,7 +295,7 @@ describe('TaskPage branch into subtask', () => {
 
 	it('says why a branch was refused, under its message', async () => {
 		const { emit } = await open();
-		await fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Save for later' }));
+		await createAt('draft');
 		await settle();
 		await emit('entry', entry(60, { source: 'gordon', kind: 'command', detail: 'create-task', ref: 'entry/31', body: 'Cover the backoff cap', key: KEY }));
 		await emit('entry', entry(61, { source: 'gordon', kind: 'notice', detail: 'refused no-default-agent', key: `${KEY}/refused` }));
@@ -309,7 +309,7 @@ describe('TaskPage branch into subtask', () => {
 		const dialog = within(screen.getByRole('dialog'));
 		await fireEvent.click(dialog.getByRole('button', { name: 'Remove parent #1' }));
 		expect(dialog.getByRole('note').textContent).toContain('without a link from the message');
-		await fireEvent.click(dialog.getByRole('button', { name: 'Save for later' }));
+		await createAt('draft');
 		await settle();
 		expect(created).toHaveLength(1);
 		expect(screen.queryByRole('list', { name: 'Subtasks branched from this message' })).toBeNull();

@@ -1175,10 +1175,12 @@ labels, ntfy and auto-merge.
   puts it back); `/board` for
   every project and `/board/{project}` for one, the kanban board page
   (`src/lib/BoardPage.svelte`: the `board` query, read again every 30 s
-  like the inbox, in order a *blocked* lane (`Board.blocked`,
-  `BoardBlocked.svelte`: the backlog, queued and waiting tasks an open task
-  blocks, out of their status's lane, each saying whether it starts by
-  itself once unblocked or still needs the owner's go), backlog, a *planning*
+  like the inbox, in order a *starts after blockers* lane (`Board.blocked`,
+  `BoardBlocked.svelte`: the queued tasks an open task blocks, out of their
+  status's lane, each naming the blocker whose end starts it, with Don't
+  start to cancel the queued start; a blocked backlog or waiting task keeps
+  its own lane, its card saying what blocks it and its start reading Start
+  when unblocked), backlog, a *planning*
   lane (`Board.planningLane`, `BoardPlanning.svelte`: the backlog and
   waiting tasks whose planning request waits for the project Session or is
   being planned, blocked or not, out of their status's lane until the
@@ -1188,7 +1190,7 @@ labels, ntfy and auto-merge.
   waiting on you, then queued, running, review and ready to merge;
   *done*/*won't do* (`BoardClosed.svelte`) as a counted toggle view, not
   lanes; the waiting lane holds the inbox's
-  tasks but the timed snoozes, which carry a badge;
+  tasks but the timed snoozes, which carry a badge, and the blocked ones;
   each card's planning activity
   (`Board.planning`), resolved agent/effort/resources (`newTaskOptions`'
   defaults) and one contextual primary action (`src/lib/boardaction.ts`);
@@ -1250,16 +1252,22 @@ labels, ntfy and auto-merge.
   idea field, no separate title (its provisional
   title the first non-blank line, `newtask.ts`'s `noticeTitle`, folded from a
   quick-add line's own title, `foldTitle`), relations picked by title or id
-  (`src/lib/RelationPicker.svelte`), attachments, and a collapsible
-  *Execution settings* (agent, ops target, effort, cores, memory, account and the
-  flags, `src/lib/NewTaskExecutionSettings.svelte`) summarized by its
-  resolved defaults. Three actions, each disabled with its reason beside it
-  when it cannot run (a blank idea disables them without one): *Save for later* (no agent required), *Plan*
-  (primary, Ctrl+Enter, the `planNow` field, a project with an ask lane
-  required, and no ops target picked) and *Dispatch* (sent at once). The
+  (`src/lib/RelationPicker.svelte`), attachments, and *Start at*
+  (`src/lib/newtaskstart.ts`): three cards, *Draft* (saved to the backlog),
+  *Plan* (the `planNow` field; disabled with its reason for an ops kind or
+  a project without an ask lane) and *Run* (sent at once), opening on Plan
+  where the project can plan, else Draft. One primary button, *Create*,
+  *Create & plan* or *Create & run*, pressed by Ctrl+Enter too, disabled
+  with its reason beside it when the choice cannot run (a blank idea
+  disables it without one). A *Run settings* line, "used by Run, or as
+  the plan's defaults", summarizes the kind, agent, effort, cores, memory
+  and account resolved to their defaults; its *Change* opens the task
+  page's `RunSettingsPanel.svelte` inside the form (`embedded`, nothing
+  locked, the accounts following the agent picked), and Local and Auto
+  merge are switches beside it. The
   form has no mode selector: it always sends its mode, do, or ops once
-  the *Ops target* select (shown in a project an ops target covers) names
-  a target, whatever the project's default mode. One idempotency key per task
+  the panel's kind is an ops target, whatever the project's default
+  mode. One idempotency key per task
   kept across a retry in the project and action it was sent for (another
   project or action after a failure that may have stored it asks first),
   then `createTaskOutcome`
