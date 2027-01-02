@@ -19,11 +19,11 @@ func TestCreateTaskRelation(t *testing.T) {
 		{"omitted", "", event.RelationRelated, relatedTaskNote},
 		{"related", `,"relation":"related"`, event.RelationRelated, relatedTaskNote},
 		{"blocked_by", `,"relation":"blocked_by"`, event.RelationBlockedBy, "Queued: Gordon creates the task in " +
-			"the project's backlog shortly, blocked by your task (it waits for yours to be done); nothing starts " +
-			"it but the owner. It appears in list_relations once created."},
+			"the project's backlog shortly, blocked by your task (it waits for yours to be done); it starts only " +
+			"when the owner starts it or asks for its start (start_task). It appears in list_relations once created."},
 		{"blocking", `,"relation":"blocking"`, event.RelationBlocking, "Queued: Gordon creates the task in " +
-			"the project's backlog shortly, blocking your task (yours waits for it to be done); nothing starts " +
-			"it but the owner. It appears in list_relations once created."},
+			"the project's backlog shortly, blocking your task (yours waits for it to be done); it starts only " +
+			"when the owner starts it or asks for its start (start_task). It appears in list_relations once created."},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {

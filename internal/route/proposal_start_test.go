@@ -16,7 +16,8 @@ func own(state string) *route.AgentSubtasks {
 }
 
 // TestStartRefusesUnapprovedProposal: the owner's start command (as the
-// web app's or a /gordon comment's), a chain's start step and a start
+// web app's or a /gordon comment's), an agent's start for the owner (an
+// ask's, a workstation agent's, a run's), a chain's start step and a start
 // waiting for its blockers all refuse an agent's subtask the owner has not
 // approved (proposed or rejected): only the owner's go approves it. An
 // approved one, or a task no agent proposed, starts.
@@ -36,7 +37,10 @@ func TestStartRefusesUnapprovedProposal(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) {
 			st := route.State{Task: openTask(nil, "claude-opus"), AgentSubtasks: c.have}
 			owner := cmd(t, event.Command{Name: event.CommandStart})
-			for name, del := range map[string]event.Delivery{"owner": owner, "chain": chainCmd(t)} {
+			// An agent's start for the owner: an ask's, a workstation
+			// agent's or a run's start_task.
+			forOwner := askCmd(t, event.Command{Name: event.CommandStart, Key: event.AskKeyPrefix + "start_task-r1"})
+			for name, del := range map[string]event.Delivery{"owner": owner, "chain": chainCmd(t), "for the owner": forOwner} {
 				d := router().DecideAuthenticated(del, st, replay.Ledger{})
 				if len(d.Families) != 1 {
 					t.Fatalf("%s: families %+v", name, d.Families)

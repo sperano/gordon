@@ -154,7 +154,8 @@ func TestLifecycleToolsRefuseABadRequestID(t *testing.T) {
 }
 
 // TestLifecycleToolsNeedAnAskNamingItsAgent: an ask token without its
-// agent is refused by every tool; a run's task token does not reach them.
+// agent is refused by every tool; a run's task token does not reach them,
+// but its own start_task (run_start_test.go).
 func TestLifecycleToolsNeedAnAskNamingItsAgent(t *testing.T) {
 	f, cmds := withCommands(t)
 	k := keyring(t)
@@ -162,6 +163,9 @@ func TestLifecycleToolsNeedAnAskNamingItsAgent(t *testing.T) {
 		f.token = askToken(t, ownTask)
 		if got := f.callError(c.tool, `{}`); got != errNotAsk {
 			t.Errorf("%s, ask without agent: %q, want %q", c.tool, got, errNotAsk)
+		}
+		if c.tool == ToolStartTask {
+			continue // a task token's own start_task: run_start_test.go
 		}
 		f.token = k.Mint(ownTask)
 		if a := f.rpc("tools/call", `{"name":"`+c.tool+`","arguments":{}}`); a.Error == nil ||

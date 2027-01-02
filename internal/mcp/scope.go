@@ -127,6 +127,10 @@ func readsAnyTask(ctx context.Context) bool {
 	return all
 }
 
+// errNoOwnRow answers a call of a task token whose task has no Gordon
+// row yet.
+const errNoOwnRow = "your task has no Gordon row yet: the task sync adds it within minutes"
+
 // target resolves a call's task_id for the agent of Gordon task own:
 // its own task when taskID is 0, else a task directly related to it (any
 // existing task for an ask: anyTask). A task outside that scope is
@@ -136,7 +140,7 @@ func (s *Server) target(ctx context.Context, own, taskID int64) (scoped, *toolEr
 	id := own
 	row, err := s.reads.Store.TaskByID(ctx, own)
 	if errors.Is(err, store.ErrNoTask) {
-		return scoped{}, fail(ResultNotFound, "your task has no Gordon row yet: the task sync adds it within minutes")
+		return scoped{}, fail(ResultNotFound, errNoOwnRow)
 	}
 	if err != nil {
 		return scoped{}, s.unavailable("task row", err)
