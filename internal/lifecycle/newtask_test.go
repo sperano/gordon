@@ -295,3 +295,14 @@ func TestNewTaskCreateKey(t *testing.T) {
 		t.Fatalf("create key %q", got)
 	}
 }
+
+// TestNewTaskCreateKeyNamesItsFiler: the create key of a task an agent
+// of task 7 filed is the one store.FiledByAgentsOf recognises as task
+// 7's, and no other task's (a run's start_task relies on it).
+func TestNewTaskCreateKeyNamesItsFiler(t *testing.T) {
+	key := NewTaskCreateKey(3, store.AgentFiledTaskKey("create_task", 7, "r1"))
+	if !store.FiledByAgentsOf(key, "create_task", 7) || store.FiledByAgentsOf(key, "create_task", 8) {
+		t.Fatalf("create key %q: filer 7 %v, filer 8 %v", key, store.FiledByAgentsOf(key, "create_task", 7),
+			store.FiledByAgentsOf(key, "create_task", 8))
+	}
+}

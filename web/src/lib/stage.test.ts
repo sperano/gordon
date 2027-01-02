@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { PlanningState } from './planning';
 import {
 	elapsedLabel,
+	firstOpenBlocker,
 	liveTaskRun,
 	stageOf,
 	stageSteps,
@@ -178,6 +179,20 @@ describe('stageSteps', () => {
 		]);
 	});
 
+	it('says which open blocker a queued start waits for', () => {
+		expect(rows(facts({ status: 'QUEUED', waitingFor: 'Migrate first' }))[2]).toEqual([
+			'RUN',
+			'Run',
+			'current',
+			'starts when Migrate first is done',
+			'accent'
+		]);
+	});
+
+	it('names no blocker for a task that is not queued', () => {
+		expect(rows(facts({ status: 'BACKLOG', runs: [FINISHED], waitingFor: 'Migrate first' }))[2][3]).toBe('');
+	});
+
 	it('names an ended run by its count, in the accent', () => {
 		const run = stageSteps(facts({ status: 'WAITING_ON_YOU', runs: [FINISHED, FINISHED] }), NOW)[2];
 		expect([run.label, run.state, run.detail, run.tone]).toEqual(['Run 2', 'current', '', 'accent']);
@@ -224,6 +239,23 @@ describe('stageSteps', () => {
 		const steps = stageSteps(facts({ status: 'REVIEW', runs: [FINISHED], pullRequests: 1 }), NOW);
 		expect(steps.map((s) => s.state)).toEqual(['done', 'skipped', 'done', 'current', 'upcoming']);
 		expect(steps[3].tone).toBe('accent');
+	});
+});
+
+describe('firstOpenBlocker', () => {
+	const task = (id: string, status: TaskStatus) => ({ id, project: 'gordon', title: `T${id}`, status });
+
+	it('is the open blocker with the lowest id, a settled one skipped', () => {
+		expect(firstOpenBlocker([task('12', 'RUNNING'), task('3', 'DONE'), task('9', 'BACKLOG'), task('2', 'WONT_DO')])?.id).toBe('9');
+	});
+
+	it('compares ids as numbers, not text', () => {
+		expect(firstOpenBlocker([task('10', 'QUEUED'), task('9', 'QUEUED')])?.id).toBe('9');
+	});
+
+	it('is undefined when every blocker is settled, or there is none', () => {
+		expect(firstOpenBlocker([task('3', 'DONE')])).toBeUndefined();
+		expect(firstOpenBlocker([])).toBeUndefined();
 	});
 });
 

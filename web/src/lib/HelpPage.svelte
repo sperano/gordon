@@ -64,9 +64,10 @@
 		The board shows six active lanes (backlog, queued, running, waiting on you, review, ready to merge), after three
 		lanes of their own: <em>needs approval</em>;
 		<em>planning</em>, the backlog and waiting tasks whose plan the project Session is drafting or is about to,
-		back in their lane once it answers; and <em>blocked</em>, the backlog, queued and waiting tasks another open
-		task blocks or that are snoozed until unblocked; a queued card's badge says it starts by itself once the
-		blocker settles, unless the card's planning badge takes its place. Done
+		back in their lane once it answers; and <em>starts after blockers</em>, the queued tasks another open task
+		blocks or that are snoozed until unblocked: each starts by itself once its blockers are done, its card naming
+		the one it waits for, with <strong>Don't start</strong> to cancel the queued start. A backlog or waiting task
+		another open task blocks stays in its own lane, its card saying what blocks it: nothing starts it but you. Done
 		and won't do are a counted view above them, a button naming how many it holds, not lanes of their own. Clicking a card, or its own <strong>Task controls</strong> button, opens a task drawer with the same
 		controls as the task page: its resolved agent, effort and resources, Cancel when it applies, and both close
 		buttons.
@@ -78,12 +79,16 @@
 			which shows the run settings (kind, agent, effort, cores, memory, account, Local, Auto merge) to confirm with
 			<strong>Start</strong>. Dragging a card into the
 			<em>running</em> lane opens its drawer on its resolved settings instead of starting it at once, so a plan
-			ready for review is never approved sight unseen by a drag. In the new-task form, <kbd>Ctrl</kbd>+<kbd>Enter</kbd>
-			is Plan, which has the project's session weigh the idea without starting anything; <kbd>Enter</kbd> only
-			adds a line to the idea field, and starting at once takes an explicit click on the form's
-			<strong>Dispatch</strong>, with no shortcut. The form has no mode to pick: Plan and Dispatch make a code
-			task, or an ops task once its <strong>Ops target</strong> names a target (Plan then waits for the target to be
-			cleared); a chat task comes from the quick-add line's <code>*chat</code>.
+			ready for review is never approved sight unseen by a drag. In the new-task form, <strong>Start at</strong>
+			picks where the task starts: <strong>Draft</strong> (saved to the backlog, nothing starts),
+			<strong>Plan</strong> (the project's session drafts a plan you approve; disabled, with its reason, for an ops task
+			or a project without an ask session) or <strong>Run</strong> (the agent starts now). The button reads
+			<strong>Create</strong>, <strong>Create &amp; plan</strong> or <strong>Create &amp; run</strong>, and
+			<kbd>Ctrl</kbd>+<kbd>Enter</kbd> presses it; <kbd>Enter</kbd> only adds a line to the idea field. Its
+			<strong>Run settings</strong> line (kind, agent, effort, cores, memory, account), used by Run or as the plan's
+			defaults, opens the run settings with <strong>Change</strong>; Local and Auto merge are toggles beside it. The
+			form makes a code task, or an ops task once its kind is ops; a chat task comes from the quick-add line's
+			<code>*chat</code>.
 		</li>
 		<li>
 			<strong>Plan</strong>: a saved idea (a do task in the backlog, not archived, deleted or awaiting approval,
@@ -189,8 +194,8 @@
 	<h2 id="plan-now">{SECTIONS[4].title}</h2>
 	<p>
 		Not sure what a task takes yet? Write it as free text ("let's translate gordon to italian") and press
-		<kbd>Ctrl</kbd>+<kbd>Enter</kbd> on the quick-add line or in the new-task form (<strong>Plan</strong>, only in a
-		project with a chat lane). Gordon saves a do task in the backlog, the text as its description (its first line the
+		<kbd>Ctrl</kbd>+<kbd>Enter</kbd> on the quick-add line, or create it at <strong>Plan</strong> in the new-task form
+		(only in a project with a chat lane). Gordon saves a do task in the backlog, the text as its description (its first line the
 		title when you gave none), and asks the project's session for a plan: nothing starts. On the quick-add line,
 		<kbd>Enter</kbd> saves the task for later instead and <kbd>Shift</kbd>+<kbd>Enter</kbd> dispatches it.
 	</p>
@@ -248,7 +253,11 @@
 			with no go to wait for; nothing starts it but you. One a chat message filed earlier as a proposal of the chatted
 			task still waits for your go (<strong>Approve task</strong>); approved, it waits in its backlog until you start it.
 		</li>
-		<li>A task waits for every task blocking it: its start stays queued until they are done.</li>
+		<li>
+			A task waits for every task blocking it. On a blocked task, Dispatch reads <strong>Start when unblocked</strong>:
+			it queues the task, which starts by itself once they are done. A blocked task you never started stays where it
+			is when its last blocker is done, and Gordon posts a notice inviting you to start it.
+		</li>
 		<li>
 			Starting a chain parent runs its subtasks, one at a time unless the project runs them in parallel; Cancel on
 			the parent pauses it. The Subtasks page shows the schedule.

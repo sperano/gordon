@@ -31,6 +31,10 @@ type fakeStore struct {
 	relErr     error
 	// idErr fails TaskByID of these Gordon ids only.
 	idErr map[int64]error
+	// createKeys are the tasks' create keys by Gordon id (none: "" for
+	// a row, ErrNoTask without one); createKeyErr fails their reads.
+	createKeys   map[int64]string
+	createKeyErr error
 	// labelled are the tasks carrying a label, by its title,
 	// oldest first.
 	labelled map[string][]store.LabelledTask
@@ -170,6 +174,16 @@ func (f *fakeStore) TaskByID(_ context.Context, id int64) (store.TaskRow, error)
 	}
 	r.ID = id
 	return r, nil
+}
+
+func (f *fakeStore) TaskCreateKey(_ context.Context, id int64) (string, error) {
+	if f.createKeyErr != nil {
+		return "", f.createKeyErr
+	}
+	if _, ok := f.rows[id]; !ok {
+		return "", store.ErrNoTask
+	}
+	return f.createKeys[id], nil
 }
 
 // TaskRelationsOf gives each related row its Gordon id, as the store's

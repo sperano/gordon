@@ -8,7 +8,7 @@ import type { PlanApproval, PlanRevision } from './plan';
 import { planAwaitsDecision } from './plan';
 import { planKept, type PlanningActivity, type PlanningState } from './planning';
 import { RUN_FINISHED } from './placeruns';
-import type { RunSummary, TaskStatus } from './thread';
+import type { RelatedTask, RunSummary, TaskStatus } from './thread';
 
 export type Stage = 'DRAFT' | 'PLAN' | 'RUN' | 'REVIEW' | 'DONE' | 'WONT_DO';
 
@@ -22,10 +22,21 @@ export interface StageFacts {
 	runs: Pick<RunSummary, 'family' | 'state' | 'createdAt'>[];
 	/** How many pull requests the task has. */
 	pullRequests: number;
+	/** The title of the first open task blocking it, if any: a queued start waits for it. */
+	waitingFor?: string;
 }
 
 /** The planning states in which the task is at its Plan stage, as long as no run of its work was recorded: a request under way, answered, or failed (the planning panel retries it). */
 const PLANNING_STAGE: PlanningState[] = ['WAITING_FOR_SESSION', 'PLANNING', 'NEEDS_YOUR_ANSWER', 'PLAN_READY', 'FAILED'];
+
+/** The statuses of a settled blocker: it blocks nothing any more. */
+const SETTLED: TaskStatus[] = ['DONE', 'WONT_DO'];
+
+/** The open task among blockedBy with the lowest id (the board's queueBlockers rule); undefined when none is open. */
+export function firstOpenBlocker(blockedBy: RelatedTask[]): RelatedTask | undefined {
+	const open = blockedBy.filter((t) => !SETTLED.includes(t.status));
+	return open.reduce<RelatedTask | undefined>((low, t) => (low === undefined || BigInt(t.id) < BigInt(low.id) ? t : low), undefined);
+}
 
 /** The runs of the task's own work (no plan run), the most recent first. */
 export function taskRuns<T extends Pick<RunSummary, 'family'>>(runs: T[]): T[] {
@@ -171,7 +182,7 @@ function runLabel(f: StageFacts, now: number): string {
 
 function runDetail(f: StageFacts): string {
 	if (f.status === 'QUEUED') {
-		return 'queued';
+		return f.waitingFor ? `starts when ${f.waitingFor} is done` : 'queued';
 	}
 	if (taskRuns(f.runs).length === 0 && childrenApproved(f)) {
 		return 'subtasks';

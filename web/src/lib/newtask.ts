@@ -531,7 +531,7 @@ export function settle(draft: Draft, options: NewTaskProject[]): Draft {
 }
 
 /** The modes the new-task form makes: a code (DO) task, or an OPS task
- * with the target its Ops target select picked. */
+ * with the target its run settings' Kind picked. */
 const FORM_MODES: readonly TaskMode[] = ["DO", "OPS"];
 
 /** draft as the new-task form holds it: a mode the form does not make
@@ -551,12 +551,6 @@ export function formTakes(mode: TaskMode): boolean {
  * names a mode the form does not make: the form opens on a code task. */
 export function formDropsMode(mode: TaskMode): string {
   return `*${modeLabel(mode)}: the form makes code and ops tasks; press Enter on the line to save a ${modeLabel(mode)} task.`;
-}
-
-/** The new-task form's draft after its Ops target select changed: a
- * target makes it an OPS task, none ('') a code (DO) task. */
-export function withOpsTarget(draft: Draft, target: OpsTarget | ""): Draft {
-  return { ...draft, mode: target === "" ? "DO" : "OPS", opsTarget: target };
 }
 
 /** The draft after its project changed: settled, and with the new
@@ -609,16 +603,24 @@ export function draftProblem(draft: Draft, options: NewTaskProject[], send: Send
   return "";
 }
 
-/** Why an ops draft cannot be planned: a plan takes a do task only. */
-export const PLAN_OPS_PROBLEM = "Plan makes a code task: clear the ops target.";
+/** Why an ops draft cannot be planned: a plan takes a code task only. */
+export const PLAN_OPS_PROBLEM = "Plan makes a code task: make it a code change.";
 
-/** Why draft cannot be planned now in project o; '' when it can. */
-function planNowProblem(draft: Draft, o: NewTaskProject): string {
+/** Why a draft of project o can be planned in no case: o has no ask lane
+ * (its Session drafts the plan), or the draft is an ops task; '' when
+ * neither holds. */
+export function planBlocked(draft: Pick<Draft, "mode">, o: NewTaskProject): string {
   if (!planNowOffered(o)) {
     return `${o.project} has no chat lane: Plan needs one.`;
   }
-  if (draft.mode === "OPS") {
-    return PLAN_OPS_PROBLEM;
+  return draft.mode === "OPS" ? PLAN_OPS_PROBLEM : "";
+}
+
+/** Why draft cannot be planned now in project o; '' when it can. */
+function planNowProblem(draft: Draft, o: NewTaskProject): string {
+  const blocked = planBlocked(draft, o);
+  if (blocked !== "") {
+    return blocked;
   }
   if (noticeTitle(draft) === "") {
     return BLANK_IDEA;

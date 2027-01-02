@@ -211,7 +211,7 @@ func TestToolsListNamesEveryTool(t *testing.T) {
 		names = append(names, tl.Name)
 		steps := tl.Name == ToolSetPostMergeSteps
 		queued := slices.ContainsFunc(slices.Concat(writeTools, subtaskTools, []tool{moveTool, editTaskTool, createTaskTool,
-			imageTool}), func(w tool) bool { return w.Name == tl.Name })
+			imageTool, runStartTool}), func(w tool) bool { return w.Name == tl.Name })
 		write := steps || queued
 		if tl.Annotations["readOnlyHint"] != !write || (steps && tl.Annotations["idempotentHint"] != true) ||
 			(queued && tl.Annotations["idempotentHint"] != false) ||
@@ -223,7 +223,7 @@ func TestToolsListNamesEveryTool(t *testing.T) {
 	want := []string{"get_task", "read_transcript", "list_relations", "list_subtasks", "list_attachments", "get_attachment",
 		"set_post_merge_steps", "list_post_merge_steps", "post_comment", "create_subtask", "set_relation", "set_flag",
 		"create_subtasks", "wait_for_subtasks", "move_task", "edit_task", "create_task", "github_rate_limits",
-		"get_request_status", "list_agents", "attach_image"}
+		"get_request_status", "list_agents", "attach_image", "start_task"}
 	if !reflect.DeepEqual(names, want) {
 		t.Fatalf("tools %v, want %v", names, want)
 	}
@@ -234,7 +234,7 @@ func TestToolsListNamesEveryTool(t *testing.T) {
 		t.Fatalf("set_post_merge_steps required %v", req)
 	}
 	required := map[int][]any{8: {"text"}, 9: {"title"}, 10: {"kind", "other_task_id"}, 11: {"flag", "value"},
-		12: {"subtasks"}, 18: {"tool", "request_id"}}
+		12: {"subtasks"}, 18: {"tool", "request_id"}, 21: {"task_id"}}
 	for i, want := range required {
 		if req := got.Tools[i].InputSchema["required"]; !reflect.DeepEqual(req, want) {
 			t.Errorf("%s required %v, want %v", got.Tools[i].Name, req, want)
@@ -277,7 +277,10 @@ func TestTaskTokenInitializeGivesItsInstructions(t *testing.T) {
 		"title, description, agent, effort or priority (only the fields you give); get_task and " +
 		"list_subtasks read the priority, and create_task, create_subtask and create_subtasks take one. " +
 		"create_task files a standalone task, in any configured project, related to " +
-		"yours and left in its backlog for the owner; when it must wait for your task (your pull request merged), " +
+		"yours and left in its backlog for the owner; start_task starts it (or a subtask of yours; never your " +
+		"own task, its parent or its blockers) only when the owner's message asks for that start, recorded under your agent's name, and Gordon " +
+		"decides it as the owner's Start (an agent's subtask the owner has not approved is refused). When it must " +
+		"wait for your task (your pull request merged), " +
 		"pass relation blocked_by so Gordon never starts it before; when it waits for other tasks, list them in " +
 		"blocked_by (Gordon ids, or an earlier create_task's request_id for a chain filed in one turn) instead of " +
 		"the description. A do subtask you create waits for the owner's go; to continue " +

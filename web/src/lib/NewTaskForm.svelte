@@ -3,10 +3,25 @@
 	import type { Outcome } from './commands';
 	import { boardHref } from './board';
 	import { isBranch } from './branch';
-	import { DISPATCH, opsTargetLabel } from './inbox';
-	import { coresLabel, memoryLabel } from './resources';
 	import { noticeOutro } from './motion';
-	import NewTaskExecutionSettings from './NewTaskExecutionSettings.svelte';
+	import RunSettingsPanel from './RunSettingsPanel.svelte';
+	import {
+		DRAFT_TEXT,
+		draftSettings,
+		initialStart,
+		newTaskSettingsOptions,
+		planText,
+		planUnavailable,
+		RUN_SETTINGS_NOTE,
+		runText,
+		settingsSummary,
+		START_BUTTONS,
+		START_CHOICES,
+		START_SEND,
+		START_TITLES,
+		withSettings,
+		type StartAt
+	} from './newtaskstart';
 	import { DEFAULT_PRIORITY, PRIORITIES, priorityLabel } from './priority';
 	import RelationPicker from './RelationPicker.svelte';
 	import {
@@ -18,7 +33,6 @@
 		formDraft,
 		MAX_RELATIONS,
 		noticeTitle,
-		PLAN_NOW,
 		projectOptions,
 		reproject,
 		RELATION_KINDS,
@@ -116,26 +130,33 @@
 	let idea: HTMLTextAreaElement;
 
 	const project = $derived(projectOptions(options, draft.project));
-	const agentName = $derived(draft.agent === '' ? (project?.defaultAgent ?? 'the default agent') : draft.agent);
 	const ideaTitle = $derived(noticeTitle(draft));
-	const sendHint = $derived(
-		draft.mode === 'OPS' && draft.opsTarget !== ''
-			? `${DISPATCH} starts ${agentName} on the ${opsTargetLabel(draft.opsTarget)} ops task.`
-			: `${DISPATCH} starts ${agentName} on the task.`
-	);
-	/** The execution settings' summary, with the resolved defaults, shown
-	 * on the collapsible's summary line. */
-	const settingsSummary = $derived(
-		`${agentName} · ${draft.mode === 'OPS' && draft.opsTarget !== '' ? `ops ${opsTargetLabel(draft.opsTarget)} · ` : ''}${coresLabel(project?.cores ?? [], draft.cores || null)} · ` +
-			memoryLabel(project?.memory ?? [], draft.memory || null)
-	);
-	const saveProblem = $derived(draftProblem(draft, options, false));
-	const planNowProblem = $derived(draftProblem(draft, options, PLAN_NOW));
-	const startProblem = $derived(draftProblem(draft, options, true));
-	const taken = $derived(draft.relations.map((r) => r.task));
+	/** Why Create waits while the run settings panel is open: what it holds is not in the draft yet. */
+	const SETTINGS_OPEN = 'Apply or cancel the run settings first.';
 
+	/** Where the task starts (Start at); Plan where the project can plan, else Draft, at first. */
+	let start = $state<StartAt>(untrack(() => initialStart(projectOptions(options, draft.project))));
+	/** Whether the run settings panel is open (Change). */
+	let changing = $state(false);
+	const send = $derived(START_SEND[start]);
+	/** Why the Plan card is disabled; '' when it is offered. */
+	const planReason = $derived(planUnavailable(draft, project));
+	const startProblem = $derived(changing ? SETTINGS_OPEN : draftProblem(draft, options, send));
+	const taken = $derived(draft.relations.map((r) => r.task));
+	/** Each card's line. */
+	const startTexts = $derived<Record<StartAt, string>>({
+		draft: DRAFT_TEXT,
+		plan: planReason || planText(project),
+		run: runText(draft, project)
+	});
+
+	/** A new project settles the draft, closes the panel, and falls back from a Plan it cannot take to Draft. */
 	function projectChanged() {
 		draft = formDraft(reproject(draft, options));
+		changing = false;
+		if (start === 'plan' && planUnavailable(draft, projectOptions(options, draft.project)) !== '') {
+			start = 'draft';
+		}
 	}
 
 	// svelte-ignore state_referenced_locally
@@ -249,7 +270,8 @@
 	 * another project only once the owner confirmed (confirmed), when the
 	 * earlier attempt may be stored. */
 	async function submit(send: Send, confirmed = false) {
-		if (locked) {
+		// The panel's settings are not in the draft until applied: Create (button or Ctrl+Enter) waits.
+		if (locked || changing) {
 			return;
 		}
 		confirming = undefined;
@@ -296,7 +318,7 @@
 	/** Starts a new draft, unless the draft was edited since snapshot was sent: those edits stay. */
 	function clearDraft(snapshot: Draft) {
 		if (sameDraft($state.snapshot(draft), snapshot)) {
-			draft = emptyDraft(options, snapshot.project);
+			draft = formDraft(emptyDraft(options, snapshot.project));
 		}
 	}
 
@@ -355,12 +377,13 @@
 		clearTimeout(fade);
 	});
 
-	/** Ctrl/Cmd+Enter is Plan; the form's own Enter (in the idea field)
-	 * stays a newline. Dispatch takes an explicit click: no shortcut. */
+	/** Ctrl/Cmd+Enter is the primary button, at the Start at picked (Run
+	 * only once its card was picked); the form's own Enter (in the idea
+	 * field) stays a newline. */
 	function keydown(e: KeyboardEvent) {
 		if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
 			e.preventDefault();
-			void submit(PLAN_NOW);
+			void submit(send);
 		}
 	}
 
@@ -376,7 +399,7 @@
 	ondrop={drop}
 	onsubmit={(e) => {
 		e.preventDefault();
-		void submit(false);
+		void submit(send);
 	}}
 >
 	{#if notCarried.length > 0}
@@ -475,22 +498,59 @@
 				The message's task is no longer this task's one parent: it will be created without a link from the message.
 			</p>
 		{/if}
-		<details class="settings" open>
-			<summary>Execution settings: {settingsSummary}</summary>
-			<NewTaskExecutionSettings {options} bind:draft />
-			<fieldset class="flags">
-				<legend>Flags</legend>
-				<label class="option"><input type="checkbox" bind:checked={draft.local} /> Local</label>
-				<label class="option"><input type="checkbox" bind:checked={draft.autoMerge} /> Auto merge</label>
-				{#if draft.manualSteps}
-					<!-- The agent sets this flag with its pull request; only a quick-add *manual-steps token puts it in a draft, so it is shown and can be cleared, never offered. -->
-					<p class="muted" role="note">
-						Manual steps after merge, from <code>*manual-steps</code>.
-						<button type="button" onclick={() => (draft.manualSteps = false)}>Clear</button>
-					</p>
-				{/if}
-			</fieldset>
-		</details>
+		<fieldset class="start">
+			<legend>Start at</legend>
+			<div class="cards">
+				{#each START_CHOICES as choice (choice)}
+					<label class="card" class:chosen={start === choice} class:unavailable={choice === 'plan' && planReason !== ''}>
+						<input
+							type="radio"
+							name={`${uid}-start`}
+							value={choice}
+							aria-label={START_TITLES[choice]}
+							aria-describedby={`${uid}-start-${choice}`}
+							disabled={choice === 'plan' && planReason !== ''}
+							bind:group={start}
+						/>
+						<strong>{START_TITLES[choice]}</strong>
+						<span class="muted" id={`${uid}-start-${choice}`}>{startTexts[choice]}</span>
+					</label>
+				{/each}
+			</div>
+		</fieldset>
+		<section class="settings" aria-labelledby={`${uid}-settings`}>
+			<p class="heading"><strong id={`${uid}-settings`}>Run settings</strong> <span class="muted">{RUN_SETTINGS_NOTE}</span></p>
+			{#if changing}
+				<RunSettingsPanel
+					embedded
+					title="Change run settings"
+					options={newTaskSettingsOptions(project)}
+					initial={draftSettings(draft)}
+					submitLabel="Apply"
+					onsubmit={(s) => {
+						draft = withSettings(draft, s, options);
+						changing = false;
+					}}
+					oncancel={() => (changing = false)}
+				/>
+			{:else}
+				<p class="summary">
+					<span>{settingsSummary(draft, project)}</span>
+					<button type="button" class="link" onclick={() => (changing = true)}>Change</button>
+				</p>
+				<div class="flags">
+					<label class="option"><input type="checkbox" role="switch" bind:checked={draft.autoMerge} /> Auto merge</label>
+					<label class="option"><input type="checkbox" role="switch" bind:checked={draft.local} /> Local</label>
+				</div>
+			{/if}
+			{#if draft.manualSteps}
+				<!-- The agent sets this flag with its pull request; only a quick-add *manual-steps token puts it in a draft, so it is shown and can be cleared, never offered. -->
+				<p class="muted" role="note">
+					Manual steps after merge, from <code>*manual-steps</code>.
+					<button type="button" onclick={() => (draft.manualSteps = false)}>Clear</button>
+				</p>
+			{/if}
+		</section>
 	</fieldset>
 	{#if error}
 		<p class="error" role="alert">{error}</p>
@@ -513,30 +573,12 @@
 		</p>
 	{/if}
 	<div class="actions">
-		<p class="muted">{sendHint}</p>
-		<div class="action">
-			<button type="submit" disabled={locked || uploading.length > 0 || saveProblem !== ''}>Save for later</button>
-			{#if saveProblem !== '' && saveProblem !== BLANK_IDEA}
-				<p class="problem">{saveProblem}</p>
-			{/if}
-		</div>
 		<div class="action">
 			<button
-				type="button"
+				type="submit"
 				class="primary"
-				disabled={locked || uploading.length > 0 || planNowProblem !== ''}
-				aria-keyshortcuts="Control+Enter Meta+Enter"
-				onclick={() => submit(PLAN_NOW)}
-			>
-				Plan
-			</button>
-			{#if planNowProblem !== '' && planNowProblem !== BLANK_IDEA}
-				<p class="problem">{planNowProblem}</p>
-			{/if}
-		</div>
-		<div class="action">
-			<button type="button" disabled={locked || uploading.length > 0 || startProblem !== ''} onclick={() => submit(true)}
-				>{DISPATCH}</button
+				disabled={locked || uploading.length > 0 || startProblem !== ''}
+				aria-keyshortcuts="Control+Enter Meta+Enter">{START_BUTTONS[start]}</button
 			>
 			{#if startProblem !== '' && startProblem !== BLANK_IDEA}
 				<p class="problem">{startProblem}</p>
@@ -590,24 +632,66 @@
 		max-width: 100%;
 		max-height: 12rem;
 	}
+	.start .cards {
+		display: grid;
+		grid-template-columns: repeat(3, minmax(0, 1fr));
+		gap: var(--space-3);
+		margin-top: var(--space-1);
+	}
+	.card {
+		display: flex;
+		flex-direction: column;
+		gap: var(--space-1);
+		padding: var(--space-3) var(--space-4);
+		border: 1px solid var(--color-border);
+		border-radius: var(--radius);
+		cursor: pointer;
+	}
+	.card input {
+		position: absolute;
+		opacity: 0;
+		pointer-events: none;
+	}
+	.card:focus-within {
+		outline: 2px solid var(--color-accent);
+		outline-offset: 2px;
+	}
+	.card.chosen {
+		border: 2px solid var(--color-accent);
+		background: var(--color-selected);
+	}
+	.card.unavailable {
+		cursor: not-allowed;
+		opacity: 0.6;
+	}
 	.settings {
 		display: flex;
 		flex-direction: column;
-		gap: var(--space-3);
+		gap: var(--space-2);
 	}
-	.settings summary {
-		cursor: pointer;
+	.heading,
+	.summary {
+		margin: 0;
 		font-size: var(--font-size-sm);
-		font-weight: 600;
+	}
+	.summary {
+		display: flex;
+		flex-wrap: wrap;
+		gap: var(--space-3);
+		color: var(--color-muted);
+	}
+	.link {
+		padding: 0;
+		border: none;
+		background: none;
+		color: var(--color-accent);
+		font-size: var(--font-size-sm);
+		cursor: pointer;
 	}
 	.flags {
 		display: flex;
 		flex-wrap: wrap;
 		gap: var(--space-1) var(--space-4);
-	}
-	.flags legend {
-		float: left;
-		width: 100%;
 	}
 	.option {
 		display: inline-flex;
@@ -662,11 +746,6 @@
 		align-items: flex-start;
 		justify-content: flex-end;
 		gap: var(--space-2);
-	}
-	.actions .muted {
-		flex: 1;
-		min-width: 14rem;
-		align-self: center;
 	}
 	.action {
 		display: flex;

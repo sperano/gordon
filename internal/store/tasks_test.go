@@ -89,6 +89,30 @@ func TestTaskByID(t *testing.T) {
 	}
 }
 
+// TestTaskCreateKey: a created task reads its create key, a seeded one
+// none, and an unknown id is ErrNoTask.
+func TestTaskCreateKey(t *testing.T) {
+	s, _ := storetest.Open(t)
+	const key = "task:3/mcp-create_task-7-r1"
+	id, _, err := s.CreateGordonTask(ctx, store.NewGordonTask{CreateKey: key,
+		Row: store.TaskRow{Project: "gordon", Title: "Filed"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, err := s.TaskCreateKey(ctx, id); err != nil || got != key {
+		t.Fatalf("created = %q, %v; want %q", got, err, key)
+	}
+	if _, err := s.SeedTasks(ctx, []store.TaskRow{taskRow(2078, store.StatusBacklog)}, nil); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := s.TaskCreateKey(ctx, 2078); err != nil || got != "" {
+		t.Fatalf("seeded = %q, %v; want none", got, err)
+	}
+	if _, err := s.TaskCreateKey(ctx, id+1000); !errors.Is(err, store.ErrNoTask) {
+		t.Fatalf("unknown task: %v, want ErrNoTask", err)
+	}
+}
+
 // TestTaskRelationsOf: each stored relation reads from both sides, with
 // the kind as the read task sees it, ordered by kind then id.
 func TestTaskRelationsOf(t *testing.T) {

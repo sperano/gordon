@@ -21,7 +21,7 @@
 	import RunSettingsPanel from './RunSettingsPanel.svelte';
 	import StageStepper from './StageStepper.svelte';
 	import TaskMenu from './TaskMenu.svelte';
-	import { liveTaskRun, stageOf, stageSteps, type Stage, type StageFacts } from './stage';
+	import { firstOpenBlocker, liveTaskRun, stageOf, stageSteps, type Stage, type StageFacts } from './stage';
 	import { composerVerb, reviseHint, revisable, type ComposerAction } from './composer';
 	import {
 		APPROVE_PLAN_SLOT,
@@ -464,7 +464,8 @@
 					plan: page.side.plan,
 					approval: page.side.planApproval,
 					runs: page.side.runs,
-					pullRequests: page.side.pullRequests.length
+					pullRequests: page.side.pullRequests.length,
+					waitingFor: firstOpenBlocker(page.side.relations.blockedBy)?.title
 				}
 			: undefined
 	);
@@ -503,7 +504,8 @@
 					pullRequests: page.side.pullRequests,
 					live: liveRun,
 					sent: startRecorded(sentCommands) || planNowRecorded(sentCommands),
-					revising: reviseAwaited
+					revising: reviseAwaited,
+					openBlockers: page.task.openBlockers ?? 0
 				})
 			: { main: [], more: [] }
 	);

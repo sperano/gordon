@@ -68,6 +68,9 @@ export interface RunSettingsOptions {
 	cores: CoreChoice[];
 	memory: MemoryChoice[];
 	accounts: AccountChoice[];
+	/** The accounts the agent picked in the panel takes ('' for the project's default agent), when
+	 * they follow the pick (a new task's); without it, accounts whatever the pick. */
+	accountsFor?: (agent: string) => AccountChoice[];
 	/** Why a field cannot change here: each field named is shown, read-only, with its reason. */
 	locked: Partial<Record<RunSettingField, string>>;
 }

@@ -5,6 +5,7 @@
 // that apply (restart, re-review, merge, auto merge) go in the stage's
 // More menu, and the closes, the delete and the move in the Task menu
 // (TaskMenu.svelte), so no command the page offered before is lost.
+import { START_WHEN_UNBLOCKED, START_WHEN_UNBLOCKED_HINT } from "./boardaction";
 import {
   PLAN_NOW_SLOT,
   START_SLOT,
@@ -74,6 +75,8 @@ export interface ActionFacts {
   sent?: boolean;
   /** Whether a Revise sent from the page is neither refused nor failed and its planning request not yet shown: Approve and Keep wait for the revision. */
   revising?: boolean;
+  /** How many open tasks block it (TaskSummary.openBlockers): a start then queues it until they are done. */
+  openBlockers?: number;
 }
 
 /** Why Plan is disabled. */
@@ -189,6 +192,18 @@ const RUN_AGAIN: StageAction = {
   hint: "Start the task's agent again: check its run settings first",
 };
 
+/** A start (Skip to Run, Run again) of a task an open task blocks: it queues the task, which starts by itself once they are done. */
+const START_UNBLOCKED: StageAction = {
+  kind: "skipToRun",
+  label: `${START_WHEN_UNBLOCKED} ▸`,
+  hint: `${START_WHEN_UNBLOCKED_HINT}: check its run settings first`,
+};
+
+/** start (SKIP_TO_RUN or RUN_AGAIN) as the task's blockers make it: Start when unblocked while an open task blocks it. */
+function startAction(f: ActionFacts, start: StageAction): StageAction {
+  return (f.openBlockers ?? 0) > 0 ? START_UNBLOCKED : start;
+}
+
 const DISCARD_PLAN: StageAction = {
   kind: "discardPlan",
   label: "Discard plan",
@@ -236,7 +251,7 @@ function planStage(f: ActionFacts): StageActions {
   const start = !!has(f.commands, START_SLOT);
   if (!f.plan || !decidable(f)) {
     return {
-      main: start ? [SKIP_TO_RUN] : [],
+      main: start ? [startAction(f, SKIP_TO_RUN)] : [],
       more: answered(f) ? [DISCARD_PLAN] : [],
     };
   }
@@ -298,7 +313,7 @@ function runStage(f: ActionFacts): StageAction[] {
   }
   // A queued task offers its cancel, not a second start.
   if (!cancel && has(f.commands, START_SLOT)) {
-    main.push(RUN_AGAIN);
+    main.push(startAction(f, RUN_AGAIN));
   }
   return main;
 }
@@ -314,7 +329,7 @@ function pullRequestLinks(f: ActionFacts): StageAction[] {
 
 function reviewStage(f: ActionFacts): StageAction[] {
   const links = pullRequestLinks(f);
-  return has(f.commands, START_SLOT) ? [...links, RUN_AGAIN] : links;
+  return has(f.commands, START_SLOT) ? [...links, startAction(f, RUN_AGAIN)] : links;
 }
 
 /** The auto-merge toggles: before a run, the run settings panel holds the toggle instead. */
@@ -348,7 +363,8 @@ function leftovers(commands: RowCommandSpec[], stage: Stage): StageAction[] {
  * to Run; at Run, Live log and Stop run
  * (Cancel start for a queued one); at Review, the pull request links;
  * at Run and Review, Run again too when the task can be started again
- * (back in the backlog after a run); at Done or Won't do, nothing. An
+ * (back in the backlog after a run), each a Start when unblocked while an
+ * open task blocks it; at Done or Won't do, nothing. An
  * archived or deleted task offers only its pull request links.
  */
 export function stageActions(f: ActionFacts): StageActions {
@@ -360,7 +376,7 @@ export function stageActions(f: ActionFacts): StageActions {
     case "DRAFT": {
       const main = [planAction(f)];
       if (has(f.commands, START_SLOT)) {
-        main.push(SKIP_TO_RUN);
+        main.push(startAction(f, SKIP_TO_RUN));
       }
       return { main, more: rest };
     }

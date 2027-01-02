@@ -51,6 +51,8 @@
 		onplan?: (task: TaskSummary) => void;
 		/** Sends Dispatch at once (a saved idea's card action). */
 		onstart?: (task: TaskSummary) => void;
+		/** Sends Don't start at once: cancels a queued start (a blocked Queued card's action). */
+		oncancel?: (task: TaskSummary) => void;
 	}
 
 	let {
@@ -70,7 +72,8 @@
 		ondragend,
 		onopen = () => {},
 		onplan = () => {},
-		onstart = () => {}
+		onstart = () => {},
+		oncancel = () => {}
 	}: Props = $props();
 
 	const canDrag = $derived(draggable(task) && !blocked && !fixed && !sending);
@@ -91,6 +94,8 @@
 			onplan(task);
 		} else if (action.kind === 'startNow') {
 			onstart(task);
+		} else if (action.kind === 'cancelStart') {
+			oncancel(task);
 		}
 	}
 </script>

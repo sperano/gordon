@@ -64,6 +64,15 @@ func AgentFiledTaskKey(tool string, filer int64, id string) string {
 	return agentFilerPrefix(tool, filer) + id
 }
 
+// FiledByAgentsOf reports whether createKey is the create key of a task
+// the agents of task filer filed through tool: a create-task action's
+// ("task:<project>/<key>") whose command key is AgentFiledTaskKey's.
+func FiledByAgentsOf(createKey, tool string, filer int64) bool {
+	kind, rest, _ := strings.Cut(createKey, ":")
+	_, key, ok := strings.Cut(rest, "/")
+	return kind == CreateTask && ok && strings.HasPrefix(key, agentFilerPrefix(tool, filer))
+}
+
 func agentFilerPrefix(tool string, filer int64) string {
 	return event.AgentKeyPrefix + tool + "-" + strconv.FormatInt(filer, 10) + "-"
 }

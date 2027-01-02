@@ -1,7 +1,7 @@
 import { act, fireEvent, render, screen } from '@testing-library/svelte';
 import { describe, expect, it, vi } from 'vitest';
 import BranchDialog from './BranchDialog.svelte';
-import { fakeApi, keys } from './newtask.fixture';
+import { createAt, fakeApi, keys } from './newtask.fixture';
 import type { Draft } from './newtask';
 import { entry, thread } from './thread.fixture';
 import type { Entry, TaskSummary } from './thread';
@@ -104,7 +104,7 @@ describe('BranchDialog', () => {
 	it('stores the branch with the exact draft and key, then tells and closes', async () => {
 		const { api, created, onbranched, onclose } = mount({ task: { id: '1', project: 'gordon', title: 'Add retry' } });
 		await settle();
-		await fireEvent.click(screen.getByRole('button', { name: 'Save for later' }));
+		await createAt('draft');
 		await settle();
 		expect(api.create).toHaveBeenCalledTimes(1);
 		expect(created).toHaveLength(1);
@@ -129,7 +129,7 @@ describe('BranchDialog', () => {
 		const idea = screen.getByLabelText<HTMLTextAreaElement>('Idea');
 		await fireEvent.input(idea, { target: { value: idea.value.replace('Retry the upload\n\n', ' Retried \n') } });
 		await fireEvent.click(screen.getByRole('button', { name: 'Remove parent #1' }));
-		await fireEvent.click(screen.getByRole('button', { name: 'Save for later' }));
+		await createAt('draft');
 		await settle();
 		expect(created[0].draft.title).toBe('');
 		expect(created[0].draft.description.startsWith(' Retried \n')).toBe(true);
@@ -141,7 +141,7 @@ describe('BranchDialog', () => {
 		const { api, onbranched, onclose } = mount();
 		api.create.mockRejectedValueOnce(new Error('boom'));
 		await settle();
-		await fireEvent.click(screen.getByRole('button', { name: 'Save for later' }));
+		await createAt('draft');
 		await settle();
 		expect(screen.getByText('Could not save the task: boom')).toBeTruthy();
 		expect(onbranched).not.toHaveBeenCalled();

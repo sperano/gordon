@@ -245,7 +245,7 @@ func TestBlockerDoneNotice(t *testing.T) {
 		t.Fatal(err)
 	}
 	const want = "THE COAST IS CLEAR: [\\#44 Blocker](https://gordon.example/tasks/44) IS DONE, AND NOTHING " +
-		"BLOCKS THIS TASK NOW. IT WASN'T WAITING TO START, SO I STARTED NOTHING. START IT WHEN YOU'RE READY."
+		"BLOCKS THIS TASK NOW. NOBODY SET IT TO START WHEN UNBLOCKED, SO IT WAITS FOR YOU: START IT WHEN YOU'RE READY."
 	if cs := f.posts(50); len(cs) != 1 || cs[0].Comment != want {
 		t.Fatalf("comments %+v, want the blocker-done notice", cs)
 	}
