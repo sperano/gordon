@@ -240,7 +240,8 @@ describe('TaskPage stored outcomes', () => {
 	it('says Send to agent on a running task runs the agent', async () => {
 		setup(thread(), {});
 		await wait();
-		expect(screen.getByRole('button', { name: 'Send to agent' }).className).toContain('primary');
+		expect(screen.getByRole('button', { name: 'Send to agent' }).className).not.toContain('primary');
+		expect(screen.getByRole('button', { name: 'Chat' }).className).toContain('primary');
 		expect(document.querySelector('.reply .hint')?.textContent?.trim()).toBe(DO_HINTS.work);
 	});
 });

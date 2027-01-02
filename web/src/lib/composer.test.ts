@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ACTION_LABELS, CHAT_HINT, composerVerb, reviseHint, revisable, shortcutAction, type ReviseFacts } from './composer';
+import { ACTION_LABELS, CHAT_HINT, composerVerb, keyShortcuts, reviseHint, revisable, shortcutAction, type ReviseFacts } from './composer';
 import type { PlanningActivity } from './planning';
 
 function planning(state: PlanningActivity['state'], baseRevision: number): PlanningActivity {
@@ -71,14 +71,29 @@ describe('composerVerb', () => {
 });
 
 describe('shortcutAction', () => {
-	it('is the primary verb when there is one', () => {
-		expect(shortcutAction('REVISE', ['ASK', 'NOTE'])).toBe('REVISE');
-		expect(shortcutAction('DO', ['ASK', 'DO', 'NOTE'])).toBe('DO');
+	it('is Chat where the task takes it, whatever the verb', () => {
+		expect(shortcutAction('REVISE', ['ASK', 'NOTE'])).toBe('ASK');
+		expect(shortcutAction('DO', ['ASK', 'DO', 'NOTE'])).toBe('ASK');
+		expect(shortcutAction(undefined, ['ASK', 'NOTE'])).toBe('ASK');
 	});
 
-	it('is Chat without a verb, and nothing with chat off', () => {
-		expect(shortcutAction(undefined, ['ASK', 'NOTE'])).toBe('ASK');
+	it('is the verb with chat off, and nothing without a verb either', () => {
+		expect(shortcutAction('DO', ['DO', 'NOTE'])).toBe('DO');
+		expect(shortcutAction('REVISE', ['NOTE'])).toBe('REVISE');
 		expect(shortcutAction(undefined, ['NOTE'])).toBeUndefined();
+	});
+});
+
+describe('keyShortcuts', () => {
+	it('names the chords that send the action', () => {
+		expect(keyShortcuts('ASK', 'ASK', 'DO')).toBe('Control+Enter Meta+Enter');
+		expect(keyShortcuts('DO', 'ASK', 'DO')).toBe('Control+Shift+Enter Meta+Shift+Enter');
+		expect(keyShortcuts('DO', 'DO', 'DO')).toBe('Control+Enter Meta+Enter Control+Shift+Enter Meta+Shift+Enter');
+	});
+
+	it('is undefined for an action no chord sends', () => {
+		expect(keyShortcuts('NOTE', 'ASK', 'DO')).toBeUndefined();
+		expect(keyShortcuts('NOTE', undefined, undefined)).toBeUndefined();
 	});
 });
 

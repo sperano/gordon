@@ -43,15 +43,17 @@ function setup({ modes = ['ASK', 'NOTE'], pending = [], doHint, verb, reviseHint
 const REVISE_HINT = 'Revise: the gordon Session drafts v3 from your text.';
 
 describe('ReplyBox', () => {
-	it('lists Note and Chat, and no primary verb without one: Chat is the hint and Ctrl+Enter', () => {
+	it('lists Note and Chat, and no primary verb without one: Chat is the hint, the filled button and Ctrl+Enter', () => {
 		const { buttons, hint } = setup();
 		expect(buttons().map((b) => b.textContent?.trim())).toEqual(['Note', 'Chat']);
-		expect(buttons().map((b) => b.className.includes('primary'))).toEqual([false, false]);
+		expect(buttons().map((b) => b.className.includes('primary'))).toEqual([false, true]);
 		expect(screen.queryByRole('radio')).toBeNull();
 		expect(screen.queryByRole('group', { name: 'Send as' })).toBeNull();
 		expect(hint()).toBe(CHAT_HINT);
 		expect(screen.getByText(/sends as Chat\./)).toBeTruthy();
 		expect(screen.getByRole('button', { name: 'Chat' }).getAttribute('aria-keyshortcuts')).toBe('Control+Enter Meta+Enter');
+		expect(screen.getByRole('button', { name: 'Note' }).getAttribute('aria-keyshortcuts')).toBeNull();
+		expect(screen.queryByText(/Shift/)).toBeNull();
 		expect(screen.getByRole('textbox', { name: 'Message' }).getAttribute('placeholder')).toBe('Write a note, or chat about the task…');
 	});
 
@@ -68,10 +70,15 @@ describe('ReplyBox', () => {
 		]);
 	});
 
-	it('adds Send to agent as the primary verb on a started task, and sends it as a do', async () => {
+	it('adds Send to agent as the primary verb on a started task, outlined with Ctrl+Shift+Enter, and sends it as a do', async () => {
 		const { onsend, box, button, buttons, hint } = setup({ modes: ['ASK', 'DO', 'NOTE'], verb: 'DO' });
 		expect(buttons().map((b) => b.textContent?.trim())).toEqual(['Note', 'Chat', 'Send to agent']);
-		expect(button('Send to agent').className).toContain('primary');
+		expect(buttons().map((b) => b.className.includes('primary'))).toEqual([false, true, false]);
+		expect(button('Chat').getAttribute('aria-keyshortcuts')).toBe('Control+Enter Meta+Enter');
+		expect(button('Send to agent').getAttribute('aria-keyshortcuts')).toBe('Control+Shift+Enter Meta+Shift+Enter');
+		expect(document.querySelector('p.muted')?.textContent?.replace(/\s+/g, ' ').trim()).toBe(
+			'Ctrl+Enter sends as Chat. Ctrl+Shift+Enter sends as Send to agent.'
+		);
 		expect(hint()).toBe(DO_HINTS.work);
 		expect(box().getAttribute('placeholder')).toBe('Message the agent, or chat about the run…');
 		await fireEvent.input(box(), { target: { value: 'wrap the call' } });
@@ -101,7 +108,10 @@ describe('ReplyBox', () => {
 		const { onsend, box, button, buttons, hint } = setup({ verb: 'REVISE', reviseHint: REVISE_HINT });
 		expect(buttons().map((b) => b.textContent?.trim())).toEqual(['Note', 'Chat', 'Revise']);
 		expect(hint()).toBe(REVISE_HINT);
-		expect(screen.getByText(/sends as Revise\./)).toBeTruthy();
+		expect(document.querySelector('p.muted')?.textContent?.replace(/\s+/g, ' ').trim()).toBe(
+			'Ctrl+Enter sends as Chat. Ctrl+Shift+Enter sends as Revise.'
+		);
+		expect(buttons().map((b) => b.className.includes('primary'))).toEqual([false, true, false]);
 		expect(box().getAttribute('placeholder')).toBe('Say what to change in the plan…');
 		await fireEvent.input(box(), { target: { value: 'split it in two' } });
 		await fireEvent.click(button('Revise'));
@@ -122,25 +132,45 @@ describe('ReplyBox', () => {
 		expect(hint()).toBe(DO_HINTS.work);
 	});
 
-	it('sends the primary verb on Ctrl+Enter and Cmd+Enter, and a plain Enter is a new line', async () => {
+	it('sends Chat on Ctrl+Enter and Cmd+Enter, Send to agent on Ctrl+Shift+Enter and Cmd+Shift+Enter; Enter and Shift+Enter are new lines', async () => {
 		const { onsend, box } = setup({ modes: ['ASK', 'DO', 'NOTE'], verb: 'DO' });
 		await fireEvent.input(box(), { target: { value: 'one' } });
-		await fireEvent.keyDown(box(), { key: 'Enter' });
+		expect(await fireEvent.keyDown(box(), { key: 'Enter' })).toBe(true);
+		expect(await fireEvent.keyDown(box(), { key: 'Enter', shiftKey: true })).toBe(true);
 		expect(onsend).not.toHaveBeenCalled();
 		await fireEvent.keyDown(box(), { key: 'Enter', ctrlKey: true });
 		await fireEvent.input(box(), { target: { value: 'two' } });
 		await fireEvent.keyDown(box(), { key: 'Enter', metaKey: true });
+		await fireEvent.input(box(), { target: { value: 'three' } });
+		await fireEvent.keyDown(box(), { key: 'Enter', ctrlKey: true, shiftKey: true });
+		await fireEvent.input(box(), { target: { value: 'four' } });
+		await fireEvent.keyDown(box(), { key: 'Enter', metaKey: true, shiftKey: true });
 		expect(onsend.mock.calls).toEqual([
-			['DO', 'one'],
-			['DO', 'two']
+			['ASK', 'one'],
+			['ASK', 'two'],
+			['DO', 'three'],
+			['DO', 'four']
 		]);
 	});
 
-	it('sends Revise on Ctrl+Enter on a plan proposed', async () => {
+	it('sends Chat on Ctrl+Enter and Revise on Ctrl+Shift+Enter on a plan proposed', async () => {
 		const { onsend, box } = setup({ verb: 'REVISE', reviseHint: REVISE_HINT });
-		await fireEvent.input(box(), { target: { value: 'fewer steps' } });
+		await fireEvent.input(box(), { target: { value: 'why?' } });
 		await fireEvent.keyDown(box(), { key: 'Enter', ctrlKey: true });
-		expect(onsend.mock.calls).toEqual([['REVISE', 'fewer steps']]);
+		await fireEvent.input(box(), { target: { value: 'fewer steps' } });
+		await fireEvent.keyDown(box(), { key: 'Enter', ctrlKey: true, shiftKey: true });
+		expect(onsend.mock.calls).toEqual([
+			['ASK', 'why?'],
+			['REVISE', 'fewer steps']
+		]);
+	});
+
+	it('sends nothing on Ctrl+Shift+Enter without a primary verb, and the text stays', async () => {
+		const { onsend, box } = setup();
+		await fireEvent.input(box(), { target: { value: 'why?' } });
+		await fireEvent.keyDown(box(), { key: 'Enter', ctrlKey: true, shiftKey: true });
+		expect(onsend).not.toHaveBeenCalled();
+		expect(box().value).toBe('why?');
 	});
 
 	it('sends Chat on Ctrl+Enter without a primary verb', async () => {
@@ -166,14 +196,25 @@ describe('ReplyBox', () => {
 		expect(screen.queryByRole('alert')).toBeNull();
 	});
 
-	it('turns chat off, with the reason, where the project has no chat lane: Send to agent stays', async () => {
-		const { onsend, box, button, hint } = setup({ modes: ['DO', 'NOTE'], verb: 'DO' });
+	it('turns chat off, with the reason, where the project has no chat lane: Send to agent stays, filled, on both chords', async () => {
+		const { onsend, box, button, buttons, hint } = setup({ modes: ['DO', 'NOTE'], verb: 'DO' });
 		expect(button('Chat').disabled).toBe(true);
+		expect(buttons().map((b) => b.className.includes('primary'))).toEqual([false, false, true]);
+		expect(button('Chat').getAttribute('aria-keyshortcuts')).toBeNull();
+		expect(button('Send to agent').getAttribute('aria-keyshortcuts')).toBe(
+			'Control+Enter Meta+Enter Control+Shift+Enter Meta+Shift+Enter'
+		);
+		expect(screen.queryByText(/Shift/)).toBeNull();
 		expect(hint()).toBe(DO_HINTS.work);
 		expect(screen.getByText('Project gordon has no chat lane, so chat is off.')).toBeTruthy();
 		await fireEvent.input(box(), { target: { value: 'go' } });
 		await fireEvent.keyDown(box(), { key: 'Enter', ctrlKey: true });
-		expect(onsend.mock.calls).toEqual([['DO', 'go']]);
+		await fireEvent.input(box(), { target: { value: 'again' } });
+		await fireEvent.keyDown(box(), { key: 'Enter', ctrlKey: true, shiftKey: true });
+		expect(onsend.mock.calls).toEqual([
+			['DO', 'go'],
+			['DO', 'again']
+		]);
 	});
 
 	it('sends nothing on Ctrl+Enter, and says no shortcut, with chat off and no verb; the note hint stands', async () => {
