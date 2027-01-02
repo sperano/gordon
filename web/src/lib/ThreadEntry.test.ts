@@ -30,6 +30,28 @@ describe('ThreadEntry', () => {
 		expect(container.querySelector('.body em')?.textContent).toBe('finding');
 	});
 
+	it("shows an agent's reply with no kind chip, only its detail", () => {
+		const { container } = render(ThreadEntry, { now: NOW,
+			entry: entry(1, { source: 'gordon', kind: 'agent_reply', author: 'claude-opus', detail: 'ask', body: 'Because.' })
+		});
+		expect([...container.querySelectorAll('header .chip')].map((c) => c.textContent)).toEqual(['chat']);
+		expect(container.querySelector('article')?.classList.contains('streaming')).toBe(false);
+		expect(container.querySelector('article')?.getAttribute('aria-busy')).toBe('false');
+	});
+
+	it('shows a reply still streaming quietly: no chip, not even its progress, and busy', () => {
+		const { container } = render(ThreadEntry, { now: NOW, streaming: true,
+			progress: { label: 'chat · answering…', tone: 'info' },
+			entry: entry(1, { source: 'gordon', kind: 'agent_reply', author: 'claude-opus', detail: 'ask', body: 'Checking' })
+		});
+		expect(container.querySelectorAll('header .chip')).toHaveLength(0);
+		expect(screen.queryByRole('status')).toBeNull();
+		const article = container.querySelector('article');
+		expect(article?.classList.contains('streaming')).toBe(true);
+		expect(article?.getAttribute('aria-busy')).toBe('true');
+		expect(container.querySelector('.body')?.textContent).toContain('Checking');
+	});
+
 	it("renders a Vikunja comment written as Markdown, and one in HTML as HTML", () => {
 		const md = render(ThreadEntry, { now: NOW,
 			entry: entry(1, { source: 'vikunja', kind: 'agent_reply', body: '**Done**\n\n- one\n- two' })

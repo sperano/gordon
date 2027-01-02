@@ -105,10 +105,14 @@ describe('TaskPage reply box', () => {
 		const drafted = within(thread).getAllByRole('article').at(-1);
 		expect(drafted?.querySelector('strong')?.textContent).toBe('claude-fable');
 		expect(drafted?.textContent).toContain('Because');
-		expect(within(drafted as HTMLElement).getByRole('status').textContent).toBe('answering…');
+		// The draft carries no chip: the answering… is on the owner's message alone.
+		expect(drafted?.getAttribute('aria-busy')).toBe('true');
+		expect(drafted?.querySelectorAll('header .chip')).toHaveLength(0);
+		expect(within(thread).getAllByRole('status').map((c) => c.textContent)).toEqual(['chat · answering…']);
 		await emit('entry', entry(11, { source: 'gordon', kind: 'agent_reply', author: 'claude-fable', detail: 'ask', body: 'Because.', key }));
 		expect(within(thread).getAllByRole('article')).toHaveLength(2);
 		expect(threadText()).toContain('chat · answered');
+		expect(within(thread).getAllByRole('article').at(-1)?.getAttribute('aria-busy')).toBe('false');
 		// A draft the stream sends again after its reply is not shown.
 		await emit('draft', { key, author: 'claude-fable', body: 'Because', at: '2026-12-06T12:00:01Z' });
 		expect(within(thread).getAllByRole('article')).toHaveLength(2);
