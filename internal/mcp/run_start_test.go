@@ -2,8 +2,8 @@ package mcp
 
 import (
 	"errors"
-	"fmt"
 	"reflect"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -78,6 +78,11 @@ func TestRunStartTaskStartsAnyTaskItFiled(t *testing.T) {
 // one whose row is gone; a failed create key read is unavailable. None
 // stores anything.
 func TestRunStartTaskRefusesWhatItDidNotFile(t *testing.T) {
+	// unfiled is the refusal's literal text, the model's to read.
+	unfiled := func(id int) string {
+		return "task " + strconv.Itoa(id) + " is neither a task your task filed (create_task) " +
+			"nor a subtask of it: start_task starts only those"
+	}
 	f, cmds := runStartFixture(t)
 	relate(f, 14, store.RelatedBlockedBy, "")
 	relate(f, 15, store.RelatedRelated, filedKey(ownTask+10))
@@ -85,10 +90,10 @@ func TestRunStartTaskRefusesWhatItDidNotFile(t *testing.T) {
 	relate(f, 17, store.RelatedRelated, filedKey(ownTask))
 	delete(f.store.rows, 17)
 	for args, want := range map[string]string{
-		`{"task_id":8}`:  fmt.Sprintf(errStartUnfiled, 8),
-		`{"task_id":14}`: fmt.Sprintf(errStartUnfiled, 14),
-		`{"task_id":15}`: fmt.Sprintf(errStartUnfiled, 15),
-		`{"task_id":16}`: fmt.Sprintf(errStartUnfiled, 16),
+		`{"task_id":8}`:  unfiled(8),
+		`{"task_id":14}`: unfiled(14),
+		`{"task_id":15}`: unfiled(15),
+		`{"task_id":16}`: unfiled(16),
 		`{"task_id":17}`: "task 17 not found",
 	} {
 		if got := f.callError(ToolStartTask, args); got != want {
