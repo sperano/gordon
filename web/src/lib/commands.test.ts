@@ -552,6 +552,11 @@ describe('planningHeldStart', () => {
 		expect(planningHeldStart('WAITING_ON_YOU', { state: 'PLAN_READY' }, [{ family: 'task-implement', moved: true }])).toBe(true);
 	});
 
+	it('holds none when a moved run sits beside a run in the current project', () => {
+		const runs = [{ family: 'task-implement', moved: true }, { family: 'task-implement' }];
+		expect(planningHeldStart('WAITING_ON_YOU', { state: 'PLAN_READY' }, runs)).toBe(false);
+	});
+
 	it.each<TaskStatus>(['BACKLOG', 'QUEUED', 'RUNNING', 'REVIEW', 'READY_TO_MERGE', 'DONE'])('holds none in %s', (status) => {
 		expect(planningHeldStart(status, { state: 'PLAN_READY' }, [])).toBe(false);
 	});
