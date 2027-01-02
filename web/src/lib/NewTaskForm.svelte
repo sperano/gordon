@@ -101,6 +101,10 @@
 	/** A stored task whose page opens is being created: nothing is saved meanwhile. */
 	const creating = $derived(notice?.opens === true && notice.outcome.state === 'waiting');
 	const locked = $derived(busy || creating);
+	/** The draft takes no edit or attachment: its task is being created, or, when its page opens,
+	 * being stored. An edit made then would be dropped when the page opens, or kept past a no-answer
+	 * clear to be saved again under a new key. */
+	const frozen = $derived(creating || (opens && busy));
 	/** Whether the draft on screen is still the one the notice's task was sent with. */
 	const sentDraft = $derived(notice !== undefined && sameDraft($state.snapshot(draft), notice.draft));
 	/** The task's idempotency key, kept until it is stored, bound to the project it was sent for. */
@@ -154,7 +158,7 @@
 	function attach(files: Iterable<File>, pasteAt?: number) {
 		let at = pasteAt ?? 0;
 		const store = upload;
-		if (!store || creating) {
+		if (!store || frozen) {
 			return;
 		}
 		uploadErrors = [];
@@ -384,8 +388,8 @@
 			</ul>
 		</div>
 	{/if}
-	<!-- While the task is created, its draft is what its page replaces: it takes no edit. -->
-	<fieldset class="draft" disabled={creating}>
+	<!-- While the task is stored and created, its draft is what its page replaces: it takes no edit. -->
+	<fieldset class="draft" disabled={frozen}>
 		<div class="field">
 			<label for={`${uid}-project`}>Project</label>
 			<select id={`${uid}-project`} bind:value={draft.project} onchange={projectChanged}>

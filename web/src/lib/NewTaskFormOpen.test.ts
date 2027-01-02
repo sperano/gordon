@@ -51,6 +51,15 @@ function button(name: string): HTMLButtonElement {
 	return screen.getByRole<HTMLButtonElement>('button', { name });
 }
 
+/** Every kind of draft control: the idea, the project, attachments, a relation, an execution
+ * setting and a flag. */
+function fields(): HTMLElement[] {
+	return ['Idea', 'Project', 'Attach files', 'Parent', 'Agent', 'Local'].map((l) => screen.getByLabelText(l));
+}
+
+const ALL_LOCKED = [true, true, true, true, true, true];
+const NONE_LOCKED = ALL_LOCKED.map(() => false);
+
 async function save(text: string) {
 	await fireEvent.input(idea(), { target: { value: text } });
 	await fireEvent.click(button('Save for later'));
@@ -83,8 +92,7 @@ describe('NewTaskForm opening the created task', () => {
 	it('takes no edit or attachment while the task is created, and takes them again once it was not', async () => {
 		const { api } = mount({ state: 'waiting' }, { state: 'failed', reason: 'no agent user' });
 		await save('Fix it');
-		const fields = () => [idea(), screen.getByLabelText('Project'), screen.getByLabelText('Attach files')];
-		expect(fields().map((f) => f.matches(':disabled'))).toEqual([true, true, true]);
+		expect(fields().map((f) => f.matches(':disabled'))).toEqual(ALL_LOCKED);
 		const dropped = await fireEvent.drop(screen.getByRole('form', { name: 'New task' }), {
 			dataTransfer: { files: [new File(['x'], 'drop.png', { type: 'image/png' })], types: ['Files'] }
 		});
@@ -93,7 +101,26 @@ describe('NewTaskForm opening the created task', () => {
 		expect(api.upload).not.toHaveBeenCalled();
 		await settle(CREATE_POLL_MS * 2);
 		expect(screen.getByRole('alert').textContent).toContain('was not created');
-		expect(fields().map((f) => f.matches(':disabled'))).toEqual([false, false, false]);
+		expect(fields().map((f) => f.matches(':disabled'))).toEqual(NONE_LOCKED);
+	});
+
+	it('takes no edit while the task is stored, so the no-answer clear starts a new draft', async () => {
+		const { api } = mount({ state: 'waiting' });
+		let release: () => void = () => {};
+		api.create.mockImplementationOnce(
+			(draft) =>
+				new Promise((resolve) => {
+					release = () => resolve({ project: draft.project, command: 'create-task', duplicate: false });
+				})
+		);
+		await save('Fix it');
+		expect(fields().map((f) => f.matches(':disabled'))).toEqual(ALL_LOCKED);
+		release();
+		await settle();
+		expect(fields().map((f) => f.matches(':disabled'))).toEqual(ALL_LOCKED);
+		await settle(CREATE_POLL_LIMIT_MS + CREATE_POLL_MS);
+		expect(idea().value).toBe('');
+		expect(fields().map((f) => f.matches(':disabled'))).toEqual(NONE_LOCKED);
 	});
 
 	it('keeps the draft after a refusal, with nothing to give back, and saves it next under a new key', async () => {

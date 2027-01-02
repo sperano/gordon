@@ -74,6 +74,28 @@ describe('QuickAdd opening the created task', () => {
 		expect(forms).toEqual([]);
 	});
 
+	it('keeps the line read-only and opens no form while the task is stored', async () => {
+		const { api, forms, line } = mount({ state: 'waiting' });
+		let release: () => void = () => {};
+		api.create.mockImplementationOnce(
+			(draft) =>
+				new Promise((resolve) => {
+					release = () => resolve({ project: draft.project, command: 'create-task', duplicate: false });
+				})
+		);
+		await save(line, 'Fix it');
+		expect(line.readOnly).toBe(true);
+		await fireEvent.keyDown(line, { key: 'Tab' });
+		await settle(DELAY);
+		expect(forms).toEqual([]);
+		release();
+		await settle();
+		expect(line.readOnly).toBe(true);
+		await settle(CREATE_POLL_LIMIT_MS + CREATE_POLL_MS);
+		expect(line.value).toBe('');
+		expect(line.readOnly).toBe(false);
+	});
+
 	it('keeps the line after a failure, with nothing to give back, and saves it next under a new key', async () => {
 		const { api, opened, line } = mount({ state: 'failed', reason: 'no agent user' }, { state: 'waiting' });
 		await save(line, 'Fix it');

@@ -73,6 +73,10 @@
 	/** A stored task whose page opens is being created: nothing is saved meanwhile. */
 	const creating = $derived(notice?.opens === true && notice.outcome.state === 'waiting');
 	const locked = $derived(busy || creating);
+	/** The line takes no edit and opens no form: its task is being created, or, when its page opens,
+	 * being stored. An edit made then would be dropped when the page opens, or kept past a no-answer
+	 * clear to be saved again under a new key. */
+	const frozen = $derived(creating || (opens && busy));
 	/** The task's idempotency key, kept until it is stored, bound to the project it was sent for. */
 	let held: HeldKey | undefined;
 	let stopWatch: (() => void) | undefined;
@@ -278,7 +282,7 @@
 	/** Tab: the full form with what the line says. A token that names
 	 * nothing is listed there, never carried as text nor dropped unsaid. */
 	async function openForm() {
-		if (creating) {
+		if (frozen) {
 			return;
 		}
 		if (line.trim() === '') {
@@ -361,7 +365,7 @@
 		placeholder="Fix the flaky retry +gordon @claude-opus *do !high #12"
 		aria-describedby={`${uid}-target ${uid}-hint`}
 		aria-invalid={parsed && current && !parsed.ok ? 'true' : undefined}
-		readonly={creating}
+		readonly={frozen}
 		oninput={edited}
 		onkeydown={keydown}
 	/>
