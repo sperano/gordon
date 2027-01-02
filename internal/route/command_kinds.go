@@ -39,7 +39,7 @@ func (r Router) cmdStart(fd *FamilyDecision, proj profile.Project, t event.Task,
 		refuse(fd, ReasonTaskDone)
 	case st.AgentSubtasks.Unapproved():
 		refuse(fd, ReasonProposalNotApproved)
-	case slices.Contains(startedStatuses, led.TaskStatus(t.ID)) && !planningHeldStart(t, st, led):
+	case slices.Contains(startedStatuses, led.TaskStatus(t.ID)) && !planningHeldStart(t, proj.Name, st, led):
 		refuse(fd, ReasonInProgress)
 	case p.NoAgentLabel != "" && t.HasLabel(p.NoAgentLabel):
 		refuse(fd, ReasonNoAgentLabel)

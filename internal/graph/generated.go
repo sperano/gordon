@@ -671,6 +671,7 @@ type ComplexityRoot struct {
 		End         func(childComplexity int) int
 		Family      func(childComplexity int) int
 		Generation  func(childComplexity int) int
+		Moved       func(childComplexity int) int
 		Name        func(childComplexity int) int
 		Phase       func(childComplexity int) int
 		Pod         func(childComplexity int) int
@@ -4056,6 +4057,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Run.Generation(childComplexity), true
+	case "Run.moved":
+		if e.ComplexityRoot.Run.Moved == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Run.Moved(childComplexity), true
 	case "Run.name":
 		if e.ComplexityRoot.Run.Name == nil {
 			break
@@ -6446,6 +6453,8 @@ func (ec *executionContext) childFields_Run(ctx context.Context, field graphql.C
 		return ec.fieldContext_Run_phase(ctx, field)
 	case "restartable":
 		return ec.fieldContext_Run_restartable(ctx, field)
+	case "moved":
+		return ec.fieldContext_Run_moved(ctx, field)
 	case "generation":
 		return ec.fieldContext_Run_generation(ctx, field)
 	case "createdAt":
@@ -20978,6 +20987,29 @@ func (ec *executionContext) fieldContext_Run_restartable(_ context.Context, fiel
 	return graphql.NewScalarFieldContext("Run", field, false, false, "Boolean")
 }
 
+func (ec *executionContext) _Run_moved(ctx context.Context, field graphql.CollectedField, obj *Run) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Run_moved(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Moved, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v bool) graphql.Marshaler {
+			return ec.marshalNBoolean2bool(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Run_moved(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("Run", field, false, false, "Boolean")
+}
+
 func (ec *executionContext) _Run_generation(ctx context.Context, field graphql.CollectedField, obj *Run) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -31589,6 +31621,11 @@ func (ec *executionContext) _Run(ctx context.Context, sel ast.SelectionSet, obj 
 			}
 		case "restartable":
 			out.Values[i] = ec._Run_restartable(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "moved":
+			out.Values[i] = ec._Run_moved(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}

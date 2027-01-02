@@ -78,12 +78,13 @@ func runRecord(ctx context.Context, q querier, name string, lock bool) (route.Ru
 	return rec, true, nil
 }
 
-// TaskRuns returns the runs of a task in the given families.
+// TaskRuns returns the runs of a task in the given families, each with
+// the project it was submitted in.
 func (l *Ledger) TaskRuns(taskID int64, families []run.Family) []route.RunRecord {
 	if l.Err != nil {
 		return nil
 	}
-	rows, err := l.q.Query(l.ctx, `SELECT name, state, task_exists, family,
+	rows, err := l.q.Query(l.ctx, `SELECT name, state, task_exists, family, project,
 			coalesce((identity->>'message_id')::bigint, 0) FROM runs
 		WHERE identity->>'task_id' = $1 AND family = ANY($2) ORDER BY name`, strconv.FormatInt(taskID, 10), familyNames(families))
 	if err != nil {
@@ -93,7 +94,7 @@ func (l *Ledger) TaskRuns(taskID int64, families []run.Family) []route.RunRecord
 	out, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (route.RunRecord, error) {
 		rec := route.RunRecord{TaskID: taskID}
 		var state, family string
-		err := r.Scan(&rec.Name, &state, &rec.Exists, &family, &rec.Message)
+		err := r.Scan(&rec.Name, &state, &rec.Exists, &family, &rec.Project, &rec.Message)
 		rec.Active, rec.Family = state != runFinished, run.Family(family)
 		return rec, err
 	})

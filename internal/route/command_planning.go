@@ -5,7 +5,6 @@ import (
 
 	"github.com/sperano/gordon/internal/event"
 	"github.com/sperano/gordon/internal/profile"
-	"github.com/sperano/gordon/internal/run"
 )
 
 // planningReads are the commands that read their task's planning
@@ -49,9 +48,10 @@ func (r Router) runPlanningCommand(res *commanded, c event.Command, proj profile
 // Refused on a closed task, one that is not a do task, without an ask
 // session, while its work started or waits to (ReasonInProgress: a task
 // waiting on the owner is plannable only when its planning put it
-// there), while a request is still under way (ReasonPlanningPending),
-// and once its plan is approved (ReasonPlanApproved). A task its
-// answered request put in waiting on the owner goes back to the backlog.
+// there, or when its only runs are moved runs, workRuns), while a
+// request is still under way (ReasonPlanningPending), and once its plan
+// is approved (ReasonPlanApproved). A task waiting on the owner (its
+// answered request's, or its move run's) goes back to the backlog.
 func (r Router) cmdPlanNow(res *commanded, proj profile.Project, c event.Command, t event.Task, st State, led Ledger) {
 	fd, p := &res.fd, st.Planning
 	switch status := led.TaskStatus(t.ID); {
@@ -63,8 +63,8 @@ func (r Router) cmdPlanNow(res *commanded, proj profile.Project, c event.Command
 		refuse(fd, ReasonAskOff)
 	case p == nil:
 		fd.Outcome, fd.Reason = Retry, ReasonStateUnavailable
-	case slices.Contains(planStartedStatuses, status) || len(led.TaskRuns(t.ID, run.TaskFamilies)) > 0,
-		status == StatusWaitingOnYou && !p.In(PlanningAnswered):
+	case slices.Contains(planStartedStatuses, status) || len(workRuns(t.ID, proj.Name, led)) > 0,
+		status == StatusWaitingOnYou && !p.In(PlanningAnswered) && !onlyMovedRuns(t.ID, proj.Name, led):
 		refuse(fd, ReasonInProgress)
 	case p.In(PlanningPending):
 		refuse(fd, ReasonPlanningPending)
@@ -144,9 +144,10 @@ func planningSuperseded(c event.Command, t event.Task, st State, res commanded) 
 
 // planningHeldStart reports a start of t while its answered planning
 // request (PlanningAnswered) holds it in waiting on the owner and no run
-// of it was ever recorded: the owner's Dispatch, which supersedes the
-// request, rather than a start of work already under way.
-func planningHeldStart(t event.Task, st State, led Ledger) bool {
+// of its work in project, its current one, was ever recorded (workRuns):
+// the owner's Dispatch, which supersedes the request, rather than a
+// start of work already under way.
+func planningHeldStart(t event.Task, project string, st State, led Ledger) bool {
 	return led.TaskStatus(t.ID) == StatusWaitingOnYou && st.Planning.In(PlanningAnswered) &&
-		len(led.TaskRuns(t.ID, run.TaskFamilies)) == 0
+		len(workRuns(t.ID, project, led)) == 0
 }

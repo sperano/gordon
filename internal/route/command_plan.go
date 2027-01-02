@@ -7,13 +7,12 @@ import (
 	"github.com/sperano/gordon/internal/action"
 	"github.com/sperano/gordon/internal/event"
 	"github.com/sperano/gordon/internal/profile"
-	"github.com/sperano/gordon/internal/run"
 )
 
 // planStartedStatuses are the statuses of a task whose work started
 // already (or waits to start): a plan is approved only before. A task
-// waiting on the owner is plannable while no run of it was ever
-// recorded: its ask answered with the plan.
+// waiting on the owner is plannable while no run of its work counts
+// (workRuns): its ask answered with the plan.
 var planStartedStatuses = []string{StatusQueued, StatusRunning, StatusReview, StatusReadyToMerge}
 
 // runPlanCommand decides a plan command on t; it reports false for any
@@ -23,7 +22,7 @@ func (r Router) runPlanCommand(res *commanded, c event.Command, proj profile.Pro
 	case event.CommandApprovePlan:
 		r.cmdApprovePlan(res, proj, c, t, st, led)
 	case event.CommandKeepPlan:
-		cmdKeepPlan(res, c, t, st, led)
+		cmdKeepPlan(res, proj, c, t, st, led)
 	default:
 		return false
 	}
@@ -71,7 +70,7 @@ func planRevision(fd *FamilyDecision, c event.Command, t event.Task, st State) *
 // its planning does not hold waiting on the owner
 // (ReasonNotWaitingOnPlan); the revision kept already, its task still
 // in the backlog, is a duplicate (ReasonPlanKept).
-func cmdKeepPlan(res *commanded, c event.Command, t event.Task, st State, led Ledger) {
+func cmdKeepPlan(res *commanded, proj profile.Project, c event.Command, t event.Task, st State, led Ledger) {
 	fd := &res.fd
 	switch {
 	case planRevision(fd, c, t, st) == nil:
@@ -82,7 +81,7 @@ func cmdKeepPlan(res *commanded, c event.Command, t event.Task, st State, led Le
 		fd.Outcome, fd.Reason = Retry, ReasonStateUnavailable
 	case st.Plan.Kept == c.Revision && led.TaskStatus(t.ID) == StatusBacklog:
 		fd.Outcome, fd.Reason = Duplicate, ReasonPlanKept
-	case !planningHeldStart(t, st, led):
+	case !planningHeldStart(t, proj.Name, st, led):
 		refuse(fd, ReasonNotWaitingOnPlan)
 	default:
 		fd.Outcome = Act
@@ -112,7 +111,7 @@ func (r Router) cmdApprovePlan(res *commanded, proj profile.Project, c event.Com
 	switch p := r.Config.Policy; {
 	case rev == nil:
 		return
-	case slices.Contains(planStartedStatuses, led.TaskStatus(t.ID)) || len(led.TaskRuns(t.ID, run.TaskFamilies)) > 0:
+	case slices.Contains(planStartedStatuses, led.TaskStatus(t.ID)) || len(workRuns(t.ID, proj.Name, led)) > 0:
 		refuse(fd, ReasonInProgress)
 		return
 	case p.NoAgentLabel != "" && t.HasLabel(p.NoAgentLabel):

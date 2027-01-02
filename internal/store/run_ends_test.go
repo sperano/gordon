@@ -24,13 +24,13 @@ func TestWebTaskRunsReadPullRequestRunsAndTheirEnd(t *testing.T) {
 	owner, web, dbURL := webStore(t)
 	inbox, older := accept(t, owner, "k"), accept(t, owner, "k-older")
 	g101, g102 := gordonID(t, owner, 101), gordonID(t, owner, 102)
-	storetest.Exec(t, dbURL, `INSERT INTO runs (name, family, inbox_id, identity, profile, state, phase, generation,
+	storetest.Exec(t, dbURL, `INSERT INTO runs (name, family, project, inbox_id, identity, profile, state, phase, generation,
 			created_at, updated_at) VALUES
-		('grdn-r1', 'pr-review', $1, jsonb_build_object('gordon_task_id', $2::bigint, 'head_sha', 'abc'), '{}',
+		('grdn-r1', 'pr-review', 'gordon', $1, jsonb_build_object('gordon_task_id', $2::bigint, 'head_sha', 'abc'), '{}',
 			'finished', 'Succeeded', 1, '2026-12-06T10:00:00Z', '2026-12-06T11:00:00Z'),
-		('grdn-r2', 'pr-review', $1, jsonb_build_object('gordon_task_id', $3::bigint), '{}', 'active', '', 1,
+		('grdn-r2', 'pr-review', 'gordon', $1, jsonb_build_object('gordon_task_id', $3::bigint), '{}', 'active', '', 1,
 			'2026-12-06T12:00:00Z', '2026-12-06T12:00:00Z'),
-		('vik-101-impl', 'vikunja-impl', $1, jsonb_build_object('task_id', 101, 'gordon_task_id', $2::bigint), '{}',
+		('vik-101-impl', 'vikunja-impl', 'wiki', $1, jsonb_build_object('task_id', 101, 'gordon_task_id', $2::bigint), '{}',
 			'finished', 'Failed', 2, '2026-12-06T09:00:00Z', '2026-12-06T09:30:00Z')`, inbox, g101, g102)
 	storetest.Exec(t, dbURL, `INSERT INTO run_completions (name, inbox_id, family, phase, task_uid, message, response,
 			started_at, completed_at, head_sha) VALUES
@@ -49,6 +49,9 @@ func TestWebTaskRunsReadPullRequestRunsAndTheirEnd(t *testing.T) {
 	}
 	if len(runs) != 2 || runs[0].Name != "grdn-r1" || runs[1].Name != "vik-101-impl" || runs[1].End != nil {
 		t.Fatalf("TaskRuns = %+v, want the review run then the impl run, which has no current end", runs)
+	}
+	if runs[0].Project != "gordon" || runs[1].Project != "wiki" {
+		t.Errorf("projects %q, %q; want each run's own, gordon and wiki", runs[0].Project, runs[1].Project)
 	}
 	e := runs[0].End
 	if e == nil || e.Phase != kelos.PhaseSucceeded || e.Message != "done" || e.Response != "verified 0 of 4 batches" ||
