@@ -23,11 +23,13 @@ export type Watched = Outcome | { state: 'unknown' };
 /**
  * Asks read every pollMs until the outcome is decided (not waiting), and
  * gives each decided one, or unknown once limitMs passed, to onoutcome;
- * a failed read is asked again at the next tick. Returns what stops it.
+ * a failed read is asked again at the next tick, and a tick while a read
+ * is unanswered asks nothing. Returns what stops it.
  */
 export function watchCreate(read: () => Promise<Outcome>, onoutcome: (o: Watched) => void, pollMs = CREATE_POLL_MS, limitMs = CREATE_POLL_LIMIT_MS): () => void {
 	const until = Date.now() + limitMs;
 	let stopped = false;
+	let asking = false;
 	const stop = () => {
 		stopped = true;
 		clearInterval(timer);
@@ -38,14 +40,20 @@ export function watchCreate(read: () => Promise<Outcome>, onoutcome: (o: Watched
 			onoutcome({ state: 'unknown' });
 			return;
 		}
+		if (asking) {
+			return;
+		}
+		asking = true;
 		read().then(
 			(o) => {
+				asking = false;
 				if (!stopped && o.state !== 'waiting') {
 					stop();
 					onoutcome(o);
 				}
 			},
 			() => {
+				asking = false;
 				// Asked again at the next tick.
 			}
 		);

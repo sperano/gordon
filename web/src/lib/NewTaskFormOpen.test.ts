@@ -4,6 +4,7 @@ import { act, fireEvent, render, screen, within } from '@testing-library/svelte'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Outcome } from './commands';
 import NewTaskForm from './NewTaskForm.svelte';
+import { DISPATCH } from './inbox';
 import { emptyDraft, PLAN_NOW } from './newtask';
 import { fakeApi, keys, OPTIONS } from './newtask.fixture';
 import { CREATE_POLL_LIMIT_MS, CREATE_POLL_MS } from './newtaskoutcome';
@@ -31,6 +32,7 @@ function mount(...outcomes: Outcome[]) {
 		options: OPTIONS,
 		initial: emptyDraft(OPTIONS, 'gordon'),
 		create: api.create,
+		upload: api.upload,
 		loadTasks: api.tasks,
 		loadTask: api.task,
 		newKey: keys(),
@@ -72,10 +74,26 @@ describe('NewTaskForm opening the created task', () => {
 	it('takes no second save, by button or Ctrl+Enter, while the task is created', async () => {
 		const { api } = mount({ state: 'waiting' });
 		await save('Fix it');
-		expect(['Save for later', 'Plan'].map((n) => button(n).disabled)).toEqual([true, true]);
+		expect(['Save for later', 'Plan', DISPATCH].map((n) => button(n).disabled)).toEqual([true, true, true]);
 		await fireEvent.keyDown(idea(), { key: 'Enter', ctrlKey: true });
 		await settle();
 		expect(api.create).toHaveBeenCalledTimes(1);
+	});
+
+	it('takes no edit or attachment while the task is created, and takes them again once it was not', async () => {
+		const { api } = mount({ state: 'waiting' }, { state: 'failed', reason: 'no agent user' });
+		await save('Fix it');
+		const fields = () => [idea(), screen.getByLabelText('Project'), screen.getByLabelText('Attach files')];
+		expect(fields().map((f) => f.matches(':disabled'))).toEqual([true, true, true]);
+		const dropped = await fireEvent.drop(screen.getByRole('form', { name: 'New task' }), {
+			dataTransfer: { files: [new File(['x'], 'drop.png', { type: 'image/png' })], types: ['Files'] }
+		});
+		expect(dropped).toBe(false);
+		await settle();
+		expect(api.upload).not.toHaveBeenCalled();
+		await settle(CREATE_POLL_MS * 2);
+		expect(screen.getByRole('alert').textContent).toContain('was not created');
+		expect(fields().map((f) => f.matches(':disabled'))).toEqual([false, false, false]);
 	});
 
 	it('keeps the draft after a refusal, with nothing to give back, and saves it next under a new key', async () => {

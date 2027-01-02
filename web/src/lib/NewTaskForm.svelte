@@ -154,7 +154,7 @@
 	function attach(files: Iterable<File>, pasteAt?: number) {
 		let at = pasteAt ?? 0;
 		const store = upload;
-		if (!store) {
+		if (!store || creating) {
 			return;
 		}
 		uploadErrors = [];
@@ -384,98 +384,101 @@
 			</ul>
 		</div>
 	{/if}
-	<div class="field">
-		<label for={`${uid}-project`}>Project</label>
-		<select id={`${uid}-project`} bind:value={draft.project} onchange={projectChanged}>
-			{#each options as o (o.project)}
-				<option value={o.project}>{o.project}</option>
-			{/each}
-		</select>
-	</div>
-	<div class="field">
-		<label for={`${uid}-description`}>Idea</label>
-		<textarea
-			bind:this={idea}
-			id={`${uid}-description`}
-			rows="8"
-			bind:value={draft.description}
-			aria-describedby={`${uid}-description-hint`}
-			onpaste={paste}
-		></textarea>
-		<p class="muted" id={`${uid}-description-hint`}>
-			One idea, no separate title: its provisional title is "{ideaTitle || '…'}", the first non-blank line.
-			Markdown, saved as written: no token is read here.{upload
-				? ' Paste screenshots to attach them and show them in the description, or drop files to attach them.'
-				: ''}
-		</p>
-	</div>
-	{#if upload}
-		<fieldset class="attachments">
-			<legend>Attachments</legend>
-			{#if draft.attachments.length > 0 || uploading.length > 0}
-				<ul>
-					{#each draft.attachments as a (a.id)}
-						<li>
-							{#if previews[a.id]}<img class="preview" src={previews[a.id]} alt={a.fileName} />{/if}
-							{a.fileName} <span class="muted">{formatBytes(a.size)}</span>
-							<button type="button" aria-label={`Remove ${a.fileName}`} onclick={() => detach(a.id)}>×</button>
-						</li>
-					{/each}
-					{#each uploading as u (u.id)}
-						<li>{u.name} <span class="muted">uploading…</span></li>
-					{/each}
-				</ul>
-			{/if}
-			<label class="option">
-				Attach files
-				<input
-					type="file"
-					multiple
-					onchange={(e) => {
-						attach([...(e.currentTarget.files ?? [])]);
-						e.currentTarget.value = '';
-					}}
+	<!-- While the task is created, its draft is what its page replaces: it takes no edit. -->
+	<fieldset class="draft" disabled={creating}>
+		<div class="field">
+			<label for={`${uid}-project`}>Project</label>
+			<select id={`${uid}-project`} bind:value={draft.project} onchange={projectChanged}>
+				{#each options as o (o.project)}
+					<option value={o.project}>{o.project}</option>
+				{/each}
+			</select>
+		</div>
+		<div class="field">
+			<label for={`${uid}-description`}>Idea</label>
+			<textarea
+				bind:this={idea}
+				id={`${uid}-description`}
+				rows="8"
+				bind:value={draft.description}
+				aria-describedby={`${uid}-description-hint`}
+				onpaste={paste}
+			></textarea>
+			<p class="muted" id={`${uid}-description-hint`}>
+				One idea, no separate title: its provisional title is "{ideaTitle || '…'}", the first non-blank line.
+				Markdown, saved as written: no token is read here.{upload
+					? ' Paste screenshots to attach them and show them in the description, or drop files to attach them.'
+					: ''}
+			</p>
+		</div>
+		{#if upload}
+			<fieldset class="attachments">
+				<legend>Attachments</legend>
+				{#if draft.attachments.length > 0 || uploading.length > 0}
+					<ul>
+						{#each draft.attachments as a (a.id)}
+							<li>
+								{#if previews[a.id]}<img class="preview" src={previews[a.id]} alt={a.fileName} />{/if}
+								{a.fileName} <span class="muted">{formatBytes(a.size)}</span>
+								<button type="button" aria-label={`Remove ${a.fileName}`} onclick={() => detach(a.id)}>×</button>
+							</li>
+						{/each}
+						{#each uploading as u (u.id)}
+							<li>{u.name} <span class="muted">uploading…</span></li>
+						{/each}
+					</ul>
+				{/if}
+				<label class="option">
+					Attach files
+					<input
+						type="file"
+						multiple
+						onchange={(e) => {
+							attach([...(e.currentTarget.files ?? [])]);
+							e.currentTarget.value = '';
+						}}
+					/>
+				</label>
+				{#each uploadErrors as problem, i (i)}
+					<p class="error" role="alert">{problem}</p>
+				{/each}
+			</fieldset>
+		{/if}
+		<fieldset class="relations">
+			<legend>Relations</legend>
+			{#each RELATION_KINDS as kind (kind)}
+				<RelationPicker
+					label={RELATION_LABELS[kind]}
+					chosen={draft.relations.filter((r) => r.kind === kind)}
+					full={draft.relations.length >= MAX_RELATIONS}
+					{search}
+					onadd={(task) => relate(kind, task)}
+					onremove={unrelate}
 				/>
-			</label>
-			{#each uploadErrors as problem, i (i)}
-				<p class="error" role="alert">{problem}</p>
 			{/each}
 		</fieldset>
-	{/if}
-	<fieldset class="relations">
-		<legend>Relations</legend>
-		{#each RELATION_KINDS as kind (kind)}
-			<RelationPicker
-				label={RELATION_LABELS[kind]}
-				chosen={draft.relations.filter((r) => r.kind === kind)}
-				full={draft.relations.length >= MAX_RELATIONS}
-				{search}
-				onadd={(task) => relate(kind, task)}
-				onremove={unrelate}
-			/>
-		{/each}
+		{#if draft.branchedFrom && !isBranch(draft)}
+			<p class="muted" role="note">
+				The message's task is no longer this task's one parent: it will be created without a link from the message.
+			</p>
+		{/if}
+		<details class="settings" open>
+			<summary>Execution settings: {settingsSummary}</summary>
+			<NewTaskExecutionSettings {options} bind:draft />
+			<fieldset class="flags">
+				<legend>Flags</legend>
+				<label class="option"><input type="checkbox" bind:checked={draft.local} /> Local</label>
+				<label class="option"><input type="checkbox" bind:checked={draft.autoMerge} /> Auto merge</label>
+				{#if draft.manualSteps}
+					<!-- The agent sets this flag with its pull request; only a quick-add *manual-steps token puts it in a draft, so it is shown and can be cleared, never offered. -->
+					<p class="muted" role="note">
+						Manual steps after merge, from <code>*manual-steps</code>.
+						<button type="button" onclick={() => (draft.manualSteps = false)}>Clear</button>
+					</p>
+				{/if}
+			</fieldset>
+		</details>
 	</fieldset>
-	{#if draft.branchedFrom && !isBranch(draft)}
-		<p class="muted" role="note">
-			The message's task is no longer this task's one parent: it will be created without a link from the message.
-		</p>
-	{/if}
-	<details class="settings" open>
-		<summary>Execution settings: {settingsSummary}</summary>
-		<NewTaskExecutionSettings {options} bind:draft />
-		<fieldset class="flags">
-			<legend>Flags</legend>
-			<label class="option"><input type="checkbox" bind:checked={draft.local} /> Local</label>
-			<label class="option"><input type="checkbox" bind:checked={draft.autoMerge} /> Auto merge</label>
-			{#if draft.manualSteps}
-				<!-- The agent sets this flag with its pull request; only a quick-add *manual-steps token puts it in a draft, so it is shown and can be cleared, never offered. -->
-				<p class="muted" role="note">
-					Manual steps after merge, from <code>*manual-steps</code>.
-					<button type="button" onclick={() => (draft.manualSteps = false)}>Clear</button>
-				</p>
-			{/if}
-		</fieldset>
-	</details>
 	{#if error}
 		<p class="error" role="alert">{error}</p>
 	{/if}
@@ -551,6 +554,9 @@
 		margin: 0;
 		padding: 0;
 		border: none;
+	}
+	.draft {
+		display: contents;
 	}
 	.relations {
 		display: flex;

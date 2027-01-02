@@ -194,6 +194,27 @@ describe('watchCreate', () => {
 		expect(read).toHaveBeenCalledTimes(3);
 	});
 
+	it('asks nothing while a read is unanswered, and asks again once it is', async () => {
+		vi.useFakeTimers();
+		let answer: (o: Outcome) => void = () => {};
+		const read = vi.fn(
+			() =>
+				new Promise<Outcome>((resolve) => {
+					answer = resolve;
+				})
+		);
+		const seen: Watched[] = [];
+		watchCreate(read, (o) => seen.push(o));
+		await vi.advanceTimersByTimeAsync(CREATE_POLL_MS * 3);
+		expect(read).toHaveBeenCalledTimes(1);
+		answer({ state: 'waiting' });
+		await vi.advanceTimersByTimeAsync(CREATE_POLL_MS);
+		expect(read).toHaveBeenCalledTimes(2);
+		answer({ state: 'recorded', task: '7' });
+		await vi.advanceTimersByTimeAsync(0);
+		expect(seen).toEqual([{ state: 'recorded', task: '7' }]);
+	});
+
 	it('gives up as unknown past its limit, and asks nothing once stopped', async () => {
 		vi.useFakeTimers();
 		const read = vi.fn(async (): Promise<Outcome> => ({ state: 'waiting' }));
