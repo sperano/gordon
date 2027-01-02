@@ -40,6 +40,7 @@ import {
 	SEND_MUTATION,
 	sendProblem,
 	SET_AGENT_MUTATION,
+	APPROVE_PLAN_MUTATION,
 	SET_MODE_MUTATION,
 	STARTED,
 	startRecorded,
@@ -95,6 +96,21 @@ describe('commandsApi', () => {
 		const receipt = { task: '1', command: 'set-agent', duplicate: false };
 		expect(await commandsApi(answering({ setAgent: receipt }, bodies)).setAgent('1', 'k4', 'gpt-sol')).toEqual(receipt);
 		expect(bodies).toEqual([{ query: SET_AGENT_MUTATION, variables: { id: '1', key: 'k4', agent: 'gpt-sol' } }]);
+	});
+
+	it('approves the plan revision named, with the choices given and null for the rest', async () => {
+		const bodies: unknown[] = [];
+		const receipt = { task: '1', command: 'approve-plan', duplicate: false };
+		const api = commandsApi(answering({ approvePlan: receipt }, bodies));
+		expect(await api.approvePlan('1', 'k7', 2, { agent: 'gpt-sol', effort: null, cores: 'cores:8', memory: null })).toEqual(receipt);
+		expect(await api.approvePlan('1', 'k8', 3)).toEqual(receipt);
+		expect(bodies).toEqual([
+			{
+				query: APPROVE_PLAN_MUTATION,
+				variables: { id: '1', key: 'k7', revision: 2, agent: 'gpt-sol', effort: null, cores: 'cores:8', memory: null }
+			},
+			{ query: APPROVE_PLAN_MUTATION, variables: { id: '1', key: 'k8', revision: 3, agent: null, effort: null, cores: null, memory: null } }
+		]);
 	});
 
 	it('sets the mode named, ops with its target', async () => {
@@ -859,8 +875,8 @@ describe('doHint', () => {
 	});
 
 	it('names each outcome', () => {
-		expect(DO_HINTS.work).toBe("Do: the task's agent runs on this message, after the run answering the task.");
-		expect(DO_HINTS.archived).toBe('Do: the task is archived (read-only), so Gordon refuses a do on it.');
+		expect(DO_HINTS.work).toBe("Send to agent: the task's agent runs on this message, after the run answering the task.");
+		expect(DO_HINTS.archived).toBe('Send to agent: the task is archived (read-only), so Gordon refuses a do on it.');
 	});
 });
 

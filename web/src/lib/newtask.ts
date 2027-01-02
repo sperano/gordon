@@ -5,6 +5,7 @@
 import { graphql, type Fetch } from "./api";
 import { outcomeFrom, type ApiOutcome, type Outcome } from "./commands";
 import { modeLabel, type OpsTarget, type TaskMode } from "./inbox";
+import { DEFAULT_PRIORITY, type TaskPriority } from "./priority";
 import type { AccountChoice, CoreChoice, MemoryChoice } from "./thread";
 import { uploadFile, type UploadReceipt } from "./uploads";
 
@@ -170,6 +171,8 @@ export interface Draft {
   manualSteps: boolean;
   /** Auto merge: its pull request is merged once its checks and reviews pass. */
   autoMerge: boolean;
+  /** The owner's priority of the task; unset (or normal) leaves it normal. */
+  priority?: TaskPriority;
   relations: DraftRelation[];
   /** The files attached, each stored already (uploads.ts). */
   attachments: UploadReceipt[];
@@ -344,6 +347,9 @@ export function createVariables(
   }
   if (draft.account !== "") {
     fields.account = draft.account;
+  }
+  if (draft.priority !== undefined && draft.priority !== DEFAULT_PRIORITY) {
+    fields.priority = draft.priority;
   }
   if (draft.relations.length > 0) {
     fields.relations = draft.relations.map((r) => ({

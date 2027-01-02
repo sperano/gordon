@@ -7,6 +7,7 @@
 	import { coresLabel, memoryLabel } from './resources';
 	import { noticeOutro } from './motion';
 	import NewTaskExecutionSettings from './NewTaskExecutionSettings.svelte';
+	import { DEFAULT_PRIORITY, PRIORITIES, priorityLabel } from './priority';
 	import RelationPicker from './RelationPicker.svelte';
 	import {
 		BLANK_IDEA,
@@ -395,6 +396,14 @@
 			<select id={`${uid}-project`} bind:value={draft.project} onchange={projectChanged}>
 				{#each options as o (o.project)}
 					<option value={o.project}>{o.project}</option>
+				{/each}
+			</select>
+		</div>
+		<div class="field">
+			<label for={`${uid}-priority`}>Priority</label>
+			<select id={`${uid}-priority`} bind:value={() => draft.priority ?? DEFAULT_PRIORITY, (p) => (draft.priority = p)}>
+				{#each PRIORITIES as p (p)}
+					<option value={p}>{priorityLabel(p)}</option>
 				{/each}
 			</select>
 		</div>

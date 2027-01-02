@@ -22,6 +22,7 @@
 	import StageStepper from './StageStepper.svelte';
 	import TaskMenu from './TaskMenu.svelte';
 	import { firstOpenBlocker, liveTaskRun, stageOf, stageSteps, type StageFacts } from './stage';
+	import { composerVerb, reviseHint, revisable, type ComposerAction } from './composer';
 	import {
 		APPROVE_PLAN_SLOT,
 		busyActions,
@@ -45,6 +46,7 @@
 	import WaitingRun from './WaitingRun.svelte';
 	import TaskHeader from './TaskHeader.svelte';
 	import PlanPanel from './PlanPanel.svelte';
+	import { NO_PICKS, picksFor, planApprovalChoices, type RevisionPicks } from './planpicks';
 	import PlanningPanel from './PlanningPanel.svelte';
 	import TaskProposals from './TaskProposals.svelte';
 	import TaskSidebar from './TaskSidebar.svelte';
@@ -60,10 +62,8 @@
 		RESOURCES_SLOT,
 		resourcesChangeable,
 		resourcesLabel,
-		hasLiveRun,
 		type ResourceChoice,
 		moveTargets,
-		agentTargets,
 		doHint,
 		MODE_LABELS,
 		progressOf,
@@ -332,6 +332,14 @@
 	const tracked = $derived(page ? outbox.tracked(page.entries) : []);
 	// A message leaves the box's list once the transcript holds it: the thread shows it from there.
 	const pendingMessages = $derived(tracked.filter((i) => i.slot === MESSAGE_SLOT && !i.inThread));
+	/** The pending line's label of a Revise: the request of the plan's next revision. */
+	const REVISE_LABEL = 'revise';
+	/** Whether a Revise sent is still on its way or waiting for the worker: the router refuses a second one meanwhile. */
+	const reviseSending = $derived(
+		pendingMessages.some(
+			(i) => i.label === REVISE_LABEL && (i.state === 'sending' || (i.state === 'stored' && i.outcome.state === 'waiting'))
+		)
+	);
 	/** The stored commands nothing has decided yet, as a string: the poll restarts only when they change. */
 	const undecidedKeys = $derived(page ? outbox.undecided(page.entries).join('\n') : '');
 	const doHintText = $derived(page ? doHint(page.task.archived) : undefined);
@@ -395,19 +403,9 @@
 				)
 			: []
 	);
-	const agentChoices = $derived(
-		page ? agentTargets(page.task.status, page.task.archived, page.side.agents, page.task.agent) : []
-	);
-	const resourceOptions = $derived(
-		page && resourcesChangeable(page.task.status, page.task.archived)
-			? {
-					cores: page.side.coreChoices,
-					memory: page.side.memoryChoices,
-					current: { cores: page.task.cores ?? '', memory: page.task.memory ?? '' },
-					live: hasLiveRun(page.side.runs)
-				}
-			: undefined
-	);
+	/** The owner's picks over the plan's choices, made in its panel: sent with either approve (PlanPanel's, the stepper's). */
+	let planPicks = $state<RevisionPicks | null>(null);
+	const currentPlanPicks = $derived(page?.side.plan ? picksFor(planPicks, page.side.plan.revision) : NO_PICKS);
 	const moveChoices = $derived(
 		page ? moveTargets(page.task.status, page.task.archived, page.side.moveProjects, page.side.runs) : []
 	);
@@ -426,6 +424,22 @@
 			: undefined
 	);
 	const stage = $derived(stageFacts ? stageOf(stageFacts) : undefined);
+	/** Whether the composer's Revise applies: a plan proposed, not yet being revised, and no Revise of it pending. */
+	const reviseOffered = $derived(
+		!!page &&
+			!!commands &&
+			!reviseSending &&
+			revisable({
+				stage,
+				mode: page.task.mode,
+				archived: page.task.archived,
+				plan: page.side.plan,
+				approval: page.side.planApproval,
+				planning: page.side.planning
+			})
+	);
+	/** The composer's primary verb for the stage: Revise, Send to agent, or none. */
+	const verb = $derived(page ? composerVerb(reviseOffered, page.side.messageModes) : undefined);
 	const steps = $derived(stageFacts ? stageSteps(stageFacts, clock) : []);
 	const liveRun = $derived(page ? liveTaskRun(page.side.runs) !== undefined : false);
 	/** A do task at its Draft stage: Plan's reason needs the project's lanes. */
@@ -498,7 +512,19 @@
 		return out;
 	});
 
-	function sendMessage(api: CommandsApi, mode: MessageMode, text: string) {
+	function sendMessage(api: CommandsApi, action: ComposerAction, text: string) {
+		if (action === 'REVISE') {
+			// The planning request it opens is read again, so Revise gives way to the revision awaited.
+			void outbox
+				.send(MESSAGE_SLOT, REVISE_LABEL, text, (key) => api.planNow(id, key, text))
+				.then((stored) => {
+					if (stored && page) {
+						void refreshSide(page);
+					}
+				});
+			return;
+		}
+		const mode = action;
 		void outbox.send(MESSAGE_SLOT, MODE_LABELS[mode], text, (key) => api.sendMessage(id, key, mode, text));
 	}
 
@@ -586,7 +612,9 @@
 					if (plan.shape === 'TASK') {
 						followNextRun();
 					}
-					void outbox.send(APPROVE_PLAN_SLOT, `Approve plan v${plan.revision}`, '', (key) => api.approvePlan(id, key, plan.revision));
+					void outbox.send(APPROVE_PLAN_SLOT, `Approve plan v${plan.revision}`, '', (key) =>
+						api.approvePlan(id, key, plan.revision, planApprovalChoices(plan, currentPlanPicks))
+					);
 				}
 				return;
 			case 'keepPlan':
@@ -1040,11 +1068,14 @@
 				{newKey}
 				ondecided={() => page && void refreshSide(page)}
 				pollMs={relationPollMs}
-				agents={agentChoices}
-				onagent={commands ? (agent) => setAgent(commands, agent) : undefined}
-				resources={resourceOptions}
-				onresources={commands ? (choice) => setResources(commands, choice) : undefined}
-				resourcesBusy={busy.has(AGENT_SLOT) || busy.has(RESOURCES_SLOT)}
+				inherited={{
+					agent: page.task.agent,
+					effort: page.task.effort,
+					cores: page.task.cores ?? null,
+					memory: page.task.memory ?? null
+				}}
+				picks={currentPlanPicks}
+				onpick={(choices) => page?.side.plan && (planPicks = { revision: page.side.plan.revision, choices })}
 			/>
 			<TaskProposals
 				{id}
@@ -1134,6 +1165,8 @@
 					modes={page.side.messageModes}
 					pending={pendingMessages}
 					doHint={doHintText}
+					verb={chat ? undefined : verb}
+					reviseHint={page.side.plan ? reviseHint(page.task.project, page.side.plan.revision) : undefined}
 					offNote={globalChatPage ? GLOBAL_CHAT_OFF : chat ? PROJECT_CHAT_OFF : undefined}
 					choose={!chat}
 					autofocus={chat}

@@ -73,18 +73,17 @@ describe('ReplyBox pasted files', () => {
 		const api = fakeAttach();
 		const onattached = vi.fn();
 		const { onsend, box } = setup({ task: '5', api, attached: [], onattached });
-		await fireEvent.click(screen.getByRole('radio', { name: 'note' }));
 		await type(box(), 'Look');
 		expect(await pasteInto(box(), 4, file('shot.png'))).toBe(false);
 		await vi.waitFor(() => expect(box().value).toBe('Look\n\n![shot.png](/api/attachments/141)\n\n'));
 		expect(api.attach.mock.calls).toEqual([['5', ['41']]]);
 		expect(onattached).toHaveBeenCalledTimes(1);
-		await fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+		await fireEvent.click(screen.getByRole('button', { name: 'Note' }));
 		expect(onsend.mock.calls).toEqual([['NOTE', 'Look\n\n![shot.png](/api/attachments/141)\n\n']]);
 	});
 
-	it('says a pasted screenshot is attached and shown, only where it can be', () => {
-		const hint = 'Paste a screenshot to attach it and show it in the message.';
+	it('says files pasted, dropped or attached are attached and shown, and offers Attach, only where they can be', () => {
+		const hint = 'Paste, drop or attach files; images show in the message.';
 		const { unmount } = render(ReplyBox, {
 			project: 'gordon',
 			modes: ['ASK'],
@@ -94,9 +93,11 @@ describe('ReplyBox pasted files', () => {
 			ondiscard: vi.fn()
 		});
 		expect(screen.queryByText(hint)).toBeNull();
+		expect(screen.queryByRole('button', { name: 'Attach' })).toBeNull();
 		unmount();
 		setup({ task: '5', api: fakeAttach(), attached: [] });
 		expect(screen.getByText(hint)).toBeTruthy();
+		expect(screen.getByRole('button', { name: 'Attach' })).toBeTruthy();
 	});
 
 	it('leaves a pasted file to the field without a task to attach to', async () => {
@@ -121,7 +122,7 @@ describe('ReplyBox pasted files', () => {
 		await pasteInto(box(), 4, file('slow.png'));
 		expect(box().value).toBe('Look\n\n![Uploading slow.png…](#pasting-0)\n\n');
 		expect(screen.getByText(/Attaching…/)).toBeTruthy();
-		await fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+		await fireEvent.click(screen.getByRole('button', { name: 'Chat' }));
 		expect(screen.getByRole('alert').textContent).toBe('Wait for the pasted files to be attached.');
 		expect(onsend).not.toHaveBeenCalled();
 		finish({ id: '50', fileName: 'slow.png', size: 3 });

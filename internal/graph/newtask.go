@@ -208,6 +208,9 @@ func (r *Resolver) newTask(ctx context.Context, title string, description *strin
 	nt.Cores, nt.Memory, nt.Account = deref(f.Cores), deref(f.Memory), deref(f.Account)
 	nt.Local, nt.ManualSteps, nt.Send = isTrue(f.Local), isTrue(f.ManualSteps), isTrue(f.Send)
 	nt.AutoMerge = f.AutoMerge
+	if f.Priority != nil {
+		nt.Priority = string(storePriority(*f.Priority))
+	}
 	if f.Mode != nil {
 		if !slices.Contains(newTaskModeOrder, *f.Mode) {
 			return nil, fmt.Errorf("%w: mode %s: a new task takes one of %v", ErrBadCommand, *f.Mode, newTaskModeOrder)

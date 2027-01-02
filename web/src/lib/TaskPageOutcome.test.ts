@@ -210,7 +210,7 @@ describe('TaskPage stored outcomes', () => {
 		const { commands } = setup(thread(), { k1: { state: 'refused', unchanged: false, reason: 'project-not-configured' } });
 		await wait();
 		await fireEvent.input(screen.getByRole('textbox', { name: 'Message' }), { target: { value: 'go' } });
-		await fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+		await fireEvent.click(screen.getByRole('button', { name: 'Chat' }));
 		await wait(POLL_MS * 4);
 		const pending = screen.getByRole('list', { name: 'Messages being sent' });
 		expect(within(pending).getByRole('alert').textContent).toBe('refused: project-not-configured');
@@ -223,7 +223,7 @@ describe('TaskPage stored outcomes', () => {
 		const { commands, emit } = setup(thread(), {});
 		await wait();
 		await fireEvent.input(screen.getByRole('textbox', { name: 'Message' }), { target: { value: 'why?' } });
-		await fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+		await fireEvent.click(screen.getByRole('button', { name: 'Chat' }));
 		await wait();
 		await emit('entry', entry(10, { source: 'gordon', kind: 'owner_message', detail: 'ask', body: 'why?', key: commandKey(1001, 'k1') }));
 		await wait(POLL_MS * 4);
@@ -231,16 +231,16 @@ describe('TaskPage stored outcomes', () => {
 		expect(commands.outcome).not.toHaveBeenCalled();
 	});
 
-	it('does not list do on a task not started', async () => {
+	it('does not offer Send to agent on a task not started', async () => {
 		setup(thread({ task: { ...thread().task, status: 'BACKLOG' }, messageModes: ['ASK', 'NOTE'] }), {});
 		await wait();
-		expect(screen.queryByRole('radio', { name: 'do' })).toBeNull();
+		expect(screen.queryByRole('button', { name: 'Send to agent' })).toBeNull();
 	});
 
-	it('says a do on a running task runs the agent', async () => {
+	it('says Send to agent on a running task runs the agent', async () => {
 		setup(thread(), {});
 		await wait();
-		await fireEvent.click(screen.getByRole('radio', { name: 'do' }));
-		expect(screen.getByRole('radio', { name: 'do' }).parentElement?.getAttribute('title')).toBe(DO_HINTS.work);
+		expect(screen.getByRole('button', { name: 'Send to agent' }).className).toContain('primary');
+		expect(document.querySelector('.reply .hint')?.textContent?.trim()).toBe(DO_HINTS.work);
 	});
 });

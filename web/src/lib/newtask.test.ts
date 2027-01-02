@@ -19,6 +19,7 @@ import {
 	matchTasks,
 	parseLine,
 	PICKER_ROWS,
+	PLAN_NOW,
 	PROJECT_STORAGE_KEY,
 	readProject,
 	reproject,
@@ -78,6 +79,7 @@ describe('createVariables', () => {
 			cores: 'cores:8',
 			memory: 'memory:16',
 			autoMerge: true,
+			priority: 'URGENT',
 			relations: [
 				{ kind: 'PARENT', task: '12', title: 'Add retry' },
 				{ kind: 'BLOCKED_BY', task: '13', title: 'Retry the upload' }
@@ -97,12 +99,25 @@ describe('createVariables', () => {
 			effort: 'max',
 			cores: 'cores:8',
 			memory: 'memory:16',
+			priority: 'URGENT',
 			relations: [
 				{ kind: 'PARENT', other: '12' },
 				{ kind: 'BLOCKED_BY', other: '13' }
 			],
 			attachments: ['41', '42']
 		});
+	});
+});
+
+describe('a new task\'s priority', () => {
+	it('leaves normal out, so the task takes the default', () => {
+		expect(createVariables({ ...DRAFT, priority: 'NORMAL' }, 'k', false).fields).not.toHaveProperty('priority');
+		expect(createVariables(DRAFT, 'k', false).fields).not.toHaveProperty('priority');
+	});
+
+	it('sends another priority, with Plan too', () => {
+		expect(createVariables({ ...DRAFT, priority: 'LOW' }, 'k', false).fields.priority).toBe('LOW');
+		expect(createVariables({ ...DRAFT, priority: 'HIGH' }, 'k', PLAN_NOW).fields.priority).toBe('HIGH');
 	});
 });
 

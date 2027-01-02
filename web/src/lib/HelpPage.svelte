@@ -126,19 +126,26 @@
 	<p>A refused command shows in the thread with its reason.</p>
 
 	<h2 id="messages">{SECTIONS[2].title}</h2>
-	<p>The reply box at the bottom of a task's thread sends a message in one of three modes:</p>
+	<p>The reply box at the bottom of a task's thread sends a message with the button you press:</p>
 	<dl>
+		<dt>Note</dt>
+		<dd>Recorded in the thread; it starts nothing, and agents read it as yours.</dd>
 		<dt>Chat</dt>
 		<dd>The project's chat lane answers in seconds and changes nothing (only in a project with one).</dd>
-		<dt>Do</dt>
+		<dt>Revise</dt>
 		<dd>
-			Work on the task. On a started task its agent runs on the message after the run answering the task, continuing
-			the work (amending the open pull request). A task not started takes no do: Dispatch it first (chat and note work
-			meanwhile). A closed task takes no do: chat, or file a new task.
+			Shown while a plan is proposed: the project Session drafts the plan's next revision from your text.
 		</dd>
-		<dt>Note</dt>
-		<dd>Recorded in the thread for you; no agent reads it.</dd>
+		<dt>Send to agent</dt>
+		<dd>
+			Shown on a started task: its agent runs on the message after the run answering the task, continuing the work
+			(amending the open pull request). A task not started takes none: the stage's actions start it.
+		</dd>
 	</dl>
+	<p>
+		<kbd>Ctrl</kbd>+<kbd>Enter</kbd> sends with Revise or Send to agent when the box shows one, else with Chat (in a project with a chat lane). Paste,
+		drop or attach files to attach them to the task.
+	</p>
 	<p>
 		A message still waiting for its run can be taken back. Typing <code>#</code> at the start of a word opens the
 		relation picker. On GitHub, your comment or review on an agent's pull request goes to that task's agent;

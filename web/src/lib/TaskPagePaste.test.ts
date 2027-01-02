@@ -22,7 +22,7 @@ const STORED: Attachment = {
 	missing: null
 };
 
-const HINT = 'Paste a screenshot to attach it and show it in the message.';
+const HINT = 'Paste, drop or attach files; images show in the message.';
 
 function setup(t: Thread) {
 	const commands: CommandsApi = {
@@ -86,7 +86,6 @@ describe('TaskPage images in messages', () => {
 		const { commands, attach, loadSide } = setup(thread());
 		await settle();
 		expect(screen.getByText(HINT)).toBeTruthy();
-		await fireEvent.click(screen.getByRole('radio', { name: 'note' }));
 		const box = screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Message' });
 		box.setSelectionRange(0, 0);
 		await fireEvent.paste(box, { clipboardData: { files: [new File(['png'], 'shot.png', { type: 'image/png' })] } });
@@ -94,7 +93,7 @@ describe('TaskPage images in messages', () => {
 		expect(attach.attach.mock.calls).toEqual([['1', ['41']]]);
 		expect(loadSide).toHaveBeenCalledTimes(1);
 		expect(box.value).toBe('![shot.png](/api/attachments/9)\n\n');
-		await fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+		await fireEvent.click(screen.getByRole('button', { name: 'Note' }));
 		await settle();
 		expect(commands.sendMessage).toHaveBeenCalledWith('1', 'k1', 'NOTE', '![shot.png](/api/attachments/9)\n\n');
 	});
