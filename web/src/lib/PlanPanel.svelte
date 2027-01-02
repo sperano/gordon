@@ -1,8 +1,6 @@
 <script lang="ts">
-	// The task's latest plan revision, reviewed above the thread: its
-	// brief, acceptance criteria, exclusions and assumptions, its execution
-	// choices (resolved, never the bare word "Default"), and the owner's
-	// decision. Either plan shape offers "Approve and dispatch" (the one
+	// The task's latest plan revision, reviewed in its plan tab: its
+	// fields (PlanRevisionView) and the owner's decision. Either plan shape offers "Approve and dispatch" (the one
 	// approve button naming the plan, apart from the proposals'). A
 	// one-task plan's agent, effort, cores and memory are picked here
 	// (PlanChoicesPicker) and sent with the approval (planApprovalChoices),
@@ -19,11 +17,8 @@
 	// (planFinishing), they hide until its turn ends. It sits under the task description, so it does not
 	// repeat the idea it plans.
 	import { onDestroy, untrack } from 'svelte';
-	import Markdown from '../run/conversation/Markdown.svelte';
-	import { parseMarkdown } from '../run/lib/markdown';
 	import { approvalEnded } from './followrun';
-	import PlanChildren from './PlanChildren.svelte';
-	import PlanChoicesPicker from './PlanChoicesPicker.svelte';
+	import PlanRevisionView from './PlanRevisionView.svelte';
 	import type { Receipt } from './commands';
 	import type { NewTaskProject } from './newtask';
 	import { PlanCommandTracker, type PlanCommandKind, type ReadPlanOutcome } from './plandecision.svelte';
@@ -36,7 +31,7 @@
 		type PlanChoices,
 		type PlanRevision
 	} from './plan';
-	import { inheritedChoices, NO_PICKS, planApprovalChoices } from './planpicks';
+	import { NO_PICKS, planApprovalChoices } from './planpicks';
 	import { planFinishing, planningStamp, planRevisionAwaited, type PlanningActivity } from './planning';
 	import type { CoreChoice, MemoryChoice, TaskStatus } from './thread';
 
@@ -136,8 +131,6 @@
 	const awaitingRevision = $derived(plan !== null && !decided && (sentAwaitsRevision || planRevisionAwaited(planning, plan.revision)));
 	/** The revision shown already answers the open planning request, whose turn is not over (planFinishing): nothing is offered until it ends. */
 	const finishing = $derived(plan !== null && !decided && !awaitingRevision && planFinishing(planning, plan.revision));
-	const brief = $derived(plan ? parseMarkdown(plan.brief) : []);
-	const base = $derived(plan && plan.shape === 'TASK' && plan.task ? inheritedChoices(plan.task, inherited) : undefined);
 	const busy = $derived(sending || archived);
 
 	const PLAN_REVISION_AWAITED_TEXT = 'Changes requested: the project Session will answer with a revised plan.';
@@ -248,42 +241,19 @@
 			<h3 id="plan-heading">Plan</h3>
 			<span class="chip">revision {plan.revision} · {plan.shape === 'CHILDREN' ? 'subtasks' : 'one task'}</span>
 		</div>
-		<h4 class="title">{plan.title}</h4>
-		<div class="brief"><Markdown blocks={brief} /></div>
-		{#if plan.acceptanceCriteria.length > 0}
-			<h5>Acceptance criteria</h5>
-			<ul>
-				{#each plan.acceptanceCriteria as c (c)}<li>{c}</li>{/each}
-			</ul>
-		{/if}
-		{#if plan.assumptions.length > 0}
-			<h5>Assumptions</h5>
-			<ul>
-				{#each plan.assumptions as a (a)}<li>{a}</li>{/each}
-			</ul>
-		{/if}
-		{#if plan.shape === 'CHILDREN'}
-			<PlanChildren children={plan.children} {coreChoices} {memoryChoices} {project} />
-		{:else if base}
-			<h5>Execution choices</h5>
-			<div class="choices">
-				<PlanChoicesPicker
-					choices={base}
-					{picks}
-					{project}
-					{coreChoices}
-					{memoryChoices}
-					disabled={busy || decided || !onpick}
-					onpick={(p) => onpick?.(p)}
-				/>
-			</div>
-		{/if}
-		{#if plan.exclusions.length > 0}
-			<h5>Exclusions</h5>
-			<ul>
-				{#each plan.exclusions as e (e)}<li>{e}</li>{/each}
-			</ul>
-		{/if}
+		<!-- A new revision starts with its choices closed, as its picks start from its own. -->
+		{#key plan.revision}
+		<PlanRevisionView
+			{plan}
+			{coreChoices}
+			{memoryChoices}
+			{project}
+			{inherited}
+			{picks}
+			disabled={busy}
+			onpick={decided || !onpick ? undefined : (p) => onpick?.(p)}
+		/>
+		{/key}
 		{#if !decided && !awaitingRevision && !finishing}
 			{#if composing}
 				<form
@@ -334,22 +304,8 @@
 		gap: var(--space-3);
 		margin-bottom: var(--space-3);
 	}
-	h3,
-	h4,
-	h5 {
+	h3 {
 		margin: 0 0 var(--space-2);
-	}
-	.title {
-		font-size: var(--font-size-lg);
-	}
-	.brief {
-		overflow-wrap: anywhere;
-	}
-	.choices {
-		display: grid;
-		grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr));
-		gap: var(--space-3);
-		margin-bottom: var(--space-3);
 	}
 	.composer {
 		display: flex;

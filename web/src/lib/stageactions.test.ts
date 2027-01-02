@@ -5,6 +5,7 @@ import {
 	busyActions,
 	COMPARE_REASONS,
 	PLAN_REASONS,
+	planChangedReason,
 	stageActions,
 	TASK_MENU_COMMANDS,
 	type ActionFacts,
@@ -118,7 +119,7 @@ describe('stageActions at Plan', () => {
 			main: [['approve', 'Approve & run', '']],
 			more: [
 				['keepPlan', 'Keep plan for later', ''],
-				['compare', 'Compare v1 ↔ v2', COMPARE_REASONS.later],
+				['compare', 'Compare v1 ↔ v2', ''],
 				['runWithoutPlan', 'Run without the plan', ''],
 				['discardPlan', 'Discard plan', '']
 			]
@@ -152,10 +153,37 @@ describe('stageActions at Plan', () => {
 		expect(view(a)).toEqual({
 			main: [['approve', 'Approve & run', '']],
 			more: [
-				['compare', 'Compare v1 ↔ v2', COMPARE_REASONS.later],
+				['compare', 'Compare v1 ↔ v2', ''],
 				['runWithoutPlan', 'Run without the plan', '']
 			]
 		});
+	});
+
+	it('acts on an older revision shown: Approve and Keep say the plan changed, Compare pairs it with the one before', () => {
+		const three = { ...PLAN_TASK, revision: 3 };
+		const a = stageActions(facts({ stage: 'PLAN', planning: ANSWERED, plan: three, shown: 2 }, { status: 'WAITING_ON_YOU' }));
+		const changed = 'Plan changed: v3 replaced this revision. Open the Plan v3 tab to decide it.';
+		expect(planChangedReason(3)).toBe(changed);
+		expect(view(a)).toEqual({
+			main: [['approve', 'Approve & run', changed]],
+			more: [
+				['keepPlan', 'Keep plan for later', changed],
+				['compare', 'Compare v1 ↔ v2', ''],
+				['discardPlan', 'Discard plan', '']
+			]
+		});
+		expect(a.main[0].hint).toBe('Approve revision 2 of the plan');
+	});
+
+	it('acts on the latest revision when it is the one shown', () => {
+		const a = stageActions(facts({ stage: 'PLAN', planning: ANSWERED, plan: PLAN_TASK, shown: 2 }, { status: 'WAITING_ON_YOU' }));
+		expect(view(a).main).toEqual([['approve', 'Approve & run', '']]);
+		expect(a.more.find((x) => x.kind === 'compare')?.hint).toBe('Compare revision 2 of the plan with the one before it');
+	});
+
+	it('has nothing to compare for a first revision shown under a later one', () => {
+		const a = stageActions(facts({ stage: 'PLAN', planning: ANSWERED, plan: PLAN_TASK, shown: 1 }, { status: 'WAITING_ON_YOU' }));
+		expect(view(a).more.find((r) => r[0] === 'compare')).toEqual(['compare', 'Compare revisions', COMPARE_REASONS.single]);
 	});
 
 	it('offers only Skip to Run while a request revises the plan', () => {

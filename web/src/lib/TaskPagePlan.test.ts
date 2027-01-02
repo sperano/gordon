@@ -34,6 +34,9 @@ const PLAN: PlanRevision = {
 	keptAt: null
 };
 
+/** The plan tab's button that opens the run choices' selects. */
+const EDIT = '✎ change before approving';
+
 function withPlan(over: Partial<Thread> = {}): Thread {
 	return thread({ plan: PLAN, ...over });
 }
@@ -85,6 +88,14 @@ function setup(t: Thread, tasks?: NewTaskApi, relationPollMs?: number) {
 	return { commands, emit, loadSide };
 }
 
+/** Opens the Thread tab, where a plan tab was shown. */
+async function openThread() {
+	const tab = screen.queryByRole('tab', { name: 'Thread' });
+	if (tab) {
+		await fireEvent.click(tab);
+	}
+}
+
 async function settle() {
 	await act(() => new Promise((r) => setTimeout(r, 0)));
 }
@@ -97,14 +108,22 @@ async function settleFake() {
 describe('TaskPage plan', () => {
 	afterEach(cleanup);
 
-	it('shows the task’s latest plan above the thread', async () => {
+	it('opens the latest plan’s tab while it waits for the owner, the thread a tab away', async () => {
 		setup(withPlan());
 		await settle();
+		const tabs = screen.getAllByRole('tab');
+		expect(tabs.map((t) => [t.textContent, t.getAttribute('aria-selected')])).toEqual([
+			['Plan v1', 'true'],
+			['Thread', 'false']
+		]);
 		expect(screen.getByText('Add retry with backoff')).toBeTruthy();
 		expect(screen.getByText('A failed call is retried up to 3 times.')).toBeTruthy();
-		const plan = screen.getByText('Add retry with backoff');
-		const entries = screen.getByRole('list', { name: 'Thread' });
-		expect(plan.compareDocumentPosition(entries) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+		expect(screen.getByText('Transient failures recover without owner intervention.')).toBeTruthy();
+		expect(screen.getByText('The client library.')).toBeTruthy();
+		expect(screen.queryByRole('list', { name: 'Thread' })).toBeNull();
+		await fireEvent.click(screen.getByRole('tab', { name: 'Thread' }));
+		expect(screen.getByRole('list', { name: 'Thread' })).toBeTruthy();
+		expect(screen.queryByText('Add retry with backoff')).toBeNull();
 	});
 
 	it('approves the plan with the task’s id and a fresh key', async () => {
@@ -117,6 +136,7 @@ describe('TaskPage plan', () => {
 	it('keeps the agent picked in the plan panel and approves with it', async () => {
 		const { commands } = setup(withPlan(), fakeApi().api);
 		await settle();
+		await fireEvent.click(screen.getByRole('button', { name: EDIT }));
 		const agent = screen.getByLabelText<HTMLSelectElement>('Agent');
 		expect(agent.value).toBe('claude-opus');
 		await fireEvent.change(agent, { target: { value: 'gpt-sol' } });
@@ -133,6 +153,7 @@ describe('TaskPage plan', () => {
 		const t = withPlan({ task: { ...thread().task, status: 'WAITING_ON_YOU' }, runs: [], planning });
 		const { commands } = setup(t, fakeApi().api);
 		await settle();
+		await fireEvent.click(screen.getByRole('button', { name: EDIT }));
 		await fireEvent.change(screen.getByLabelText('Agent'), { target: { value: 'gpt-sol' } });
 		await fireEvent.change(screen.getByLabelText('Effort'), { target: { value: 'xhigh' } });
 		await settle();
@@ -145,6 +166,7 @@ describe('TaskPage plan', () => {
 		const t = withPlan();
 		const { commands, emit, loadSide } = setup(t, fakeApi().api);
 		await settle();
+		await fireEvent.click(screen.getByRole('button', { name: EDIT }));
 		await fireEvent.change(screen.getByLabelText('Agent'), { target: { value: 'gpt-sol' } });
 		await settle();
 		const { entries, truncated, ...side } = t;
@@ -153,6 +175,7 @@ describe('TaskPage plan', () => {
 		loadSide.mockResolvedValueOnce({ ...side, plan: { ...PLAN, revision: 2 } });
 		await emit('plan', { latest: 2, approved: 0, applied: false, planningState: 'plan_ready', planningAt: null });
 		await settle();
+		await fireEvent.click(screen.getByRole('button', { name: EDIT }));
 		expect(screen.getByLabelText<HTMLSelectElement>('Agent').value).toBe('claude-opus');
 		await fireEvent.click(screen.getByRole('button', { name: 'Approve and dispatch' }));
 		expect(commands.approvePlan).toHaveBeenCalledWith('1', 'k1', 2, { agent: null, effort: null, cores: null, memory: null });
@@ -347,6 +370,7 @@ describe('TaskPage plan, approve and start', () => {
 			await emit('run', stream('bb', { runName: 'run-b' }));
 			await settle();
 		});
+		await openThread();
 		expect(screen.getByRole('region', { name: 'Run run-b' })).toBeTruthy();
 		expect(scrolled).toEqual([]);
 	});
@@ -360,6 +384,7 @@ describe('TaskPage plan, approve and start', () => {
 			await emit('run', stream('bb', { runName: 'run-b' }));
 			await settle();
 		});
+		await openThread();
 		expect(screen.getByRole('region', { name: 'Run run-b' })).toBeTruthy();
 		expect(scrolled).toEqual([]);
 	});
@@ -375,6 +400,7 @@ describe('TaskPage plan, approve and start', () => {
 			await emit('run', stream('bb', { runName: 'run-b' }));
 			await settle();
 		});
+		await openThread();
 		expect(screen.getByRole('region', { name: 'Run run-b' })).toBeTruthy();
 		expect(scrolled).toEqual([]);
 	});
@@ -407,6 +433,7 @@ describe('TaskPage plan, approve and start', () => {
 			await startFromPanel(emit);
 			expect(commands.command).toHaveBeenCalledWith('startTask', '1', 'k1');
 		});
+		await openThread();
 		expect(screen.getByRole('region', { name: 'Run run-b' })).toBeTruthy();
 		expect(scrolled).toEqual([]);
 	});
@@ -420,6 +447,7 @@ describe('TaskPage plan, approve and start', () => {
 			vi.mocked(commands.outcome).mockResolvedValue(o);
 			await approveUnderFakeTimers(POLL_MS, emit);
 		});
+		await openThread();
 		expect(screen.getByRole('region', { name: 'Run run-b' })).toBeTruthy();
 		expect(scrolled).toEqual([]);
 	});
@@ -431,6 +459,7 @@ describe('TaskPage plan, approve and start', () => {
 				expect(screen.getByText('Sent, but Gordon has not said what became of it: look at the task.')).toBeTruthy();
 			});
 		});
+		await openThread();
 		expect(screen.getByRole('region', { name: 'Run run-b' })).toBeTruthy();
 		expect(scrolled).toEqual([]);
 	});

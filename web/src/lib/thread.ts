@@ -313,6 +313,8 @@ export interface Thread {
 	ownProposal: OwnProposal | null;
 	/** The task's latest plan revision; null when it has none. */
 	plan: PlanRevision | null;
+	/** Every revision of the task's plan, oldest first; empty when it has none. */
+	planRevisions: PlanRevision[];
 	/** The owner's approval of the task's plan; null before one. */
 	planApproval: PlanApproval | null;
 	/** The task's latest planning request; null when it was never planned. */
@@ -355,6 +357,7 @@ export async function loadThread(fetchFn: Fetch, id: string): Promise<Thread | n
 		agentSubtasks,
 		ownProposal,
 		plan,
+		planRevisions,
 		planApproval,
 		planning,
 		transcript,
@@ -394,6 +397,7 @@ export async function loadThread(fetchFn: Fetch, id: string): Promise<Thread | n
 		agentSubtasks,
 		ownProposal,
 		plan,
+		planRevisions,
 		planApproval,
 		planning,
 		entries,
@@ -432,6 +436,7 @@ export async function loadSide(fetchFn: Fetch, id: string): Promise<ThreadSide |
 		agentSubtasks,
 		ownProposal,
 		plan,
+		planRevisions,
 		planApproval,
 		planning,
 		...task
@@ -457,6 +462,7 @@ export async function loadSide(fetchFn: Fetch, id: string): Promise<ThreadSide |
 		agentSubtasks,
 		ownProposal,
 		plan,
+		planRevisions,
 		planApproval,
 		planning
 	};
