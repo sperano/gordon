@@ -348,6 +348,22 @@ describe('CommandRow', () => {
 		expect(rows[3].querySelector('.chip')?.getAttribute('role')).toBe('alert');
 	});
 
+	it("reads a plan command's refusal in its own words, and another command's reason as Gordon gave it", () => {
+		setup(REVIEW, [
+			item({ key: 'a', slot: 'approvePlan', label: 'Approve plan v1', outcome: { state: 'refused', unchanged: false, reason: 'plan-changed' } }),
+			item({ key: 'b', slot: 'approvePlan', label: 'Approve plan v2', outcome: { state: 'refused', unchanged: true, reason: 'plan-approved' } }),
+			item({ key: 'c', slot: 'keepPlan', label: 'Keep plan for later', outcome: { state: 'refused', unchanged: false, reason: 'in-progress' } }),
+			item({ key: 'd', outcome: { state: 'refused', unchanged: false, reason: 'in-progress' } })
+		]);
+		const rows = within(screen.getByRole('list', { name: 'Commands sent' })).getAllByRole('listitem');
+		expect(rows.map((r) => r.querySelector('.chip')?.textContent)).toEqual([
+			'Plan changed; review the latest version.',
+			'Already approved: this revision of the plan was approved before.',
+			'In progress: the task has started, so its plan can no longer be approved.',
+			'refused: in-progress'
+		]);
+	});
+
 	it('offers a command Gordon did not store again, and no Dismiss on any result', async () => {
 		const { onretry } = setup(REVIEW, [
 			item({ key: 'a', state: 'failed', error: 'database unavailable' }),

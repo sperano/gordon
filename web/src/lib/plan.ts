@@ -76,13 +76,19 @@ export function planAwaitsDecision(
 	return plan !== null && (approval === null || approval.revision !== plan.revision);
 }
 
-/** The plan fields read on the task and its side query. */
-export const PLAN_FIELDS = `plan {
-      revision title brief outcome scope exclusions acceptanceCriteria assumptions openQuestions shape
+/** One revision's fields, as the plan and each of the plan's revisions read them. */
+const REVISION_FIELDS = `revision title brief outcome scope exclusions acceptanceCriteria assumptions openQuestions shape
       task { agent effort cores memory }
       rationale
       children { position title brief choices { agent effort cores memory } blockedBy }
-      author createdAt keptAt
+      author createdAt keptAt`;
+
+/** The plan fields read on the task and its side query. */
+export const PLAN_FIELDS = `plan {
+      ${REVISION_FIELDS}
+    }
+    planRevisions {
+      ${REVISION_FIELDS}
     }
     planApproval {
       revision approvedAt applied
@@ -213,10 +219,17 @@ export const PLAN_CHANGED_REASON = 'plan-changed';
 /** What the panel shows for plan-changed instead of the generic refusal text. */
 export const PLAN_CHANGED_TEXT = 'Plan changed; review the latest version.';
 
-/** A plan command's outcome, in words: plan-changed reads as PLAN_CHANGED_TEXT; any other refusal or failure as notDoneText; "" while waiting or once recorded (the caller then reads the task's status instead). */
+/** The refusals of a plan command that read as their own words (planRefusalText), by reason. */
+export const PLAN_REFUSAL_TEXTS: Readonly<Record<string, string>> = {
+	[PLAN_CHANGED_REASON]: PLAN_CHANGED_TEXT,
+	'plan-approved': 'Already approved: this revision of the plan was approved before.',
+	'in-progress': 'In progress: the task has started, so its plan can no longer be approved.'
+};
+
+/** A plan command's outcome, in words: plan-changed, plan-approved and in-progress read as PLAN_REFUSAL_TEXTS; any other refusal or failure as notDoneText; "" while waiting or once recorded (the caller then reads the task's status instead). */
 export function planRefusalText(o: Outcome): string {
-	if (o.state === 'refused' && o.reason === PLAN_CHANGED_REASON) {
-		return PLAN_CHANGED_TEXT;
+	if (o.state === 'refused' && Object.hasOwn(PLAN_REFUSAL_TEXTS, o.reason)) {
+		return PLAN_REFUSAL_TEXTS[o.reason];
 	}
 	return o.state === 'refused' || o.state === 'failed' ? notDoneText(o) : '';
 }
