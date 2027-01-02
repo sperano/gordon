@@ -12,6 +12,9 @@ import { FakeSource } from './taskstream.fake';
 import type { Thread } from './thread';
 import { thread } from './thread.fixture';
 
+/** The stored-outcome poll interval the tests drive with fake timers. */
+const OUTCOME_POLL_MS = 10;
+
 const receipt = (command: string): Receipt => ({ task: '1', command, duplicate: false });
 
 const PLAN: PlanRevision = {
@@ -49,7 +52,7 @@ function planProposed(over: Partial<Thread> = {}): Thread {
 	});
 }
 
-function setup(t: Thread) {
+function setup(t: Thread, over: Partial<CommandsApi> = {}, props: Record<string, unknown> = {}) {
 	const commands: CommandsApi = {
 		sendMessage: vi.fn(async () => receipt('message')),
 		retract: vi.fn(async () => receipt('retract')),
@@ -63,7 +66,8 @@ function setup(t: Thread) {
 		keepPlan: vi.fn(async () => receipt('keep-plan')),
 		planNow: vi.fn(async () => receipt('plan-now')),
 		cancelPlanning: vi.fn(),
-		outcome: vi.fn(async () => ({ state: 'waiting' as const }))
+		outcome: vi.fn(async () => ({ state: 'waiting' as const })),
+		...over
 	};
 	let n = 0;
 	const { entries, truncated, ...side } = t;
@@ -78,7 +82,8 @@ function setup(t: Thread) {
 		openSource: (url: string) => new FakeSource(url),
 		defer: (render: () => void) => render(),
 		commands,
-		newKey: () => `k${++n}`
+		newKey: () => `k${++n}`,
+		...props
 	});
 	return { commands, loadSide };
 }
@@ -122,6 +127,33 @@ describe('TaskPage composer by stage', () => {
 		await ctrlEnter('and add a test');
 		expect(commands.planNow).toHaveBeenCalledTimes(1);
 		expect(commands.sendMessage).toHaveBeenCalledWith('1', 'k2', 'ASK', 'and add a test');
+	});
+
+	it('offers Revise again once the Revise sent failed to reach Gordon', async () => {
+		setup(planProposed(), { planNow: vi.fn(async () => Promise.reject(new Error('HTTP 503'))) });
+		await settle();
+		await ctrlEnter('split it in two');
+		expect(labels()).toEqual(['Note', 'Chat', 'Revise']);
+		expect(hint()).toBe('Revise: the gordon Session drafts v2 from your text.');
+	});
+
+	it('offers Revise again once the worker settles the Revise sent as failed', async () => {
+		vi.useFakeTimers();
+		try {
+			const outcome = vi.fn(async () => ({ state: 'failed' as const, reason: 'dead-lettered' }));
+			setup(planProposed(), { outcome }, { outcomePollMs: OUTCOME_POLL_MS });
+			await vi.advanceTimersByTimeAsync(0);
+			await fireEvent.input(box(), { target: { value: 'split it in two' } });
+			await fireEvent.keyDown(box(), { key: 'Enter', ctrlKey: true });
+			await vi.advanceTimersByTimeAsync(0);
+			expect(labels()).toEqual(['Note', 'Chat']);
+			await vi.advanceTimersByTimeAsync(OUTCOME_POLL_MS);
+			expect(outcome).toHaveBeenCalledWith('1', 'k1');
+			expect(labels()).toEqual(['Note', 'Chat', 'Revise']);
+			expect(hint()).toBe('Revise: the gordon Session drafts v2 from your text.');
+		} finally {
+			vi.useRealTimers();
+		}
 	});
 
 	it('offers no Revise while the revision shown is being revised', async () => {
