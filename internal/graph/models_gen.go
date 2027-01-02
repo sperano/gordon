@@ -627,6 +627,8 @@ type NewTaskFields struct {
 	// Up to 10 files attached to the task once it is created, before its
 	// first message: the ids POST /api/uploads answered, each once.
 	Attachments []ID `json:"attachments,omitempty"`
+	// The new task's priority; null gives it normal.
+	Priority *TaskPriority `json:"priority,omitempty"`
 	// An OPS task's target, one of its project's opsTargets; required with mode OPS, refused with any other mode.
 	OpsTarget *OpsTarget `json:"opsTarget,omitempty"`
 }

@@ -17,3 +17,8 @@ extend type Mutation {
   """
   setPriority(id: ID!, priority: TaskPriority!): TaskSummary!
 }
+
+extend input NewTaskFields {
+  "The new task's priority; null gives it normal."
+  priority: TaskPriority
+}

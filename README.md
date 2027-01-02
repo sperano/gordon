@@ -956,6 +956,8 @@ labels, ntfy and auto-merge.
   owner's marks on a project that has listed tasks or is configured (`project_marks`, directly: no
   command), `setPriority` writes the owner's priority of a task
   (`tasks.priority`, directly: no command),
+  `createTask`'s `priority` field sets a new task's priority (normal
+  without it),
   `setTags`, `updateTag` and `deleteTag` write the owner's tags (`tags`,
   `task_tags`, directly: no command),
   `snoozeTask` and `unsnoozeTask`
@@ -1278,8 +1280,8 @@ labels, ntfy and auto-merge.
   as its alt text: a Markdown one's references, and a web-app one's
   rendered to HTML `<img>` (`src/lib/descriptionimages.ts`,
   `src/lib/html.ts`, `Attachment.uploadId`).
-  A file pasted into a task's reply box (a note, an ask or a do) is
-  attached the same way, at once (`src/lib/pasteattach.svelte.ts`, none
+  A file pasted into a task's reply box, dropped on it or picked with its
+  Attach button is attached the same way, at once (`src/lib/pasteattach.svelte.ts`, none
   on an archived task or in a chat), an image named where it was pasted,
   and the thread's Markdown messages show the task's images they name.
   Settings
@@ -1353,7 +1355,9 @@ labels, ntfy and auto-merge.
   output, input and diff (`src/run/lib/expand.ts`, the choice kept in
   `localStorage`, `gordon.run.expandAll`).
   The thread page ends with
-  the reply box (`ReplyBox.svelte`: ask by default, do; Ctrl+Enter sends) and
+  the reply box (`ReplyBox.svelte`, `composer.ts`: Note and Chat always,
+  plus the stage's verb, Revise on a plan proposed or Send to agent on a
+  started task; Ctrl+Enter sends the verb, else Chat) and
   the list of the commands sent (`CommandRow.svelte`, its results alone);
   the commands themselves sit in the header. A stage stepper under the
   title (`StageStepper.svelte`, `stage.ts`: Draft, Plan with the plan's
@@ -1382,9 +1386,9 @@ labels, ntfy and auto-merge.
   command hard to undo asks first. All are sent through
   `commands.ts` and tracked by `outbox.svelte.ts` until the transcript holds
   their entry or their refusal, or `commandOutcome` says from the command's
-  row that it was refused or failed; the reply box says what a do does on
-  the task (a follow-up on a started task; refused on an archived one),
-  and lists no do on a task not started or closed, which takes none. Relations are edited in three places, each a `setRelation`
+  row that it was refused or failed; the reply box says what Send to agent
+  does on the task (a follow-up on a started task; refused on an archived
+  one), and offers none on a task not started or closed, which takes none. Relations are edited in three places, each a `setRelation`
   command and none a second source of truth (`relations.ts`; a relation is
   drawn only once Gordon's rows hold it, a change sent is listed as sending,
   waiting, refused or accepted until then): the header

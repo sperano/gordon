@@ -63,9 +63,10 @@ async function settle() {
 	await act(() => new Promise((r) => setTimeout(r, 0)));
 }
 
-async function send(text: string) {
+/** Writes text and sends it with the composer's button (Chat by default). */
+async function send(text: string, button = 'Chat') {
 	await fireEvent.input(screen.getByRole('textbox', { name: 'Message' }), { target: { value: text } });
-	await fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+	await fireEvent.click(within(screen.getByRole('group', { name: 'Send' })).getByRole('button', { name: button }));
 	await settle();
 }
 
@@ -131,8 +132,7 @@ describe('TaskPage reply box', () => {
 	it('sends a do, and follows its run: queued with a retract, then started', async () => {
 		const { commands, emit } = setup();
 		await settle();
-		await fireEvent.click(screen.getByRole('radio', { name: 'do' }));
-		await send('wrap the call');
+		await send('wrap the call', 'Send to agent');
 		expect(commands.sendMessage).toHaveBeenCalledWith('1', 'k1', 'DO', 'wrap the call');
 		await emit('entry', entry(10, { source: 'gordon', kind: 'owner_message', detail: 'do', ref: 'message/42', body: 'wrap the call', key: commandKey(1001, 'k1') }));
 		await emit('entry', entry(11, { source: 'gordon', kind: 'run_event', author: 'claude-opus', detail: 'queued', ref: 'vik-1001-gordon-followup-msg42', body: '' }));
@@ -150,14 +150,16 @@ describe('TaskPage reply box', () => {
 		expect(screen.queryByRole('button', { name: 'Retract' })).toBeNull();
 	});
 
-	it('offers no do on a task not started, only ask and note', async () => {
+	it('offers no Send to agent on a task not started, only Note and Chat', async () => {
 		for (const status of ['BACKLOG', 'QUEUED'] as const) {
 			cleanup();
 			setup(thread({ task: { ...thread().task, status }, messageModes: ['ASK', 'NOTE'] }));
 			await settle();
-			expect(screen.queryByRole('radio', { name: 'do' })).toBeNull();
-			expect(screen.getByRole<HTMLInputElement>('radio', { name: 'chat' }).disabled).toBe(false);
-			expect(screen.getByRole<HTMLInputElement>('radio', { name: 'note' }).disabled).toBe(false);
+			const buttons = within(screen.getByRole('group', { name: 'Send' })).getAllByRole<HTMLButtonElement>('button');
+			expect(buttons.map((b) => [b.textContent?.trim(), b.disabled])).toEqual([
+				['Note', false],
+				['Chat', false]
+			]);
 		}
 	});
 
@@ -172,11 +174,11 @@ describe('TaskPage reply box', () => {
 		expect(threadText()).toContain('do → run started');
 	});
 
-	it('offers no do on a closed task, and no plan anywhere', async () => {
+	it('offers no primary verb on a closed task', async () => {
 		setup(thread({ task: { ...thread().task, status: 'DONE' }, messageModes: ['ASK', 'NOTE'] }));
 		await settle();
-		expect(screen.queryByRole('radio', { name: 'do' })).toBeNull();
-		expect(screen.queryByRole('radio', { name: 'plan' })).toBeNull();
+		const buttons = within(screen.getByRole('group', { name: 'Send' })).getAllByRole('button');
+		expect(buttons.map((b) => b.textContent?.trim())).toEqual(['Note', 'Chat']);
 	});
 
 	it('still shows a former plan of an old thread with its run\'s progress', async () => {
@@ -191,8 +193,7 @@ describe('TaskPage reply box', () => {
 	it('sends a note, which the thread shows as a note with no progress to follow', async () => {
 		const { commands, emit } = setup();
 		await settle();
-		await fireEvent.click(screen.getByRole('radio', { name: 'note' }));
-		await send('tried X, it failed');
+		await send('tried X, it failed', 'Note');
 		expect(commands.sendMessage).toHaveBeenCalledWith('1', 'k1', 'NOTE', 'tried X, it failed');
 		expect(within(pending()!).getByText('note')).toBeTruthy();
 		await emit('entry', entry(10, { source: 'gordon', kind: 'owner_message', detail: 'note', body: 'tried X, it failed', key: commandKey(1001, 'k1') }));
@@ -206,8 +207,7 @@ describe('TaskPage reply box', () => {
 	it('shows why Gordon refused a message, in the thread', async () => {
 		const { emit } = setup();
 		await settle();
-		await fireEvent.click(screen.getByRole('radio', { name: 'do' }));
-		await send('go');
+		await send('go', 'Send to agent');
 		const key = commandKey(1001, 'k1');
 		await emit('entry', entry(10, { source: 'gordon', kind: 'owner_message', detail: 'do', ref: 'message/42', body: 'go', key }));
 		await emit('entry', entry(11, { source: 'gordon', kind: 'notice', author: 'gordon', detail: 'refused task-done', body: 'do was refused: task-done', key: `${key}/refused` }));
@@ -234,12 +234,12 @@ describe('TaskPage reply box', () => {
 		expect(pending()?.textContent).toContain('sent · waiting for Gordon to record it');
 	});
 
-	it('defaults to do, with ask off and why, in a project without an ask lane', async () => {
+	it('keeps Send to agent, with chat off and why, in a project without an ask lane', async () => {
 		const { commands } = setup(thread({ messageModes: ['DO'] }));
 		await settle();
-		expect(screen.getByRole<HTMLInputElement>('radio', { name: 'chat' }).disabled).toBe(true);
+		expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Chat' }).disabled).toBe(true);
 		expect(screen.getByText('Project gordon has no chat lane, so chat is off.')).toBeTruthy();
-		await send('go');
+		await send('go', 'Send to agent');
 		expect(commands.sendMessage).toHaveBeenCalledWith('1', 'k1', 'DO', 'go');
 	});
 

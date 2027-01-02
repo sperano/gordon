@@ -1,12 +1,14 @@
 <script lang="ts">
-	// The thread's reply box: a message to the task's responder. Chat (the
-	// project's read-only chat lane, an answer in seconds) is the default;
-	// do is work on the task, as a `/gordon` comment is: on a started task
-	// a follow-up run of its agent; a task that takes none (not started or
-	// closed) does not list it at all, where chat and note stay listed;
-	// note only records the text in the thread, which agents read.
-	// Without a choice (the global chat, which only asks), the modes are
-	// not listed and the message goes to the default one.
+	// The thread's reply box: a message to the task's responder. On a task
+	// page (choose) it is design 3's composer: Note (recorded in the
+	// thread, which agents read; it starts nothing) and Chat (the project's
+	// read-only chat lane, an answer in seconds) always, plus the stage's
+	// primary verb when the page gives one (verb: Revise, a plan proposed;
+	// Send to agent, a started task, a do). Ctrl+Enter sends the primary
+	// verb, else Chat; the hint line says what the focused or hovered
+	// button does, else the primary one. Without a choice (the global and
+	// project chats, which only ask), one Send button sends every message
+	// to the default mode.
 	// A sent message stays listed here until the transcript holds it; once
 	// its stored row says Gordon recorded it, its line shows no state, as
 	// the thread is about to show the message itself.
@@ -14,11 +16,13 @@
 	// how it relates are picked there and sent at once as their own command,
 	// whether or not the message is sent. The text itself is never read for
 	// tokens: without a pick, the # stays plain text.
-	// With paste, a file pasted into the message (a screenshot) is attached
-	// to the task at once, and an image is named where it was pasted, so
-	// the message shows it once sent (pasteattach).
+	// With paste, a file pasted into the message (a screenshot), dropped on
+	// it or picked with Attach is attached to the task at once, and an
+	// image is named where the caret was, so the message shows it once sent
+	// (pasteattach).
 	import { tick } from 'svelte';
-	import { defaultMode, DO_HINTS, MODE_LABELS, NOTE_HINT, notDoneText, sendProblem, UNKNOWN_OUTCOME_TEXT, type MessageMode } from './commands';
+	import { defaultMode, DO_HINTS, NOTE_HINT, notDoneText, sendProblem, UNKNOWN_OUTCOME_TEXT, type MessageMode } from './commands';
+	import { ACTION_LABELS, CHAT_HINT, shortcutAction, type ComposerAction, type ComposerVerb } from './composer';
 	import type { RelationTask } from './newtask';
 	import type { Tracked } from './outbox.svelte';
 	import { PastedFiles, type PasteTarget } from './pasteattach.svelte';
@@ -38,7 +42,16 @@
 	const RELATE_KEY = '#';
 	/** Why a message is not sent while a pasted file is being attached. */
 	const PASTING_PROBLEM = 'Wait for the pasted files to be attached.';
-
+	/** The always-listed buttons, before the primary verb. */
+	const ALWAYS: MessageMode[] = ['NOTE', 'ASK'];
+	/** What the message field invites, by the primary verb (none: a note or a chat). */
+	const PLACEHOLDERS: Record<ComposerVerb | 'NONE', string> = {
+		REVISE: 'Say what to change in the plan…',
+		DO: 'Message the agent, or chat about the run…',
+		NONE: 'Write a note, or chat about the task…'
+	};
+	/** The single Send box's placeholder (choose false). */
+	const REPLY_PLACEHOLDER = 'Reply… (Ctrl+Enter sends)';
 
 	interface Props {
 		project: string;
@@ -46,7 +59,8 @@
 		modes: MessageMode[];
 		/** The messages sent and not yet in the transcript, oldest first. */
 		pending: Tracked[];
-		onsend: (mode: MessageMode, text: string) => void;
+		/** Sends text as action: a message in a mode, or REVISE (only when verb is REVISE). */
+		onsend: (action: ComposerAction, text: string) => void;
 		onretry: (key: string) => void;
 		/** Gives up a failed message; its text comes back for editing. */
 		ondiscard: (key: string) => void;
@@ -54,13 +68,17 @@
 		relate?: ReplyRelations;
 		/** What a do does on this task (doHint): a follow-up of the task's agent, else why Gordon refuses one (archived). */
 		doHint?: string;
+		/** The stage's primary verb (composerVerb); none without it. DO is shown only where modes holds it. */
+		verb?: ComposerVerb;
+		/** What Revise does (reviseHint), shown with verb REVISE. */
+		reviseHint?: string;
 		/** Why no message can be sent when modes is empty; by default, the project is not routed. */
 		offNote?: string;
-		/** Whether the modes are listed to pick from; false sends every message to the default mode. */
+		/** Whether Note, Chat and the verb are offered as buttons; false sends every message to the default mode with one Send button. */
 		choose?: boolean;
 		/** Whether the message field takes the focus once shown, so typing starts at once (the global chat). */
 		autofocus?: boolean;
-		/** Attaches the files pasted into the message to the task; without it a pasted file is ignored. */
+		/** Attaches the files pasted, dropped or picked into the message to the task; without it a file is ignored. */
 		paste?: PasteTarget;
 	}
 
@@ -73,23 +91,36 @@
 		ondiscard,
 		relate,
 		doHint = DO_HINTS.work,
+		verb,
+		reviseHint = '',
 		offNote,
 		choose = true,
 		autofocus = false,
 		paste
 	}: Props = $props();
 
-	const MODE_HINTS = $derived<Record<MessageMode, string>>({
-		ASK: 'Chat: the chat lane answers in seconds and changes nothing.',
+	const HINTS = $derived<Record<ComposerAction, string>>({
+		ASK: CHAT_HINT,
 		DO: doHint,
-		NOTE: NOTE_HINT
+		NOTE: NOTE_HINT,
+		REVISE: reviseHint
 	});
-	const ALL_MODES: MessageMode[] = ['ASK', 'DO', 'NOTE'];
-	// Do is listed only where the task takes one; ask and note stay, disabled, where they are off.
-	const listed = $derived(ALL_MODES.filter((m) => m !== 'DO' || modes.includes(m)));
+	/** The primary verb shown: DO only where the task takes one. */
+	const primary = $derived<ComposerVerb | undefined>(verb === 'DO' && !modes.includes('DO') ? undefined : verb);
+	/** Whether a button's action can be sent on this task. */
+	function offered(action: ComposerAction): boolean {
+		return action === 'REVISE' ? primary === 'REVISE' : modes.includes(action);
+	}
+	/** What Ctrl+Enter sends: the verb, else Chat; the one Send box, its default mode. */
+	const shortcut = $derived<ComposerAction | undefined>(choose ? shortcutAction(primary, modes) : defaultMode(modes));
+	/** The button under the pointer or with the focus: the hint line speaks of it. */
+	let pointed = $state<ComposerAction | undefined>();
+	/** The action the hint line describes: the pointed button, else the primary one, else Chat, else Note. */
+	const described = $derived<ComposerAction | undefined>(
+		pointed ?? primary ?? (modes.includes('ASK') ? 'ASK' : modes.includes('NOTE') ? 'NOTE' : undefined)
+	);
 
 	let text = $state('');
-	let chosen = $state<MessageMode | undefined>();
 	let problem = $state<string | undefined>();
 	const files = new PastedFiles({
 		text: () => text,
@@ -98,11 +129,10 @@
 	});
 	// The task's attachments read again: those pasted here and listed now count only once.
 	$effect(() => files.seen(paste));
-	const mode = $derived(chosen && modes.includes(chosen) ? chosen : defaultMode(modes));
 	const askOff = $derived(modes.length > 0 && !modes.includes('ASK'));
 
-	function submit() {
-		if (!mode) {
+	function submit(action: ComposerAction | undefined) {
+		if (!action || !offered(action)) {
 			return;
 		}
 		if (files.pasting > 0) {
@@ -113,8 +143,40 @@
 		if (problem) {
 			return;
 		}
-		onsend(mode, text);
+		onsend(action, text);
 		text = '';
+	}
+
+	let picker = $state<HTMLInputElement | undefined>();
+
+	/** Attaches the files picked or dropped, each image named at the caret. */
+	function addFiles(list: FileList | null | undefined) {
+		const picked = [...(list ?? [])];
+		if (paste && picked.length > 0) {
+			void files.add(picked, paste, area?.selectionStart ?? text.length);
+		}
+	}
+
+	function hasFiles(e: DragEvent): boolean {
+		return !!paste && !!e.dataTransfer && [...e.dataTransfer.types].includes('Files');
+	}
+
+	function dragover(e: DragEvent) {
+		if (hasFiles(e)) {
+			e.preventDefault();
+		}
+	}
+
+	function drop(e: DragEvent) {
+		if (hasFiles(e)) {
+			e.preventDefault();
+			addFiles(e.dataTransfer?.files);
+		}
+	}
+
+	function picked(e: Event & { currentTarget: HTMLInputElement }) {
+		addFiles(e.currentTarget.files);
+		e.currentTarget.value = '';
 	}
 
 	/** The open picker: where the caret was, and whether a typed # opened it. */
@@ -140,7 +202,7 @@
 	function keydown(e: KeyboardEvent) {
 		if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
 			e.preventDefault();
-			submit();
+			submit(shortcut);
 		} else if (relate && !picking && e.key === RELATE_KEY && !e.ctrlKey && !e.metaKey && !e.altKey && !e.isComposing && area && atWordStart(area)) {
 			e.preventDefault();
 			picking = { at: area.selectionStart, typed: true };
@@ -229,29 +291,20 @@
 		<form
 			onsubmit={(e) => {
 				e.preventDefault();
-				submit();
+				submit(shortcut);
 			}}
 		>
-			{#if choose}
-				<fieldset class="modes">
-					<legend>Send as</legend>
-					{#each listed as m (m)}
-						<label title={MODE_HINTS[m]}>
-							<input type="radio" name="reply-mode" value={m} checked={mode === m} disabled={!modes.includes(m)} onchange={() => (chosen = m)} />
-							{MODE_LABELS[m]}
-						</label>
-					{/each}
-				</fieldset>
-			{/if}
 			<textarea
 				aria-label="Message"
 				rows="3"
-				placeholder="Reply… (Ctrl+Enter sends)"
+				placeholder={choose ? PLACEHOLDERS[primary ?? 'NONE'] : REPLY_PLACEHOLDER}
 				bind:this={area}
 				bind:value={text}
 				aria-describedby={relate ? 'reply-relate-hint' : undefined}
 				onkeydown={keydown}
 				onpaste={(e) => files.paste(e, paste)}
+				ondragover={dragover}
+				ondrop={drop}
 				oninput={() => (problem = undefined)}
 			></textarea>
 			{#if relate && picking}
@@ -268,22 +321,58 @@
 				<p class="muted" role="status">{related}</p>
 			{/if}
 			<div class="foot">
-				<p class="muted">
-					{mode ? MODE_HINTS[mode] : ''}
-					{#if askOff}<span class="ask-off">Project {project} has no chat lane, so chat is off.</span>{/if}
-					<kbd>Ctrl</kbd>+<kbd>Enter</kbd> sends.
+				<div class="tools">
 					{#if paste}
-						<span>Paste a screenshot to attach it and show it in the message.{files.pasting > 0 ? ' Attaching…' : ''}</span>
+						<button type="button" onclick={() => picker?.click()}>Attach</button>
+						<input class="picker" type="file" multiple aria-label="Attach files" tabindex="-1" bind:this={picker} onchange={picked} />
 					{/if}
 					{#if relate}
-						<span id="reply-relate-hint"><kbd>#</kbd> at the start of a word relates a task, at once.</span>
+						<button type="button" disabled={!!picking} onclick={openPicker}>Relate a task</button>
 					{/if}
-				</p>
-				{#if relate}
-					<button type="button" disabled={!!picking} onclick={openPicker}>Relate a task</button>
+				</div>
+				{#if choose}
+					<p class="hint" aria-live="polite">{described ? HINTS[described] : ''}</p>
+					<div class="actions" role="group" aria-label="Send">
+						{#each ALWAYS as m (m)}
+							<button
+								type="button"
+								disabled={!modes.includes(m)}
+								aria-keyshortcuts={shortcut === m ? 'Control+Enter Meta+Enter' : undefined}
+								onclick={() => submit(m)}
+								onfocus={() => (pointed = m)}
+								onblur={() => (pointed = undefined)}
+								onmouseenter={() => (pointed = m)}
+								onmouseleave={() => (pointed = undefined)}>{ACTION_LABELS[m]}</button
+							>
+						{/each}
+						{#if primary}
+							<button
+								type="button"
+								class="primary"
+								aria-keyshortcuts="Control+Enter Meta+Enter"
+								onclick={() => submit(primary)}
+								onfocus={() => (pointed = primary)}
+								onblur={() => (pointed = undefined)}
+								onmouseenter={() => (pointed = primary)}
+								onmouseleave={() => (pointed = undefined)}>{ACTION_LABELS[primary]}</button
+							>
+						{/if}
+					</div>
+				{:else}
+					<span class="hint"></span>
+					<button type="submit" class="primary" aria-keyshortcuts="Control+Enter Meta+Enter">Send</button>
 				{/if}
-				<button type="submit" class="primary" aria-keyshortcuts="Control+Enter Meta+Enter">Send</button>
 			</div>
+			<p class="muted">
+				{#if askOff}<span class="ask-off">Project {project} has no chat lane, so chat is off.</span>{/if}
+				{#if shortcut}<span><kbd>Ctrl</kbd>+<kbd>Enter</kbd> {choose ? `sends as ${ACTION_LABELS[shortcut]}.` : 'sends.'}</span>{/if}
+				{#if paste}
+					<span>Paste, drop or attach files; images show in the message.{files.pasting > 0 ? ' Attaching…' : ''}</span>
+				{/if}
+				{#if relate}
+					<span id="reply-relate-hint"><kbd>#</kbd> at the start of a word relates a task, at once.</span>
+				{/if}
+			</p>
 			{#if problem}
 				<p class="problem" role="alert">{problem}</p>
 			{/if}
@@ -337,21 +426,6 @@
 		flex-direction: column;
 		gap: var(--space-2);
 	}
-	.modes {
-		display: flex;
-		align-items: center;
-		gap: var(--space-4);
-		margin: 0;
-		padding: 0;
-		border: none;
-	}
-	.modes legend {
-		float: left;
-		padding: 0;
-		margin-right: var(--space-4);
-		color: var(--color-muted);
-		font-size: var(--font-size-sm);
-	}
 	textarea {
 		width: 100%;
 		box-sizing: border-box;
@@ -359,12 +433,32 @@
 	}
 	.foot {
 		display: flex;
-		align-items: flex-start;
+		align-items: center;
 		justify-content: space-between;
+		flex-wrap: wrap;
 		gap: var(--space-2);
 	}
-	.foot .muted {
+	.tools,
+	.actions {
+		display: flex;
+		gap: var(--space-2);
+	}
+	.hint {
 		flex: 1;
+		margin: 0;
+		color: var(--color-muted);
+		font-size: var(--font-size-sm);
+	}
+	.actions {
+		justify-content: flex-end;
+	}
+	.picker {
+		display: none;
+	}
+	.muted {
+		display: flex;
+		flex-wrap: wrap;
+		gap: var(--space-2);
 	}
 	.muted,
 	.off {

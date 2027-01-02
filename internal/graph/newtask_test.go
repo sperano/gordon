@@ -111,12 +111,13 @@ func TestCreateTaskStoresItsTypedFields(t *testing.T) {
 		Cores: map[string]int{"cores:8": 8}, Memory: map[string]string{"memory:16": "16Gi"}}}
 	wantData(t, runResolver(t, r, `mutation { createTask(project: "gordon", key: "n1", title: "Fix it", description: "*now* @x",
 		fields: {agent: "claude-fable", mode: DO, effort: "max", local: true, manualSteps: true, autoMerge: true, send: true,
-			cores: "cores:8", memory: "memory:16",
+			cores: "cores:8", memory: "memory:16", priority: URGENT,
 			relations: [{kind: PARENT, other: 1}, {kind: BLOCKED_BY, other: "2"}]}) { project command duplicate } }`),
 		`{"createTask":{"project":"gordon","command":"create-task","duplicate":false}}`)
 	want := event.Command{Key: "web-n1", Name: event.CommandCreateTask, Project: "gordon",
 		NewTask: &event.CommandNewTask{Title: "Fix it", Description: "*now* @x", Agent: "claude-fable", Mode: "do",
-			Effort: "max", Cores: "cores:8", Memory: "memory:16", Local: true, ManualSteps: true, AutoMerge: new(true), Send: true, Relations: []event.CommandRelation{
+			Effort: "max", Cores: "cores:8", Memory: "memory:16", Priority: event.PriorityUrgent, Local: true, ManualSteps: true,
+			AutoMerge: new(true), Send: true, Relations: []event.CommandRelation{
 				{Kind: event.RelationParent, Other: 1}, {Kind: event.RelationBlockedBy, Other: 2}}}}
 	if !reflect.DeepEqual(s.Commands, []event.Command{want}) {
 		t.Fatalf("commands %+v, want %+v", s.Commands, want)

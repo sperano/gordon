@@ -1,0 +1,156 @@
+// The task page's composer by stage (design 3): Note and Chat always,
+// plus Revise on a plan proposed and Send to agent on a started task,
+// Ctrl+Enter sending the primary verb, else Chat.
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/svelte';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { DO_HINTS, type CommandsApi, type Receipt } from './commands';
+import { CHAT_HINT } from './composer';
+import type { PlanRevision } from './plan';
+import type { PlanningActivity } from './planning';
+import TaskPage from './TaskPage.svelte';
+import { FakeSource } from './taskstream.fake';
+import type { Thread } from './thread';
+import { thread } from './thread.fixture';
+
+const receipt = (command: string): Receipt => ({ task: '1', command, duplicate: false });
+
+const PLAN: PlanRevision = {
+	revision: 1,
+	title: 'Add retry with backoff',
+	brief: 'Retry a failed call with exponential backoff.',
+	outcome: 'Transient failures recover.',
+	scope: 'The client library.',
+	exclusions: [],
+	acceptanceCriteria: [],
+	assumptions: [],
+	openQuestions: [],
+	shape: 'TASK',
+	task: { agent: null, effort: null, cores: null, memory: null },
+	rationale: null,
+	children: [],
+	author: 'session',
+	createdAt: '2026-12-28T00:00:00Z',
+	keptAt: null
+};
+
+function planning(state: PlanningActivity['state'], baseRevision: number): PlanningActivity {
+	return { state, reason: null, requestedAt: '2026-12-28T00:00:00Z', updatedAt: '2026-12-28T00:00:00Z', baseRevision };
+}
+
+/** A task whose first plan revision answered its request: it waits on the owner. */
+function planProposed(over: Partial<Thread> = {}): Thread {
+	const base = thread();
+	return thread({
+		task: { ...base.task, status: 'WAITING_ON_YOU' },
+		messageModes: ['ASK', 'NOTE'],
+		plan: PLAN,
+		planning: planning('PLAN_READY', 0),
+		...over
+	});
+}
+
+function setup(t: Thread) {
+	const commands: CommandsApi = {
+		sendMessage: vi.fn(async () => receipt('message')),
+		retract: vi.fn(async () => receipt('retract')),
+		command: vi.fn(async (c) => receipt(c)),
+		setAgent: vi.fn(async () => receipt('set-agent')),
+		setResources: vi.fn(async () => receipt('set-resources')),
+		setAccount: vi.fn(async () => receipt('set-account')),
+		moveTask: vi.fn(async () => receipt('move')),
+		setMode: vi.fn(async () => receipt('set-mode')),
+		approvePlan: vi.fn(async () => receipt('approve-plan')),
+		keepPlan: vi.fn(async () => receipt('keep-plan')),
+		planNow: vi.fn(async () => receipt('plan-now')),
+		cancelPlanning: vi.fn(),
+		outcome: vi.fn(async () => ({ state: 'waiting' as const }))
+	};
+	let n = 0;
+	const { entries, truncated, ...side } = t;
+	void entries;
+	void truncated;
+	const loadSide = vi.fn(async () => side);
+	render(TaskPage, {
+		id: '1',
+		load: async () => t,
+		loadSide,
+		loadEvents: async () => ({ events: [], next: null }),
+		openSource: (url: string) => new FakeSource(url),
+		defer: (render: () => void) => render(),
+		commands,
+		newKey: () => `k${++n}`
+	});
+	return { commands, loadSide };
+}
+
+async function settle() {
+	await act(() => new Promise((r) => setTimeout(r, 0)));
+}
+
+const labels = () => within(screen.getByRole('group', { name: 'Send' })).getAllByRole('button').map((b) => b.textContent?.trim());
+const hint = () => document.querySelector('.reply .hint')?.textContent?.trim();
+const box = () => screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Message' });
+
+async function ctrlEnter(text: string) {
+	await fireEvent.input(box(), { target: { value: text } });
+	await fireEvent.keyDown(box(), { key: 'Enter', ctrlKey: true });
+	await settle();
+}
+
+describe('TaskPage composer by stage', () => {
+	afterEach(cleanup);
+
+	it('offers Revise on a plan proposed, and Ctrl+Enter asks the Session for the next revision with the text', async () => {
+		const { commands, loadSide } = setup(planProposed());
+		await settle();
+		expect(labels()).toEqual(['Note', 'Chat', 'Revise']);
+		expect(hint()).toBe('Revise: the gordon Session drafts v2 from your text.');
+		const reads = loadSide.mock.calls.length;
+		await ctrlEnter('split it in two');
+		expect(commands.planNow).toHaveBeenCalledWith('1', 'k1', 'split it in two');
+		expect(commands.sendMessage).not.toHaveBeenCalled();
+		expect(within(screen.getByRole('list', { name: 'Messages being sent' })).getByText('revise')).toBeTruthy();
+		expect(loadSide.mock.calls.length).toBe(reads + 1);
+	});
+
+	it('offers no Revise while the revision shown is being revised', async () => {
+		setup(planProposed({ task: { ...thread().task, status: 'BACKLOG' }, planning: planning('PLANNING', 1) }));
+		await settle();
+		expect(labels()).toEqual(['Note', 'Chat']);
+		expect(hint()).toBe(CHAT_HINT);
+	});
+
+	it('offers no Revise once the plan is approved', async () => {
+		const approval = {
+			revision: 1,
+			approvedAt: '2026-12-28T00:00:00Z',
+			resolved: [],
+			applied: true,
+			originalTitle: null,
+			originalDescription: null,
+			originalDescriptionFormat: null
+		};
+		setup(planProposed({ task: { ...thread().task, status: 'BACKLOG' }, planApproval: approval, planning: planning('SUPERSEDED', 0) }));
+		await settle();
+		expect(screen.queryByRole('button', { name: 'Revise' })).toBeNull();
+	});
+
+	it('offers Send to agent on a started task, and Ctrl+Enter sends it as a do', async () => {
+		const { commands } = setup(thread());
+		await settle();
+		expect(labels()).toEqual(['Note', 'Chat', 'Send to agent']);
+		expect(hint()).toBe(DO_HINTS.work);
+		await ctrlEnter('wrap the call');
+		expect(commands.sendMessage).toHaveBeenCalledWith('1', 'k1', 'DO', 'wrap the call');
+	});
+
+	it('offers no primary verb on a draft, and Ctrl+Enter sends Chat', async () => {
+		const { commands } = setup(thread({ task: { ...thread().task, status: 'BACKLOG' }, messageModes: ['ASK', 'NOTE'] }));
+		await settle();
+		expect(labels()).toEqual(['Note', 'Chat']);
+		expect(hint()).toBe(CHAT_HINT);
+		await ctrlEnter('why this?');
+		expect(commands.sendMessage).toHaveBeenCalledWith('1', 'k1', 'ASK', 'why this?');
+		expect(commands.planNow).not.toHaveBeenCalled();
+	});
+});
