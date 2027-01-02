@@ -70,9 +70,17 @@
 		return options.locked[field];
 	}
 
+	/** Picks agent, dropping an effort it does not take and, when the accounts follow the agent, an
+	 * account its runner does not list. */
 	function setAgent(agent: string) {
 		const next = options.efforts(agent);
-		settings = { ...settings, agent, effort: next.includes(settings.effort) ? settings.effort : '' };
+		const listed = !options.accountsFor || options.accountsFor(agent).some((c) => c.name === settings.account);
+		settings = {
+			...settings,
+			agent,
+			effort: next.includes(settings.effort) ? settings.effort : '',
+			account: listed ? settings.account : ''
+		};
 	}
 
 	function submit(e: Event) {

@@ -2979,14 +2979,14 @@ server do not change.
   mutation is refused) and
   `attachments` (at most 10 upload ids `POST /api/uploads` answered,
   each once, each stored, or the mutation is refused) and
-  `send` (the form's *Dispatch* button, a do task or, with an ops
-  target picked, an ops task; the quick-add line's Shift+Enter, in the
+  `send` (the form's *Run* start, a do task or, with an ops
+  kind picked, an ops task; the quick-add line's Shift+Enter, in the
   line's mode: the first message follows the creation; without
   it the task waits in the backlog) and
   `askFirst` (no longer sent by the web app, whose quick-add line and
   full form offer *Plan* instead; kept for other clients: see
   "Ask-first tasks") and
-  `planNow` (the form's *Plan* button and the quick-add line's
+  `planNow` (the form's *Plan* start and the quick-add line's
   Ctrl+Enter: see "Planning requests"). A field left out takes the
   project's default when the worker decides the command, not when it is
   stored; the mutation refuses (`bad command: <why>`) what the worker

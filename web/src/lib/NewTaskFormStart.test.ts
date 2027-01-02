@@ -68,15 +68,37 @@ describe('NewTaskForm Start at', () => {
 	});
 
 	it.each([
-		['Control', { ctrlKey: true }],
-		['Meta', { metaKey: true }]
-	])('submits the chosen start on %s+Enter', async (_name, modifier) => {
+		['Control', 'Draft', { ctrlKey: true }, false],
+		['Meta', 'Draft', { metaKey: true }, false],
+		['Control', 'Run', { ctrlKey: true }, true]
+	] as const)('submits the chosen start on %s+Enter with %s picked', async (_name, start, modifier, send) => {
 		const { created } = mount();
 		await writeIdea('Fix it');
-		await fireEvent.click(card('Draft'));
+		await fireEvent.click(card(start));
 		await fireEvent.keyDown(screen.getByLabelText('Idea'), { key: 'Enter', ...modifier });
 		await settle();
-		expect(created.map((c) => c.send)).toEqual([false]);
+		expect(created.map((c) => c.send)).toEqual([send]);
+	});
+
+	it("shows the Draft card's line and the run settings note", () => {
+		mount();
+		expect(card('Draft', 'Saved to the backlog. Nothing starts.')).toBeTruthy();
+		expect(document.querySelector('.heading .muted')?.textContent).toBe("used by Run, or as the plan's defaults");
+	});
+
+	it('falls back from Plan to Draft when the new project cannot plan', async () => {
+		mount();
+		await writeIdea('Fix it');
+		expect(card('Plan').checked).toBe(true);
+		await fireEvent.change(screen.getByLabelText('Project'), { target: { value: 'wiki' } });
+		expect([card('Plan', 'wiki has no chat lane: Plan needs one.').disabled, card('Plan').checked, card('Draft').checked]).toEqual([true, false, true]);
+		expect(button('Create').disabled).toBe(false);
+	});
+
+	it('keeps Draft when the new project can plan', async () => {
+		mount('wiki');
+		await fireEvent.change(screen.getByLabelText('Project'), { target: { value: 'gordon' } });
+		expect([card('Plan').checked, card('Draft').checked]).toEqual([false, true]);
 	});
 
 	it('disables Plan, saying why, in a project without an ask lane', () => {

@@ -531,7 +531,7 @@ export function settle(draft: Draft, options: NewTaskProject[]): Draft {
 }
 
 /** The modes the new-task form makes: a code (DO) task, or an OPS task
- * with the target its Ops target select picked. */
+ * with the target its run settings' Kind picked. */
 const FORM_MODES: readonly TaskMode[] = ["DO", "OPS"];
 
 /** draft as the new-task form holds it: a mode the form does not make
@@ -551,12 +551,6 @@ export function formTakes(mode: TaskMode): boolean {
  * names a mode the form does not make: the form opens on a code task. */
 export function formDropsMode(mode: TaskMode): string {
   return `*${modeLabel(mode)}: the form makes code and ops tasks; press Enter on the line to save a ${modeLabel(mode)} task.`;
-}
-
-/** The new-task form's draft after its Ops target select changed: a
- * target makes it an OPS task, none ('') a code (DO) task. */
-export function withOpsTarget(draft: Draft, target: OpsTarget | ""): Draft {
-  return { ...draft, mode: target === "" ? "DO" : "OPS", opsTarget: target };
 }
 
 /** The draft after its project changed: settled, and with the new

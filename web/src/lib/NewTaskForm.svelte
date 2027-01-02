@@ -150,9 +150,13 @@
 		run: runText(draft, project)
 	});
 
+	/** A new project settles the draft, closes the panel, and falls back from a Plan it cannot take to Draft. */
 	function projectChanged() {
 		draft = formDraft(reproject(draft, options));
 		changing = false;
+		if (start === 'plan' && planUnavailable(draft, projectOptions(options, draft.project)) !== '') {
+			start = 'draft';
+		}
 	}
 
 	// svelte-ignore state_referenced_locally

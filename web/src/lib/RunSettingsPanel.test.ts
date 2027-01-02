@@ -250,6 +250,19 @@ describe('RunSettingsPanel', () => {
 		expect([...screen.getByRole<HTMLSelectElement>('combobox', { name: 'Account' }).options].map((o) => o.textContent)).toEqual(['team']);
 	});
 
+	it.each([
+		['keeps an account the new agent lists', 'team', 'team'],
+		['drops an account the new agent does not list', 'personal', '']
+	])('%s', async (_name, account, kept) => {
+		const team = { name: 'team', default: false };
+		const accountsFor = (agent: string) => [{ name: agent === 'claude-sonnet' ? 'other' : 'personal', default: true }, team];
+		const { onsubmit, form } = setup({ options: { accountsFor }, initial: { account } });
+		await fireEvent.change(screen.getByRole('combobox', { name: 'Agent' }), { target: { value: 'claude-sonnet' } });
+		expect(screen.getByRole<HTMLSelectElement>('combobox', { name: 'Account' }).value).toBe(kept);
+		await fireEvent.submit(form);
+		expect(onsubmit.mock.calls.map(([s]) => s.account)).toEqual([kept]);
+	});
+
 	it('embedded, is a group whose confirm button submits no form of its own', async () => {
 		const outer = vi.fn((e: Event) => e.preventDefault());
 		document.addEventListener('submit', outer);

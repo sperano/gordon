@@ -86,6 +86,13 @@ describe('settingsSummary', () => {
 		expect(settingsSummary(draft({ agent: 'deepseek' }), gordon)).toBe('code change · deepseek · 2 cores · 16Gi');
 		expect(settingsSummary(draft({ project: 'wiki' }), wiki)).toBe('code change · claude-opus · default effort · default cores · default · primary');
 	});
+
+	it("names a kind the project does not list by its mode, and a project the options do not list by the draft's own settings", () => {
+		expect(settingsSummary(draft({ mode: 'ASK' }), gordon)).toBe('ask · gpt-sol · high · 2 cores · 16Gi');
+		expect(settingsSummary(draft({ agent: 'claude-opus', cores: 'cores:8', memory: 'memory:4' }), undefined)).toBe(
+			'code change · claude-opus · cores:8 · memory:4'
+		);
+	});
 });
 
 describe('withSettings', () => {
