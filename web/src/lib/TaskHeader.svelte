@@ -161,6 +161,7 @@
 	}
 	.title .menu {
 		margin-left: auto;
+		flex-shrink: 0;
 		display: flex;
 		flex-direction: column;
 		align-items: flex-end;

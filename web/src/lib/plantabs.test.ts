@@ -1,5 +1,15 @@
 import { describe, expect, it } from 'vitest';
-import { defaultView, paneTabs, settlePane, shownRevision, tabOf, THREAD_VIEW, type PaneState } from './plantabs';
+import {
+	DRAFT_VIEW,
+	defaultView,
+	paneTabs,
+	settlePane,
+	shownRevision,
+	stepView,
+	tabOf,
+	THREAD_VIEW,
+	type PaneState
+} from './plantabs';
 
 const REVISIONS = [{ revision: 1 }, { revision: 2 }, { revision: 3 }];
 
@@ -23,6 +33,11 @@ describe('tabOf', () => {
 		expect(tabOf({ kind: 'compare', revision: 3 })).toBe('plan-3');
 		expect(tabOf({ kind: 'plan', revision: 2 })).toBe('plan-2');
 		expect(tabOf(THREAD_VIEW)).toBe('thread');
+	});
+
+	it('puts the draft under no tab', () => {
+		expect(tabOf(DRAFT_VIEW)).toBe('draft');
+		expect(paneTabs(REVISIONS).map((t) => t.id)).not.toContain('draft');
 	});
 });
 
@@ -115,5 +130,46 @@ describe('shownRevision', () => {
 		expect(shownRevision({ latest: 3, view: { kind: 'compare', revision: 2 } })).toBe(2);
 		expect(shownRevision({ latest: 3, view: THREAD_VIEW })).toBe(3);
 		expect(shownRevision({ latest: 0, view: THREAD_VIEW })).toBeUndefined();
+	});
+
+	it('is the latest under the draft, none without a plan', () => {
+		expect(shownRevision({ latest: 3, view: DRAFT_VIEW })).toBe(3);
+		expect(shownRevision({ latest: 0, view: DRAFT_VIEW })).toBeUndefined();
+	});
+});
+
+describe('settlePane with the draft', () => {
+	it('keeps the draft, with or without a plan', () => {
+		const planned: PaneState = { latest: 3, view: DRAFT_VIEW };
+		expect(settlePane(planned, REVISIONS, THREAD_VIEW)).toBe(planned);
+		const unplanned: PaneState = { latest: 0, view: DRAFT_VIEW };
+		expect(settlePane(unplanned, [], THREAD_VIEW)).toBe(unplanned);
+	});
+
+	it('takes the default once a new revision lands', () => {
+		expect(settlePane({ latest: 2, view: DRAFT_VIEW }, REVISIONS, THREAD_VIEW)).toEqual({ latest: 3, view: THREAD_VIEW });
+	});
+});
+
+describe('stepView', () => {
+	it('opens the draft from Draft, with or without a plan', () => {
+		expect(stepView('DRAFT', REVISIONS, null)).toEqual({ kind: 'draft' });
+		expect(stepView('DRAFT', [], null)).toEqual({ kind: 'draft' });
+	});
+
+	it('opens the approved revision from Plan', () => {
+		expect(stepView('PLAN', REVISIONS, { revision: 2 })).toEqual({ kind: 'plan', revision: 2 });
+	});
+
+	it('opens the latest revision from Plan when none, or an unlisted one, is approved', () => {
+		expect(stepView('PLAN', REVISIONS, null)).toEqual({ kind: 'plan', revision: 3 });
+		expect(stepView('PLAN', REVISIONS, { revision: 9 })).toEqual({ kind: 'plan', revision: 3 });
+	});
+
+	it('opens nothing from Plan without a revision, nor from another step', () => {
+		expect(stepView('PLAN', [], { revision: 1 })).toBeUndefined();
+		for (const stage of ['RUN', 'REVIEW', 'DONE', 'WONT_DO'] as const) {
+			expect(stepView(stage, REVISIONS, { revision: 3 })).toBeUndefined();
+		}
 	});
 });

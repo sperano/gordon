@@ -67,7 +67,7 @@ describe('HelpPage', () => {
 			'Shown on a started task: its agent runs on the message after the run answering the task, continuing the work (amending the open pull request). A task not started takes none: the stage\'s actions start it.'
 		);
 		expect(modes.nextElementSibling?.textContent?.replace(/\s+/g, ' ').trim()).toBe(
-			'Ctrl+Enter sends with Revise or Send to agent when the box shows one, else with Chat (in a project with a chat lane). Paste, drop or attach files to attach them to the task.'
+			'Ctrl+Enter sends with Chat (the filled button), or, in a project without a chat lane, with Revise or Send to agent when the box shows one. Ctrl+Shift+Enter sends with Revise or Send to agent; Shift+Enter alone is a new line. Paste, drop or attach files to attach them to the task.'
 		);
 		expect(document.body.textContent).not.toMatch(/\*plan|plan mode|read-only in the thread/);
 	});
@@ -137,5 +137,9 @@ describe('HelpPage', () => {
 		const rows = [...table.tBodies[0].rows].map((r) => [r.cells[0].textContent, r.cells[1].textContent]);
 		expect(rows.slice(0, GLOBAL_SHORTCUTS.length)).toEqual(GLOBAL_SHORTCUTS.map((s) => [s.keys, s.does]));
 		expect(rows[GLOBAL_SHORTCUTS.length][0]).toBe('ArrowDown / j ArrowUp / k Home End');
+		expect(rows.slice(GLOBAL_SHORTCUTS.length + 1, GLOBAL_SHORTCUTS.length + 3)).toEqual([
+			['Ctrl/Cmd+Enter', 'Send a reply, a chat message or a description'],
+			['Ctrl/Cmd+Shift+Enter', "Send the reply box's Revise or Send to agent"]
+		]);
 	});
 });
