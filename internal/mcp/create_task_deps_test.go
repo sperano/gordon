@@ -279,3 +279,30 @@ func TestCreateTaskReplayLookupUnavailable(t *testing.T) {
 		t.Errorf("failed read: %q", got)
 	}
 }
+
+// TestWorkstationTasklessReplayOutlivesItsBlocker: a taskless create_task
+// replayed under its request_id answers as a duplicate once stored,
+// though the earlier taskless create_task it names has since made no
+// task; a new call naming that one is refused.
+func TestWorkstationTasklessReplayOutlivesItsBlocker(t *testing.T) {
+	f, cmds := workstationFixture(t)
+	laterKey := "command/project/vigie/mcp-create_task-0-later"
+	reqs := &fakeRequests{rows: []storedCommand{{laterKey, pending()}}}
+	f.server.reads.Requests, f.server.reads.ProjectNames = reqs, []string{"gordon", "vigie"}
+	args := `{"project":"gordon","title":"T","request_id":"b","blocked_by":["later"]}`
+	createdTask(t, f.call(ToolCreateTask, args))
+	reqs.rows = []storedCommand{{laterKey, decided("refused unknown-agent", 0, 0, "")},
+		{"command/project/gordon/mcp-create_task-0-b", decided("", 1, 0, "")}}
+	got := createdTask(t, f.call(ToolCreateTask, args))
+	if got != (CreatedTask{Project: "gordon", RequestID: "b", Duplicate: true, Note: unrelatedTaskNote}) {
+		t.Errorf("replay %+v, want a duplicate", got)
+	}
+	want := `create_task request_id "later" made no task (refused unknown-agent): file it again, or leave it out`
+	args = `{"project":"gordon","title":"T","request_id":"c","blocked_by":["later"]}`
+	if got := f.callError(ToolCreateTask, args); got != want {
+		t.Errorf("new call %q, want %q", got, want)
+	}
+	if len(cmds.accepted) != 1 {
+		t.Fatalf("accepted %+v, want the first call's only", cmds.accepted)
+	}
+}
