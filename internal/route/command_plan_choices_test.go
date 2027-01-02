@@ -47,7 +47,7 @@ func TestApprovePlanWithChoices(t *testing.T) {
 		{"the effort over the task's", route.PlanChoices{}, event.CommandPlanChoices{Effort: "low"},
 			func(st *route.State) { st.Task.Effort = "high" },
 			route.PlanChoices{Agent: "claude-opus", Effort: "low", Cores: "cores-2", Memory: "8Gi"}},
-		{"the agent over the revision's, the effort the task's", route.PlanChoices{},
+		{"the agent over the revision's, the effort the task's", route.PlanChoices{Agent: "gpt-sol"},
 			event.CommandPlanChoices{Agent: "claude-sonnet"},
 			func(st *route.State) { st.Task.Effort = "high" },
 			route.PlanChoices{Agent: "claude-sonnet", Effort: "high", Cores: "cores-2", Memory: "8Gi"}},
