@@ -609,16 +609,24 @@ export function draftProblem(draft: Draft, options: NewTaskProject[], send: Send
   return "";
 }
 
-/** Why an ops draft cannot be planned: a plan takes a do task only. */
-export const PLAN_OPS_PROBLEM = "Plan makes a code task: clear the ops target.";
+/** Why an ops draft cannot be planned: a plan takes a code task only. */
+export const PLAN_OPS_PROBLEM = "Plan makes a code task: make it a code change.";
 
-/** Why draft cannot be planned now in project o; '' when it can. */
-function planNowProblem(draft: Draft, o: NewTaskProject): string {
+/** Why a draft of project o can be planned in no case: o has no ask lane
+ * (its Session drafts the plan), or the draft is an ops task; '' when
+ * neither holds. */
+export function planBlocked(draft: Pick<Draft, "mode">, o: NewTaskProject): string {
   if (!planNowOffered(o)) {
     return `${o.project} has no chat lane: Plan needs one.`;
   }
-  if (draft.mode === "OPS") {
-    return PLAN_OPS_PROBLEM;
+  return draft.mode === "OPS" ? PLAN_OPS_PROBLEM : "";
+}
+
+/** Why draft cannot be planned now in project o; '' when it can. */
+function planNowProblem(draft: Draft, o: NewTaskProject): string {
+  const blocked = planBlocked(draft, o);
+  if (blocked !== "") {
+    return blocked;
   }
   if (noticeTitle(draft) === "") {
     return BLANK_IDEA;

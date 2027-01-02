@@ -38,7 +38,9 @@ const INITIAL: RunSettings = {
 	autoMerge: false
 };
 
-function setup(over: { options?: Partial<RunSettingsOptions>; initial?: Partial<RunSettings>; cancel?: boolean; busy?: boolean; note?: string } = {}) {
+function setup(
+	over: { options?: Partial<RunSettingsOptions>; initial?: Partial<RunSettings>; cancel?: boolean; busy?: boolean; note?: string; embedded?: boolean } = {}
+) {
 	const onsubmit = vi.fn();
 	const oncancel = vi.fn();
 	render(RunSettingsPanel, {
@@ -48,10 +50,12 @@ function setup(over: { options?: Partial<RunSettingsOptions>; initial?: Partial<
 		submitLabel: 'Start',
 		note: over.note,
 		busy: over.busy ?? false,
+		embedded: over.embedded,
 		onsubmit,
 		...(over.cancel === false ? {} : { oncancel })
 	});
-	return { onsubmit, oncancel, form: screen.getByRole('form', { name: 'Run settings' }) };
+	const role = over.embedded ? 'group' : 'form';
+	return { onsubmit, oncancel, form: screen.getByRole(role, { name: 'Run settings' }) };
 }
 
 function radios(group: string) {
@@ -236,5 +240,27 @@ describe('RunSettingsPanel', () => {
 		setup({ cancel: false, busy: true });
 		expect(screen.queryByRole('button', { name: 'Cancel' })).toBeNull();
 		expect((screen.getByRole('button', { name: 'Start' }) as HTMLButtonElement).disabled).toBe(true);
+	});
+
+	it('offers the accounts of the agent picked when they follow it', async () => {
+		const accountsFor = (agent: string) => (agent === 'claude-sonnet' ? [{ name: 'team', default: true }] : []);
+		setup({ options: { accountsFor } });
+		expect(screen.queryByRole('combobox', { name: 'Account' })).toBeNull();
+		await fireEvent.change(screen.getByRole('combobox', { name: 'Agent' }), { target: { value: 'claude-sonnet' } });
+		expect([...screen.getByRole<HTMLSelectElement>('combobox', { name: 'Account' }).options].map((o) => o.textContent)).toEqual(['team']);
+	});
+
+	it('embedded, is a group whose confirm button submits no form of its own', async () => {
+		const outer = vi.fn((e: Event) => e.preventDefault());
+		document.addEventListener('submit', outer);
+		const { onsubmit, form } = setup({ embedded: true });
+		expect(form.tagName).toBe('DIV');
+		expect(document.querySelector('form')).toBeNull();
+		const apply = screen.getByRole<HTMLButtonElement>('button', { name: 'Start' });
+		expect(apply.type).toBe('button');
+		await fireEvent.click(apply);
+		document.removeEventListener('submit', outer);
+		expect(onsubmit.mock.calls).toEqual([[INITIAL]]);
+		expect(outer).not.toHaveBeenCalled();
 	});
 });

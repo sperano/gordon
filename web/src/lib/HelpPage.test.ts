@@ -96,7 +96,7 @@ describe('HelpPage', () => {
 			.slice(0, 2)
 			.map((p) => p.textContent?.replace(/\s+/g, ' ').trim());
 		expect(what).toBe(
-			'Not sure what a task takes yet? Write it as free text ("let\'s translate gordon to italian") and press Ctrl+Enter on the quick-add line or in the new-task form (Plan, only in a project with a chat lane). ' +
+			'Not sure what a task takes yet? Write it as free text ("let\'s translate gordon to italian") and press Ctrl+Enter on the quick-add line, or create it at Plan in the new-task form (only in a project with a chat lane). ' +
 				'Gordon saves a do task in the backlog, the text as its description (its first line the title when you gave none), and asks the project\'s session for a plan: nothing starts. ' +
 				'On the quick-add line, Enter saves the task for later instead and Shift+Enter dispatches it.'
 		);
@@ -105,11 +105,11 @@ describe('HelpPage', () => {
 		);
 	});
 
-	it('says the new-task form has no mode to pick: Plan, Dispatch and the ops target decide it', () => {
+	it("names the new-task form's Start at choices, its button, Ctrl+Enter and its run settings", () => {
 		render(HelpPage);
 		const items = [...document.querySelectorAll('#start ~ ul > li')].map((li) => li.textContent?.replace(/\s+/g, ' ').trim());
 		expect(items.find((i) => i?.startsWith('Dispatch:'))).toContain(
-			"starting at once takes an explicit click on the form's Dispatch, with no shortcut. The form has no mode to pick: Plan and Dispatch make a code task, or an ops task once its Ops target names a target (Plan then waits for the target to be cleared); a chat task comes from the quick-add line's *chat."
+			"In the new-task form, Start at picks where the task starts: Draft (saved to the backlog, nothing starts), Plan (the project's session drafts a plan you approve; disabled, with its reason, for an ops task or a project without an ask session) or Run (the agent starts now). The button reads Create, Create & plan or Create & run, and Ctrl+Enter presses it; Enter only adds a line to the idea field. Its Run settings line (kind, agent, effort, cores, memory, account), used by Run or as the plan's defaults, opens the run settings with Change; Local and Auto merge are toggles beside it. The form makes a code task, or an ops task once its kind is ops; a chat task comes from the quick-add line's *chat."
 		);
 	});
 

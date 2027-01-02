@@ -5,7 +5,7 @@ import { describe, expect, it, vi } from 'vitest';
 import App from './App.svelte';
 import type { Fetch } from './lib/api';
 import { board, projectEntry } from './lib/board.fixture';
-import { OPTIONS, parsed } from './lib/newtask.fixture';
+import { createAt, OPTIONS, parsed } from './lib/newtask.fixture';
 import { CREATE_POLL_MS } from './lib/newtaskoutcome';
 
 const EMPTY = { waitingOnYou: [], awaitingApproval: [], readyToMerge: [], review: [], unreadChats: [], accounts: [] };
@@ -150,7 +150,7 @@ describe('App task creation', () => {
 			mount('/new', fetchFn, go);
 			await act(() => vi.advanceTimersByTimeAsync(0));
 			await fireEvent.input(screen.getByLabelText('Idea'), { target: { value: 'Write it' } });
-			await fireEvent.click(screen.getByRole('button', { name: 'Save for later' }));
+			await createAt('draft');
 			await act(() => vi.advanceTimersByTimeAsync(CREATE_POLL_MS));
 			expect(go).toHaveBeenCalledExactlyOnceWith('/tasks/42');
 		} finally {
