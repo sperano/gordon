@@ -1,6 +1,6 @@
 // The task page's composer by stage (design 3): Note and Chat always,
 // plus Revise on a plan proposed and Send to agent on a started task,
-// Ctrl+Enter sending the primary verb, else Chat.
+// Ctrl+Enter sending Chat and Ctrl+Shift+Enter the primary verb.
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/svelte';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { DO_HINTS, type CommandsApi, type Receipt } from './commands';
@@ -96,22 +96,27 @@ const labels = () => within(screen.getByRole('group', { name: 'Send' })).getAllB
 const hint = () => document.querySelector('.reply .hint')?.textContent?.trim();
 const box = () => screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Message' });
 
-async function ctrlEnter(text: string) {
+async function ctrlEnter(text: string, shiftKey = false) {
 	await fireEvent.input(box(), { target: { value: text } });
-	await fireEvent.keyDown(box(), { key: 'Enter', ctrlKey: true });
+	await fireEvent.keyDown(box(), { key: 'Enter', ctrlKey: true, shiftKey });
 	await settle();
+}
+
+/** Ctrl+Shift+Enter: the primary verb. */
+async function ctrlShiftEnter(text: string) {
+	await ctrlEnter(text, true);
 }
 
 describe('TaskPage composer by stage', () => {
 	afterEach(cleanup);
 
-	it('offers Revise on a plan proposed, and Ctrl+Enter asks the Session for the next revision with the text', async () => {
+	it('offers Revise on a plan proposed, and Ctrl+Shift+Enter asks the Session for the next revision with the text', async () => {
 		const { commands, loadSide } = setup(planProposed());
 		await settle();
 		expect(labels()).toEqual(['Note', 'Chat', 'Revise']);
 		expect(hint()).toBe('Revise: the gordon Session drafts v2 from your text.');
 		const reads = loadSide.mock.calls.length;
-		await ctrlEnter('split it in two');
+		await ctrlShiftEnter('split it in two');
 		expect(commands.planNow).toHaveBeenCalledWith('1', 'k1', 'split it in two');
 		expect(commands.sendMessage).not.toHaveBeenCalled();
 		expect(within(screen.getByRole('list', { name: 'Messages being sent' })).getByText('revise')).toBeTruthy();
@@ -121,7 +126,7 @@ describe('TaskPage composer by stage', () => {
 	it('offers no second Revise while the first one waits for the worker', async () => {
 		const { commands } = setup(planProposed());
 		await settle();
-		await ctrlEnter('split it in two');
+		await ctrlShiftEnter('split it in two');
 		expect(labels()).toEqual(['Note', 'Chat']);
 		expect(hint()).toBe(CHAT_HINT);
 		await ctrlEnter('and add a test');
@@ -132,7 +137,7 @@ describe('TaskPage composer by stage', () => {
 	it('offers Revise again once the Revise sent failed to reach Gordon', async () => {
 		setup(planProposed(), { planNow: vi.fn(async () => Promise.reject(new Error('HTTP 503'))) });
 		await settle();
-		await ctrlEnter('split it in two');
+		await ctrlShiftEnter('split it in two');
 		expect(labels()).toEqual(['Note', 'Chat', 'Revise']);
 		expect(hint()).toBe('Revise: the gordon Session drafts v2 from your text.');
 	});
@@ -144,7 +149,7 @@ describe('TaskPage composer by stage', () => {
 			setup(planProposed(), { outcome }, { outcomePollMs: OUTCOME_POLL_MS });
 			await vi.advanceTimersByTimeAsync(0);
 			await fireEvent.input(box(), { target: { value: 'split it in two' } });
-			await fireEvent.keyDown(box(), { key: 'Enter', ctrlKey: true });
+			await fireEvent.keyDown(box(), { key: 'Enter', ctrlKey: true, shiftKey: true });
 			await vi.advanceTimersByTimeAsync(0);
 			expect(labels()).toEqual(['Note', 'Chat']);
 			await vi.advanceTimersByTimeAsync(OUTCOME_POLL_MS);
@@ -179,13 +184,16 @@ describe('TaskPage composer by stage', () => {
 		expect(hint()).toBe(CHAT_HINT);
 	});
 
-	it('offers Send to agent on a started task, and Ctrl+Enter sends it as a do', async () => {
+	it('offers Send to agent on a started task: Ctrl+Shift+Enter sends a do, Ctrl+Enter a chat', async () => {
 		const { commands } = setup(thread());
 		await settle();
 		expect(labels()).toEqual(['Note', 'Chat', 'Send to agent']);
 		expect(hint()).toBe(DO_HINTS.work);
-		await ctrlEnter('wrap the call');
-		expect(commands.sendMessage).toHaveBeenCalledWith('1', 'k1', 'DO', 'wrap the call');
+		await ctrlShiftEnter('wrap the call');
+		await ctrlEnter('why this?');
+		expect(commands.sendMessage).toHaveBeenNthCalledWith(1, '1', 'k1', 'DO', 'wrap the call');
+		expect(commands.sendMessage).toHaveBeenNthCalledWith(2, '1', 'k2', 'ASK', 'why this?');
+		expect(commands.sendMessage).toHaveBeenCalledTimes(2);
 	});
 
 	it('offers no primary verb on a draft, and Ctrl+Enter sends Chat', async () => {
