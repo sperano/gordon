@@ -2,6 +2,7 @@ package mcp
 
 import (
 	"errors"
+	"strings"
 	"testing"
 
 	"github.com/sperano/gordon/internal/store"
@@ -157,5 +158,40 @@ func TestCreateTaskTitleCueBoundary(t *testing.T) {
 		if got := warningOf(t, f, "Once "+c.title+" lands, go.", ""); got != c.want {
 			t.Errorf("title %q: warning %q, want %q", c.title, got, c.want)
 		}
+	}
+}
+
+// TestCreateTaskAfterMergedBounds: "after … is merged" is a cue while at
+// most afterMergedGap characters part the two, within one sentence and
+// one line.
+func TestCreateTaskAfterMergedBounds(t *testing.T) {
+	const want = `the description reads like a dependency ("after … is merged") but no relation records it: pass ` +
+		"blocked_by or blocking (Gordon task ids, or the request_id of an earlier create_task) or relation " +
+		"blocked_by, so Gordon holds the task until the other is done"
+	// The gap counts the spaces around the words between "after" and "is";
+	// a description is sent as JSON, so \\n is a newline.
+	cases := []struct{ description, want string }{
+		{"after " + strings.Repeat("x", afterMergedGap-2) + " is merged", want},
+		{"after " + strings.Repeat("x", afterMergedGap-1) + " is merged", ""},
+		{"Seen after the fix. The other one is merged.", ""},
+		{"Seen after the fix\\nThe other one is merged.", ""},
+	}
+	for _, c := range cases {
+		f, _ := withCreateTask(t, false)
+		if got := warningOf(t, f, c.description, ""); got != c.want {
+			t.Errorf("%q: warning %q, want %q", c.description, got, c.want)
+		}
+	}
+}
+
+// TestCreateSubtasksOwnTitleIsNoCue: a subtask's description naming its
+// own title reads like no dependency.
+func TestCreateSubtasksOwnTitleIsNoCue(t *testing.T) {
+	f, _, _ := withSubtasks(t)
+	got := accepted(t, f.call(ToolCreateSubtasks, `{"subtasks":[`+
+		`{"title":"Rename the column","description":"Rename the column in every query."},`+
+		`{"title":"Other","description":"Plain."}]}`))
+	if got.Warning != "" {
+		t.Errorf("warning %q, want none", got.Warning)
 	}
 }

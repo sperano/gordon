@@ -73,7 +73,8 @@ func TestCreateTaskBlockedByAndBlocking(t *testing.T) {
 func TestCreateTaskRefusesBadDependencies(t *testing.T) {
 	reqs := &fakeRequests{rows: []storedCommand{{earlierKey, pending()},
 		{"command/project/gordon/mcp-create_task-7-no", decided("refused unknown-agent", 0, 0, "")},
-		{"command/project/gordon/mcp-create_task-7-dead", decided("", 0, 1, "task row: boom")}}}
+		{"command/project/gordon/mcp-create_task-7-dead", decided("", 0, 1, "task row: boom")},
+		{"command/project/gordon/mcp-create_task-7-same", decided("unchanged already-exists", 0, 0, "")}}}
 	f, cmds := withDeps(t, reqs)
 	invalids := map[string]string{
 		`"blocked_by":[0]`:                "task 0 in blocked_by: want a positive Gordon task id or a request_id of 1 to 64 characters of A-Z a-z 0-9 . _ : ~ -",
@@ -98,6 +99,7 @@ func TestCreateTaskRefusesBadDependencies(t *testing.T) {
 		`"blocked_by":["gone"]`: `no create_task of yours has request_id "gone"`,
 		`"blocked_by":["no"]`:   `create_task request_id "no" made no task (refused unknown-agent): file it again, or leave it out`,
 		`"blocking":["dead"]`:   `create_task request_id "dead" made no task (failed task row: boom): file it again, or leave it out`,
+		`"blocked_by":["same"]`: `create_task request_id "same" made no task (unchanged already-exists): file it again, or leave it out`,
 	}
 	for args, want := range refused {
 		if got := f.callError(ToolCreateTask, `{"title":"T",`+args+`}`); got != want {
