@@ -4,7 +4,8 @@
 	// revision's tab holds its decision (the latest snippet: PlanPanel); an
 	// older one's only reads, replaced by the latest; a comparison
 	// (PlanCompare) shows in its newer revision's tab. The thread itself
-	// stays the page's: this pane renders nothing for it.
+	// stays the page's: this pane renders nothing for it, nor for the draft
+	// (DraftView, which selects no tab).
 	import type { Snippet } from 'svelte';
 	import PlanCompare from './PlanCompare.svelte';
 	import PlanRevisionView from './PlanRevisionView.svelte';
@@ -32,7 +33,7 @@
 	const newest = $derived(revisions.reduce((n, r) => Math.max(n, r.revision), 0));
 	const current = $derived(tabOf(view));
 	const byNumber = (n: number) => revisions.find((r) => r.revision === n);
-	const shown = $derived(view.kind === 'thread' ? undefined : byNumber(view.revision));
+	const shown = $derived(view.kind === 'plan' || view.kind === 'compare' ? byNumber(view.revision) : undefined);
 	const previous = $derived(view.kind === 'compare' ? byNumber(view.revision - 1) : undefined);
 </script>
 

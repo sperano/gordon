@@ -1365,7 +1365,11 @@ labels, ntfy and auto-merge.
   title (`StageStepper.svelte`, `stage.ts`: Draft, Plan with the plan's
   `vN`, Run with `Run N · elapsed` while one is live, Review, then Done
   or Won't do, read from the task's status, planning, plan, approval,
-  runs and pull requests, nothing stored) carries the next step's
+  runs and pull requests, nothing stored; a reached Draft or Plan step
+  is a button opening, read only, the draft the plan replaced
+  (`DraftView.svelte`, `draft.ts`: the approval's original title and
+  description, else the task's own) or the approved revision's tab)
+  carries the next step's
   actions (`stageactions.ts`): Plan this task (disabled with its reason
   for an ops task or a project without an ask lane) and Skip to Run at
   Draft; Approve & run, and in More Keep plan for later, Compare
