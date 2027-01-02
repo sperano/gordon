@@ -1173,10 +1173,12 @@ labels, ntfy and auto-merge.
   puts it back); `/board` for
   every project and `/board/{project}` for one, the kanban board page
   (`src/lib/BoardPage.svelte`: the `board` query, read again every 30 s
-  like the inbox, in order a *blocked* lane (`Board.blocked`,
-  `BoardBlocked.svelte`: the backlog, queued and waiting tasks an open task
-  blocks, out of their status's lane, each saying whether it starts by
-  itself once unblocked or still needs the owner's go), backlog, a *planning*
+  like the inbox, in order a *starts after blockers* lane (`Board.blocked`,
+  `BoardBlocked.svelte`: the queued tasks an open task blocks, out of their
+  status's lane, each naming the blocker whose end starts it, with Don't
+  start to cancel the queued start; a blocked backlog or waiting task keeps
+  its own lane, its card saying what blocks it and its start reading Start
+  when unblocked), backlog, a *planning*
   lane (`Board.planningLane`, `BoardPlanning.svelte`: the backlog and
   waiting tasks whose planning request waits for the project Session or is
   being planned, blocked or not, out of their status's lane until the
@@ -1186,7 +1188,7 @@ labels, ntfy and auto-merge.
   waiting on you, then queued, running, review and ready to merge;
   *done*/*won't do* (`BoardClosed.svelte`) as a counted toggle view, not
   lanes; the waiting lane holds the inbox's
-  tasks but the timed snoozes, which carry a badge;
+  tasks but the timed snoozes, which carry a badge, and the blocked ones;
   each card's planning activity
   (`Board.planning`), resolved agent/effort/resources (`newTaskOptions`'
   defaults) and one contextual primary action (`src/lib/boardaction.ts`);

@@ -89,10 +89,18 @@ describe('BoardDrawer', () => {
 		expect(screen.getByText('Subtask of Epic')).toBeTruthy();
 	});
 
-	it("names a Queued task's open blocker", async () => {
+	it("says a Queued task starts when its open blocker is done", async () => {
 		renderDrawer({ task: summary({ status: 'QUEUED' }), blocker: { id: '9', title: 'Foundation' } });
 		await settle();
-		expect(screen.getByText('Blocked by Foundation: waiting for it to finish.')).toBeTruthy();
+		expect(screen.getByText('Starts when Foundation is done.')).toBeTruthy();
+	});
+
+	it('names what blocks a Backlog task and offers Start when unblocked instead of Dispatch', async () => {
+		renderDrawer({ task: summary({ status: 'BACKLOG', openBlockers: 1 }), blocker: { id: '9', title: 'Foundation' } });
+		await settle();
+		expect(screen.getByText('Blocked by Foundation: start it to have it run once its blockers are done.')).toBeTruthy();
+		expect(screen.getByRole('button', { name: 'Start when unblocked' })).toBeTruthy();
+		expect(screen.queryByRole('button', { name: 'Dispatch' })).toBeNull();
 	});
 
 	it('reads a Queued task with no blocker as waiting for an execution slot', async () => {

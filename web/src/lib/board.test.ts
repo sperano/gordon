@@ -322,9 +322,9 @@ describe('statusOf', () => {
 	});
 
 	it('gives the status of a blocked task', () => {
-		const b = board([summary({ id: '1', status: 'WAITING_ON_YOU', openBlockers: 2 })]);
+		const b = board([summary({ id: '1', status: 'QUEUED', openBlockers: 2 })]);
 		expect(b.blocked.tasks.map((t) => t.id)).toEqual(['1']);
-		expect(statusOf(b, '1')).toBe('WAITING_ON_YOU');
+		expect(statusOf(b, '1')).toBe('QUEUED');
 	});
 });
 

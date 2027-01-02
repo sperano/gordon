@@ -70,6 +70,17 @@ describe('stageActions at Draft', () => {
 		expect(a.main[1].primary).toBeUndefined();
 	});
 
+	it('offers Start when unblocked instead of Skip to Run while an open task blocks the task', () => {
+		const a = stageActions(facts({ commands: specs('planNow', 'startTask'), openBlockers: 1 }));
+		expect(view(a).main).toEqual([
+			['plan', 'Plan this task', ''],
+			['skipToRun', 'Start when unblocked ▸', '']
+		]);
+		expect(a.main[1].hint).toBe(
+			'Queue the task: its agent starts by itself once every task blocking it is done: check its run settings first'
+		);
+	});
+
 	it('offers no Skip to Run when no start applies', () => {
 		expect(view(stageActions(facts({ commands: specs('planNow') }))).main).toEqual([['plan', 'Plan this task', '']]);
 	});
@@ -163,6 +174,13 @@ describe('stageActions at Plan', () => {
 		expect(view(a)).toEqual({ main: [['skipToRun', 'Skip to Run ▸', '']], more: [] });
 	});
 
+	it('offers Start when unblocked while a request revises the plan of a blocked task', () => {
+		const a = stageActions(
+			facts({ stage: 'PLAN', planning: { state: 'PLANNING' }, plan: PLAN_TASK, commands: specs('startTask'), openBlockers: 1 })
+		);
+		expect(view(a)).toEqual({ main: [['skipToRun', 'Start when unblocked ▸', '']], more: [] });
+	});
+
 	it('offers no approval of a revision approved already', () => {
 		const a = stageActions(
 			facts({ stage: 'PLAN', planning: ANSWERED, plan: PLAN_TASK, approval: { revision: 2 } }, { status: 'WAITING_ON_YOU' })
@@ -223,6 +241,11 @@ describe('stageActions at Run', () => {
 		const a = stageActions(facts({ stage: 'RUN', commands: specs('startTask', 'restartTask') }, { status: 'BACKLOG' }));
 		expect(view(a)).toEqual({ main: [['skipToRun', 'Run again ▸', '']], more: [['command', 'Restart', '']] });
 	});
+
+	it('offers Start when unblocked instead of Run again while an open task blocks the task', () => {
+		const a = stageActions(facts({ stage: 'RUN', commands: specs('startTask'), openBlockers: 2 }, { status: 'BACKLOG' }));
+		expect(view(a).main).toEqual([['skipToRun', 'Start when unblocked ▸', '']]);
+	});
 });
 
 describe('stageActions at Review, Done and Won\'t do', () => {
@@ -243,6 +266,13 @@ describe('stageActions at Review, Done and Won\'t do', () => {
 	it('offers Run again after the links when the task can be started again', () => {
 		const a = stageActions(facts({ stage: 'REVIEW', pullRequests: PRS.slice(0, 1), commands: specs('startTask') }, { status: 'BACKLOG' }));
 		expect(view(a)).toEqual({ main: [['pullRequest', 'sperano/gordon#7', ''], ['skipToRun', 'Run again ▸', '']], more: [] });
+	});
+
+	it('offers Start when unblocked after the links while an open task blocks the task', () => {
+		const a = stageActions(
+			facts({ stage: 'REVIEW', pullRequests: PRS.slice(0, 1), commands: specs('startTask'), openBlockers: 1 }, { status: 'BACKLOG' })
+		);
+		expect(view(a).main).toEqual([['pullRequest', 'sperano/gordon#7', ''], ['skipToRun', 'Start when unblocked ▸', '']]);
 	});
 
 	it.each(['DONE', 'WONT_DO'] as const)('offers nothing at %s', (stage) => {

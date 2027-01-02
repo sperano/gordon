@@ -93,8 +93,8 @@ type TaskQuery struct {
 	// of PlanApproval's count: its task stays in its status's lane (the
 	// board's Backlog, badged Plan kept).
 	LeaveKeptPlans bool
-	// SplitBlocked limits and counts the tasks waiting on another task
-	// (TaskQuery.Blocked) as one lane of their own (BlockedLane), apart
+	// SplitBlocked limits and counts the Queued tasks waiting on another
+	// task (TaskQuery.Blocked) as one lane of their own (BlockedLane), apart
 	// from their status's (the board's). A task SplitApproval puts in the
 	// approval lane stays there, and so does one SplitPlanning puts in
 	// the planning lane.
